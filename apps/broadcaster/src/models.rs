@@ -279,6 +279,11 @@ fn fetch_into(
         fs::remove_file(part).map_err(|e| FetchError::Local(e.to_string()))?;
         offset = 0;
     }
+    if offset == spec.size {
+        // Kompletny plik częściowy: żądanie `Range: bytes=<size>-` dostałoby 416.
+        // O kompletności rozstrzyga weryfikacja SHA-256 w `download_model`.
+        return Ok(());
+    }
     let mut request = agent.get(url);
     if offset > 0 {
         request = request.header("Range", format!("bytes={offset}-"));
@@ -290,6 +295,9 @@ fn fetch_into(
     let append = match (status, offset) {
         (200, _) => false,
         (206, n) if n > 0 => true,
+        // 416 przy istniejącym pliku częściowym: źródło nie ma już nic więcej,
+        // o kompletności rozstrzyga weryfikacja SHA-256.
+        (416, n) if n > 0 => return Ok(()),
         _ => return Err(FetchError::Source(format!("HTTP {status}"))),
     };
     let local_str = |e: std::io::Error| FetchError::Local(e.to_string());
@@ -598,6 +606,29 @@ mod tests {
         assert_eq!(mirror.hits(), 1);
         assert_eq!(max_downloaded, body.len() as u64);
         assert!(!dir.join("model.gguf.part").exists());
+    }
+
+    #[test]
+    fn complete_part_is_verified_without_http() {
+        let body = data(50_000);
+        let spec = spec_for("model.gguf", &body);
+        let mirror = TestServer::start(Behavior::Status(416));
+        let hf = TestServer::start(Behavior::Status(416));
+        let dir = temp_dir();
+        fs::write(dir.join("model.gguf.part"), &body).unwrap();
+        let sources = Sources {
+            mirror: Some(mirror.base.clone()),
+            hf: hf.base.clone(),
+            timeouts: fast(),
+        };
+
+        let path =
+            download_model(spec, &dir, &sources, &AtomicBool::new(false), &mut noop).unwrap();
+
+        assert_eq!(fs::read(&path).unwrap(), body);
+        assert!(!dir.join("model.gguf.part").exists());
+        assert_eq!(mirror.hits(), 0, "kompletny .part nie wysyła żądania Range");
+        assert_eq!(hf.hits(), 0);
     }
 
     #[test]
