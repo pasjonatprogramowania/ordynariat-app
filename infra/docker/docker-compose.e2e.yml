@@ -9,8 +9,7 @@
 #     -f infra/docker/docker-compose.e2e.yml up -d --build
 #
 # Testy czytają: E2E_BASE_URL=http://localhost:18080,
-# E2E_ICECAST_URL=http://127.0.0.1:18000,
-# E2E_ICECAST_SOURCE_PASSWORD=e2e-source-not-a-secret.
+# E2E_ICECAST_URL=http://127.0.0.1:18000.
 #
 # Hasła Icecasta i LIVE_MASS_SECRET to wartości testowe (nie sekrety): stos
 # testowy nie obsługuje prawdziwych danych, a bez haseł usługa icecast nie
@@ -23,7 +22,7 @@ services:
   api:
     image: 'ordynariat-api:e2e'
     ports: !override
-      - '${E2E_API_PORT:-18090}:8090'
+      - '127.0.0.1:${E2E_API_PORT:-18090}:8090'
     # Wolumeny mają w compose nazwy globalne (pb_data, caddy_data) wspólne ze
     # stosem deweloperskim — nakładka daje E2E własne, inaczej szyfrowane
     # ustawienia PocketBase z innego stosu kończą się „cipher: message
@@ -49,7 +48,7 @@ services:
 
   caddy:
     ports: !override
-      - '${E2E_HTTP_PORT:-18080}:80'
+      - '127.0.0.1:${E2E_HTTP_PORT:-18080}:80'
     volumes: !override
       - ../../infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ../../infra/caddy/extra:/etc/caddy/extra:ro
@@ -60,7 +59,7 @@ services:
 
   icecast:
     ports: !override
-      - '${E2E_ICECAST_PORT:-18000}:8000'
+      - '127.0.0.1:${E2E_ICECAST_PORT:-18000}:8000'
     environment:
       ICECAST_SOURCE_PASSWORD: '${ICECAST_SOURCE_PASSWORD:-e2e-source-not-a-secret}'
       ICECAST_RELAY_PASSWORD: '${ICECAST_RELAY_PASSWORD:-e2e-relay-not-a-secret}'
