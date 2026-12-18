@@ -35,7 +35,9 @@ Jak dodać plik modelu:
    (`GET /api/models/<repo>`, pole `sha`).
 2. Dopisz wpis do `MODELS` w `src/models.rs` (rola, repo, rewizja, plik, rozmiar, SHA-256).
 3. Dopisz wiersz `<repo> <plik> <rewizja>` do `infra/models/manifest.txt` (sekcja nadawcy), żeby
-   lustro i R2 miały plik; R2 wgrywa właściciel (`infra/scripts/sync-models-r2.mjs`).
+   lustro `/models` miało plik. Wgranie do R2 robi właściciel: pliki do 315 MB przez
+   `infra/scripts/sync-models-r2.mjs` (`wrangler r2 object put`), większe (wszystkie 4 pliki
+   nadawcy) multipartem S3 API R2 (`rclone`). Do czasu wgrania do R2 źródłem jest `/models` serwera.
 
 Jeszcze nie ma (część E): okna Tauri 2, przechwytywania `cpal`, kodowania MP3, silników lokalnych (CrispASR, `llama-server`, `tts-server` jako procesy pomocnicze) i chmurowych.
 

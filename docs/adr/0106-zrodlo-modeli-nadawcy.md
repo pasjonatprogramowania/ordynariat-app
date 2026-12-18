@@ -57,7 +57,8 @@ anulowaniem sterowanym flagą atomową i weryfikacją SHA-256 przed zmianą nazw
    pkt 4 ADR-0082 zapisujemy świadomie dla aplikacji nadawcy.
 3. **Zachowanie `/models`:** lustro `/models` na serwerze (ADR-0082) **zostaje** i jest jednym z
    dopuszczalnych adresów `BROADCASTER_MODEL_MIRROR_URL`; to zmiana względem ADR-0105 pkt 4
-   („poza tym ADR”), gdzie mogło zniknąć. R2 (ADR-0098) bez zmian.
+   („poza tym ADR”), gdzie mogło zniknąć. R2 (ADR-0098) zostaje jako drugi adres lustra, ale pliki
+   nadawcy wgrywa się do niego inaczej niż dotychczasowe (pkt 7).
 4. **Pobieranie** (`download_model` w `models.rs`):
    - katalog docelowy wybiera wywołujący; plik roboczy to `<plik>.part`;
    - jeśli plik docelowy już istnieje, pobieranie jest pomijane (nazwa docelowa powstaje tylko po
@@ -91,6 +92,12 @@ anulowaniem sterowanym flagą atomową i weryfikacją SHA-256 przed zmianą nazw
    mieści się w darmowych 10 GB-month. Egress w R2 jest darmowy. Limit cache CDN Free 512 MB na
    plik oznacza, że **3 z 4 plików** (686, 1909, 538 MB) nie są cache’owane na brzegu, 319 MB
    `codec` mieści się w cache. Operacje Class B: jedno `GET` na plik (+ jedno na wznowienie).
+   **Wgrywanie:** `infra/scripts/sync-models-r2.mjs` używa `wrangler r2 object put`, a Wrangler
+   przyjmuje pliki do **315 MB** (dokumentacja Cloudflare R2 „Upload objects”); wszystkie 4 pliki
+   nadawcy są większe (319, 538, 686 i 1909 MB). Pliki > 300 MiB wgrywamy więc multipartem przez
+   S3 API R2 (`rclone copyto <plik> r2:<bucket>/<klucz>` albo `aws s3 cp` z endpointem R2);
+   skrypt wranglerowy zostaje dla mniejszych plików lustra. Do czasu wgrania do R2 źródłem modeli
+   nadawcy jest `/models` naszego serwera (pkt 3).
 
 ## Konsekwencje
 
@@ -110,11 +117,14 @@ anulowaniem sterowanym flagą atomową i weryfikacją SHA-256 przed zmianą nazw
 - Różnica względem ADR-0082 pkt 4: bez pomiaru prędkości źródła — lustro wygrywa zawsze, gdy
   odpowiada poprawnie; jeśli lustro jest wolniejsze od HF, nadawca i tak z niego pobiera.
 - SHA-256 całego pliku (do 1,9 GB) liczone raz po pobraniu — kilka sekund na słabszym CPU.
+- Kontener `models` dociąga przy starcie dodatkowe ~3,45 GB (4 pliki nadawcy) z Hugging Face, gdy
+  `MODELS_SYNC_ENABLED` nie jest wyłączone (domyślnie włączone) — koszt dysku i czasu startu serwera.
 
 ### Neutralne
-- Format `infra/models/manifest.txt` i `sync.sh`/`sync-models-r2.mjs` bez zmian; nowe wpisy to
-  zwykłe wiersze `<repo> <plik> <rewizja>`.
-- `/models` zostaje na serwerze (ADR-0082); R2 (ADR-0098) bez zmian.
+- Format `infra/models/manifest.txt` i `sync.sh` bez zmian; nowe wpisy to zwykłe wiersze
+  `<repo> <plik> <rewizja>`. `sync-models-r2.mjs` (Wrangler) obsługuje pliki do 315 MB, większe
+  wgrywa się multipartem (pkt 7).
+- `/models` zostaje na serwerze (ADR-0082); R2 (ADR-0098) nadal serwuje lustro.
 - Testy używają lokalnego serwera HTTP (bez TLS) na `127.0.0.1:0`; TLS sprawdza się dopiero w
   realnym pobraniu.
 
