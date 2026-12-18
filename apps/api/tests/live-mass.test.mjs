@@ -63,10 +63,26 @@ test('status: na żywo tylko, gdy Icecast ma źródło na punkcie montowania msz
       source: [{ listenurl: 'http://x/inne.mp3' }, { listenurl: 'http://x/msza.mp3', listeners: 1 }],
     },
   }
-  assert.deepEqual(lib.statusFromIcecast(one), { live: true, listeners: 3 })
-  assert.deepEqual(lib.statusFromIcecast(many), { live: true, listeners: 1 })
-  assert.deepEqual(lib.statusFromIcecast({ icestats: {} }), { live: false, listeners: 0 })
-  assert.deepEqual(lib.statusFromIcecast(null), { live: false, listeners: 0 })
+  assert.deepEqual(lib.statusFromIcecast(one), { live: true, listeners: 3, mode: 'machine' })
+  assert.deepEqual(lib.statusFromIcecast(many), { live: true, listeners: 1, mode: 'machine' })
+  assert.deepEqual(lib.statusFromIcecast({ icestats: {} }), {
+    live: false,
+    listeners: 0,
+    mode: 'machine',
+  })
+  assert.deepEqual(lib.statusFromIcecast(null), { live: false, listeners: 0, mode: 'machine' })
+})
+
+test('status: tryb voice z nagłówka Ice-Genre, nieznany lub brak = machine', () => {
+  const source = (genre) => ({
+    icestats: {
+      source: { listenurl: 'http://x/msza.mp3', listeners: 2, ...(genre === undefined ? {} : { genre }) },
+    },
+  })
+  assert.equal(lib.statusFromIcecast(source('voice')).mode, 'voice')
+  assert.equal(lib.statusFromIcecast(source('machine')).mode, 'machine')
+  assert.equal(lib.statusFromIcecast(source('inny')).mode, 'machine')
+  assert.equal(lib.statusFromIcecast(source(undefined)).mode, 'machine')
 })
 
 test('kto może nadawać: tylko admin i superadmin', () => {

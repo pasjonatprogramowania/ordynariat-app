@@ -119,5 +119,5 @@ test('Icecast listener_add: wpuszcza tylko z ważnym biletem w adresie', async (
 test('status bez działającego Icecasta to brak transmisji (publiczny, bez logowania)', async () => {
   const r = await api('GET', '/api/ordynariat/live-mass/status', null)
   assert.equal(r.status, 200)
-  assert.deepEqual(r.body, { live: false })
+  assert.deepEqual(r.body, { live: false, mode: 'machine' })
 })

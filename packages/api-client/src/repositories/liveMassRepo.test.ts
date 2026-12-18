@@ -13,13 +13,26 @@ describe('LiveMassRepository (ADR-0105)', () => {
     const get = vi.spyOn(c, 'get').mockResolvedValueOnce({ live: true })
     const res = await new LiveMassRepository(c).status()
     expect(get).toHaveBeenCalledWith('/api/ordynariat/live-mass/status')
-    expect(res).toEqual({ ok: true, data: { live: true } })
+    expect(res).toEqual({ ok: true, data: { live: true, mode: 'machine' } })
+  })
+
+  it('status przekazuje tryb voice, a nieznany traktuje jak machine', async () => {
+    const c = client()
+    vi.spyOn(c, 'get')
+      .mockResolvedValueOnce({ live: true, mode: 'voice' })
+      .mockResolvedValueOnce({ live: true, mode: 'inny' })
+    const repo = new LiveMassRepository(c)
+    expect(await repo.status()).toEqual({ ok: true, data: { live: true, mode: 'voice' } })
+    expect(await repo.status()).toEqual({ ok: true, data: { live: true, mode: 'machine' } })
   })
 
   it('status traktuje brak pola jako brak transmisji', async () => {
     const c = client()
     vi.spyOn(c, 'get').mockResolvedValueOnce({})
-    expect(await new LiveMassRepository(c).status()).toEqual({ ok: true, data: { live: false } })
+    expect(await new LiveMassRepository(c).status()).toEqual({
+      ok: true,
+      data: { live: false, mode: 'machine' },
+    })
   })
 
   it('ticket wysyła POST i zwraca adres strumienia', async () => {
