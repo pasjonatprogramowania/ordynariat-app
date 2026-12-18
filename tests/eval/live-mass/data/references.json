@@ -1,0 +1,101 @@
+{
+  "note": "Nagrania .16k.wav leżą poza repo (BENCH_AUDIO). W repo są tylko teksty referencyjne i slot audioSha256 — wpisz skrót SHA-256 nagrania po jego dodaniu.",
+  "languages": ["fr", "it", "es", "pt", "de", "en"],
+  "conditions": [
+    "pogłos kościoła",
+    "organy w tle",
+    "mikrofon z wzmacniacza (jack)",
+    "cisza i pauzy",
+    "nazwy własne"
+  ],
+  "entries": [
+    {
+      "id": "synthetic-reading_fr",
+      "lang": "fr",
+      "audioFile": "synthetic-reading_fr.16k.wav",
+      "audioSha256": null,
+      "durationSec": 21,
+      "source": "syntetyczne czytanie Iz 11 (Chatterbox Multilingual)",
+      "reference": "fr_reading.txt",
+      "translation": "pl_reading.txt",
+      "status": "referencja w repo"
+    },
+    {
+      "id": "homily_fr",
+      "lang": "fr",
+      "audioFile": "homily_fr.16k.wav",
+      "audioSha256": null,
+      "durationSec": 190,
+      "source": "homilia z YouTube nm2BY3Os7kk (tylko lokalnie)",
+      "reference": null,
+      "translation": null,
+      "status": "do ręcznej transkrypcji"
+    },
+    {
+      "id": "homily_it",
+      "lang": "it",
+      "audioFile": "homily_it.16k.wav",
+      "audioSha256": null,
+      "durationSec": 190,
+      "source": "homilia z YouTube HjNJ3dQOF_o (tylko lokalnie)",
+      "reference": null,
+      "translation": null,
+      "status": "do ręcznej transkrypcji"
+    },
+    {
+      "id": "song_fr_a",
+      "lang": "fr",
+      "audioFile": "song_fr_a.16k.wav",
+      "audioSha256": null,
+      "durationSec": 150,
+      "source": "śpiew z YouTube JuY2uK6PZ9Y (tylko lokalnie)",
+      "reference": null,
+      "translation": null,
+      "status": "przypadek trudny (śpiew)"
+    },
+    {
+      "id": "homily_es",
+      "lang": "es",
+      "audioFile": "homily_es.16k.wav",
+      "audioSha256": null,
+      "durationSec": null,
+      "source": "do nagrania (min. 5 min, wolne od praw)",
+      "reference": null,
+      "translation": null,
+      "status": "do nagrania"
+    },
+    {
+      "id": "homily_pt",
+      "lang": "pt",
+      "audioFile": "homily_pt.16k.wav",
+      "audioSha256": null,
+      "durationSec": null,
+      "source": "do nagrania (min. 5 min, wolne od praw)",
+      "reference": null,
+      "translation": null,
+      "status": "do nagrania"
+    },
+    {
+      "id": "homily_de",
+      "lang": "de",
+      "audioFile": "homily_de.16k.wav",
+      "audioSha256": null,
+      "durationSec": null,
+      "source": "do nagrania (min. 5 min, wolne od praw)",
+      "reference": null,
+      "translation": null,
+      "status": "do nagrania"
+    },
+    {
+      "id": "homily_en",
+      "lang": "en",
+      "audioFile": "homily_en.16k.wav",
+      "audioSha256": null,
+      "durationSec": null,
+      "source": "do nagrania (min. 5 min, wolne od praw)",
+      "reference": null,
+      "translation": null,
+      "status": "do nagrania"
+    }
+  ]
+}
