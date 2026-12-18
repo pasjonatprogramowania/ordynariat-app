@@ -1,0 +1,275 @@
+{
+  "version": 1,
+  "description": "Macierz kombinacji benchmarku transmisji mszy (ADR-0108, issue #598). Ścieżki/klucze tylko przez env.",
+  "baseline": {
+    "noiseReduction": "none",
+    "vad": "builtin-1120-500",
+    "normalization": "none",
+    "stt": "nemotron-q8_0",
+    "mt": "hymt2-1.8b-q8_0",
+    "tts": "chatterbox-q8_0"
+  },
+  "elimination": { "keepTopN": 2 },
+  "weights": {
+    "wer": 0.3,
+    "cer": 0.1,
+    "chrf": 0.15,
+    "glossary": 0.2,
+    "p95": 0.15,
+    "rtf": 0.1,
+    "cost": 0.0
+  },
+  "stages": [
+    {
+      "id": "noiseReduction",
+      "label": "Redukcja szumu",
+      "variants": [
+        { "id": "none", "kind": "builtin", "label": "Brak" },
+        { "id": "rnnoise", "kind": "external", "label": "RNNoise", "env": "BENCH_RNNOISE_BIN" },
+        {
+          "id": "deepfilternet3",
+          "kind": "external",
+          "label": "DeepFilterNet3",
+          "env": "BENCH_DEEPFILTERNET_BIN"
+        },
+        { "id": "gate-hpf", "kind": "builtin", "label": "Bramka szumu + HPF" }
+      ]
+    },
+    {
+      "id": "vad",
+      "label": "VAD / pakietowanie",
+      "variants": [
+        {
+          "id": "builtin-560-300",
+          "engine": "builtin",
+          "kind": "builtin",
+          "packetMs": 560,
+          "silenceMs": 300,
+          "threshold": 0.012
+        },
+        {
+          "id": "builtin-1120-500",
+          "engine": "builtin",
+          "kind": "builtin",
+          "packetMs": 1120,
+          "silenceMs": 500,
+          "threshold": 0.012
+        },
+        {
+          "id": "builtin-2240-700",
+          "engine": "builtin",
+          "kind": "builtin",
+          "packetMs": 2240,
+          "silenceMs": 700,
+          "threshold": 0.012
+        },
+        {
+          "id": "silero-560-300",
+          "engine": "silero",
+          "kind": "external",
+          "env": "BENCH_SILERO_MODEL",
+          "packetMs": 560,
+          "silenceMs": 300,
+          "threshold": 0.5
+        },
+        {
+          "id": "silero-1120-500",
+          "engine": "silero",
+          "kind": "external",
+          "env": "BENCH_SILERO_MODEL",
+          "packetMs": 1120,
+          "silenceMs": 500,
+          "threshold": 0.5
+        },
+        {
+          "id": "silero-2240-700",
+          "engine": "silero",
+          "kind": "external",
+          "env": "BENCH_SILERO_MODEL",
+          "packetMs": 2240,
+          "silenceMs": 700,
+          "threshold": 0.5
+        },
+        {
+          "id": "webrtc-560-300",
+          "engine": "webrtc",
+          "kind": "external",
+          "env": "BENCH_WEBRTC_VAD_BIN",
+          "packetMs": 560,
+          "silenceMs": 300,
+          "threshold": 2
+        },
+        {
+          "id": "webrtc-1120-500",
+          "engine": "webrtc",
+          "kind": "external",
+          "env": "BENCH_WEBRTC_VAD_BIN",
+          "packetMs": 1120,
+          "silenceMs": 500,
+          "threshold": 2
+        },
+        {
+          "id": "webrtc-2240-700",
+          "engine": "webrtc",
+          "kind": "external",
+          "env": "BENCH_WEBRTC_VAD_BIN",
+          "packetMs": 2240,
+          "silenceMs": 700,
+          "threshold": 2
+        }
+      ]
+    },
+    {
+      "id": "normalization",
+      "label": "Normalizacja głośności",
+      "variants": [
+        { "id": "none", "kind": "builtin", "label": "Brak" },
+        { "id": "lufs", "kind": "builtin", "label": "Normalizacja LUFS/RMS" },
+        { "id": "compressor", "kind": "builtin", "label": "Kompresor dynamiki" }
+      ]
+    },
+    {
+      "id": "stt",
+      "label": "STT (rozpoznawanie mowy)",
+      "variants": [
+        {
+          "id": "nemotron-f16",
+          "kind": "local",
+          "model": "nemotron-3.5-asr-streaming-0.6b",
+          "quant": "f16",
+          "pathEnv": "BENCH_MODEL_NEMOTRON_F16"
+        },
+        {
+          "id": "nemotron-q8_0",
+          "kind": "local",
+          "model": "nemotron-3.5-asr-streaming-0.6b",
+          "quant": "q8_0",
+          "pathEnv": "BENCH_MODEL_NEMOTRON_Q8_0"
+        },
+        {
+          "id": "nemotron-q4_k",
+          "kind": "local",
+          "model": "nemotron-3.5-asr-streaming-0.6b",
+          "quant": "q4_k",
+          "pathEnv": "BENCH_MODEL_NEMOTRON_Q4_K"
+        }
+      ]
+    },
+    {
+      "id": "mt",
+      "label": "MT (tłumaczenie)",
+      "variants": [
+        {
+          "id": "hymt2-1.8b-q4_k_m",
+          "kind": "local",
+          "model": "Hy-MT2-1.8B",
+          "quant": "q4_k_m",
+          "pathEnv": "BENCH_MODEL_HYMT2_1_8B_Q4_K_M"
+        },
+        {
+          "id": "hymt2-1.8b-q8_0",
+          "kind": "local",
+          "model": "Hy-MT2-1.8B",
+          "quant": "q8_0",
+          "pathEnv": "BENCH_MODEL_HYMT2_1_8B_Q8_0"
+        },
+        {
+          "id": "hymt2-7b-q4_k_m",
+          "kind": "local",
+          "model": "Hy-MT2-7B",
+          "quant": "q4_k_m",
+          "pathEnv": "BENCH_MODEL_HYMT2_7B_Q4_K_M"
+        },
+        {
+          "id": "hymt2-7b-q8_0",
+          "kind": "local",
+          "model": "Hy-MT2-7B",
+          "quant": "q8_0",
+          "pathEnv": "BENCH_MODEL_HYMT2_7B_Q8_0"
+        }
+      ]
+    },
+    {
+      "id": "tts",
+      "label": "TTS (synteza mowy)",
+      "variants": [
+        {
+          "id": "chatterbox-f16",
+          "kind": "local",
+          "model": "Chatterbox-Multilingual-TTS",
+          "quant": "f16",
+          "pathEnv": "BENCH_MODEL_CHATTERBOX_F16",
+          "codecPathEnv": "BENCH_MODEL_CODEC_F16"
+        },
+        {
+          "id": "chatterbox-q4_k_m",
+          "kind": "local",
+          "model": "Chatterbox-Multilingual-TTS",
+          "quant": "q4_k_m",
+          "pathEnv": "BENCH_MODEL_CHATTERBOX_Q4_K_M",
+          "codecPathEnv": "BENCH_MODEL_CODEC_F16"
+        },
+        {
+          "id": "chatterbox-q8_0",
+          "kind": "local",
+          "model": "Chatterbox-Multilingual-TTS",
+          "quant": "q8_0",
+          "pathEnv": "BENCH_MODEL_CHATTERBOX_Q8_0",
+          "codecPathEnv": "BENCH_MODEL_CODEC_F16"
+        }
+      ]
+    }
+  ],
+  "profiles": {
+    "gpu": {
+      "label": "Lokalny GPU (np. RTX 3070 Ti 8 GB)",
+      "kind": "local",
+      "maxE2eP95Ms": 15000,
+      "maxAsrRtf": 1.0,
+      "maxMtRtf": 1.0,
+      "maxTtsRtf": 1.0,
+      "maxVramGiB": 8,
+      "maxCostPerHourUsd": 0
+    },
+    "cpu": {
+      "label": "Lokalny CPU",
+      "kind": "local",
+      "maxE2eP95Ms": 300000,
+      "maxAsrRtf": 1.0,
+      "maxMtRtf": 1.0,
+      "maxTtsRtf": 17.0,
+      "maxVramGiB": 0,
+      "maxCostPerHourUsd": 0
+    },
+    "mac": {
+      "label": "Mac (Metal / Apple Silicon)",
+      "kind": "local",
+      "maxE2eP95Ms": 20000,
+      "maxAsrRtf": 1.0,
+      "maxMtRtf": 1.0,
+      "maxTtsRtf": 2.0,
+      "maxVramGiB": 16,
+      "maxCostPerHourUsd": 0
+    },
+    "online-tani": {
+      "label": "Online tani",
+      "kind": "online",
+      "maxE2eP95Ms": 15000,
+      "maxAsrRtf": null,
+      "maxMtRtf": null,
+      "maxTtsRtf": null,
+      "maxVramGiB": null,
+      "maxCostPerHourUsd": 0.5
+    },
+    "online-najlepszy": {
+      "label": "Online najlepszy",
+      "kind": "online",
+      "maxE2eP95Ms": 15000,
+      "maxAsrRtf": null,
+      "maxMtRtf": null,
+      "maxTtsRtf": null,
+      "maxVramGiB": null,
+      "maxCostPerHourUsd": 5.0
+    }
+  }
+}
