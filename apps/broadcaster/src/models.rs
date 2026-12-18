@@ -306,14 +306,24 @@ fn fetch_into(
     // obciąć istniejącego `.part`.
     let append = match status {
         200 => {
-            if let Some(value) = response.headers().get("Content-Length") {
-                let length = value.to_str().ok().and_then(|v| v.parse::<u64>().ok());
-                if length != Some(spec.size) {
-                    return Err(FetchError::Source(format!(
-                        "HTTP 200 z rozmiarem {length:?} zamiast {}",
-                        spec.size
-                    )));
+            let length = response
+                .headers()
+                .get("Content-Length")
+                .and_then(|value| value.to_str().ok())
+                .and_then(|v| v.parse::<u64>().ok());
+            if response.headers().get("Content-Length").is_none() {
+                if offset > 0 {
+                    // Bez Content-Length nie wiemy, czy ciało to cały plik:
+                    // obcięcie `.part` straciłoby wcześniej pobrane bajty.
+                    return Err(FetchError::Source(
+                        "HTTP 200 bez Content-Length przy istniejącym pliku częściowym".to_string(),
+                    ));
                 }
+            } else if length != Some(spec.size) {
+                return Err(FetchError::Source(format!(
+                    "HTTP 200 z rozmiarem {length:?} zamiast {}",
+                    spec.size
+                )));
             }
             false
         }
@@ -413,6 +423,7 @@ mod tests {
     enum Behavior {
         Serve(Vec<u8>),
         ServeFull(Vec<u8>),
+        ServeChunked(Vec<u8>),
         Status(u16),
         Hang,
     }
@@ -493,6 +504,13 @@ mod tests {
                                     "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                                     body.len()
                                 );
+                                let _ = stream.write_all(response.as_bytes());
+                                let _ = stream.write_all(&body);
+                            }
+                            Behavior::ServeChunked(body) => {
+                                // 200 bez Content-Length (chunked / do zamknięcia połączenia).
+                                let response =
+                                    "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_string();
                                 let _ = stream.write_all(response.as_bytes());
                                 let _ = stream.write_all(&body);
                             }
@@ -728,6 +746,32 @@ mod tests {
             hf.ranges(),
             vec![Some("bytes=1000-".to_string())],
             "krótka odpowiedź lustra nie może obciąć .part"
+        );
+    }
+
+    #[test]
+    fn chunked_200_with_part_is_rejected_and_hf_resumes() {
+        let body = data(100_000);
+        let spec = spec_for("model.gguf", &body);
+        let mirror = TestServer::start(Behavior::ServeChunked(body.clone()));
+        let hf = TestServer::start(Behavior::Serve(body.clone()));
+        let dir = temp_dir();
+        fs::write(dir.join("model.gguf.part"), &body[..1000]).unwrap();
+        let sources = Sources {
+            mirror: Some(mirror.base.clone()),
+            hf: hf.base.clone(),
+            timeouts: fast(),
+        };
+
+        let path =
+            download_model(spec, &dir, &sources, &AtomicBool::new(false), &mut noop).unwrap();
+
+        assert_eq!(fs::read(&path).unwrap(), body);
+        assert_eq!(mirror.hits(), 1);
+        assert_eq!(
+            hf.ranges(),
+            vec![Some("bytes=1000-".to_string())],
+            "200 bez Content-Length nie może obciąć .part przed weryfikacją"
         );
     }
 
