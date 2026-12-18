@@ -58,6 +58,14 @@ test('wartość równa progowi przechodzi (p95 = limit)', () => {
   assert.equal(checkThresholds(edge, thresholds['local-gpu']).passed, true)
 })
 
+test('brak wymaganych metryk (WER, p95) nie daje OK', () => {
+  const empty = { profile: 'gpu', files: [{ file: 'x.wav' }] }
+  const result = checkThresholds(empty, thresholds['local-gpu'])
+  assert.equal(result.passed, false)
+  assert.ok(result.missing?.includes('wer'))
+  assert.ok(result.missing?.includes('e2eP95Ms'))
+})
+
 test('CLI: kod 1 przy przekroczeniu i 0 w granicach', () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'bench-thresholds-'))
   try {

@@ -67,6 +67,8 @@ const RULES = [
   ['maxE2eP95Ms', 'e2eP95Ms', 'max'],
 ]
 
+const REQUIRED = ['wer', 'e2eP95Ms']
+
 /** Porównuje zagregowane metryki z limitami; zwraca `{ passed, failures }`. */
 export function checkThresholds(result, limits) {
   const metrics = aggregateResult(result)
@@ -78,7 +80,8 @@ export function checkThresholds(result, limits) {
     const failed = mode === 'max' ? actual > limit : actual < limit
     if (failed) failures.push({ metric, actual, limit, limitKey })
   }
-  return { passed: failures.length === 0, failures, metrics }
+  const missing = REQUIRED.filter((metric) => metrics[metric] === null)
+  return { passed: failures.length === 0 && missing.length === 0, failures, metrics, missing }
 }
 
 export function loadThresholds(file = path.join(here, 'thresholds.json')) {
@@ -117,6 +120,10 @@ function main() {
       console.error(
         `PRÓG ${result.profile}: ${failure.metric} = ${failure.actual} (${failure.limitKey} = ${failure.limit})`,
       )
+    }
+    if (result.missing?.length) {
+      failed = true
+      console.error(`BRAK DANYCH ${result.profile}: ${result.missing.join(', ')}`)
     }
     if (result.passed) console.log(`OK ${result.profile}`)
   }
