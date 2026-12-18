@@ -119,17 +119,21 @@ niezgodnego z kontenerami.
 | 6 | `GET /api/collections/songs/records` | `200`, `Content-Type: application/json` |
 | 7 | głęboki link `/spiewnik/barka` | `200` (fallback SPA działa) |
 | 8 | `GET /_/` | `404` (panel diagnostyczny zablokowany) |
-| 9 | `GET /live/msza.mp3` bez biletu | `401`/`403` — Icecast żyje i odrzuca (ADR-0105). `502`/`404` znaczy, że usługa `icecast` nie działa albo Caddy nie ma trasy |
-| 10 | `GET /api/ordynariat/live-mass/status` | `200`, treść z `live` (API widzi Icecast), bez biletu w treści |
-| 11 | `POST /api/ordynariat/live-mass/icecast/source-auth` ze złym tokenem | `403` i **brak** nagłówka `icecast-auth-user: 1` |
+| 9 | `GET /live/msza.mp3` bez biletu — **tylko przy `SMOKE_LIVE_MASS=1`** | `401`/`403` — Icecast żyje i odrzuca (ADR-0105). `502`/`404` znaczy, że usługa `icecast` nie działa albo Caddy nie ma trasy |
+| 10 | `GET /api/ordynariat/live-mass/status` — **tylko przy `SMOKE_LIVE_MASS=1`** | `200`, treść z `live`, bez biletu w treści. Status 200 nie dowodzi, że API widzi Icecasta — hook łapie błędy połączenia i zwraca `live:false`; sprawdzany jest kształt odpowiedzi. `404` = starszy obraz bez transmisji (np. po rollbacku) → krok pomijany |
+| 11 | `POST /api/ordynariat/live-mass/icecast/source-auth` ze złym tokenem — **tylko przy `SMOKE_LIVE_MASS=1`** | `403` i **brak** nagłówka `icecast-auth-user: 1` |
 
 Jeśli którykolwiek punkt zawiedzie - wdrożenie jest nieudane. Skrypt:
 `bash infra/scripts/smoke.sh http://localhost:8080` (adres z `BASE_URL`).
+Kroki 9–11 transmisji mszy wymagają jawnego `SMOKE_LIVE_MASS=1` (serwer
+z Icecastem); bez flagi są wypisywane jako `SKIP` i nie liczą się jako FAIL,
+żeby wdrożenie ani rollback na serwerze bez transmisji nie padało.
 
 Produkcja używa trybu **read-only**: `SMOKE_OTP` domyślnie `0`, więc żądanie
 OTP jest pomijane i awaria SMTP nie cofa zdrowego wdrożenia. Staging ustawia
 `SMOKE_OTP=1` automatycznie w `deploy.sh`/`rollback.sh` (jawna flaga, nie
-zależność od `APP_ENV`).
+zależność od `APP_ENV`). Ćwiczenie runtime (`verify-deploy-runtime.sh`) ustawia
+`SMOKE_LIVE_MASS=1`, bo stos ćwiczenia ma Icecasta.
 
 Na stagingu cały ruch poza `/healthz` jest chroniony Basic Auth (D-13), dlatego
 smoke test potrzebuje danych logowania w zmiennej `SMOKE_AUTH` (format
@@ -286,8 +290,10 @@ mógł wysłać źródło — to port wyłącznie testowy.
 **Restart Icecasta** (po zmianie haseł albo zawieszeniu transmisji):
 
 ```bash
-docker compose -f infra/docker/docker-compose.yml restart icecast
-docker compose -f infra/docker/docker-compose.yml logs --tail=50 icecast
+# produkcja (jak w deploy.sh: --env-file i ten sam zestaw -f)
+docker compose --env-file .env -f infra/docker/docker-compose.yml restart icecast
+docker compose --env-file .env -f infra/docker/docker-compose.yml logs --tail=50 icecast
+# staging: --env-file .env.staging i dodatkowo -f infra/docker/docker-compose.staging.yml
 ```
 
 Restart przerywa trwającą transmisję: nadawca musi połączyć się ponownie,
@@ -296,8 +302,9 @@ sami (do 5 prób co 3 s). Nie restartuj Icecasta w trakcie mszy.
 
 **Lista kontrolna przed mszą** (5 minut wcześniej):
 
-1. `bash infra/scripts/smoke.sh https://<domena>` — zielony, w tym kroki 9–11
-   (Icecast żyje, strumień bez biletu odrzucony, `source-auth` odrzuca zły token).
+1. `SMOKE_LIVE_MASS=1 bash infra/scripts/smoke.sh https://<domena>` — zielony,
+   w tym kroki 9–11 (Icecast żyje, strumień bez biletu odrzucony, `source-auth`
+   odrzuca zły token).
 2. Aplikacja nadawcy łączy się z Icecastem i widać „Na żywo” na `/msza`
    w aplikacji pielgrzyma.
 3. Testowe odsłuchanie na telefonie z sieci komórkowej (nie tylko Wi-Fi):
