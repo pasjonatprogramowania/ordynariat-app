@@ -2,8 +2,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  WRANGLER_MAX_BYTES,
   buildWranglerCommand,
   contentTypeFor,
+  exceedsWranglerLimit,
   parseManifest,
 } from '../../../infra/scripts/sync-models-r2.mjs'
 
@@ -57,4 +59,10 @@ test('wrangler object put: klucz w buckecie, remote, typ i Cache-Control immutab
   ])
   assert.equal(contentTypeFor('onnx/model_q4.onnx_data'), 'application/octet-stream')
   assert.equal(contentTypeFor('chat_template.jinja'), 'text/plain; charset=utf-8')
+})
+
+test('pliki > 300 MiB są pomijane (limit Wranglera, ADR-0106)', () => {
+  assert.equal(exceedsWranglerLimit(WRANGLER_MAX_BYTES), false)
+  assert.equal(exceedsWranglerLimit(WRANGLER_MAX_BYTES + 1), true)
+  assert.equal(exceedsWranglerLimit(318_985_600), true, 'codec-q8_0.gguf nie mieści się w limicie')
 })

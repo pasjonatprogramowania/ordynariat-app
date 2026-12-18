@@ -5,12 +5,19 @@
  * `CLOUDFLARE_API_TOKEN` w środowisku użytkownika — sam nie przechowuje sekretów.
  * Nie uruchamia się automatycznie; instrukcja: docs/architecture/operacje.md.
  */
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 export const CACHE_CONTROL = 'public, max-age=31536000, immutable'
+
+/** Wrangler `r2 object put` przyjmuje pliki do 315 MB (ADR-0106); powyżej 300 MiB wgrywamy multipartem. */
+export const WRANGLER_MAX_BYTES = 300 * 1024 * 1024
+
+export function exceedsWranglerLimit(size) {
+  return size > WRANGLER_MAX_BYTES
+}
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const DEFAULT_MANIFEST = join(ROOT, 'infra', 'models', 'manifest.txt')
@@ -112,6 +119,14 @@ function main(argv) {
     const source = join(DEFAULT_DATA, entry.key)
     if (!existsSync(source)) {
       console.warn(`pomijam brakujący plik lokalny: ${entry.key}`)
+      skipped += 1
+      continue
+    }
+    const { size } = statSync(source)
+    if (exceedsWranglerLimit(size)) {
+      console.warn(
+        `pomijam ${entry.key} (${size} B > 300 MiB) — wgraj multipartem: rclone copyto "${source}" r2:<bucket>/${entry.key}`,
+      )
       skipped += 1
       continue
     }
