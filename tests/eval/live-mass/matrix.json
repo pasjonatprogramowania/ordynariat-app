@@ -7,7 +7,17 @@
     "normalization": "none",
     "stt": "nemotron-q8_0",
     "mt": "hymt2-1.8b-q8_0",
+    "glossary": "on",
     "tts": "chatterbox-q8_0"
+  },
+  "baselineOnline": {
+    "noiseReduction": "none",
+    "vad": "builtin-1120-500",
+    "normalization": "none",
+    "stt": "soniox-stt",
+    "mt": "soniox-mt",
+    "glossary": "on",
+    "tts": "inworld-tts2"
   },
   "elimination": { "keepTopN": 2 },
   "weights": {
@@ -152,6 +162,36 @@
           "model": "nemotron-3.5-asr-streaming-0.6b",
           "quant": "q4_k",
           "pathEnv": "BENCH_MODEL_NEMOTRON_Q4_K"
+        },
+        {
+          "id": "whisper-large-v3-turbo",
+          "kind": "local",
+          "engine": "whisper.cpp",
+          "model": "whisper-large-v3-turbo",
+          "quant": "f16",
+          "pathEnv": "BENCH_MODEL_WHISPER_LARGE_V3_TURBO"
+        },
+        {
+          "id": "whisper-small-q5_1",
+          "kind": "local",
+          "engine": "whisper.cpp",
+          "model": "whisper-small",
+          "quant": "q5_1",
+          "pathEnv": "BENCH_MODEL_WHISPER_SMALL"
+        },
+        {
+          "id": "soniox-stt",
+          "kind": "online",
+          "provider": "soniox",
+          "model": "soniox-stt",
+          "keyEnv": "BENCH_SONIOX_API_KEY"
+        },
+        {
+          "id": "cloudflare-whisper",
+          "kind": "online",
+          "provider": "cloudflare",
+          "model": "@cf/openai/whisper-large-v3-turbo",
+          "keyEnv": "BENCH_CLOUDFLARE_API_TOKEN"
         }
       ]
     },
@@ -186,7 +226,29 @@
           "model": "Hy-MT2-7B",
           "quant": "q8_0",
           "pathEnv": "BENCH_MODEL_HYMT2_7B_Q8_0"
+        },
+        {
+          "id": "soniox-mt",
+          "kind": "online",
+          "provider": "soniox",
+          "model": "soniox-mt",
+          "keyEnv": "BENCH_SONIOX_API_KEY"
+        },
+        {
+          "id": "openrouter",
+          "kind": "online",
+          "provider": "openrouter",
+          "model": "openrouter",
+          "keyEnv": "BENCH_OPENROUTER_API_KEY"
         }
+      ]
+    },
+    {
+      "id": "glossary",
+      "label": "Glosariusz",
+      "variants": [
+        { "id": "on", "kind": "builtin", "label": "Z glosariuszem" },
+        { "id": "off", "kind": "builtin", "label": "Bez glosariusza" }
       ]
     },
     {
@@ -216,6 +278,13 @@
           "quant": "q8_0",
           "pathEnv": "BENCH_MODEL_CHATTERBOX_Q8_0",
           "codecPathEnv": "BENCH_MODEL_CODEC_F16"
+        },
+        {
+          "id": "inworld-tts2",
+          "kind": "online",
+          "provider": "inworld",
+          "model": "inworld-tts-2",
+          "keyEnv": "BENCH_INWORLD_API_KEY"
         }
       ]
     }

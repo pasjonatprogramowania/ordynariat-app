@@ -9,12 +9,14 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { baselineForProfile, variantAllowed } from './matrix.mjs'
 import { paretoFront, pickWinner } from './pareto.mjs'
 
 const DEFAULT_WEIGHTS = { wer: 0.3, cer: 0.1, chrf: 0.15, glossary: 0.2, p95: 0.15, rtf: 0.1, cost: 0.0 }
 
-export function baselineCombo(matrix) {
-  return { ...matrix.baseline }
+/** Baza kombinacji: `baseline` dla profili lokalnych, `baselineOnline` dla online. */
+export function baselineCombo(matrix, profile = null) {
+  return baselineForProfile(matrix, profile)
 }
 
 export function comboKey(combo, profileName = '') {
@@ -34,11 +36,11 @@ function comboFileName(combo, profileName) {
  * Plan eliminacji: etapy w kolejności. Kombinacje etapu powstają dopiero
  * w trakcie przebiegu, na zwycięzcy poprzednich etapów (sekwencyjnie).
  */
-export function buildEliminationPlan(matrix) {
+export function buildEliminationPlan(matrix, profile = null) {
   return (matrix.stages ?? []).map((stage) => ({
     stageId: stage.id,
     keepTopN: matrix.elimination?.keepTopN ?? 1,
-    variants: (stage.variants ?? []).map((v) => v.id),
+    variants: (stage.variants ?? []).filter((v) => !profile || variantAllowed(v, profile)).map((v) => v.id),
   }))
 }
 
@@ -200,12 +202,12 @@ export async function runMatrix({ matrix, outDir, profileName, runCombo }) {
   mkdirSync(outDir, { recursive: true })
 
   const cache = new Map()
-  const plan = buildEliminationPlan(matrix)
+  const plan = buildEliminationPlan(matrix, profile)
   const elimination = []
   const allResults = []
   const finalistsByStage = new Map()
   // baza etapu = zwycięzcy etapów już rozegranych (kolejność ma znaczenie)
-  const base = baselineCombo(matrix)
+  const base = baselineCombo(matrix, profile)
 
   for (const step of plan) {
     const records = []
@@ -222,7 +224,7 @@ export async function runMatrix({ matrix, outDir, profileName, runCombo }) {
       .filter((r) => !kept.includes(r.combo[step.stageId]))
       .map((r) => r.combo[step.stageId])
     // jeśli nic nie przeszło ograniczeń, zostaw bazę (żeby siatka finalistów nie była pusta)
-    const keptFinal = kept.length > 0 ? kept : [matrix.baseline[step.stageId]]
+    const keptFinal = kept.length > 0 ? kept : [base[step.stageId]]
     finalistsByStage.set(step.stageId, keptFinal)
     // zwycięzca etapu jest bazą dla następnego etapu („najlepsze STT na zwycięskim przetwarzaniu”)
     base[step.stageId] = keptFinal[0]
@@ -243,7 +245,7 @@ export async function runMatrix({ matrix, outDir, profileName, runCombo }) {
   // Pełna siatka finalistów
   const entries = (matrix.stages ?? []).map((s) => ({
     key: s.id,
-    values: finalistsByStage.get(s.id) ?? [matrix.baseline[s.id]],
+    values: finalistsByStage.get(s.id) ?? [base[s.id]],
   }))
   const finalistCombos = cartesian(entries)
   const finalistResults = []

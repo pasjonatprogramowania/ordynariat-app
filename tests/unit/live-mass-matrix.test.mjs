@@ -102,6 +102,57 @@ test('profile mają wagi funkcji celu, a online-tani waży koszt', () => {
   assert.match(r.errors.join('\n'), /online-tani.*weights/)
 })
 
+test('warianty z issue: whisper.cpp, online STT/MT/TTS i wymiar glosariusza', () => {
+  const ids = (stageId) => matrix.stages.find((s) => s.id === stageId).variants.map((v) => v.id)
+  const stt = ids('stt')
+  assert.ok(stt.includes('whisper-large-v3-turbo'), 'whisper.cpp large-v3-turbo')
+  assert.ok(
+    stt.some((id) => id.startsWith('whisper-') && id !== 'whisper-large-v3-turbo'),
+    'mniejszy whisper',
+  )
+  assert.ok(stt.includes('soniox-stt'), 'online Soniox')
+  assert.ok(stt.includes('cloudflare-whisper'), 'online Cloudflare Whisper')
+  assert.ok(ids('mt').includes('soniox-mt'), 'online Soniox MT')
+  assert.ok(ids('mt').includes('openrouter'), 'online OpenRouter')
+  assert.ok(ids('tts').includes('inworld-tts2'), 'online Inworld TTS-2')
+  assert.deepEqual(ids('glossary').sort(), ['off', 'on'], 'wymiar glosariusza')
+})
+
+test('walidator: online wymaga keyEnv, profil musi mieć warianty swojego rodzaju i bazę', () => {
+  const clone = () => structuredClone(matrix)
+  // online bez keyEnv
+  const noKey = clone()
+  noKey.stages.find((s) => s.id === 'stt').variants.find((v) => v.kind === 'online').keyEnv = ''
+  let r = validateMatrix(noKey)
+  assert.equal(r.ok, false)
+  assert.match(r.errors.join('\n'), /keyEnv/)
+  // profil online bez żadnego wariantu online w etapie
+  const noOnlineTts = clone()
+  const tts = noOnlineTts.stages.find((s) => s.id === 'tts')
+  tts.variants = tts.variants.filter((v) => v.kind !== 'online')
+  r = validateMatrix(noOnlineTts)
+  assert.equal(r.ok, false)
+  assert.match(r.errors.join('\n'), /online-tani.*tts|tts.*online/)
+  // baselineOnline z lokalnym wariantem
+  const badOnlineBase = clone()
+  badOnlineBase.baselineOnline.stt = 'nemotron-q8_0'
+  r = validateMatrix(badOnlineBase)
+  assert.equal(r.ok, false)
+  assert.match(r.errors.join('\n'), /baselineOnline/)
+  // brak baselineOnline przy profilach online
+  const noOnlineBase = clone()
+  delete noOnlineBase.baselineOnline
+  r = validateMatrix(noOnlineBase)
+  assert.equal(r.ok, false)
+  assert.match(r.errors.join('\n'), /baselineOnline wymagany/)
+  // nieznany rodzaj profilu
+  const badKind = clone()
+  badKind.profiles.gpu.kind = 'mobile'
+  r = validateMatrix(badKind)
+  assert.equal(r.ok, false)
+  assert.match(r.errors.join('\n'), /kind/)
+})
+
 test('odrzuca zewnętrzny wariant bez env', () => {
   const bad = structuredClone(matrix)
   bad.stages.find((s) => s.id === 'noiseReduction').variants.find((v) => v.id === 'rnnoise').env = ''

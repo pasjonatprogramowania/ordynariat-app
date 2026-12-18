@@ -243,6 +243,56 @@ test('runMatrix: ucięty plik wyniku i niezgodne combo/profil = kombinacja liczo
   }
 })
 
+test('runMatrix: profil online bierze tylko warianty online (i odwrotnie lokalny)', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'bench-matrix-'))
+  try {
+    const m = {
+      version: 1,
+      baseline: { stt: 'local-a' },
+      baselineOnline: { stt: 'online-a' },
+      elimination: { keepTopN: 1 },
+      weights: matrix.weights,
+      stages: [
+        {
+          id: 'stt',
+          variants: [
+            { id: 'local-a', kind: 'local' },
+            { id: 'online-a', kind: 'online' },
+          ],
+        },
+      ],
+      profiles: {
+        gpu: { kind: 'local', maxE2eP95Ms: 15000 },
+        'online-tani': { kind: 'online', maxE2eP95Ms: 15000, maxCostPerHourUsd: 5 },
+      },
+    }
+    const localSeen = []
+    await runMatrix({
+      matrix: m,
+      outDir: dir,
+      profileName: 'gpu',
+      runCombo: async (combo) => {
+        localSeen.push(combo.stt)
+        return { ...good }
+      },
+    })
+    assert.deepEqual([...new Set(localSeen)], ['local-a'])
+    const onlineSeen = []
+    await runMatrix({
+      matrix: m,
+      outDir: dir,
+      profileName: 'online-tani',
+      runCombo: async (combo) => {
+        onlineSeen.push(combo.stt)
+        return { ...good }
+      },
+    })
+    assert.deepEqual([...new Set(onlineSeen)], ['online-a'])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('runMatrix: kolejny etap liczy kombinacje na zwycięzcy poprzedniego (sekwencyjnie)', async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'bench-matrix-'))
   try {

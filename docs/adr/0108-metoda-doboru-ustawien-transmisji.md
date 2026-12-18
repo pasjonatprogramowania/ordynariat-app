@@ -33,13 +33,18 @@ Etapy i warianty (minimum z #598):
 | Redukcja szumu | `none`, `rnnoise`, `deepfilternet3`, `gate-hpf` (bramka + filtr górnoprzepustowy) |
 | VAD | silnik: `silero`, `webrtc`, `builtin`; pakiet: 560 / 1120 / 2240 ms; progi ciszy/mowy |
 | Normalizacja | `none`, `lufs`, `compressor` |
-| STT | model + kwantyzacja (np. Nemotron f16/q8_0/q4_k_m) |
-| MT | model + kwantyzacja (np. Hy-MT2 1.8B Q4_K_M, 7B Q4_K_M/Q8_0) |
-| TTS | model + kwantyzacja (np. Chatterbox f16/q4_k_m) |
+| STT | model + kwantyzacja: Nemotron f16/q8_0/q4_k, whisper.cpp large-v3-turbo i small; online: Soniox, Cloudflare Whisper |
+| MT | model + kwantyzacja: Hy-MT2 1.8B/7B (Q4_K_M/Q8_0); online: Soniox MT, OpenRouter |
+| Glosariusz | z glosariuszem / bez |
+| TTS | model + kwantyzacja: Chatterbox f16/q4_k_m/q8_0; online: Inworld TTS-2 |
 | Profil sprzętu | `gpu`, `cpu`, `mac`, `online-tani`, `online-najlepszy` (limity VRAM/RAM/koszt) |
 
 `rnnoise`/`deepfilternet3` są wariantami zewnętrznymi w macierzy (wymagają binarki/modelu podanego
-env); implementacje wbudowane w Rust to wyłącznie `none`/`gate-hpf`/normalizacja (§ 4).
+env); implementacje wbudowane w Rust to wyłącznie `none`/`gate-hpf`/normalizacja (§ 4). Warianty
+modeli mają `kind`: `local` (ścieżka modelu przez env), `external` (binarka przez env) albo `online`
+(klucz API tylko przez `keyEnv`, np. `BENCH_SONIOX_API_KEY`). Profile `online-*` biorą wyłącznie
+warianty online (i wbudowane przetwarzanie), profile lokalne odwrotnie; bazą kombinacji dla online jest
+`baselineOnline`, dla lokalnych `baseline` (wymusza to walidator `matrix.mjs`).
 
 ### 2. Eliminacja etapami → siatka finalistów
 

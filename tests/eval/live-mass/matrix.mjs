@@ -8,15 +8,32 @@ import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
-const REQUIRED_STAGES = ['noiseReduction', 'vad', 'normalization', 'stt', 'mt', 'tts']
+const REQUIRED_STAGES = ['noiseReduction', 'vad', 'normalization', 'stt', 'mt', 'glossary', 'tts']
 const REQUIRED_NOISE = ['none', 'rnnoise', 'deepfilternet3', 'gate-hpf']
 const REQUIRED_VAD_ENGINES = ['silero', 'webrtc', 'builtin']
 const REQUIRED_PACKETS = [560, 1120, 2240]
 const REQUIRED_NORMALIZATION = ['none', 'lufs', 'compressor']
 const REQUIRED_PROFILES = ['gpu', 'cpu', 'mac', 'online-tani', 'online-najlepszy']
 const WEIGHT_KEYS = ['wer', 'cer', 'chrf', 'glossary', 'p95', 'rtf', 'cost']
+const VARIANT_KINDS = ['local', 'external', 'builtin', 'online']
+const PROFILE_KINDS = ['local', 'online']
 const ENV_RE = /^BENCH_[A-Z0-9_]+$/
 const SECRET_RE = /(sk-[A-Za-z0-9]{10,}|Bearer\s+[A-Za-z0-9._-]{10,})/
+
+/**
+ * Czy wariant pasuje do profilu: profil online nie bierze lokalnych modeli/binarek
+ * (`local`, `external`), profil lokalny nie bierze wariantów online. Wbudowane
+ * przetwarzanie (VAD, normalizacja, glosariusz) działa w obu.
+ */
+export function variantAllowed(variant, profile) {
+  if (profile?.kind === 'online') return variant?.kind !== 'local' && variant?.kind !== 'external'
+  return variant?.kind !== 'online'
+}
+
+/** Baza kombinacji dla profilu: lokalna `baseline`, dla online `baselineOnline`. */
+export function baselineForProfile(matrix, profile) {
+  return profile?.kind === 'online' ? { ...(matrix.baselineOnline ?? {}) } : { ...matrix.baseline }
+}
 
 function isObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -67,6 +84,17 @@ export function validateMatrix(matrix) {
       }
       push(errors, !seen.has(v.id), `etap ${stage.id}: duplikat wariantu ${v.id}`)
       seen.add(v.id)
+      push(
+        errors,
+        VARIANT_KINDS.includes(v.kind),
+        `etap ${stage.id}/${v.id}: kind musi być jednym z ${VARIANT_KINDS.join(', ')}`,
+      )
+      if (v.kind === 'online')
+        push(
+          errors,
+          typeof v.keyEnv === 'string' && ENV_RE.test(v.keyEnv),
+          `etap ${stage.id}/${v.id}: online wymaga keyEnv BENCH_*`,
+        )
       if (v.kind === 'external')
         push(
           errors,
@@ -142,6 +170,7 @@ export function validateMatrix(matrix) {
       typeof p.maxE2eP95Ms === 'number' && p.maxE2eP95Ms > 0,
       `profil ${name}: maxE2eP95Ms wymagane`,
     )
+    push(errors, PROFILE_KINDS.includes(p.kind), `profil ${name}: kind musi być local|online`)
     push(errors, isObject(p.weights), `profil ${name}: weights wymagane`)
     if (isObject(p.weights))
       for (const k of WEIGHT_KEYS)
@@ -150,6 +179,43 @@ export function validateMatrix(matrix) {
           typeof p.weights[k] === 'number' && p.weights[k] >= 0,
           `profil ${name}: weights.${k} musi być liczbą >= 0`,
         )
+  }
+
+  // Profile online biorą tylko warianty online (i odwrotnie lokalne), a baza
+  // kombinacji musi być zgodna z rodzajem profilu.
+  for (const name of REQUIRED_PROFILES) {
+    const p = profiles[name]
+    if (!isObject(p) || !PROFILE_KINDS.includes(p.kind)) continue
+    for (const stage of stages) {
+      if (!isObject(stage) || !Array.isArray(stage.variants)) continue
+      push(
+        errors,
+        stage.variants.some((v) => variantAllowed(v, p)),
+        `profil ${name}: etap ${stage.id} bez wariantu dla kind=${p.kind}`,
+      )
+    }
+    const baseline = p.kind === 'online' ? matrix.baselineOnline : matrix.baseline
+    push(
+      errors,
+      isObject(baseline),
+      p.kind === 'online' ? 'baselineOnline wymagany dla profili online' : 'baseline wymagany',
+    )
+    if (!isObject(baseline)) continue
+    for (const stage of stages) {
+      if (!isObject(stage)) continue
+      const variant = (stage.variants ?? []).find((v) => v.id === baseline[stage.id])
+      push(
+        errors,
+        variant !== undefined,
+        `${p.kind === 'online' ? 'baselineOnline' : 'baseline'}.${stage.id}: nieznany wariant ${baseline[stage.id]}`,
+      )
+      if (variant)
+        push(
+          errors,
+          variantAllowed(variant, p),
+          `${p.kind === 'online' ? 'baselineOnline' : 'baseline'}.${stage.id}: wariant ${variant.id} niedozwolony w profilu ${name} (kind=${p.kind})`,
+        )
+    }
   }
   if (isObject(profiles['online-tani']) && isObject(profiles['online-najlepszy'])) {
     push(
