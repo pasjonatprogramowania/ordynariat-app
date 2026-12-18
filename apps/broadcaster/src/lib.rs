@@ -5,6 +5,7 @@
 
 pub mod chunking;
 pub mod clock;
+pub mod models;
 pub mod pipeline;
 pub mod preprocess;
 pub mod queue;
