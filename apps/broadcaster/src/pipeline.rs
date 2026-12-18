@@ -5,6 +5,7 @@
 
 use crate::chunking::{FRAME_SAMPLES, Vad};
 use crate::clock::{Clock, SystemClock};
+use crate::preprocess::Preprocessor;
 use crate::queue::DropOldestQueue;
 use crate::sink::{Sink, SinkError};
 use std::time::Duration;
@@ -141,6 +142,7 @@ pub struct Pipeline<S: Sink> {
     pending: Vec<f32>,
     stats: Stats,
     clock: Box<dyn Clock>,
+    preprocessor: Option<Box<dyn Preprocessor + Send>>,
 }
 
 impl<S: Sink> Pipeline<S> {
@@ -161,6 +163,7 @@ impl<S: Sink> Pipeline<S> {
             pending: Vec::with_capacity(FRAME_SAMPLES),
             stats: Stats::default(),
             clock: Box::new(SystemClock::new()),
+            preprocessor: None,
         }
     }
 
@@ -170,12 +173,21 @@ impl<S: Sink> Pipeline<S> {
         self
     }
 
+    /// Włącza wstępne przetwarzanie audio (przed VAD). Domyślnie brak.
+    pub fn with_preprocessor(mut self, preprocessor: Box<dyn Preprocessor + Send>) -> Self {
+        self.preprocessor = Some(preprocessor);
+        self
+    }
+
     /// Przyjmuje dowolnie długi fragment wejścia (16 kHz mono) i tnie go na ramki VAD.
     pub fn push_audio(&mut self, samples: &[f32]) {
         self.pending.extend_from_slice(samples);
         let full = self.pending.len() / FRAME_SAMPLES * FRAME_SAMPLES;
-        let frames: Vec<f32> = self.pending.drain(..full).collect();
-        for frame in frames.chunks(FRAME_SAMPLES) {
+        let mut frames: Vec<f32> = self.pending.drain(..full).collect();
+        for frame in frames.chunks_mut(FRAME_SAMPLES) {
+            if let Some(p) = &mut self.preprocessor {
+                p.process(frame);
+            }
             for segment in self.vad.push_frame(frame) {
                 self.enqueue(segment);
             }
@@ -185,7 +197,10 @@ impl<S: Sink> Pipeline<S> {
     /// Koniec wejścia (stop): resztka ramki i trwający segment trafiają do kolejki.
     pub fn finish_input(&mut self) {
         if !self.pending.is_empty() {
-            let rest = std::mem::take(&mut self.pending);
+            let mut rest = std::mem::take(&mut self.pending);
+            if let Some(p) = &mut self.preprocessor {
+                p.process(&mut rest);
+            }
             for segment in self.vad.push_frame(&rest) {
                 self.enqueue(segment);
             }
@@ -504,5 +519,28 @@ mod tests {
         assert_eq!(p.queued(), 0);
         p.finish_input();
         assert_eq!(p.queued(), 1);
+    }
+
+    struct ZeroPreprocessor;
+    impl crate::preprocess::Preprocessor for ZeroPreprocessor {
+        fn process(&mut self, samples: &mut [f32]) {
+            for s in samples.iter_mut() {
+                *s = 0.0;
+            }
+        }
+    }
+
+    #[test]
+    fn preprocessor_runs_before_vad_and_is_optional() {
+        // Domyślnie brak preprocesora: mowa przechodzi.
+        let mut plain = pipeline(engines(Mode::Local), 4);
+        plain.push_audio(&utterance());
+        assert_eq!(plain.queued(), 1);
+
+        // Z preprocesorem wyciszającym: VAD nie widzi mowy.
+        let mut filtered =
+            pipeline(engines(Mode::Local), 4).with_preprocessor(Box::new(ZeroPreprocessor));
+        filtered.push_audio(&utterance());
+        assert_eq!(filtered.queued(), 0);
     }
 }
