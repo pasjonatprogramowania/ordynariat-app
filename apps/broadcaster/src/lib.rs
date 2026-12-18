@@ -4,6 +4,7 @@
 //! a testy używają atrap.
 
 pub mod chunking;
+pub mod models;
 pub mod pipeline;
 pub mod queue;
 pub mod session;
