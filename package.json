@@ -55,7 +55,7 @@
     "erd": "node scripts/gen-erd.mjs",
     "erd:check": "node scripts/gen-erd.mjs --check",
     "changelog": "node scripts/changelog.mjs",
-    "bench:live-mass": "node tests/eval/live-mass/local.mjs && node tests/eval/live-mass/report.mjs",
+    "bench:live-mass": "node tests/eval/live-mass/local.mjs && node tests/eval/live-mass/report.mjs && node tests/eval/live-mass/check-thresholds.mjs",
     "content:validate": "node scripts/content-validate.mjs",
     "content:build": "node scripts/content-build.mjs",
     "content:import": "node scripts/content-import.mjs",
