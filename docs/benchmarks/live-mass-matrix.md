@@ -8,6 +8,7 @@
 
 Dobór dwuetapowy (ADR-0108): eliminacja per etap → pełna siatka finalistów → front Pareto.
 Definicja wariantów: `tests/eval/live-mass/matrix.json`. Runner: `tests/eval/live-mass/matrix-runner.mjs`.
+Profile: `gpu`, `cpu`, `mac`, `online-tani`, `online-najlepszy`.
 
 ## Ograniczenia (twarde)
 
