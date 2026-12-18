@@ -11,15 +11,15 @@
 import { readFileSync } from 'node:fs'
 import { request as httpRequest, type ClientRequest } from 'node:http'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { apiLogin, uniqueEmail, type TestSession } from './helpers/auth'
 
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? ''
 const ICECAST_URL = process.env.E2E_ICECAST_URL ?? ''
-const ICECAST_SOURCE_PASSWORD = process.env.E2E_ICECAST_SOURCE_PASSWORD ?? 'e2e-source-not-a-secret'
 const ICE_CAST_SKIP = 'stos bez Icecasta: ustaw E2E_ICECAST_URL (docker-compose.e2e.yml)'
 
-const FIXTURE = join(__dirname, 'fixtures', 'live-mass-silence.mp3')
+const FIXTURE = fileURLToPath(new URL('./fixtures/live-mass-silence.mp3', import.meta.url))
 /** Plik ma 10 s; wysyłamy 1/10 na sekundę, żeby Icecast dostał strumień w czasie rzeczywistym. */
 const FIXTURE_SECONDS = 10
 
@@ -56,6 +56,9 @@ const startSource = async (token: string): Promise<Source> => {
     req.write(fixture.subarray(offset, end))
     offset = end >= fixture.length ? 0 : end
   }, 1000)
+  // Bez chunked: Icecast przepisuje ramki chunked źródła do strumienia słuchaczy
+  // i MP3 się psuje (odtwarzacz nie rusza). Strumień żyje do zamknięcia połączenia.
+  req.useChunkedEncodingByDefault = false
   req.flushHeaders()
 
   return {
@@ -168,6 +171,7 @@ test.describe('Msza na żywo — odtwarzanie z Icecasta', () => {
   test('zalogowany słyszy transmisję: bilet, strumień za Caddy i rosnący readyState', async ({
     page,
     request,
+    browserName,
   }) => {
     test.setTimeout(120_000)
     const admin = await apiLogin(request, ADMIN_EMAIL)
@@ -183,11 +187,17 @@ test.describe('Msza na żywo — odtwarzanie z Icecasta', () => {
       const ticketResponse = page.waitForResponse(
         (r) => r.url().includes('/api/ordynariat/live-mass/ticket') && r.status() === 200,
       )
-      const streamResponse = page.waitForResponse((r) => r.url().includes('/live/msza.mp3'))
+      // WebKit nie pokazuje w Playwright żądań wysyłanych przez silnik mediów,
+      // więc status strumienia sprawdzamy tylko na Chromium; odtwarzanie
+      // dowodzą readyState i stan UI (działają w obu).
+      const streamResponse =
+        browserName === 'chromium' ? page.waitForResponse((r) => r.url().includes('/live/msza.mp3')) : null
       await page.getByTestId('live-mass-listen').click()
       await ticketResponse
-      const stream = await streamResponse
-      expect(stream.status()).toBe(200)
+      if (streamResponse) {
+        const stream = await streamResponse
+        expect(stream.status()).toBe(200)
+      }
 
       await expect
         .poll(async () => (await audioState(page))?.src ?? '', { timeout: 20_000 })
@@ -196,7 +206,10 @@ test.describe('Msza na żywo — odtwarzanie z Icecasta', () => {
       await expect
         .poll(async () => (await audioState(page))?.readyState ?? 0, { timeout: 30_000 })
         .toBeGreaterThanOrEqual(2)
-      await expect(page.getByText('Dźwięk gra także przy wygaszonym ekranie')).toBeVisible()
+      // WebKit zgłasza `playing` dopiero po większym zapasie danych niż Chromium.
+      await expect(page.getByText('Dźwięk gra także przy wygaszonym ekranie')).toBeVisible({
+        timeout: 30_000,
+      })
       await expect(page.getByTestId('live-mass-listen')).toContainText('Zatrzymaj')
 
       await page.getByTestId('live-mass-listen').click()
@@ -294,9 +307,71 @@ test.describe('Msza na żywo — flaga grupy', () => {
     expect(ticket.status()).toBe(403)
 
     await seedPilgrimSession(page, pilgrim, pilgrimage.id)
+    // Pasek dolny pokazuje się w układzie mobilnym (99% ruchu to telefony, § 14).
+    await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/plan')
     await expect(page.getByTestId('bottom-nav')).toBeVisible()
     await page.goto('/msza')
     await expect(page).toHaveURL(/\/plan$/)
   })
+})
+
+test.describe('Audyt mobile /msza (AGENTS § 14)', () => {
+  for (const viewport of [
+    { width: 360, height: 640 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`${viewport.width}×${viewport.height}, tryb ciemny: bez poziomego scrolla i celów < 44 px`, async ({
+      page,
+      request,
+      browserName,
+    }) => {
+      test.skip(browserName !== 'chromium', 'audyt mierzony na Chromium; zrzuty w raporcie')
+      await page.setViewportSize(viewport)
+      const pilgrim = await apiLogin(request, uniqueEmail('e2e-msza-mobile'))
+      await seedPilgrimSession(page, pilgrim)
+      await page.addInitScript(() =>
+        localStorage.setItem(
+          'ordynariat:prefs',
+          JSON.stringify({ dark: true, fontScale: 100, locale: 'pl' }),
+        ),
+      )
+      await page.goto('/msza')
+      await expect(page.getByTestId('live-mass-listen')).toBeVisible()
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+
+      const metrics = await page.evaluate(() => {
+        const targets = [
+          ...document.querySelectorAll<HTMLElement>(
+            '.utd-live button, .utd-live [role="slider"], .utd-live a, .utd-live input',
+          ),
+        ]
+        return {
+          scrollWidth: document.documentElement.scrollWidth,
+          clientWidth: document.documentElement.clientWidth,
+          smallTargets: targets
+            .map((el) => {
+              const rect = el.getBoundingClientRect()
+              return {
+                name: el.getAttribute('data-testid') ?? el.getAttribute('aria-label') ?? el.className,
+                width: Math.round(rect.width),
+                height: Math.round(rect.height),
+              }
+            })
+            .filter((t) => t.width < 44 || t.height < 44),
+        }
+      })
+      expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth)
+      expect(metrics.smallTargets).toEqual([])
+
+      // Zrzuty tylko do katalogu raportu poza repo (E2E_AUDIT_DIR) — PNG nie trafia do gita.
+      const auditDir = process.env.E2E_AUDIT_DIR
+      if (auditDir) {
+        await page.screenshot({
+          path: join(auditDir, `msza-${viewport.width}x${viewport.height}-dark.png`),
+          fullPage: true,
+        })
+      }
+    })
+  }
 })
