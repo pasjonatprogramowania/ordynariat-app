@@ -4,9 +4,10 @@
 //! sidecar) i chmurową. Zmiana trybu działa od następnej wypowiedzi, bez restartu potoku.
 
 use crate::chunking::{FRAME_SAMPLES, Vad};
+use crate::clock::{Clock, SystemClock};
 use crate::queue::DropOldestQueue;
 use crate::sink::{Sink, SinkError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// Błąd silnika STT / MT / TTS.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,6 +93,12 @@ pub struct Utterance {
     pub translated_text: String,
     /// Liczba próbek wysłanych do wyjścia.
     pub samples: usize,
+    /// Czas STT (od zdjęcia z kolejki do końca transkrypcji).
+    pub stt_time: Duration,
+    /// Czas tłumaczenia (MT).
+    pub mt_time: Duration,
+    /// Czas syntezy mowy (TTS).
+    pub tts_time: Duration,
     /// Czas przetwarzania (od zdjęcia z kolejki do wysłania).
     pub latency: Duration,
 }
@@ -133,6 +140,7 @@ pub struct Pipeline<S: Sink> {
     languages: Languages,
     pending: Vec<f32>,
     stats: Stats,
+    clock: Box<dyn Clock>,
 }
 
 impl<S: Sink> Pipeline<S> {
@@ -152,7 +160,14 @@ impl<S: Sink> Pipeline<S> {
             languages,
             pending: Vec::with_capacity(FRAME_SAMPLES),
             stats: Stats::default(),
+            clock: Box::new(SystemClock::new()),
         }
+    }
+
+    /// Podmienia zegar pomiaru czasu (testy deterministyczne).
+    pub fn with_clock(mut self, clock: Box<dyn Clock>) -> Self {
+        self.clock = clock;
+        self
     }
 
     /// Przyjmuje dowolnie długi fragment wejścia (16 kHz mono) i tnie go na ramki VAD.
@@ -216,24 +231,36 @@ impl<S: Sink> Pipeline<S> {
         let Some(segment) = self.queue.pop() else {
             return Step::Idle;
         };
-        let started = Instant::now();
+        let started = self.clock.now();
         let Languages { source, target } = &self.languages;
-        let result = self
-            .engines
-            .stt
-            .transcribe(&segment, source)
-            .and_then(|text| {
-                let text = text.trim().to_owned();
-                if text.is_empty() {
-                    return Ok(None);
-                }
-                let translated = self.engines.translator.translate(&text, source, target)?;
-                let audio = self.engines.tts.synthesize(&translated, target)?;
-                Ok(Some((text, translated, audio)))
-            });
-        let (source_text, translated_text, audio) = match result {
-            Ok(Some(done)) => done,
-            Ok(None) => return Step::Silent,
+        let stt_start = self.clock.now();
+        let transcribe = self.engines.stt.transcribe(&segment, source);
+        let stt_end = self.clock.now();
+        let text = match transcribe {
+            Ok(text) => text.trim().to_owned(),
+            Err(error) => {
+                self.stats.failed += 1;
+                return Step::Skipped(error);
+            }
+        };
+        if text.is_empty() {
+            return Step::Silent;
+        }
+        let mt_start = self.clock.now();
+        let translate = self.engines.translator.translate(&text, source, target);
+        let mt_end = self.clock.now();
+        let translated_text = match translate {
+            Ok(translated) => translated,
+            Err(error) => {
+                self.stats.failed += 1;
+                return Step::Skipped(error);
+            }
+        };
+        let tts_start = self.clock.now();
+        let synthesize = self.engines.tts.synthesize(&translated_text, target);
+        let tts_end = self.clock.now();
+        let audio = match synthesize {
+            Ok(audio) => audio,
             Err(error) => {
                 self.stats.failed += 1;
                 return Step::Skipped(error);
@@ -247,10 +274,13 @@ impl<S: Sink> Pipeline<S> {
         Step::Sent(Utterance {
             seq: self.stats.sent,
             mode: self.engines.mode,
-            source_text,
+            source_text: text,
             translated_text,
             samples: audio.len(),
-            latency: started.elapsed(),
+            stt_time: stt_end - stt_start,
+            mt_time: mt_end - mt_start,
+            tts_time: tts_end - tts_start,
+            latency: self.clock.now() - started,
         })
     }
 

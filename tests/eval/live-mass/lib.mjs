@@ -47,6 +47,94 @@ export function percentile(values, p) {
   return sorted[Math.min(sorted.length, Math.max(1, rank)) - 1]
 }
 
+/** Opóźnienie p50/p95/max (null dla pustej listy). */
+export function percentileStats(values) {
+  if (values.length === 0) return { p50: null, p95: null, max: null }
+  return {
+    p50: percentile(values, 50),
+    p95: percentile(values, 95),
+    max: Math.max(...values),
+  }
+}
+
+/** Real-Time Factor: czas przetwarzania (ms) / czas dźwięku (s). */
+export function realTimeFactor(processingMs, audioSec) {
+  if (!(audioSec > 0)) return null
+  return processingMs / 1000 / audioSec
+}
+
+function escapeRe(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function hasTermBoundary(text, term) {
+  const lower = text.toLowerCase().normalize('NFC')
+  const t = term.toLowerCase().normalize('NFC')
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(t)}(?![\\p{L}\\p{N}])`, 'u').test(lower)
+}
+
+function stemPrefixLen(word) {
+  const len = [...word].length
+  return len > 6 ? Math.max(5, len - 3) : Math.max(4, len - 3)
+}
+
+function wordStemMatch(a, b) {
+  if (a === b) return true
+  const n = Math.max(stemPrefixLen(a), stemPrefixLen(b))
+  const aa = [...a]
+  const bb = [...b]
+  if (aa.length < n || bb.length < n) return false
+  for (let i = 0; i < n; i += 1) {
+    if (aa[i] !== bb[i]) return false
+  }
+  return true
+}
+
+function hasTargetStem(translation, target) {
+  const trWords =
+    translation
+      .toLowerCase()
+      .normalize('NFC')
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  const tWords =
+    target
+      .toLowerCase()
+      .normalize('NFC')
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  if (tWords.length === 0) return false
+  // Słowa celu muszą stać obok siebie (bez przerwy; sąsiednia sekwencja).
+  for (let start = 0; start < trWords.length; start += 1) {
+    if (!wordStemMatch(trWords[start], tWords[0])) continue
+    let prev = start
+    let ok = true
+    for (let ti = 1; ti < tWords.length; ti += 1) {
+      const next = prev + 1
+      if (next >= trWords.length || !wordStemMatch(trWords[next], tWords[ti])) {
+        ok = false
+        break
+      }
+      prev = next
+    }
+    if (ok) return true
+  }
+  return false
+}
+
+/**
+ * Trafność glosariusza: odsetek haseł obecnych w tekście źródłowym, których polskie
+ * tłumaczenie z glosariusza występuje w tłumaczeniu (bez wielkości liter).
+ * Źródło: dopasowanie na granicach słów (Unicode). Tłumaczenie: słowa celu obok siebie
+ * (sąsiednia sekwencja), porównane po prefiksie rdzenia (max(5, len-3) dla słów
+ * dłuższych niż 6 znaków, inaczej max(4, len-3)), żeby złapać polską odmianę.
+ * Zwraca `null`, gdy źródło nie zawiera żadnego hasła.
+ */
+export function glossaryAccuracy(source, translation, lang, glossary = GLOSSARY) {
+  const entries = Object.entries(glossary[lang] ?? {}).filter(([term]) => hasTermBoundary(source, term))
+  if (entries.length === 0) return null
+  const matched = entries.filter(([, target]) => hasTargetStem(translation, target))
+  return matched.length / entries.length
+}
+
 /** Odczyt WAV PCM16 mono (nagłówek RIFF z dowolnymi chunkami przed `data`). */
 export function readWavPcm16(buffer) {
   let offset = 12
