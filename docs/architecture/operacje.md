@@ -120,14 +120,16 @@ niezgodnego z kontenerami.
 | 7 | głęboki link `/spiewnik/barka` | `200` (fallback SPA działa) |
 | 8 | `GET /_/` | `404` (panel diagnostyczny zablokowany) |
 | 9 | `GET /live/msza.mp3` bez biletu — **tylko przy `SMOKE_LIVE_MASS=1`** | `401`/`403` — Icecast żyje i odrzuca (ADR-0105). `502`/`404` znaczy, że usługa `icecast` nie działa albo Caddy nie ma trasy |
-| 10 | `GET /api/ordynariat/live-mass/status` — **tylko przy `SMOKE_LIVE_MASS=1`** | `200`, treść z `live`, bez biletu w treści. Status 200 nie dowodzi, że API widzi Icecasta — hook łapie błędy połączenia i zwraca `live:false`; sprawdzany jest kształt odpowiedzi. `404` = starszy obraz bez transmisji (np. po rollbacku) → krok pomijany |
+| 10 | `GET /api/ordynariat/live-mass/status` — **tylko przy `SMOKE_LIVE_MASS=1`** | `200`, treść z `live`, bez biletu w treści. Status 200 nie dowodzi, że API widzi Icecasta — hook łapie błędy połączenia i zwraca `live:false`; sprawdzany jest kształt odpowiedzi. `404` = brak trasy / zły deploy → FAIL |
 | 11 | `POST /api/ordynariat/live-mass/icecast/source-auth` ze złym tokenem — **tylko przy `SMOKE_LIVE_MASS=1`** | `403` i **brak** nagłówka `icecast-auth-user: 1` |
 
 Jeśli którykolwiek punkt zawiedzie - wdrożenie jest nieudane. Skrypt:
 `bash infra/scripts/smoke.sh http://localhost:8080` (adres z `BASE_URL`).
 Kroki 9–11 transmisji mszy wymagają jawnego `SMOKE_LIVE_MASS=1` (serwer
 z Icecastem); bez flagi są wypisywane jako `SKIP` i nie liczą się jako FAIL,
-żeby wdrożenie ani rollback na serwerze bez transmisji nie padało.
+żeby wdrożenie ani rollback na serwerze bez transmisji nie padało. Przy jawnej
+fladze nie ma wyjątku na `404` endpointu statusu: brak trasy znaczy zły deploy
+i kończy smoke test kodem FAIL.
 
 Produkcja używa trybu **read-only**: `SMOKE_OTP` domyślnie `0`, więc żądanie
 OTP jest pomijane i awaria SMTP nie cofa zdrowego wdrożenia. Staging ustawia
@@ -303,8 +305,9 @@ sami (do 5 prób co 3 s). Nie restartuj Icecasta w trakcie mszy.
 **Lista kontrolna przed mszą** (5 minut wcześniej):
 
 1. `SMOKE_LIVE_MASS=1 bash infra/scripts/smoke.sh https://<domena>` — zielony,
-   w tym kroki 9–11 (Icecast żyje, strumień bez biletu odrzucony, `source-auth`
-   odrzuca zły token).
+   w tym kroki 9–11 wymagane jako trzy linie `PASS` (Icecast żyje, strumień bez
+   biletu odrzucony, `source-auth` odrzuca zły token); jakikolwiek `SKIP` albo
+   `FAIL` w tych krokach blokuje transmisję.
 2. Aplikacja nadawcy łączy się z Icecastem i widać „Na żywo” na `/msza`
    w aplikacji pielgrzyma.
 3. Testowe odsłuchanie na telefonie z sieci komórkowej (nie tylko Wi-Fi):

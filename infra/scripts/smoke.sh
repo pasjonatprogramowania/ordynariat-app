@@ -155,14 +155,7 @@ skip_live_mass() {
 if [ "$SMOKE_LIVE_MASS" != "1" ]; then
   skip_live_mass "SMOKE_LIVE_MASS!=1"
 else
-  # Starszy obraz (rollback) nie ma endpointu statusu: 404 znaczy „ta wersja
-  # nie ma transmisji", a nie „wdrożenie nieudane".
-  PROBE_CODE=$(auth_curl -s --max-time 10 -o /dev/null -w '%{http_code}' \
-    "${BASE_URL}/api/ordynariat/live-mass/status") || PROBE_CODE="curl_error:$?"
-  if [ "$PROBE_CODE" = "404" ]; then
-    skip_live_mass "endpoint statusu HTTP 404 - obraz bez transmisji mszy (np. po rollbacku)"
-  else
-    # 9. Icecast żyje i nie wpuszcza bez biletu.
+  # 9. Icecast żyje i nie wpuszcza bez biletu.
     # Caddy proxuje /live/msza.mp3 do Icecasta; 401/403 to poprawna odpowiedź
     # (Icecast pyta API przez listener_add i dostaje odmowę). 502/404 znaczy,
     # że usługa icecast nie działa albo Caddy nie ma trasy - wdrożenie nieudane.
@@ -223,7 +216,6 @@ else
       echo "Podsumowanie: ${PASS_COUNT} kroków PASS, 1 krok FAIL (source-auth)." >&2
       exit 1
     fi
-  fi
 fi
 
 echo "Podsumowanie: ${PASS_COUNT} kroków PASS, 0 FAIL. Smoke test zielony."
