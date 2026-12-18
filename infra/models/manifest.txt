@@ -49,3 +49,9 @@ llamaindex/OCRia-nano-1 det.meta.json v1.0.0
 llamaindex/OCRia-nano-1 router.onnx v1.0.0
 llamaindex/OCRia-nano-1 rec_latin.onnx v1.0.0
 llamaindex/OCRia-nano-1 rec_latin.charset.json v1.0.0
+
+# Nadawca transmisji (ADR-0106), Q8_0. Rewizje przypięte do commitów HF, SHA-256 i rozmiary w apps/broadcaster/src/models.rs.
+cstr/nemotron-3.5-asr-streaming-0.6b-GGUF nemotron-3.5-asr-streaming-0.6b-q8_0.gguf 7b663a85f616d612dc52e07fe804c1557fd7bcf5
+tencent/Hy-MT2-1.8B-GGUF Hy-MT2-1.8B-Q8_0.gguf 6c541cd9ceb0f6ae60efb2c29fb597a498203db1
+BricksDisplay/Chatterbox-Multilingual-TTS-GGUF chatterbox-mtl-q8_0.gguf fe6b7d973a511d869b2a11ccd1d06d3d2483f0b3
+BricksDisplay/Chatterbox-Multilingual-TTS-GGUF codec-q8_0.gguf fe6b7d973a511d869b2a11ccd1d06d3d2483f0b3
