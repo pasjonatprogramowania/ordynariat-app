@@ -265,7 +265,8 @@ impl<S: Sink> VoicePipeline<S> {
                 Some(processor) => processor.filter(sample),
                 None => sample,
             };
-            self.pending.push(filtered);
+            // Mute działa per próbka, żeby granica paczki nie przeciekała mowy.
+            self.pending.push(if self.muted { 0.0 } else { filtered });
             if self.pending.len() >= self.chunk_samples {
                 self.emit_chunk();
             }
@@ -277,9 +278,6 @@ impl<S: Sink> VoicePipeline<S> {
             std::mem::replace(&mut self.pending, Vec::with_capacity(self.chunk_samples));
         if let Some(processor) = &self.processing {
             processor.process_chunk(&mut chunk);
-        }
-        if self.muted {
-            chunk.fill(0.0);
         }
         if self.sink.send(&chunk).is_ok() {
             self.stats.sent_samples += chunk.len() as u64;
@@ -346,6 +344,24 @@ mod tests {
         assert_eq!(chunks[1], vec![0.0; 3200]);
         assert_eq!(chunks[2], input);
         assert_eq!(voice.stats().sent_samples, 9600);
+    }
+
+    #[test]
+    fn mute_applies_per_sample_across_chunk_boundaries() {
+        let slot = BroadcastSlot::new();
+        let mut voice =
+            VoicePipeline::start(&slot, MemorySink::default(), VoiceConfig::default()).unwrap();
+        let input: Vec<f32> = (0..3200).map(|i| (i % 101) as f32 / 100.0 - 0.5).collect();
+        voice.push(&input[..1000]);
+        voice.mute();
+        voice.push(&input[1000..2000]);
+        voice.unmute();
+        voice.push(&input[2000..]);
+        let out = flatten(&voice.sink().chunks);
+        assert_eq!(out.len(), 3200);
+        assert_eq!(&out[..1000], &input[..1000]);
+        assert!(out[1000..2000].iter().all(|&s| s == 0.0), "mute per próbka");
+        assert_eq!(&out[2000..], &input[2000..]);
     }
 
     #[test]
