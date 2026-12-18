@@ -126,6 +126,8 @@ struct Processor {
     gain: Option<f32>,
     /// Pozostałe paczki podtrzymania bramki po ostatniej mowie.
     hold: u32,
+    /// Liczba próbek rampy otwarcia bramki (~10 ms); zwolnienie trwa całą paczkę.
+    attack_samples: usize,
 }
 
 impl Processor {
@@ -142,6 +144,7 @@ impl Processor {
             prev_output: 0.0,
             gain: None,
             hold: 0,
+            attack_samples: (sample_rate as usize / 100).max(1),
         }
     }
 
@@ -173,7 +176,17 @@ impl Processor {
         // Liniowe przejście wzmocnienia w obrębie paczki: brak skoków na granicach.
         let len = chunk.len() as f32;
         match self.gain {
-            Some(prev) if prev != target => {
+            Some(prev) if prev < target => {
+                // Atak: rampa ~10 ms, potem pełne wzmocnienie, żeby nie uciąć pierwszej sylaby.
+                let attack = self.attack_samples.min(chunk.len());
+                for (i, sample) in chunk.iter_mut().take(attack).enumerate() {
+                    *sample *= prev + (target - prev) * (i as f32 + 1.0) / attack as f32;
+                }
+                for sample in &mut chunk[attack..] {
+                    *sample *= target;
+                }
+            }
+            Some(prev) if prev > target => {
                 for (i, sample) in chunk.iter_mut().enumerate() {
                     *sample *= prev + (target - prev) * (i as f32 + 1.0) / len;
                 }
@@ -599,6 +612,29 @@ mod tests {
             "kolejna paczka wygasa"
         );
         assert_eq!(voice.sink().chunks[3], vec![0.0; 3200]);
+    }
+
+    #[test]
+    fn gate_attack_reaches_full_gain_within_ten_ms() {
+        let processing = Processing {
+            high_pass_hz: 0.0,
+            gate_threshold_dbfs: -30.0,
+            target_peak: None,
+        };
+        let config = VoiceConfig {
+            processing: Some(processing),
+            ..VoiceConfig::default()
+        };
+        let slot = BroadcastSlot::new();
+        let mut voice = VoicePipeline::start(&slot, MemorySink::default(), config).unwrap();
+        voice.push(&sine(1000.0, 0.001, 3200));
+        let speech = sine(1000.0, 0.5, 3200);
+        voice.push(&speech);
+        let attack = 160; // 10 ms przy 16 kHz
+        let out = &voice.sink().chunks[1];
+        for i in attack..speech.len() {
+            assert_eq!(out[i], speech[i], "po ataku pełne wzmocnienie (i={i})");
+        }
     }
 
     #[test]
