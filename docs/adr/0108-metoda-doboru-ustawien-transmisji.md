@@ -85,7 +85,8 @@ nadal muszą mieć RTF < 1.0.
 Wagi `w.*` są w macierzy (jawne, wersjonowane). Metryki brakujące (`null`/`undefined`) oraz
 niefinitne (`NaN`, `Infinity`) nie dają „darmowej” wygranej: przy skończonym limicie profilu są
 naruszeniem twardego ograniczenia (brak dowodu = nie przechodzi), a w rankingu liczą się gorzej niż
-limit — p95 = `2 × maxE2eP95Ms`, RTF = `2.0`, koszt = `maxCostPerHourUsd` profilu. Spójnie z frontem
+limit — p95 = `2 × maxE2eP95Ms`, RTF = `2.0`, koszt = `2 × maxCostPerHourUsd`
+(przy limicie 0 stała kara 1). Spójnie z frontem
 Pareto (`pareto.mjs`), gdzie brak kosztu/p95 to `+Infinity`.
 
 **Front Pareto** (`pareto.mjs`): zbiór kombinacji niezdominowanych w przestrzeni

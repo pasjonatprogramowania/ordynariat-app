@@ -132,12 +132,17 @@ test('scoreCombo: brak metryki gorszy niż limit (p95 = 2x limit, RTF = 2, koszt
   assert.ok(
     scoreCombo({ ...good, asrRtf: null }, w, limits) > scoreCombo({ ...good, asrRtf: 1.0 }, w, limits),
   )
-  // koszt brakujący = maksymalny koszt profilu (nie darmowa wygrana)
+  // koszt brakujący = gorszy niż limit (2x limit; przy limicie 0 stała kara)
   const online = { maxE2eP95Ms: 15000, maxCostPerHourUsd: 5 }
   const wCost = { ...w, cost: 0.5 }
-  assert.equal(
-    scoreCombo({ ...good, costPerHourUsd: null }, wCost, online),
-    scoreCombo({ ...good, costPerHourUsd: 5 }, wCost, online),
+  assert.ok(
+    scoreCombo({ ...good, costPerHourUsd: null }, wCost, online) >
+      scoreCombo({ ...good, costPerHourUsd: 5 }, wCost, online),
+  )
+  const free = { maxE2eP95Ms: 15000, maxCostPerHourUsd: 0 }
+  assert.ok(
+    scoreCombo({ ...good, costPerHourUsd: undefined }, wCost, free) >
+      scoreCombo({ ...good, costPerHourUsd: 0 }, wCost, free),
   )
 })
 

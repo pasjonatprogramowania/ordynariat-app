@@ -104,7 +104,8 @@ export function scoreCombo(metrics, weights = DEFAULT_WEIGHTS, limits = {}) {
   const p95 = num(metrics.p95E2eMs, p95Ref * 2) / p95Ref
   const rtf = Math.max(num(metrics.asrRtf, 2), num(metrics.mtRtf, 2), num(metrics.ttsRtf, 2))
   const costRef = Number.isFinite(limits.maxCostPerHourUsd) ? limits.maxCostPerHourUsd : 0
-  const cost = num(metrics.costPerHourUsd, costRef)
+  // brak kosztu = gorzej niż limit (jak p95): 2x limit, a przy limicie 0 stała kara
+  const cost = num(metrics.costPerHourUsd, costRef > 0 ? costRef * 2 : 1)
   return (
     w.wer * wer +
     w.cer * cer +
