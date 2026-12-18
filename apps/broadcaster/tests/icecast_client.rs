@@ -1,7 +1,7 @@
 //! Klient źródła Icecasta na lokalnym serwerze testowym (bez zewnętrznych usług):
 //! nagłówki `PUT`, token nadawcy jako hasło, odrzucenie drugiej transmisji.
 
-use broadcaster::sink::{IcecastClient, IcecastTarget, SinkError, base64};
+use broadcaster::sink::{IcecastClient, IcecastTarget, SinkError, StreamMode, base64};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
@@ -72,6 +72,7 @@ fn target(addr: &str, token: &str) -> IcecastTarget {
         path: "/live/msza.mp3".into(),
         token: token.to_owned(),
         content_type: "audio/mpeg".into(),
+        mode: StreamMode::Voice,
     }
 }
 
@@ -87,6 +88,7 @@ fn source_put_sends_token_and_stream_bytes() {
     assert_eq!(headers[0], "PUT /live/msza.mp3 HTTP/1.1");
     assert!(headers.contains(&"Content-Type: audio/mpeg".to_owned()));
     assert!(headers.contains(&"Ice-Public: 0".to_owned()));
+    assert!(headers.contains(&"Ice-Genre: voice".to_owned()));
     assert_eq!(body, b"frame-1frame-2");
 }
 

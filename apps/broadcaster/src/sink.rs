@@ -58,6 +58,25 @@ impl Sink for MemorySink {
     }
 }
 
+/// Tryb strumienia ogłaszany w nagłówku Icecasta `Ice-Genre` (ADR-0107).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StreamMode {
+    /// Żywy tłumacz (mikrofon bez STT/MT/TTS).
+    Voice,
+    /// Tłumaczenie maszynowe (lokalne albo online).
+    Machine,
+}
+
+impl StreamMode {
+    /// Wartość nagłówka i pole `mode` w statusie dla słuchaczy.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Voice => "voice",
+            Self::Machine => "machine",
+        }
+    }
+}
+
 /// Parametry połączenia ze źródłem Icecasta.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IcecastTarget {
@@ -69,6 +88,8 @@ pub struct IcecastTarget {
     pub token: String,
     /// Typ treści, np. `audio/mpeg`.
     pub content_type: String,
+    /// Tryb transmisji widoczny dla słuchaczy w statusie.
+    pub mode: StreamMode,
 }
 
 /// Połączenie źródła z Icecastem (HTTP `PUT`, Icecast ≥ 2.4).
@@ -110,11 +131,12 @@ impl IcecastClient {
         stream.set_read_timeout(Some(timeout))?;
         stream.set_write_timeout(Some(timeout))?;
         let auth = base64(format!("source:{}", target.token).as_bytes());
+        let genre = target.mode.as_str();
         write!(
             stream,
             "PUT {path} HTTP/1.1\r\nHost: {host}\r\nAuthorization: Basic {auth}\r\n\
              Content-Type: {ct}\r\nIce-Public: 0\r\nIce-Name: Msza na zywo\r\n\
-             Expect: 100-continue\r\n\r\n",
+             Ice-Genre: {genre}\r\nExpect: 100-continue\r\n\r\n",
             path = target.path,
             host = target.addr,
             ct = target.content_type,

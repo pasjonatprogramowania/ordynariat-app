@@ -6,15 +6,16 @@ Aplikacja organizatora na Windows, Linux i macOS ([ADR-0105](../../docs/adr/0105
 
 Jest rdzeń w Rust z dwiema zależnościami (`ureq` do HTTPS, `sha2` do SHA-256), z testami:
 
-| Moduł         | Co robi                                                                                  |
-| ------------- | ---------------------------------------------------------------------------------------- |
-| `chunking.rs` | VAD i cięcie na wypowiedzi — algorytm 1:1 z dawnego `liveTranslation.ts` (te same testy) |
-| `models.rs`   | pobieranie modeli z lustra z zapasem Hugging Face (ADR-0106): SHA-256, Range, anulowanie |
-| `queue.rs`    | kolejka z backpressure: przy zatorze pomija najstarszą wypowiedź i liczy pominięcia      |
-| `pipeline.rs` | interfejsy `Stt`, `Translator`, `Tts`, tryb lokalny / online, przełączanie bez restartu  |
-| `session.rs`  | najwyżej jedna transmisja w aplikacji                                                    |
-| `sink.rs`     | interfejs `Sink` i klient źródła Icecasta (`PUT`, token nadawcy z API jako hasło)        |
-| `wav.rs`      | odczyt i zapis WAV PCM16 mono                                                            |
+| Moduł         | Co robi                                                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `chunking.rs` | VAD i cięcie na wypowiedzi — algorytm 1:1 z dawnego `liveTranslation.ts` (te same testy)                           |
+| `models.rs`   | pobieranie modeli z lustra z zapasem Hugging Face (ADR-0106): SHA-256, Range, anulowanie                           |
+| `pipeline.rs` | interfejsy `Stt`, `Translator`, `Tts`, tryb lokalny / online, przełączanie bez restartu                            |
+| `queue.rs`    | kolejka z backpressure: przy zatorze pomija najstarszą wypowiedź i liczy pominięcia                                |
+| `session.rs`  | najwyżej jedna transmisja w aplikacji                                                                              |
+| `sink.rs`     | interfejs `Sink`, tryb `StreamMode` (`Ice-Genre`) i klient źródła Icecasta (`PUT`, token nadawcy z API jako hasło) |
+| `voice.rs`    | tryb głosu żywego tłumacza: porcje 200 ms, filtr górnoprzepustowy, bramka szumu, normalizacja, pauza i poziom      |
+| `wav.rs`      | odczyt i zapis WAV PCM16 mono                                                                                      |
 
 ## Modele (ADR-0106)
 
@@ -40,6 +41,10 @@ Jak dodać plik modelu:
    nadawcy) multipartem S3 API R2 (`rclone`). Do czasu wgrania do R2 źródłem jest `/models` serwera.
 
 Jeszcze nie ma (część E): okna Tauri 2, przechwytywania `cpal`, kodowania MP3, silników lokalnych (CrispASR, `llama-server`, `tts-server` jako procesy pomocnicze) i chmurowych.
+
+## Tryb głosu żywego tłumacza
+
+Trzeci tryb nadawcy ([ADR-0107](../../docs/adr/0107-tryb-glosu-zywego-tlumacza.md)): mikrofon żywego tłumacza idzie prosto do `Sink` bez STT, tłumaczenia i TTS — bez modeli, kluczy i GPU. `VoicePipeline` zajmuje to samo `BroadcastSlot` co tryb maszynowy (druga transmisja dostaje `AlreadyLive`), wysyła porcje co 200 ms (pass-through albo filtr górnoprzepustowy + bramka szumu + normalizacja), a `mute()` wysyła ciszę bez zrywania strumienia. `level()` daje RMS i szczyt w dBFS, `stats()` liczy próbki, czas i błędy wyjścia (błąd nie zatrzymuje potoku). Do Icecasta trafia `Ice-Genre: voice`, a status API zwraca `mode: voice | machine`, więc `/msza` pokazuje „Tłumacz na żywo” albo „Tłumaczenie automatyczne”. Interfejs `AudioInput` jest gotowy; przechwytywanie `cpal` (MIT/Apache-2.0) dojdzie z oknem Tauri.
 
 ## Polecenia
 
