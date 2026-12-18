@@ -155,7 +155,7 @@ onBeforeUnmount(() => {
         </div>
         <p class="q-mt-sm q-mb-none">{{ t('liveMass.intro') }}</p>
         <div v-if="live" class="text-subtitle1 q-mt-sm" data-testid="live-mass-mode">
-          {{ t(mode === 'voice' ? 'liveMass.modeVoice' : 'liveMass.modeMachine') }}
+          {{ mode === 'voice' ? t('liveMass.modeVoice') : t('liveMass.modeMachine') }}
         </div>
         <p v-if="!live" class="text-caption q-mt-sm q-mb-none">{{ t('liveMass.offlineHint') }}</p>
       </q-card-section>
