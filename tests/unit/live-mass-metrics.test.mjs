@@ -5,7 +5,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { charErrorRate, termErrorRate } from '../eval/live-mass/wer.mjs'
-import { glossaryAccuracy, percentileStats, realTimeFactor, percentile } from '../eval/live-mass/lib.mjs'
+import {
+  GLOSSARY,
+  glossaryAccuracy,
+  percentileStats,
+  realTimeFactor,
+  percentile,
+} from '../eval/live-mass/lib.mjs'
 import {
   hasPreamble,
   isPolish,
@@ -21,6 +27,13 @@ test('CER: normalizacja wielkości liter, interpunkcji i białych znaków', () =
   assert.ok(Math.abs(charErrorRate('abcd', 'ab') - 0.5) < 1e-12)
   assert.equal(charErrorRate('', ''), 0)
   assert.equal(charErrorRate('', 'a'), 1)
+})
+
+test('WER terminów glosariusza: identyczna hipoteza = 0 (bez przecieków słów słownika)', () => {
+  const frTerms = Object.keys(GLOSSARY.fr)
+  const ref =
+    'Agneau de Dieu, qui enlèves le péché du monde. La parole de la loi de Moïse dans la maison de la vie.'
+  assert.equal(termErrorRate(ref, ref, frTerms), 0)
 })
 
 test('WER terminów glosariusza: brak jednego słowa w terminie', () => {
