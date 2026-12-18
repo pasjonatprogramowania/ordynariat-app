@@ -63,18 +63,52 @@ export function realTimeFactor(processingMs, audioSec) {
   return processingMs / 1000 / audioSec
 }
 
+function escapeRe(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function hasTermBoundary(text, term) {
+  const lower = text.toLowerCase().normalize('NFC')
+  const t = term.toLowerCase().normalize('NFC')
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(t)}(?![\\p{L}\\p{N}])`, 'u').test(lower)
+}
+
+function wordStemMatch(a, b) {
+  if (a === b) return true
+  const n = Math.max(4, Math.min(a.length, b.length) - 3)
+  return a.slice(0, n) === b.slice(0, n)
+}
+
+function hasTargetStem(translation, target) {
+  const trWords =
+    translation
+      .toLowerCase()
+      .normalize('NFC')
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  const tWords =
+    target
+      .toLowerCase()
+      .normalize('NFC')
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  if (tWords.length === 0) return false
+  let ti = 0
+  for (const w of trWords) {
+    if (ti < tWords.length && wordStemMatch(w, tWords[ti])) ti += 1
+  }
+  return ti === tWords.length
+}
+
 /**
  * Trafność glosariusza: odsetek haseł obecnych w tekście źródłowym, których polskie
  * tłumaczenie z glosariusza występuje w tłumaczeniu (bez wielkości liter).
+ * Źródło: dopasowanie na granicach słów (Unicode). Tłumaczenie: dopasowanie per słowo
+ * po rdzeniu (prefiks max(4, len-3)), żeby złapać polską odmianę.
  * Zwraca `null`, gdy źródło nie zawiera żadnego hasła.
  */
 export function glossaryAccuracy(source, translation, lang, glossary = GLOSSARY) {
-  const entries = Object.entries(glossary[lang] ?? {}).filter(([term]) =>
-    source.toLowerCase().includes(term.toLowerCase()),
-  )
+  const entries = Object.entries(glossary[lang] ?? {}).filter(([term]) => hasTermBoundary(source, term))
   if (entries.length === 0) return null
-  const lower = translation.toLowerCase().normalize('NFC')
-  const matched = entries.filter(([, target]) => lower.includes(target.toLowerCase().normalize('NFC')))
+  const matched = entries.filter(([, target]) => hasTargetStem(translation, target))
   return matched.length / entries.length
 }
 

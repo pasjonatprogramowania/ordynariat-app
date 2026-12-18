@@ -53,6 +53,15 @@ test('trafność glosariusza w tłumaczeniu', () => {
   assert.equal(glossaryAccuracy('Rien de liturgique.', 'Nic.', 'fr'), null)
 })
 
+test('glosariusz: odmiana polska i granice słów w źródle', () => {
+  assert.equal(glossaryAccuracy("Lecture de l'Évangile", 'Czytanie Ewangelii', 'fr'), 1)
+  assert.equal(glossaryAccuracy('La communion', 'Komunii Świętej', 'fr'), 1)
+  assert.equal(glossaryAccuracy('Le Saint-Esprit', 'Ducha Świętego', 'fr'), 1)
+  assert.equal(glossaryAccuracy('Le prêtre parle', 'Słowa kapłana', 'fr'), 1)
+  // "pèlerinage" nie może trafiać w termin "pèlerin" (granica słowa w źródle)
+  assert.equal(glossaryAccuracy('pèlerinage et Évangile', 'pielgrzymka i coś', 'fr'), 0.5)
+})
+
 test('percentyle p50/p95/max i RTF', () => {
   assert.deepEqual(percentileStats([5, 1, 3, 4, 2, 6, 7, 8, 9, 10]), { p50: 5, p95: 10, max: 10 })
   assert.deepEqual(percentileStats([]), { p50: null, p95: null, max: null })
