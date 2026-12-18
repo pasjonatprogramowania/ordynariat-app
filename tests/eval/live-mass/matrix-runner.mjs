@@ -49,17 +49,24 @@ export function buildEliminationPlan(matrix) {
   })
 }
 
-/** Sprawdza twarde ograniczenia profilu. `null` = brak limitu/pomiaru -> pomijane. */
+/**
+ * Sprawdza twarde ograniczenia profilu.
+ * Brak limitu w profilu (`null`) -> pomijane. Brak metryki (`null`/`undefined`)
+ * albo `NaN`/`Infinity` przy skończonym limicie to naruszenie (brak dowodu = nie przechodzi).
+ */
 export function checkConstraints(metrics, profile) {
   const violations = []
+  const show = (v) => (v === undefined ? 'brak' : v === null ? 'null' : String(v))
   const over = (name, actual, limit) => {
-    if (!Number.isFinite(limit) || actual === null || actual === undefined) return
-    if (Number.isFinite(actual) && actual > limit) violations.push(`${name} ${actual} > ${limit}`)
+    if (!Number.isFinite(limit)) return
+    if (!Number.isFinite(actual)) return void violations.push(`${name} ${show(actual)} > ${limit}`)
+    if (actual > limit) violations.push(`${name} ${actual} > ${limit}`)
   }
   const overEq = (name, actual, limit) => {
-    if (!Number.isFinite(limit) || actual === null || actual === undefined) return
+    if (!Number.isFinite(limit)) return
     // RTF >= 1.0 oznacza brak zapasu czasu rzeczywistego
-    if (Number.isFinite(actual) && actual >= limit) violations.push(`${name} ${actual} >= ${limit}`)
+    if (!Number.isFinite(actual)) return void violations.push(`${name} ${show(actual)} >= ${limit}`)
+    if (actual >= limit) violations.push(`${name} ${actual} >= ${limit}`)
   }
   over('p95', metrics.p95E2eMs, profile.maxE2eP95Ms)
   overEq('asrRtf', metrics.asrRtf, profile.maxAsrRtf)
@@ -76,7 +83,7 @@ function num(v, fallback) {
 
 /**
  * Niższy = lepszy. Brak metryki jakości liczony jako najgorszy przypadek (1),
- * brak p95/rtf/cost jako limit profilu (kara), żeby brak pomiaru nie wygrywał.
+ * brak p95/rtf/cost jako wartość GORSZA niż limit profilu (kara), żeby brak pomiaru nie wygrywał.
  */
 export function scoreCombo(metrics, weights = DEFAULT_WEIGHTS, limits = {}) {
   const w = { ...DEFAULT_WEIGHTS, ...weights }
@@ -85,9 +92,10 @@ export function scoreCombo(metrics, weights = DEFAULT_WEIGHTS, limits = {}) {
   const chrfLoss = 1 - num(metrics.chrf, 0)
   const glossLoss = 1 - num(metrics.glossaryAccuracy, 0)
   const p95Ref = Number.isFinite(limits.maxE2eP95Ms) ? limits.maxE2eP95Ms : 15000
-  const p95 = num(metrics.p95E2eMs, p95Ref) / p95Ref
-  const rtf = Math.max(num(metrics.asrRtf, 1), num(metrics.mtRtf, 1), num(metrics.ttsRtf, 1))
-  const cost = num(metrics.costPerHourUsd, 0)
+  const p95 = num(metrics.p95E2eMs, p95Ref * 2) / p95Ref
+  const rtf = Math.max(num(metrics.asrRtf, 2), num(metrics.mtRtf, 2), num(metrics.ttsRtf, 2))
+  const costRef = Number.isFinite(limits.maxCostPerHourUsd) ? limits.maxCostPerHourUsd : 0
+  const cost = num(metrics.costPerHourUsd, costRef)
   return (
     w.wer * wer +
     w.cer * cer +

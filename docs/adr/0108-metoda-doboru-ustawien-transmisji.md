@@ -67,8 +67,11 @@ i **wznawia** przerwany przebieg (pomija kombinacje z gotowym plikiem wyniku).
 
 `score = w.wer*WER + w.cer*CER + w.chrf*(1-chrF) + w.gloss*(1-glossary) + w.p95*p95e2e/maxE2eP95Ms + w.rtf*max(asrRtf,mtRtf,ttsRtf) + w.cost*costPerHourUsd`
 
-Wagi `w.*` są w macierzy (jawne, wersjonowane). Metryki brakujące (`null`) nie dyskwalifikują same
-z siebie, ale nie dają „darmowej” wygranej (traktowane jako najgorsza wartość w rankingu etapu).
+Wagi `w.*` są w macierzy (jawne, wersjonowane). Metryki brakujące (`null`/`undefined`) oraz
+niefinitne (`NaN`, `Infinity`) nie dają „darmowej” wygranej: przy skończonym limicie profilu są
+naruszeniem twardego ograniczenia (brak dowodu = nie przechodzi), a w rankingu liczą się gorzej niż
+limit — p95 = `2 × maxE2eP95Ms`, RTF = `2.0`, koszt = `maxCostPerHourUsd` profilu. Spójnie z frontem
+Pareto (`pareto.mjs`), gdzie brak kosztu/p95 to `+Infinity`.
 
 **Front Pareto** (`pareto.mjs`): zbiór kombinacji niezdominowanych w przestrzeni
 (`jakość↑`, `p95 e2e↓`, `koszt/h↓`), gdzie jakość to skalar `q = 1 - (WER + CER + (1-chrF) + (1-glossary))/4`.

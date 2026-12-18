@@ -96,6 +96,52 @@ test('scoreCombo: lepsza jakość i mniejsze opóźnienie daje niższy wynik', (
   assert.ok(better < worse)
 })
 
+test('checkConstraints: brak metryki lub NaN/Infinity przy skończonym limicie to naruszenie', () => {
+  const profile = matrix.profiles.gpu
+  for (const patch of [
+    { p95E2eMs: null },
+    { p95E2eMs: Number.NaN },
+    { p95E2eMs: Number.POSITIVE_INFINITY },
+    { asrRtf: null },
+    { asrRtf: Number.NaN },
+    { asrRtf: Number.POSITIVE_INFINITY },
+    { vramGiB: undefined },
+    { costPerHourUsd: Number.NaN },
+  ]) {
+    const r = checkConstraints({ ...good, ...patch }, profile)
+    assert.equal(r.ok, false, JSON.stringify(patch))
+    assert.ok(r.violations.length > 0, JSON.stringify(patch))
+  }
+  // brak limitu w profilu -> brak pomiaru nie jest naruszeniem
+  assert.equal(checkConstraints({ ...good, ttsRtf: null }, { maxE2eP95Ms: 15000, maxTtsRtf: null }).ok, true)
+})
+
+test('scoreCombo: brak metryki gorszy niż limit (p95 = 2x limit, RTF = 2, koszt = maks. profilu)', () => {
+  const limits = matrix.profiles.gpu
+  const w = matrix.weights
+  const base = scoreCombo(good, w, limits)
+  for (const patch of [
+    { p95E2eMs: null },
+    { p95E2eMs: Number.NaN },
+    { p95E2eMs: Number.POSITIVE_INFINITY },
+    { asrRtf: null },
+    { asrRtf: Number.NaN },
+  ]) {
+    assert.ok(scoreCombo({ ...good, ...patch }, w, limits) > base, JSON.stringify(patch))
+  }
+  // brak RTF nie może być równoważny dokładnie limitowi
+  assert.ok(
+    scoreCombo({ ...good, asrRtf: null }, w, limits) > scoreCombo({ ...good, asrRtf: 1.0 }, w, limits),
+  )
+  // koszt brakujący = maksymalny koszt profilu (nie darmowa wygrana)
+  const online = { maxE2eP95Ms: 15000, maxCostPerHourUsd: 5 }
+  const wCost = { ...w, cost: 0.5 }
+  assert.equal(
+    scoreCombo({ ...good, costPerHourUsd: null }, wCost, online),
+    scoreCombo({ ...good, costPerHourUsd: 5 }, wCost, online),
+  )
+})
+
 test('runMatrix wznawia przerwany przebieg i nie wywołuje runCombo dla gotowych', async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'bench-matrix-'))
   try {
