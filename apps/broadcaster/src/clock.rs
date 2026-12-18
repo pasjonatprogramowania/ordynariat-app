@@ -58,7 +58,7 @@ impl ManualClock {
 
     /// Ustawia czas (tylko do przodu — test ma być deterministyczny).
     pub fn set(&self, to: Duration) {
-        self.nanos.store(to.as_nanos() as u64, Ordering::SeqCst);
+        self.nanos.fetch_max(to.as_nanos() as u64, Ordering::SeqCst);
     }
 }
 
@@ -86,6 +86,14 @@ mod tests {
         assert_eq!(clock.now(), Duration::from_millis(250));
         clock.set(Duration::from_secs(3));
         assert_eq!(clock.now(), Duration::from_secs(3));
+    }
+
+    #[test]
+    fn manual_clock_set_only_moves_forward() {
+        let clock = ManualClock::new();
+        clock.set(Duration::from_secs(5));
+        clock.set(Duration::from_secs(2));
+        assert_eq!(clock.now(), Duration::from_secs(5));
     }
 
     #[test]
