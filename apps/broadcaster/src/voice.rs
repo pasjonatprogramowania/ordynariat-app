@@ -163,8 +163,11 @@ impl Processor {
                 Some(target) if peak(chunk) > 0.0 => (target / peak(chunk)).min(MAX_NORMALIZE_GAIN),
                 _ => 1.0,
             }
+        } else if self.hold > 0 {
+            // Podtrzymanie: jeszcze jedna paczka z poprzednim wzmocnieniem, potem cisza.
+            self.hold -= 1;
+            self.gain.unwrap_or(0.0)
         } else {
-            self.hold = self.hold.saturating_sub(1);
             0.0
         };
         // Liniowe przejście wzmocnienia w obrębie paczki: brak skoków na granicach.
@@ -577,14 +580,25 @@ mod tests {
         };
         let slot = BroadcastSlot::new();
         let mut voice = VoicePipeline::start(&slot, MemorySink::default(), config).unwrap();
+        let quiet = sine(1000.0, 0.001, 3200);
         voice.push(&sine(1000.0, 0.5, 3200));
-        voice.push(&sine(1000.0, 0.001, 3200));
-        voice.push(&sine(1000.0, 0.001, 3200));
+        voice.push(&quiet);
+        voice.push(&quiet);
+        voice.push(&quiet);
+        assert_eq!(
+            voice.sink().chunks[1],
+            quiet,
+            "paczka podtrzymania zachowuje pełne wzmocnienie"
+        );
         assert!(
-            peak(&voice.sink().chunks[1]) > 0.0,
+            peak(&voice.sink().chunks[2]) > 0.0,
             "ogon słowa nie jest zerowany"
         );
-        assert_eq!(voice.sink().chunks[2], vec![0.0; 3200]);
+        assert!(
+            peak(&voice.sink().chunks[2]) < peak(&quiet),
+            "kolejna paczka wygasa"
+        );
+        assert_eq!(voice.sink().chunks[3], vec![0.0; 3200]);
     }
 
     #[test]
