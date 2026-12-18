@@ -88,6 +88,18 @@ test('rollback.sh sprawdza obraz lokalnie i ma fallback bez Node', () => {
   assert.match(rollback, /ROLLBACK_LOG/)
 })
 
+test('SMOKE_LIVE_MASS ustawia tylko smoke; jawna flaga nie pomija 404', () => {
+  // Wdrożenie i rollback nie włączają kroków transmisji same z siebie.
+  assert.doesNotMatch(deploy, /SMOKE_LIVE_MASS/)
+  assert.doesNotMatch(rollback, /SMOKE_LIVE_MASS/)
+  // Domyślnie (bez flagi) kroki 9-11 są pomijane.
+  assert.match(smoke, /SMOKE_LIVE_MASS="\$\{SMOKE_LIVE_MASS:-0\}"/)
+  // Jedyny SKIP wynika z braku flagi. 404 endpointu statusu przy jawnej
+  // SMOKE_LIVE_MASS=1 to FAIL (brak trasy / zły deploy), nie SKIP.
+  const skipReasons = [...smoke.matchAll(/skip_live_mass "([^"]*)"/g)].map((match) => match[1])
+  assert.deepEqual(skipReasons, ['SMOKE_LIVE_MASS!=1'])
+})
+
 test('check-migration-compat nie wywraca rollbacku przy tagu obrazu (brak refu gita)', () => {
   const wynik = execFileSync(
     process.execPath,

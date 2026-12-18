@@ -18,6 +18,10 @@ SMOKE_AUTH="${SMOKE_AUTH:-}"
 # Tryb read-only (domyślnie): smoke nie mutuje bazy. OTP tylko jawnie
 # SMOKE_OTP=1 — staging/feature flag; produkcja zawsze read-only.
 SMOKE_OTP="${SMOKE_OTP:-0}"
+# Kroki transmisji mszy (Icecast, ADR-0105) tylko jawnie SMOKE_LIVE_MASS=1.
+# Serwer bez transmisji (albo rollback na obraz bez niej) nie może przez nie
+# wywalić wdrożenia — wtedy kroki 9–11 są pomijane (SKIP, nie FAIL).
+SMOKE_LIVE_MASS="${SMOKE_LIVE_MASS:-0}"
 # Unikalny adres na każdy przebieg: limit OTP jest liczony per e-mail, więc
 # stały adres powodował 429 przy drugim smoke teście (np. po deployu) i fałszywy
 # rollback. Domena example.com jest zarezerwowana (ADR-0010).
@@ -140,5 +144,78 @@ fi
 # 8. Lista pieśni przez publiczne API.
 CODE=$(check "${BASE_URL}/api/collections/songs/records")
 report "GET /api/collections/songs/records" "200" "$CODE"
+
+# 9–11. Transmisja mszy (ADR-0105) - tylko jawnie SMOKE_LIVE_MASS=1.
+# Domyślnie SKIP: serwer bez transmisji (i rollback na starszy obraz) nie może
+# przez te kroki wywalić wdrożenia.
+skip_live_mass() {
+  echo "SKIP: kroki 9-11 transmisji mszy ($1)"
+}
+
+if [ "$SMOKE_LIVE_MASS" != "1" ]; then
+  skip_live_mass "SMOKE_LIVE_MASS!=1"
+else
+  # 9. Icecast żyje i nie wpuszcza bez biletu.
+    # Caddy proxuje /live/msza.mp3 do Icecasta; 401/403 to poprawna odpowiedź
+    # (Icecast pyta API przez listener_add i dostaje odmowę). 502/404 znaczy,
+    # że usługa icecast nie działa albo Caddy nie ma trasy - wdrożenie nieudane.
+    LIVE_CODE=$(auth_curl -s --max-time 10 -o /dev/null -w '%{http_code}' "${BASE_URL}/live/msza.mp3") || LIVE_CODE="curl_error:$?"
+    case "$LIVE_CODE" in
+      401|403)
+        PASS_COUNT=$((PASS_COUNT + 1))
+        echo "PASS: GET /live/msza.mp3 bez biletu (HTTP ${LIVE_CODE}, Icecast żyje)"
+        ;;
+      *)
+        echo "FAIL: GET /live/msza.mp3 bez biletu — oczekiwano 401/403, otrzymano HTTP ${LIVE_CODE}" >&2
+        echo "Podsumowanie: ${PASS_COUNT} kroków PASS, 1 krok FAIL (live-mass)." >&2
+        exit 1
+        ;;
+    esac
+
+    # 10. Status transmisji: endpoint statusu odpowiada, bilet nie wycieka.
+    # Status 200 nie dowodzi, że API widzi Icecasta - hook łapie błędy
+    # połączenia i zwraca live=false; sprawdzamy kształt odpowiedzi.
+    LIVE_STATUS=$(auth_curl -s --max-time 10 -w '\n%{http_code}' \
+      "${BASE_URL}/api/ordynariat/live-mass/status") || LIVE_STATUS=""
+    if [ -n "$LIVE_STATUS" ]; then
+      LIVE_STATUS_CODE=$(printf '%s' "$LIVE_STATUS" | tail -n 1)
+      LIVE_STATUS_BODY=$(printf '%s' "$LIVE_STATUS" | sed '$d')
+    else
+      LIVE_STATUS_CODE="curl_error"
+      LIVE_STATUS_BODY=""
+    fi
+    if [ "$LIVE_STATUS_CODE" = "200" ] && printf '%s' "$LIVE_STATUS_BODY" | grep -q '"live"' \
+      && ! printf '%s' "$LIVE_STATUS_BODY" | grep -q '"ticket"'; then
+      PASS_COUNT=$((PASS_COUNT + 1))
+      echo "PASS: GET /api/ordynariat/live-mass/status (HTTP 200, bez biletu w treści)"
+    else
+      echo "FAIL: GET /api/ordynariat/live-mass/status — oczekiwano 200 z \"live\", otrzymano HTTP ${LIVE_STATUS_CODE}: ${LIVE_STATUS_BODY}" >&2
+      echo "Podsumowanie: ${PASS_COUNT} kroków PASS, 1 krok FAIL (live-mass-status)." >&2
+      exit 1
+    fi
+
+    # 11. Icecast pyta API o nadawcę (stream_auth). Zły token musi dostać 403
+    # i NIE może nieść nagłówka `icecast-auth-user: 1` - inaczej każdy
+    # z sekretem źródłowym mógłby nadać na /msza.mp3.
+    SOURCE_AUTH_HEADERS=$(auth_curl -s --max-time 10 -D - -o /dev/null \
+      -X POST "${BASE_URL}/api/ordynariat/live-mass/icecast/source-auth" \
+      -H 'Content-Type: application/x-www-form-urlencoded' \
+      --data-urlencode 'action=stream_auth' \
+      --data-urlencode 'mount=/msza.mp3' \
+      --data-urlencode 'pass=podrobiony-token-nadawcy' 2>/dev/null) || {
+      echo "FAIL: POST icecast/source-auth — błąd połączenia lub timeout" >&2
+      exit 1
+    }
+    SOURCE_AUTH_CODE=$(printf '%s' "$SOURCE_AUTH_HEADERS" | head -n 1 | awk '{print $2}')
+    if [ "$SOURCE_AUTH_CODE" = "403" ] \
+      && ! printf '%s' "$SOURCE_AUTH_HEADERS" | grep -qi '^icecast-auth-user: 1'; then
+      PASS_COUNT=$((PASS_COUNT + 1))
+      echo "PASS: POST icecast/source-auth ze złym tokenem (HTTP 403, brak icecast-auth-user)"
+    else
+      echo "FAIL: POST icecast/source-auth ze złym tokenem — oczekiwano 403 bez icecast-auth-user, otrzymano HTTP ${SOURCE_AUTH_CODE}" >&2
+      echo "Podsumowanie: ${PASS_COUNT} kroków PASS, 1 krok FAIL (source-auth)." >&2
+      exit 1
+    fi
+fi
 
 echo "Podsumowanie: ${PASS_COUNT} kroków PASS, 0 FAIL. Smoke test zielony."

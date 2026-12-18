@@ -21,6 +21,8 @@ export const REQUIRED_FILES = [
   'tests/e2e/admin-navigation.spec.ts',
   'tests/e2e/security-headers.spec.ts',
   'tests/e2e/xss.spec.ts',
+  // Transmisja mszy (#594): w CI wymaga Icecasta (docker-compose.e2e.yml).
+  'tests/e2e/live-mass.spec.ts',
 ]
 
 const normalize = (file) => String(file ?? '').replaceAll('\\', '/')

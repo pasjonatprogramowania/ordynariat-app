@@ -15,6 +15,7 @@
 | Panel organizatora | — | `/admin/` |
 | API PocketBase | 8090 | `/api/` |
 | Panel diagnostyczny PocketBase | 8090 | **niedostępny publicznie** (tylko przez SSH tunnel) |
+| Icecast (transmisja mszy) | — (tylko sieć Dockera, `icecast:8000`) | `/live/msza.mp3` przez Caddy |
 
 > Panel `/_/` **nie może** być wystawiony na świat. Daje pełny dostęp do bazy.
 > W `Caddyfile` ma jawne `respond 404` (zadanie `D-04`).
@@ -118,14 +119,23 @@ niezgodnego z kontenerami.
 | 6 | `GET /api/collections/songs/records` | `200`, `Content-Type: application/json` |
 | 7 | głęboki link `/spiewnik/barka` | `200` (fallback SPA działa) |
 | 8 | `GET /_/` | `404` (panel diagnostyczny zablokowany) |
+| 9 | `GET /live/msza.mp3` bez biletu — **tylko przy `SMOKE_LIVE_MASS=1`** | `401`/`403` — Icecast żyje i odrzuca (ADR-0105). `502`/`404` znaczy, że usługa `icecast` nie działa albo Caddy nie ma trasy |
+| 10 | `GET /api/ordynariat/live-mass/status` — **tylko przy `SMOKE_LIVE_MASS=1`** | `200`, treść z `live`, bez biletu w treści. Status 200 nie dowodzi, że API widzi Icecasta — hook łapie błędy połączenia i zwraca `live:false`; sprawdzany jest kształt odpowiedzi. `404` = brak trasy / zły deploy → FAIL |
+| 11 | `POST /api/ordynariat/live-mass/icecast/source-auth` ze złym tokenem — **tylko przy `SMOKE_LIVE_MASS=1`** | `403` i **brak** nagłówka `icecast-auth-user: 1` |
 
 Jeśli którykolwiek punkt zawiedzie - wdrożenie jest nieudane. Skrypt:
 `bash infra/scripts/smoke.sh http://localhost:8080` (adres z `BASE_URL`).
+Kroki 9–11 transmisji mszy wymagają jawnego `SMOKE_LIVE_MASS=1` (serwer
+z Icecastem); bez flagi są wypisywane jako `SKIP` i nie liczą się jako FAIL,
+żeby wdrożenie ani rollback na serwerze bez transmisji nie padało. Przy jawnej
+fladze nie ma wyjątku na `404` endpointu statusu: brak trasy znaczy zły deploy
+i kończy smoke test kodem FAIL.
 
 Produkcja używa trybu **read-only**: `SMOKE_OTP` domyślnie `0`, więc żądanie
 OTP jest pomijane i awaria SMTP nie cofa zdrowego wdrożenia. Staging ustawia
 `SMOKE_OTP=1` automatycznie w `deploy.sh`/`rollback.sh` (jawna flaga, nie
-zależność od `APP_ENV`).
+zależność od `APP_ENV`). Ćwiczenie runtime (`verify-deploy-runtime.sh`) ustawia
+`SMOKE_LIVE_MASS=1`, bo stos ćwiczenia ma Icecasta.
 
 Na stagingu cały ruch poza `/healthz` jest chroniony Basic Auth (D-13), dlatego
 smoke test potrzebuje danych logowania w zmiennej `SMOKE_AUTH` (format
@@ -250,6 +260,61 @@ obraz był lokalnie. Wszystkie trzy są poprawione i pokryte testami.
 
 Po skonfigurowaniu `PB_WORKER_*` restart API zakłada lub aktualizuje konto
 w kolekcji `push_worker`; worker **nie** loguje się już jako superuser (S-09).
+
+### 2.11 Transmisja mszy (Icecast, ADR-0105)
+
+Organizator nadaje tłumaczenie mszy z aplikacji nadawcy → Icecast → odtwarzacz
+`/msza` w aplikacji pielgrzyma. Icecast nie publikuje portu na hoście: jedyną
+publiczną ścieżką jest `/live/msza.mp3` przez Caddy, a każdy słuchacz musi mieć
+krótkotrwały bilet z API.
+
+**Zmienne w `.env` serwera** (bez nich usługa `icecast` nie startuje albo API
+zwraca `503` przy wydawaniu tokenu):
+
+| Zmienna | Znaczenie |
+| --- | --- |
+| `LIVE_MASS_SECRET` | sekret HMAC tokenów nadawcy i biletów słuchaczy, min. 32 znaki |
+| `ICECAST_SOURCE_PASSWORD` | hasło źródła Icecasta (nadawca) |
+| `ICECAST_RELAY_PASSWORD` | hasło przekazywania (relew) |
+| `ICECAST_ADMIN_PASSWORD` | hasło panelu administracyjnego Icecasta |
+
+Sekrety ustawia się wyłącznie w `.env` na serwerze; w repo i w `.env.example`
+są tylko puste klucze. Rotacja `LIVE_MASS_SECRET` unieważnia wszystkie bilety
+i tokeny nadawcy — trzeba jej dokonać poza transmisją.
+
+**Porty:** Icecast słucha w sieci Dockera na `icecast:8000` (panel administracyjny
+też na 8000, ale nie jest wystawiony). Publicznie nic nie jest wystawione; Caddy
+proxuje `/live/msza.mp3` z `flush_interval -1` (bez buforowania). Strony statusu
+i panel Icecasta są niedostępne (`/live/*` poza strumieniem → `404`). Stos E2E
+(`docker-compose.e2e.yml`) publikuje Icecast na `127.0.0.1:18000`, żeby test
+mógł wysłać źródło — to port wyłącznie testowy.
+
+**Restart Icecasta** (po zmianie haseł albo zawieszeniu transmisji):
+
+```bash
+# produkcja (jak w deploy.sh: --env-file i ten sam zestaw -f)
+docker compose --env-file .env -f infra/docker/docker-compose.yml restart icecast
+docker compose --env-file .env -f infra/docker/docker-compose.yml logs --tail=50 icecast
+# staging: --env-file .env.staging i dodatkowo -f infra/docker/docker-compose.staging.yml
+```
+
+Restart przerywa trwającą transmisję: nadawca musi połączyć się ponownie,
+a słuchacze dostaną „Słaby zasięg — łączę ponownie…” i wznowią odtwarzanie
+sami (do 5 prób co 3 s). Nie restartuj Icecasta w trakcie mszy.
+
+**Lista kontrolna przed mszą** (5 minut wcześniej):
+
+1. `SMOKE_LIVE_MASS=1 bash infra/scripts/smoke.sh https://<domena>` — zielony,
+   w tym kroki 9–11 wymagane jako trzy linie `PASS` (Icecast żyje, strumień bez
+   biletu odrzucony, `source-auth` odrzuca zły token); jakikolwiek `SKIP` albo
+   `FAIL` w tych krokach blokuje transmisję.
+2. Aplikacja nadawcy łączy się z Icecastem i widać „Na żywo” na `/msza`
+   w aplikacji pielgrzyma.
+3. Testowe odsłuchanie na telefonie z sieci komórkowej (nie tylko Wi-Fi):
+   dźwięk gra, po zgaszeniu ekranu nie przerywa.
+4. `docker compose logs --tail=20 icecast` — bez błędów `stream_auth`/`listener_add`.
+5. Zapasowe łącze albo hot-spot: transmisja idzie z jednego miejsca, awaria
+   tamtejszego internetu zatrzymuje dźwięk dla wszystkich.
 
 ## 3. Backup
 
