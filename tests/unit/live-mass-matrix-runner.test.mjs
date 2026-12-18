@@ -371,10 +371,16 @@ test('runMatrix odrzuca kombinacje łamiące ograniczenia (nie przechodzą do fi
     const rejected = report.results.filter((r) => !r.constraints.ok)
     assert.ok(rejected.some((r) => r.combo.stt === 's2'))
     assert.ok(rejected.some((r) => r.combo.vad === 'b-560'))
-    // finaliści nie zawierają odrzuconych
-    for (const stage of report.elimination) {
-      for (const id of stage.rejected) {
-        assert.equal(stage.kept.includes(id), false)
+    // finaliści nie zawierają odrzuconych wariantów żadnego etapu
+    const rejectedByStage = report.elimination.map((s) => [s.stageId, new Set(s.rejected)])
+    assert.ok(report.finalists.length > 0)
+    for (const finalist of report.finalists) {
+      for (const [stageId, rejected] of rejectedByStage) {
+        assert.equal(
+          rejected.has(finalist.combo[stageId]),
+          false,
+          `${stageId}=${finalist.combo[stageId]} odrzucony, a jest w finalistach`,
+        )
       }
     }
   } finally {

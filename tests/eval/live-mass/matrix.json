@@ -135,7 +135,12 @@
       "variants": [
         { "id": "none", "kind": "builtin", "label": "Brak" },
         { "id": "rms-agc", "kind": "builtin", "label": "RMS AGC (wolno wygładzane wzmocnienie)" },
-        { "id": "compressor", "kind": "builtin", "label": "Kompresor dynamiki" }
+        {
+          "id": "compressor",
+          "kind": "external",
+          "label": "[PLANOWANE] Kompresor dynamiki",
+          "env": "BENCH_COMPRESSOR_BIN"
+        }
       ]
     },
     {

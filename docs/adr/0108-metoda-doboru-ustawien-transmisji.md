@@ -74,6 +74,10 @@ uszkodzony JSON albo niezgodne combo/profil unieważniają plik (kombinacja licz
 - `vramGiB <= limit` profilu (gdy podane),
 - `costPerHourUsd <= limit` profilu (online).
 
+Wyjątek: profil `cpu` dopuszcza TTS `RTF < 17.0` (`maxTtsRtf` w macierzy) — synteza na CPU
+nie nadąża 1:1 za mową, ale krótkie zdania i kolejka nadążają za transmisją; ASR/MT na CPU
+nadal muszą mieć RTF < 1.0.
+
 **Funkcja celu** (do rankingu w eliminacji; niższa = lepsza, po przejściu ograniczeń):
 
 `score = w.wer*WER + w.cer*CER + w.chrf*(1-chrF) + w.gloss*(1-glossary) + w.p95*p95e2e/maxE2eP95Ms + w.rtf*max(asrRtf,mtRtf,ttsRtf) + w.cost*costPerHourUsd`
@@ -101,7 +105,8 @@ normalizacja głośności RMS AGC (`rms-agc`). AGC ma **wolno wygładzane wzmocn
 wzmocnienie per ramka zamieniałoby szum w mowę przed VAD. Potok (`pipeline.rs`) przyjmuje opcjonalny
 preprocessor (domyślnie `None`) wywoływany przed VAD — ten sam kod służy w benchmarku i w nadawcy.
 Warianty `rnnoise`/`deepfilternet3` pozostają zewnętrznymi etapami macierzy (brak wiązań natywnych
-w tym repo), a `compressor` to wariant zewnętrzny `[PLANOWANE]` (brak implementacji w Rust).
+w tym repo), a `compressor` to wariant zewnętrzny `[PLANOWANE]` (brak implementacji w Rust;
+binarka podawana przez `BENCH_COMPRESSOR_BIN`).
 
 ## Konsekwencje
 
