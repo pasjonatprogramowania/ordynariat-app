@@ -1,0 +1,28 @@
+{
+  "local-gpu": {
+    "maxWer": 0.35,
+    "maxCer": 0.25,
+    "minChrf": 0.35,
+    "maxAsrRtf": 1.0,
+    "maxMtRtf": 1.0,
+    "maxTtsRtf": 1.0,
+    "maxE2eP95Ms": 15000,
+    "minGlossaryAccuracy": 0.8
+  },
+  "local-cpu": {
+    "maxWer": 0.35,
+    "maxCer": 0.25,
+    "minChrf": 0.35,
+    "maxAsrRtf": 1.0,
+    "maxTtsRtf": 17.0,
+    "maxE2eP95Ms": 300000,
+    "minGlossaryAccuracy": 0.8
+  },
+  "online": {
+    "maxWer": 0.35,
+    "maxCer": 0.25,
+    "minChrf": 0.35,
+    "maxE2eP95Ms": 15000,
+    "minGlossaryAccuracy": 0.8
+  }
+}
