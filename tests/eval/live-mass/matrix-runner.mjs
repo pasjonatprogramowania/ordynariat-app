@@ -132,7 +132,7 @@ async function evaluateCombo(combo, { outDir, profileName, profile, matrix, runC
   return record
 }
 
-function rank(records, matrix, profile) {
+function rank(records) {
   return [...records].sort((a, b) => {
     // najpierw spełniające ograniczenia
     if (a.constraints.ok !== b.constraints.ok) return a.constraints.ok ? -1 : 1
@@ -174,7 +174,7 @@ export async function runMatrix({ matrix, outDir, profileName, runCombo }) {
       if (!allResults.some((r) => comboKey(r.combo, profileName) === comboKey(combo, profileName)))
         allResults.push(record)
     }
-    const ranked = rank(records, matrix, profile)
+    const ranked = rank(records)
     const passing = ranked.filter((r) => r.constraints.ok)
     const kept = passing.slice(0, step.keepTopN).map((r) => r.combo[step.stageId])
     const rejected = ranked
@@ -212,7 +212,7 @@ export async function runMatrix({ matrix, outDir, profileName, runCombo }) {
       allResults.push(record)
   }
 
-  const rankedFinalists = rank(finalistResults, matrix, profile)
+  const rankedFinalists = rank(finalistResults)
   const winner = rankedFinalists.find((r) => r.constraints.ok) ?? rankedFinalists[0] ?? null
 
   const report = {
