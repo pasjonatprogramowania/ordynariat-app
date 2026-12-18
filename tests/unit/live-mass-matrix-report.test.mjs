@@ -48,6 +48,20 @@ const report = {
       },
     },
   ],
+  front: [
+    {
+      combo: { noiseReduction: 'gate-hpf', stt: 'nemotron-q8_0' },
+      score: 0.11,
+      ok: true,
+      metrics: { wer: 0.1, p95E2eMs: 5000, costPerHourUsd: 0 },
+    },
+    {
+      combo: { noiseReduction: 'none', stt: 'nemotron-q8_0' },
+      score: 0.2,
+      ok: true,
+      metrics: { wer: 0.15, p95E2eMs: 4000, costPerHourUsd: 0 },
+    },
+  ],
   winner: {
     combo: { noiseReduction: 'gate-hpf', stt: 'nemotron-q8_0' },
     score: 0.11,
@@ -76,6 +90,7 @@ test('renderMatrixReport zawiera eliminację, finalistów i zwycięzcę', () => 
   assert.match(md, /nemotron-q4_k/)
   assert.match(md, /asrRtf 1.2 >= 1/)
   assert.match(md, /Finaliści/)
+  assert.match(md, /Front Pareto/)
   assert.match(md, /Zwycięzca/)
   assert.match(md, /gpu/)
   assert.match(md, /0\.100/)

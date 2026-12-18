@@ -229,7 +229,16 @@
       "maxMtRtf": 1.0,
       "maxTtsRtf": 1.0,
       "maxVramGiB": 8,
-      "maxCostPerHourUsd": 0
+      "maxCostPerHourUsd": 0,
+      "weights": {
+        "wer": 0.3,
+        "cer": 0.1,
+        "chrf": 0.15,
+        "glossary": 0.2,
+        "p95": 0.15,
+        "rtf": 0.1,
+        "cost": 0.0
+      }
     },
     "cpu": {
       "label": "Lokalny CPU",
@@ -239,7 +248,16 @@
       "maxMtRtf": 1.0,
       "maxTtsRtf": 17.0,
       "maxVramGiB": 0,
-      "maxCostPerHourUsd": 0
+      "maxCostPerHourUsd": 0,
+      "weights": {
+        "wer": 0.3,
+        "cer": 0.1,
+        "chrf": 0.15,
+        "glossary": 0.2,
+        "p95": 0.15,
+        "rtf": 0.1,
+        "cost": 0.0
+      }
     },
     "mac": {
       "label": "Mac (Metal / Apple Silicon)",
@@ -249,7 +267,16 @@
       "maxMtRtf": 1.0,
       "maxTtsRtf": 2.0,
       "maxVramGiB": 16,
-      "maxCostPerHourUsd": 0
+      "maxCostPerHourUsd": 0,
+      "weights": {
+        "wer": 0.3,
+        "cer": 0.1,
+        "chrf": 0.15,
+        "glossary": 0.2,
+        "p95": 0.15,
+        "rtf": 0.1,
+        "cost": 0.0
+      }
     },
     "online-tani": {
       "label": "Online tani",
@@ -259,7 +286,16 @@
       "maxMtRtf": null,
       "maxTtsRtf": null,
       "maxVramGiB": null,
-      "maxCostPerHourUsd": 0.5
+      "maxCostPerHourUsd": 0.5,
+      "weights": {
+        "wer": 0.2,
+        "cer": 0.05,
+        "chrf": 0.05,
+        "glossary": 0.1,
+        "p95": 0.15,
+        "rtf": 0.0,
+        "cost": 0.45
+      }
     },
     "online-najlepszy": {
       "label": "Online najlepszy",
@@ -269,7 +305,16 @@
       "maxMtRtf": null,
       "maxTtsRtf": null,
       "maxVramGiB": null,
-      "maxCostPerHourUsd": 5.0
+      "maxCostPerHourUsd": 5.0,
+      "weights": {
+        "wer": 0.35,
+        "cer": 0.1,
+        "chrf": 0.2,
+        "glossary": 0.25,
+        "p95": 0.1,
+        "rtf": 0.0,
+        "cost": 0.0
+      }
     }
   }
 }

@@ -79,7 +79,10 @@ Pareto (`pareto.mjs`), gdzie brak kosztu/p95 to `+Infinity`.
 **Front Pareto** (`pareto.mjs`): zbiór kombinacji niezdominowanych w przestrzeni
 (`jakość↑`, `p95 e2e↓`, `koszt/h↓`), gdzie jakość to skalar `q = 1 - (WER + CER + (1-chrF) + (1-glossary))/4`.
 Zwycięzca profilu = kombinacja na froncie minimalizująca funkcję celu profilu (profile mogą różnić
-wagi i limity, np. `online-tani` waży koszt, `online-najlepszy` waży jakość).
+wagi i limity, np. `online-tani` waży koszt, `online-najlepszy` waży jakość). Wagi profilu
+(`profiles.*.weights`, walidowane w `matrix.mjs`) nadpisują wagi globalne zarówno w rankingu eliminacji,
+jak i przy wyborze zwycięzcy; domyślnie spadają do wag macierzy. Runner zapisuje front Pareto
+w raporcie JSON (`front`), a `report.mjs` renderuje go jako osobną sekcję.
 
 ### 4. Wstępne przetwarzanie w Rust
 

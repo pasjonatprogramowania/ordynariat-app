@@ -14,6 +14,7 @@ const REQUIRED_VAD_ENGINES = ['silero', 'webrtc', 'builtin']
 const REQUIRED_PACKETS = [560, 1120, 2240]
 const REQUIRED_NORMALIZATION = ['none', 'lufs', 'compressor']
 const REQUIRED_PROFILES = ['gpu', 'cpu', 'mac', 'online-tani', 'online-najlepszy']
+const WEIGHT_KEYS = ['wer', 'cer', 'chrf', 'glossary', 'p95', 'rtf', 'cost']
 const ENV_RE = /^BENCH_[A-Z0-9_]+$/
 const SECRET_RE = /(sk-[A-Za-z0-9]{10,}|Bearer\s+[A-Za-z0-9._-]{10,})/
 
@@ -135,12 +136,20 @@ export function validateMatrix(matrix) {
   for (const name of REQUIRED_PROFILES) {
     const p = profiles[name]
     push(errors, isObject(p), `brak profilu ${name}`)
-    if (isObject(p))
-      push(
-        errors,
-        typeof p.maxE2eP95Ms === 'number' && p.maxE2eP95Ms > 0,
-        `profil ${name}: maxE2eP95Ms wymagane`,
-      )
+    if (!isObject(p)) continue
+    push(
+      errors,
+      typeof p.maxE2eP95Ms === 'number' && p.maxE2eP95Ms > 0,
+      `profil ${name}: maxE2eP95Ms wymagane`,
+    )
+    push(errors, isObject(p.weights), `profil ${name}: weights wymagane`)
+    if (isObject(p.weights))
+      for (const k of WEIGHT_KEYS)
+        push(
+          errors,
+          typeof p.weights[k] === 'number' && p.weights[k] >= 0,
+          `profil ${name}: weights.${k} musi być liczbą >= 0`,
+        )
   }
   if (isObject(profiles['online-tani']) && isObject(profiles['online-najlepszy'])) {
     push(

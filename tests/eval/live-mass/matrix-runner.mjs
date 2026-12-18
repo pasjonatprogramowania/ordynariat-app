@@ -9,6 +9,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { paretoFront, pickWinner } from './pareto.mjs'
 
 const DEFAULT_WEIGHTS = { wer: 0.3, cer: 0.1, chrf: 0.15, glossary: 0.2, p95: 0.15, rtf: 0.1, cost: 0.0 }
 
@@ -143,12 +144,13 @@ async function evaluateCombo(combo, { outDir, profileName, profile, matrix, runC
   if (cache.has(key)) return cache.get(key)
   const file = path.join(outDir, comboFileName(combo, profileName))
   let record = existsSync(file)
-    ? loadResult(file, { key, combo, profileName, profile, weights: matrix.weights })
+    ? loadResult(file, { key, combo, profileName, profile, weights: profile.weights ?? matrix.weights })
     : null
   if (!record) {
     const metrics = await runCombo(combo, { profileName, profile, matrix })
     const constraints = checkConstraints(metrics, profile)
-    const score = scoreCombo(metrics, matrix.weights, profile)
+    // profil może nadpisać wagi (np. online-tani waży koszt)
+    const score = scoreCombo(metrics, profile.weights ?? matrix.weights, profile)
     record = {
       key,
       profile: profileName,
@@ -245,22 +247,18 @@ export async function runMatrix({ matrix, outDir, profileName, runCombo }) {
   }
 
   const rankedFinalists = rank(finalistResults)
-  const winner = rankedFinalists.find((r) => r.constraints.ok) ?? rankedFinalists[0] ?? null
+  const front = paretoFront(finalistResults)
+  const winner = pickWinner(finalistResults, { profile })
+  const brief = (r) => ({ combo: r.combo, score: r.score, ok: r.constraints.ok, metrics: r.metrics })
 
   const report = {
     version: 1,
     profile: profileName,
     generatedAt: new Date().toISOString(),
     elimination,
-    finalists: rankedFinalists.map((r) => ({
-      combo: r.combo,
-      score: r.score,
-      ok: r.constraints.ok,
-      metrics: r.metrics,
-    })),
-    winner: winner
-      ? { combo: winner.combo, score: winner.score, ok: winner.constraints.ok, metrics: winner.metrics }
-      : null,
+    front: front.map(brief),
+    finalists: rankedFinalists.map(brief),
+    winner: winner ? brief(winner) : null,
     results: allResults,
   }
   writeResult(path.join(outDir, `matrix-${profileName}-report.json`), report)

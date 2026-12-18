@@ -86,6 +86,22 @@ test('odrzuca brak profili / pustą macierz / zły pakiet VAD', () => {
   assert.match(r.errors.join('\n'), /packetMs/)
 })
 
+test('profile mają wagi funkcji celu, a online-tani waży koszt', () => {
+  for (const name of ['gpu', 'cpu', 'mac', 'online-tani', 'online-najlepszy']) {
+    const w = matrix.profiles[name].weights
+    assert.ok(w, `brak weights w profilu ${name}`)
+    for (const k of ['wer', 'cer', 'chrf', 'glossary', 'p95', 'rtf', 'cost']) {
+      assert.equal(typeof w[k], 'number', `${name}.weights.${k}`)
+    }
+  }
+  assert.ok(matrix.profiles['online-tani'].weights.cost > 0.2)
+  const bad = structuredClone(matrix)
+  bad.profiles['online-tani'].weights.cost = -1
+  const r = validateMatrix(bad)
+  assert.equal(r.ok, false)
+  assert.match(r.errors.join('\n'), /online-tani.*weights/)
+})
+
 test('odrzuca zewnętrzny wariant bez env', () => {
   const bad = structuredClone(matrix)
   bad.stages.find((s) => s.id === 'noiseReduction').variants.find((v) => v.id === 'rnnoise').env = ''

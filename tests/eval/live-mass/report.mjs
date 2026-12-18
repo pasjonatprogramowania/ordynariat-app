@@ -233,6 +233,19 @@ export function renderMatrixReport({ reports, date = new Date().toISOString().sl
         `| ${cell(comboLabel(f.combo))} | ${fmtMetric(f.score)} | ${f.ok ? 'tak' : 'nie'} | ${fmtMetric(m.wer)} | ${fmtMetric(m.cer)} | ${fmtMetric(m.chrf)} | ${fmtMetric(m.glossaryAccuracy)} | ${fmtMs(m.p95E2eMs)} | ${rtf} | ${fmtMetric(m.costPerHourUsd)} |`,
       )
     }
+    lines.push('', '#### Front Pareto (jakość↑, p95↓, koszt↓)', '')
+    if ((report.front ?? []).length === 0) {
+      lines.push('_Brak frontu w raporcie._')
+    } else {
+      lines.push('| Kombinacja | Wynik | OK | WER | p95 e2e (ms) | Koszt/h |')
+      lines.push('| --- | ---: | --- | ---: | ---: | ---: |')
+      for (const f of report.front) {
+        const m = f.metrics ?? {}
+        lines.push(
+          `| ${cell(comboLabel(f.combo))} | ${fmtMetric(f.score)} | ${f.ok ? 'tak' : 'nie'} | ${fmtMetric(m.wer)} | ${fmtMs(m.p95E2eMs)} | ${fmtMetric(m.costPerHourUsd)} |`,
+        )
+      }
+    }
     const w = report.winner
     if (w) {
       lines.push(

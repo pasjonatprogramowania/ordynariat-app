@@ -245,6 +245,50 @@ test('runMatrix: ucięty plik wyniku i niezgodne combo/profil = kombinacja liczo
   }
 })
 
+test('runMatrix: front Pareto i zwycięzca wg wag profilu (tylko wagi rozstrzygają)', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'bench-matrix-'))
+  try {
+    const m = {
+      version: 1,
+      baseline: { stt: 's1', mt: 'm1' },
+      elimination: { keepTopN: 2 },
+      weights: { wer: 0.3, cer: 0.1, chrf: 0.15, glossary: 0.2, p95: 0.15, rtf: 0.1, cost: 0 },
+      stages: [
+        { id: 'stt', variants: [{ id: 's1' }, { id: 's2' }] },
+        { id: 'mt', variants: [{ id: 'm1' }] },
+      ],
+      profiles: {
+        'online-tani': {
+          kind: 'online',
+          maxE2eP95Ms: 15000,
+          maxCostPerHourUsd: 5,
+          weights: { wer: 0.1, cer: 0.05, chrf: 0.05, glossary: 0.05, p95: 0.05, rtf: 0, cost: 0.7 },
+        },
+        'online-najlepszy': {
+          kind: 'online',
+          maxE2eP95Ms: 15000,
+          maxCostPerHourUsd: 5,
+          weights: { wer: 0.5, cer: 0.1, chrf: 0.1, glossary: 0.1, p95: 0.1, rtf: 0, cost: 0 },
+        },
+      },
+    }
+    const runCombo = async (combo) =>
+      combo.stt === 's1'
+        ? { ...good, wer: 0, cer: 0, chrf: 1, glossaryAccuracy: 1, costPerHourUsd: 3 }
+        : { ...good, wer: 0.25, chrf: 0.6, glossaryAccuracy: 0.6, costPerHourUsd: 0.1 }
+    const cheap = await runMatrix({ matrix: m, outDir: dir, profileName: 'online-tani', runCombo })
+    const best = await runMatrix({ matrix: m, outDir: dir, profileName: 'online-najlepszy', runCombo })
+    // obie kombinacje mieszczą się w limitach; rozstrzygają tylko wagi
+    assert.equal(cheap.winner.combo.stt, 's2')
+    assert.equal(best.winner.combo.stt, 's1')
+    // front Pareto zawiera kompromis jakość vs koszt
+    assert.equal(cheap.front.length, 2)
+    assert.deepEqual(cheap.front.map((f) => f.combo.stt).sort(), ['s1', 's2'])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('runMatrix odrzuca kombinacje łamiące ograniczenia (nie przechodzą do finalistów)', async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'bench-matrix-'))
   try {
