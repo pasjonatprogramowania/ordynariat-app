@@ -8,4 +8,5 @@ pub mod pipeline;
 pub mod queue;
 pub mod session;
 pub mod sink;
+pub mod voice;
 pub mod wav;
