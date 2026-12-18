@@ -531,6 +531,18 @@ mod tests {
     }
 
     #[test]
+    fn normalizer_does_not_turn_noise_into_speech() {
+        // Szum o RMS 0.003 (poniżej progu mowy 0.012) nie może zostać wzmocniony
+        // do poziomu mowy przez normalizator przed VAD.
+        let mut noise = tone(1.0, 0.003);
+        noise.extend(tone(0.7, 0.0));
+        let mut p = pipeline(engines(Mode::Local), 4)
+            .with_preprocessor(Box::new(crate::preprocess::RmsNormalizer::new(0.1)));
+        p.push_audio(&noise);
+        assert_eq!(p.queued(), 0);
+    }
+
+    #[test]
     fn preprocessor_runs_before_vad_and_is_optional() {
         // Domyślnie brak preprocesora: mowa przechodzi.
         let mut plain = pipeline(engines(Mode::Local), 4);

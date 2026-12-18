@@ -134,7 +134,7 @@
       "label": "Normalizacja głośności",
       "variants": [
         { "id": "none", "kind": "builtin", "label": "Brak" },
-        { "id": "lufs", "kind": "builtin", "label": "Normalizacja LUFS/RMS" },
+        { "id": "rms-agc", "kind": "builtin", "label": "RMS AGC (wolno wygładzane wzmocnienie)" },
         { "id": "compressor", "kind": "builtin", "label": "Kompresor dynamiki" }
       ]
     },

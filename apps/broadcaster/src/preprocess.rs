@@ -94,15 +94,23 @@ impl Preprocessor for NoiseGate {
     }
 }
 
-/// Normalizacja głośności do docelowego RMS (z ograniczeniem wzmocnienia).
-#[derive(Debug, Clone, Copy)]
+/// Normalizacja głośności (AGC) do docelowego RMS z wolno wygładzanym wzmocnieniem.
+///
+/// Wzmocnienie zmienia się ze stałą czasową rzędu sekund, a nie skokowo per ramka:
+/// inaczej VAD przed STT widzi wzmocniony szum jako mowę.
+#[derive(Debug, Clone)]
 pub struct RmsNormalizer {
     /// Docelowy RMS.
     pub target_rms: f32,
     /// Maksymalne wzmocnienie (ochrona przed wzmacnianiem ciszy).
     pub max_gain: f32,
-    /// Minimalny RMS, poniżej którego nie wzmacniamy (cisza).
+    /// Minimalny RMS, poniżej którego nie wzmacniamy (szum/cisza).
     pub noise_floor: f32,
+    /// Stała czasowa wygładzania wzmocnienia (s).
+    pub time_constant_s: f32,
+    /// Częstotliwość próbkowania wejścia (Hz).
+    pub sample_rate: f32,
+    gain: f32,
 }
 
 impl RmsNormalizer {
@@ -111,7 +119,11 @@ impl RmsNormalizer {
         Self {
             target_rms,
             max_gain: 8.0,
-            noise_floor: 0.001,
+            // >= próg mowy VAD / max_gain (0.012 / 8 = 0.0015), z zapasem
+            noise_floor: 0.003,
+            time_constant_s: 2.0,
+            sample_rate: 16_000.0,
+            gain: 1.0,
         }
     }
 }
@@ -119,13 +131,21 @@ impl RmsNormalizer {
 impl Preprocessor for RmsNormalizer {
     fn process(&mut self, samples: &mut [f32]) {
         let level = rms(samples);
-        if level < self.noise_floor {
+        if level <= self.noise_floor {
             return;
         }
-        let gain = (self.target_rms / level).min(self.max_gain);
+        let desired = (self.target_rms / level).min(self.max_gain);
+        // wolne wygładzanie: po jednej ramce wzmocnienie zmienia się minimalnie
+        let alpha =
+            1.0 - (-(samples.len() as f32) / (self.time_constant_s * self.sample_rate)).exp();
+        self.gain += alpha * (desired - self.gain);
         for s in samples.iter_mut() {
-            *s = (*s * gain).clamp(-1.0, 1.0);
+            *s = (*s * self.gain).clamp(-1.0, 1.0);
         }
+    }
+
+    fn reset(&mut self) {
+        self.gain = 1.0;
     }
 }
 
@@ -226,10 +246,29 @@ mod tests {
 
     #[test]
     fn normalizer_scales_to_target_rms() {
-        let mut samples = sine(200.0, 16_000.0, 1600, 0.02);
-        RmsNormalizer::new(0.1).process(&mut samples);
-        let level = rms(&samples);
-        assert!((level - 0.1).abs() < 0.015, "rms={level}");
+        // wzmocnienie jest wolno wygładzane -> zbiega po kilku sekundach
+        let mut n = RmsNormalizer::new(0.1);
+        let mut last = Vec::new();
+        for _ in 0..500 {
+            let mut frame = sine(200.0, 16_000.0, 320, 0.02);
+            n.process(&mut frame);
+            last = frame;
+        }
+        let level = rms(&last);
+        assert!((level - 0.1).abs() < 0.01, "rms={level}");
+    }
+
+    #[test]
+    fn normalizer_smooths_gain_instead_of_jumping() {
+        // jedna 20 ms ramka nie podnosi wzmocnienia do maksimum (stała czasowa ~2 s)
+        let mut n = RmsNormalizer::new(0.1);
+        let mut frame = sine(200.0, 16_000.0, 320, 0.006);
+        n.process(&mut frame);
+        assert!(
+            rms(&frame) < 0.02,
+            "zbyt szybkie wzmocnienie: {}",
+            rms(&frame)
+        );
     }
 
     #[test]

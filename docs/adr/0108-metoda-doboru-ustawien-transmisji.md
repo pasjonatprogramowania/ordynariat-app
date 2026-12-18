@@ -32,7 +32,7 @@ Etapy i warianty (minimum z #598):
 | --- | --- |
 | Redukcja szumu | `none`, `rnnoise`, `deepfilternet3`, `gate-hpf` (bramka + filtr górnoprzepustowy) |
 | VAD | silnik: `silero`, `webrtc`, `builtin`; pakiet: 560 / 1120 / 2240 ms; progi ciszy/mowy |
-| Normalizacja | `none`, `lufs`, `compressor` |
+| Normalizacja | `none`, `rms-agc`, `compressor` (zewnętrzny) |
 | STT | model + kwantyzacja: Nemotron f16/q8_0/q4_k, whisper.cpp large-v3-turbo i small; online: Soniox, Cloudflare Whisper |
 | MT | model + kwantyzacja: Hy-MT2 1.8B/7B (Q4_K_M/Q8_0); online: Soniox MT, OpenRouter |
 | Glosariusz | z glosariuszem / bez |
@@ -96,9 +96,12 @@ w raporcie JSON (`front`), a `report.mjs` renderuje go jako osobną sekcję.
 
 `apps/broadcaster/src/preprocess.rs` definiuje trait `Preprocessor` (wejście/wyjście: ramka `f32`
 mono 16 kHz) i implementacje bez zależności zewnętrznych: filtr górnoprzepustowy, bramka szumu,
-normalizacja głośności (RMS). Potok (`pipeline.rs`) przyjmuje opcjonalny preprocessor (domyślnie
-`None`) wywoływany przed VAD — ten sam kod służy w benchmarku i w nadawcy. Warianty `rnnoise`/
-`deepfilternet3` pozostają zewnętrznymi etapami macierzy (brak wiązań natywnych w tym repo).
+normalizacja głośności RMS AGC (`rms-agc`). AGC ma **wolno wygładzane wzmocnienie** (stała czasowa
+~2 s) i `noise_floor` nie niższy niż próg mowy VAD / `max_gain` (0.012/8 = 0.0015; domyślnie 0.003):
+wzmocnienie per ramka zamieniałoby szum w mowę przed VAD. Potok (`pipeline.rs`) przyjmuje opcjonalny
+preprocessor (domyślnie `None`) wywoływany przed VAD — ten sam kod służy w benchmarku i w nadawcy.
+Warianty `rnnoise`/`deepfilternet3` pozostają zewnętrznymi etapami macierzy (brak wiązań natywnych
+w tym repo), a `compressor` to wariant zewnętrzny `[PLANOWANE]` (brak implementacji w Rust).
 
 ## Konsekwencje
 

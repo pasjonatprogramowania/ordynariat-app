@@ -25,7 +25,7 @@ const matrix = {
   stages: [
     { id: 'noiseReduction', variants: [{ id: 'none' }, { id: 'gate-hpf' }] },
     { id: 'vad', variants: [{ id: 'b-560' }, { id: 'b-1120' }] },
-    { id: 'normalization', variants: [{ id: 'none' }, { id: 'lufs' }] },
+    { id: 'normalization', variants: [{ id: 'none' }, { id: 'rms-agc' }] },
     { id: 'stt', variants: [{ id: 's1' }, { id: 's2' }] },
     { id: 'mt', variants: [{ id: 'm1' }, { id: 'm2' }] },
     { id: 'tts', variants: [{ id: 't1' }] },
@@ -364,7 +364,7 @@ test('runMatrix odrzuca kombinacje łamiące ograniczenia (nie przechodzą do fi
       if (combo.stt === 's2') return { ...good, asrRtf: 1.5 }
       if (combo.vad === 'b-560') return { ...good, p95E2eMs: 20000 }
       if (combo.mt === 'm2') return { ...good, vramGiB: 16 }
-      if (combo.normalization === 'lufs') return { ...good, costPerHourUsd: 9 }
+      if (combo.normalization === 'rms-agc') return { ...good, costPerHourUsd: 9 }
       return good
     }
     const report = await runMatrix({ matrix, outDir: dir, profileName: 'gpu', runCombo })

@@ -47,7 +47,7 @@ test('VAD ma wymagane silniki i długości paczek', () => {
 
 test('normalizacja ma wymagane warianty', () => {
   const norm = matrix.stages.find((s) => s.id === 'normalization')
-  assert.deepEqual(norm.variants.map((v) => v.id).sort(), ['compressor', 'lufs', 'none'])
+  assert.deepEqual(norm.variants.map((v) => v.id).sort(), ['compressor', 'none', 'rms-agc'])
 })
 
 test('profile sprzętu zawierają wymagane nazwy i limity', () => {
