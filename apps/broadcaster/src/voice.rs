@@ -12,6 +12,8 @@ pub const SAMPLE_RATE: u32 = 16_000;
 pub const CHUNK_MS: u32 = 200;
 /// Maksymalne wzmocnienie normalizacji (12 dB), żeby nie podbijać ciszy.
 const MAX_NORMALIZE_GAIN: f32 = 4.0;
+/// Ile paczek po ostatniej mowie bramka jeszcze przepuszcza (wygaszanie ogona).
+const GATE_HOLD_CHUNKS: u32 = 1;
 
 /// Błąd wejścia audio.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -120,6 +122,10 @@ struct Processor {
     alpha: Option<f32>,
     prev_input: f32,
     prev_output: f32,
+    /// Wzmocnienie z poprzedniej paczki (`None` = jeszcze nic nie wysłano).
+    gain: Option<f32>,
+    /// Pozostałe paczki podtrzymania bramki po ostatniej mowie.
+    hold: u32,
 }
 
 impl Processor {
@@ -134,6 +140,8 @@ impl Processor {
             alpha,
             prev_input: 0.0,
             prev_output: 0.0,
+            gain: None,
+            hold: 0,
         }
     }
 
@@ -147,20 +155,33 @@ impl Processor {
         output
     }
 
-    fn process_chunk(&self, chunk: &mut [f32]) {
-        if dbfs(rms(chunk)) < self.config.gate_threshold_dbfs {
-            chunk.fill(0.0);
-            return;
-        }
-        if let Some(target) = self.config.target_peak {
-            let peak = peak(chunk);
-            if peak > 0.0 {
-                let gain = (target / peak).min(MAX_NORMALIZE_GAIN);
+    fn process_chunk(&mut self, chunk: &mut [f32]) {
+        let voiced = dbfs(rms(chunk)) >= self.config.gate_threshold_dbfs;
+        let target = if voiced {
+            self.hold = GATE_HOLD_CHUNKS;
+            match self.config.target_peak {
+                Some(target) if peak(chunk) > 0.0 => (target / peak(chunk)).min(MAX_NORMALIZE_GAIN),
+                _ => 1.0,
+            }
+        } else {
+            self.hold = self.hold.saturating_sub(1);
+            0.0
+        };
+        // Liniowe przejście wzmocnienia w obrębie paczki: brak skoków na granicach.
+        let len = chunk.len() as f32;
+        match self.gain {
+            Some(prev) if prev != target => {
+                for (i, sample) in chunk.iter_mut().enumerate() {
+                    *sample *= prev + (target - prev) * (i as f32 + 1.0) / len;
+                }
+            }
+            _ => {
                 for sample in chunk.iter_mut() {
-                    *sample *= gain;
+                    *sample *= target;
                 }
             }
         }
+        self.gain = Some(target);
     }
 }
 
@@ -279,7 +300,7 @@ impl<S: Sink> VoicePipeline<S> {
     fn emit_chunk(&mut self) {
         let mut chunk =
             std::mem::replace(&mut self.pending, Vec::with_capacity(self.chunk_samples));
-        if let Some(processor) = &self.processing {
+        if let Some(processor) = &mut self.processing {
             processor.process_chunk(&mut chunk);
         }
         if self.sink.send(&chunk).is_ok() {
@@ -511,6 +532,59 @@ mod tests {
             .collect();
         voice.push(&input);
         assert_eq!(flatten(&voice.sink().chunks), input);
+    }
+
+    #[test]
+    fn gain_changes_are_ramped_across_chunk_boundaries() {
+        let processing = Processing {
+            high_pass_hz: 0.0,
+            gate_threshold_dbfs: -30.0,
+            target_peak: Some(0.5),
+        };
+        let config = VoiceConfig {
+            processing: Some(processing),
+            ..VoiceConfig::default()
+        };
+        let slot = BroadcastSlot::new();
+        let mut voice = VoicePipeline::start(&slot, MemorySink::default(), config).unwrap();
+        let inputs = [1.0_f32, 0.001, 0.001, 0.5];
+        for amplitude in inputs {
+            voice.push(&vec![amplitude; 3200]);
+        }
+        let out = flatten(&voice.sink().chunks);
+        for (boundary, (prev_in, next_in)) in [
+            (3200, (1.0, 0.001)),
+            (6400, (0.001, 0.001)),
+            (9600, (0.001, 0.5)),
+        ] {
+            let prev_gain = out[boundary - 1] / prev_in;
+            let next_gain = out[boundary] / next_in;
+            let jump = (next_gain - prev_gain).abs();
+            assert!(jump < 0.01, "skok wzmocnienia {jump} na granicy {boundary}");
+        }
+    }
+
+    #[test]
+    fn gate_hold_keeps_quiet_tail_after_speech() {
+        let processing = Processing {
+            high_pass_hz: 0.0,
+            gate_threshold_dbfs: -30.0,
+            target_peak: None,
+        };
+        let config = VoiceConfig {
+            processing: Some(processing),
+            ..VoiceConfig::default()
+        };
+        let slot = BroadcastSlot::new();
+        let mut voice = VoicePipeline::start(&slot, MemorySink::default(), config).unwrap();
+        voice.push(&sine(1000.0, 0.5, 3200));
+        voice.push(&sine(1000.0, 0.001, 3200));
+        voice.push(&sine(1000.0, 0.001, 3200));
+        assert!(
+            peak(&voice.sink().chunks[1]) > 0.0,
+            "ogon słowa nie jest zerowany"
+        );
+        assert_eq!(voice.sink().chunks[2], vec![0.0; 3200]);
     }
 
     #[test]
