@@ -6,3 +6,6 @@ description = "Nadawca transmisji tłumaczenia mszy (ADR-0105)"
 publish = false
 
 [dependencies]
+# ADR-0106: HTTPS (std nie ma TLS) i SHA-256 plików modeli.
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
+sha2 = "0.10"
