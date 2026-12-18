@@ -4,7 +4,8 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {
@@ -165,6 +166,80 @@ test('runMatrix wznawia przerwany przebieg i nie wywołuje runCombo dla gotowych
     // pliki wyników są na dysku (wznowienie = czytanie ich)
     const files = readdirSync(dir).filter((f) => f.endsWith('.json'))
     assert.ok(files.length >= callsAfterFirst)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('runMatrix: wznowienie przelicza score z zapisanych metryk (zmiana wag zmienia ranking)', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'bench-matrix-'))
+  try {
+    const seen = new Set()
+    const runCombo = async (combo) => {
+      const key = comboKey(combo)
+      assert.equal(seen.has(key), false, `kombinacja policzona dwa razy: ${key}`)
+      seen.add(key)
+      // s1: dokładniejsze, wolniejsze; s2: słabszy WER, ale szybsze
+      return combo.stt === 's2'
+        ? { ...good, wer: 0.05, p95E2eMs: 12000 }
+        : { ...good, wer: 0.3, p95E2eMs: 3000 }
+    }
+    const first = await runMatrix({ matrix, outDir: dir, profileName: 'gpu', runCombo })
+    const rankOf = (report) =>
+      report.elimination
+        .find((e) => e.stageId === 'stt')
+        .ranked.slice()
+        .sort((a, b) => a.score - b.score)
+        .map((r) => r.variant)
+    assert.deepEqual(rankOf(first), ['s1', 's2'])
+
+    // ta sama macierz, ale WER waży dużo więcej -> ranking się odwraca
+    const heavier = { ...matrix, weights: { ...matrix.weights, wer: 5.0, p95: 0.01 } }
+    const second = await runMatrix({ matrix: heavier, outDir: dir, profileName: 'gpu', runCombo })
+    assert.deepEqual(rankOf(second), ['s2', 's1'])
+    // score w raporcie jest przeliczony bieżącymi wagami, nie wczytany ze starego pliku
+    const s2 = second.results.find((r) => r.combo.stt === 's2')
+    assert.equal(s2.score, scoreCombo(s2.metrics, heavier.weights, matrix.profiles.gpu))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('runMatrix: ucięty plik wyniku i niezgodne combo/profil = kombinacja liczona ponownie', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'bench-matrix-'))
+  try {
+    let calls = 0
+    const runCombo = async () => {
+      calls += 1
+      return { ...good }
+    }
+    const first = await runMatrix({ matrix, outDir: dir, profileName: 'gpu', runCombo })
+    const callsAfter = calls
+    // nazwa pliku = sha1 klucza kombinacji, klucz jest też w JSON
+    const files = readdirSync(dir).filter((f) => f.endsWith('.json') && !f.includes('-report'))
+    assert.ok(files.length >= 1)
+    assert.match(files[0], /^[0-9a-f]{40}\.json$/)
+    const record = JSON.parse(readFileSync(path.join(dir, files[0]), 'utf8'))
+    assert.equal(files[0], `${createHash('sha1').update(record.key).digest('hex')}.json`)
+
+    // ucięty JSON -> nie jest „zrobione"
+    writeFileSync(path.join(dir, files[0]), '{"profile":"gpu","combo":')
+    await runMatrix({ matrix, outDir: dir, profileName: 'gpu', runCombo })
+    assert.equal(calls, callsAfter + 1, 'ucięty plik ma być policzony ponownie')
+
+    // niezgodne combo w pliku -> też ponownie
+    const files2 = readdirSync(dir).filter((f) => f.endsWith('.json') && !f.includes('-report'))
+    const target = files2
+      .map((f) => ({ f, r: JSON.parse(readFileSync(path.join(dir, f), 'utf8')) }))
+      .find(({ r }) => r.key && r.combo.stt !== 's2')
+    const tampered = { ...target.r, combo: { ...target.r.combo, stt: 's2' } }
+    writeFileSync(path.join(dir, target.f), JSON.stringify(tampered))
+    const before = calls
+    await runMatrix({ matrix, outDir: dir, profileName: 'gpu', runCombo })
+    assert.equal(calls, before + 1, 'niezgodne combo ma być policzone ponownie')
+    assert.ok(first.results.length > 0)
+    // brak plików tymczasowych po zapisie atomowym
+    assert.equal(readdirSync(dir).filter((f) => f.endsWith('.tmp')).length, 0)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

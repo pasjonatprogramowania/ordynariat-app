@@ -52,7 +52,10 @@ env); implementacje wbudowane w Rust to wyłącznie `none`/`gate-hpf`/normalizac
 
 Runner (`matrix-runner.mjs`) przyjmuje wstrzykiwaną funkcję `runCombo` (w testach atrapa, w realnym
 przebiegu wywołanie skryptów bench), zapisuje wynik każdej kombinacji jako JSON poza repo (`BENCH_OUT`)
-i **wznawia** przerwany przebieg (pomija kombinacje z gotowym plikiem wyniku).
+i **wznawia** przerwany przebieg (pomija kombinacje z gotowym plikiem wyniku). Plik wyniku ma nazwę
+skrótu sha1 klucza kombinacji (klucz jest też w JSON), zapis jest atomowy (`.tmp` + rename), a przy
+wznowieniu `constraints` i `score` są przeliczane z zapisanych metryk bieżącymi limitami i wagami;
+uszkodzony JSON albo niezgodne combo/profil unieważniają plik (kombinacja liczona ponownie).
 
 ### 3. Funkcja celu, ograniczenia, front Pareto
 

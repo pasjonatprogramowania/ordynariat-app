@@ -3,9 +3,11 @@
  *
  * Eliminacja etapami → pełna siatka finalistów. Bez modeli w testach:
  * `runCombo` jest wstrzykiwane. Wyniki JSON zapisywane poza repo (BENCH_OUT),
- * wznowienie pomija kombinacje z gotowym plikiem.
+ * wznowienie pomija kombinacje z gotowym plikiem (unieważnianym, gdy plik jest
+ * uszkodzony lub nie zgadza się z kluczem kombinacji/profilu).
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 const DEFAULT_WEIGHTS = { wer: 0.3, cer: 0.1, chrf: 0.15, glossary: 0.2, p95: 0.15, rtf: 0.1, cost: 0.0 }
@@ -23,9 +25,8 @@ export function comboKey(combo, profileName = '') {
 }
 
 function comboFileName(combo, profileName) {
-  // krótka, stabilna nazwa pliku (bez znaków problematycznych)
-  const safe = comboKey(combo, profileName).replace(/[^a-zA-Z0-9._=+-]/g, '_')
-  return `${safe}.json`
+  // skrót sha1 klucza: krótka, stabilna nazwa bez znaków problematycznych
+  return `${createHash('sha1').update(comboKey(combo, profileName)).digest('hex')}.json`
 }
 
 /** Plan eliminacji: dla każdego etapu warianty przy bazie. */
@@ -107,26 +108,49 @@ export function scoreCombo(metrics, weights = DEFAULT_WEIGHTS, limits = {}) {
   )
 }
 
-function readResult(file) {
-  return JSON.parse(readFileSync(file, 'utf8'))
+/** Zapis atomowy: plik tymczasowy + rename (przerwanie nie zostawia uciętego JSON). */
+function writeResult(file, value) {
+  const tmp = `${file}.tmp`
+  writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n')
+  renameSync(tmp, file)
 }
 
-function writeResult(file, value) {
-  writeFileSync(file, JSON.stringify(value, null, 2) + '\n')
+/**
+ * Wczytuje gotowy wynik tylko gdy pasuje do klucza kombinacji i profilu.
+ * `constraints`/`score` są przeliczane z zapisanych metryk, bo wagi i limity
+ * mogły się zmienić od czasu zapisu. Uszkodzony JSON = brak wyniku.
+ */
+function loadResult(file, { key, combo, profileName, profile, weights }) {
+  let saved
+  try {
+    saved = JSON.parse(readFileSync(file, 'utf8'))
+  } catch {
+    return null
+  }
+  if (!saved || typeof saved !== 'object') return null
+  if (saved.key !== key || saved.profile !== profileName) return null
+  if (!saved.metrics || typeof saved.metrics !== 'object') return null
+  if (comboKey(saved.combo ?? {}) !== comboKey(combo)) return null
+  return {
+    ...saved,
+    constraints: checkConstraints(saved.metrics, profile),
+    score: scoreCombo(saved.metrics, weights, profile),
+  }
 }
 
 async function evaluateCombo(combo, { outDir, profileName, profile, matrix, runCombo, cache }) {
   const key = comboKey(combo, profileName)
   if (cache.has(key)) return cache.get(key)
   const file = path.join(outDir, comboFileName(combo, profileName))
-  let record
-  if (existsSync(file)) {
-    record = readResult(file)
-  } else {
+  let record = existsSync(file)
+    ? loadResult(file, { key, combo, profileName, profile, weights: matrix.weights })
+    : null
+  if (!record) {
     const metrics = await runCombo(combo, { profileName, profile, matrix })
     const constraints = checkConstraints(metrics, profile)
     const score = scoreCombo(metrics, matrix.weights, profile)
     record = {
+      key,
       profile: profileName,
       combo,
       metrics,
