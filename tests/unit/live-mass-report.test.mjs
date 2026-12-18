@@ -68,6 +68,21 @@ test('oceny z JSON', () => {
   })
 })
 
+test('WER z fallbacku Whisper oznaczony gwiazdką i legendą', () => {
+  const whisperOnly = [
+    {
+      profile: 'gpu',
+      date: '2026-12-18T10:00:00.000Z',
+      hardware: {},
+      models: {},
+      files: [{ file: 'a.wav', werVsWhisperLargeTurbo: 0.2, p50: {}, p95: {} }],
+    },
+  ]
+  const section = renderReport({ results: whisperOnly, scores: [], date: '2026-12-18' })
+  assert.match(section, /0\.200\*/)
+  assert.match(section, /zgodność z Whisper large-v3-turbo, nie jakość/)
+})
+
 test('tabela markdown zawiera wymagane kolumny i wartości', () => {
   const section = renderReport({
     results,

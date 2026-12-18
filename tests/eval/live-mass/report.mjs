@@ -134,6 +134,7 @@ export function renderReport({ results, scores = [], date = new Date().toISOStri
     '| Data | Profil | Plik | Sprzęt | Modele | WER | CER | chrF++ | Glosariusz | p50 | p95 | RTF (ASR/MT/TTS) | Oceny 1–5 |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
   ]
+  let hasWhisperFallback = false
   for (const result of results) {
     const profile = profileName(result)
     const hardware = formatHardware(result.hardware)
@@ -143,11 +144,17 @@ export function renderReport({ results, scores = [], date = new Date().toISOStri
       const avg = averageScores(scores, profile, entry.file)
       const ratings = avg ? `${fmtScore(avg.translation)} / ${fmtScore(avg.tts)}` : '—'
       const rtf = [entry.asrRtf, entry.mtRtf, entry.ttsRtf].map(fmtRtf).join(' / ')
+      const whisperFallback = entry.werVsReference == null && Number.isFinite(entry.werVsWhisperLargeTurbo)
+      if (whisperFallback) hasWhisperFallback = true
+      const wer =
+        fmtRatio(entry.werVsReference ?? entry.werVsWhisperLargeTurbo) + (whisperFallback ? '*' : '')
       lines.push(
-        `| ${cell(resultDate)} | ${cell(profile)} | ${cell(entry.file)} | ${cell(hardware)} | ${cell(models)} | ${fmtRatio(entry.werVsReference ?? entry.werVsWhisperLargeTurbo)} | ${fmtRatio(entry.cerVsReference)} | ${fmtRatio(entry.chrfVsReference)} | ${fmtRatio(entry.glossaryAccuracy)} | ${fmtSeconds(entry.p50?.e2eMs)} | ${fmtSeconds(entry.p95?.e2eMs)} | ${rtf} | ${ratings} |`,
+        `| ${cell(resultDate)} | ${cell(profile)} | ${cell(entry.file)} | ${cell(hardware)} | ${cell(models)} | ${wer} | ${fmtRatio(entry.cerVsReference)} | ${fmtRatio(entry.chrfVsReference)} | ${fmtRatio(entry.glossaryAccuracy)} | ${fmtSeconds(entry.p50?.e2eMs)} | ${fmtSeconds(entry.p95?.e2eMs)} | ${rtf} | ${ratings} |`,
       )
     }
   }
+  if (hasWhisperFallback)
+    lines.push('', '\\* WER oznaczony `*` = zgodność z Whisper large-v3-turbo, nie jakość.')
   lines.push('<!-- bench:end -->', '')
   return lines.join('\n')
 }

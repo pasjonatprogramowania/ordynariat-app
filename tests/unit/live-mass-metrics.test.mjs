@@ -5,7 +5,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { charErrorRate, termErrorRate } from '../eval/live-mass/wer.mjs'
-import { glossaryAccuracy, percentileStats, realTimeFactor, percentile } from '../eval/live-mass/lib.mjs'
+import {
+  GLOSSARY,
+  glossaryAccuracy,
+  percentileStats,
+  realTimeFactor,
+  percentile,
+} from '../eval/live-mass/lib.mjs'
 import {
   hasPreamble,
   isPolish,
@@ -23,6 +29,13 @@ test('CER: normalizacja wielkości liter, interpunkcji i białych znaków', () =
   assert.equal(charErrorRate('', 'a'), 1)
 })
 
+test('WER terminów glosariusza: identyczna hipoteza = 0 (bez przecieków słów słownika)', () => {
+  const frTerms = Object.keys(GLOSSARY.fr)
+  const ref =
+    'Agneau de Dieu, qui enlèves le péché du monde. La parole de la loi de Moïse dans la maison de la vie.'
+  assert.equal(termErrorRate(ref, ref, frTerms), 0)
+})
+
 test('WER terminów glosariusza: brak jednego słowa w terminie', () => {
   const terms = ['le Seigneur soit avec vous', 'Évangile']
   const ref = "Le Seigneur soit avec vous, écoutons l'Évangile."
@@ -38,6 +51,15 @@ test('trafność glosariusza w tłumaczeniu', () => {
   assert.equal(glossaryAccuracy(source, full, 'fr'), 1)
   assert.equal(glossaryAccuracy(source, 'Ewangelia.', 'fr'), 0.5)
   assert.equal(glossaryAccuracy('Rien de liturgique.', 'Nic.', 'fr'), null)
+})
+
+test('glosariusz: odmiana polska i granice słów w źródle', () => {
+  assert.equal(glossaryAccuracy("Lecture de l'Évangile", 'Czytanie Ewangelii', 'fr'), 1)
+  assert.equal(glossaryAccuracy('La communion', 'Komunii Świętej', 'fr'), 1)
+  assert.equal(glossaryAccuracy('Le Saint-Esprit', 'Ducha Świętego', 'fr'), 1)
+  assert.equal(glossaryAccuracy('Le prêtre parle', 'Słowa kapłana', 'fr'), 1)
+  // "pèlerinage" nie może trafiać w termin "pèlerin" (granica słowa w źródle)
+  assert.equal(glossaryAccuracy('pèlerinage et Évangile', 'pielgrzymka i coś', 'fr'), 0.5)
 })
 
 test('percentyle p50/p95/max i RTF', () => {
@@ -60,6 +82,7 @@ test('zachowane liczby w tłumaczeniu', () => {
     true,
   )
   assert.equal(numbersPreserved('Le 25 décembre 2026.', '25 grudnia.'), false)
+  assert.equal(numbersPreserved('Il a 1.5 ans.', 'Ma 1,5 roku.'), true)
 })
 
 test('heurystyka języka polskiego', () => {
@@ -74,4 +97,5 @@ test('liczba zdań i stosunek po tłumaczeniu', () => {
   assert.equal(sentenceCount('Un. Deux! Trois ?'), 3)
   assert.equal(sentenceRatio('Un. Deux. Trois.', 'Jeden. Dwa. Trzy.'), 1)
   assert.ok(Math.abs(sentenceRatio('Un. Deux. Trois.', 'Jeden. Dwa.') - 2 / 3) < 1e-12)
+  assert.equal(sentenceRatio('Il a 1.5 ans.', 'Ma 1,5 roku.'), 1)
 })

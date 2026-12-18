@@ -47,7 +47,8 @@ function coveredWords(words, termWords) {
 
 /**
  * WER terminów: Levenshtein na słowach haseł glosariusza obecnych w referencji.
- * W hipotezie liczą się słowa z ich słownika (dozwolona brakująca część terminu).
+ * W hipotezie liczy się tylko tyle wystąpień słów terminów, ile wynosi pokrycie referencji
+ * (budżet per słowo, w kolejności tekstu) — bez łapania tych samych słów spoza terminów.
  * Zwraca `null`, gdy referencja nie zawiera żadnego terminu.
  */
 export function termErrorRate(reference, hypothesis, terms) {
@@ -57,7 +58,15 @@ export function termErrorRate(reference, hypothesis, terms) {
   const refMatched = termWords.filter((term) => coveredWords(refWords, [term]).length > 0)
   const refCovered = coveredWords(refWords, refMatched)
   if (refCovered.length === 0) return null
-  const vocab = new Set(refMatched.flat())
-  const hypCovered = hypWords.filter((w) => vocab.has(w))
+  const budget = new Map()
+  for (const w of refCovered) budget.set(w, (budget.get(w) ?? 0) + 1)
+  const hypCovered = []
+  for (const w of hypWords) {
+    const left = budget.get(w) ?? 0
+    if (left > 0) {
+      hypCovered.push(w)
+      budget.set(w, left - 1)
+    }
+  }
   return wordErrorRate(refCovered.join(' '), hypCovered.join(' '))
 }

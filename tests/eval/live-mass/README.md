@@ -13,9 +13,10 @@ oraz progi regresji (`thresholds.json`).
 BENCH_BIN=… BENCH_MODELS=… BENCH_AUDIO=… BENCH_OUT=… npm run bench:live-mass
 ```
 
-Skrypt `npm run bench:live-mass` uruchamia `local.mjs` (domyślnie profil `gpu`), a potem
-`report.mjs`, który aktualizuje tabelę w raporcie między `<!-- bench:start -->` i
-`<!-- bench:end -->`. Profil CPU: `BENCH_PROFILE=cpu npm run bench:live-mass`
+Skrypt `npm run bench:live-mass` uruchamia `local.mjs` (domyślnie profil `gpu`), potem
+`report.mjs` (aktualizuje tabelę w raporcie między `<!-- bench:start -->` i
+`<!-- bench:end -->`), a na końcu `check-thresholds.mjs` (raport przed kontrolą — tabela
+aktualizuje się także przy czerwonym wyniku). Profil CPU: `BENCH_PROFILE=cpu npm run bench:live-mass`
 (PowerShell: `$env:BENCH_PROFILE='cpu'; npm run bench:live-mass`).
 
 Zmienne:
