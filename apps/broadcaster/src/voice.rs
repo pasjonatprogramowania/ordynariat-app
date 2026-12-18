@@ -209,8 +209,9 @@ impl<S: Sink> VoicePipeline<S> {
     pub fn start(slot: &BroadcastSlot, sink: S, config: VoiceConfig) -> Result<Self, AlreadyLive> {
         let guard = slot.try_start()?;
         let sample_rate = config.sample_rate.max(1);
-        let chunk_samples =
-            ((u64::from(sample_rate) * u64::from(config.chunk_ms.max(1))) / 1000).max(1) as usize;
+        // ADR-0107: porcje 100–250 ms.
+        let chunk_ms = config.chunk_ms.clamp(100, 250);
+        let chunk_samples = ((u64::from(sample_rate) * u64::from(chunk_ms)) / 1000).max(1) as usize;
         Ok(Self {
             _guard: guard,
             sink,
@@ -466,6 +467,29 @@ mod tests {
         tone.push(&sine(1000.0, 0.5, 3200));
         let out = &tone.sink().chunks[0];
         assert!(peak(out) > 0.45, "ton 1 kHz przechodzi: {}", peak(out));
+    }
+
+    #[test]
+    fn chunk_ms_is_clamped_to_adr_range() {
+        let slot = BroadcastSlot::new();
+        let too_short = VoiceConfig {
+            chunk_ms: 10,
+            ..VoiceConfig::default()
+        };
+        let mut fast = VoicePipeline::start(&slot, MemorySink::default(), too_short).unwrap();
+        fast.push(&vec![0.1; 1600]);
+        assert_eq!(fast.sink().chunks[0].len(), 1600, "min. 100 ms");
+        fast.stop();
+
+        let too_long = VoiceConfig {
+            chunk_ms: 1000,
+            ..VoiceConfig::default()
+        };
+        let mut slow = VoicePipeline::start(&slot, MemorySink::default(), too_long).unwrap();
+        slow.push(&vec![0.1; 3999]);
+        assert!(slow.sink().chunks.is_empty(), "max. 250 ms");
+        slow.push(&[0.1]);
+        assert_eq!(slow.sink().chunks[0].len(), 4000);
     }
 
     #[test]
