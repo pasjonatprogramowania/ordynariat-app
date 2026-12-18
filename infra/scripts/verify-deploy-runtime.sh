@@ -135,12 +135,13 @@ assert_tag() {
 run_smoke() {
   local name="$1"
   SMOKE_OTP=1 \
+    SMOKE_LIVE_MASS=1 \
     SMOKE_AUTH="${BASIC_USER}:${BASIC_PASS}" \
     bash "$ROOT/infra/scripts/smoke.sh" "$BASE_URL" 2>&1 | tee "$LOG_DIR/smoke-${name}.log"
   grep -q '0 FAIL' "$LOG_DIR/smoke-${name}.log" || fail "smoke ${name} nie jest zielony"
   local passes
   passes="$(grep -c '^PASS:' "$LOG_DIR/smoke-${name}.log" || true)"
-  [ "$passes" = "9" ] || fail "smoke ${name}: ${passes} kroków PASS, oczekiwano 9"
+  [ "$passes" = "12" ] || fail "smoke ${name}: ${passes} kroków PASS, oczekiwano 12"
 }
 
 # --- Wymagania wstępne -----------------------------------------------------
@@ -190,6 +191,11 @@ CADDY_EMAIL=admin@example.com
 STAGING_BASIC_AUTH_USER=$BASIC_USER
 STAGING_BASIC_AUTH_HASH='$BASIC_HASH'
 DRILL_PB_DATA_DIR='$PB_DATA_DRILL'
+# Transmisja mszy (ADR-0105) w ćwiczeniu: wartości testowe, nie sekrety.
+LIVE_MASS_SECRET='drill-live-mass-secret-0123456789abcdef'
+ICECAST_SOURCE_PASSWORD='drill-source-not-a-secret'
+ICECAST_RELAY_PASSWORD='drill-relay-not-a-secret'
+ICECAST_ADMIN_PASSWORD='drill-admin-not-a-secret'
 EOF
 chmod 600 "$ENV_FILE"
 
@@ -209,6 +215,8 @@ DRILL_ENV=(
   "BACKUP_AGE_RECIPIENT=$DRILL_DIR/age-recipient.txt"
   "ROLLBACK_LOG=$DRILL_DIR/rollback-register.log"
   "SMOKE_AUTH=${BASIC_USER}:${BASIC_PASS}"
+  # Drążek sprawdza też kroki transmisji mszy (Icecast w stosie ćwiczenia).
+  "SMOKE_LIVE_MASS=1"
   # Ćwiczenie ma lokalny rejestr; nie czekaj 10 min, jeśli coś jest nie tak.
   "IMAGE_WAIT_SECONDS=120"
   "TZ=UTC"
@@ -323,9 +331,9 @@ COMMIT="${DRILL_COMMIT:-$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || t
   echo "DRILL RESULT: PASS"
   echo "data: $(date -u +%FT%TZ)"
   echo "commit: ${COMMIT}"
-  echo "stos początkowy: ${OLD_TAG} (smoke 9/9)"
-  echo "deploy: ${OLD_TAG} -> ${NEW_TAG} (backup OK, smoke 9/9)"
-  echo "rollback: ${NEW_TAG} -> ${OLD_TAG} (smoke 9/9, wpis ROLLBACK|)"
+  echo "stos początkowy: ${OLD_TAG} (smoke 12/12)"
+  echo "deploy: ${OLD_TAG} -> ${NEW_TAG} (backup OK, smoke 12/12)"
+  echo "rollback: ${NEW_TAG} -> ${OLD_TAG} (smoke 12/12, wpis ROLLBACK|)"
   echo "backup age: ${ARCHIVES} archiwum(a)"
   echo "test negatywny rollback: exit 2, wersja bez zmian"
   echo "test negatywny deploy: exit 2, wersja bez zmian"
