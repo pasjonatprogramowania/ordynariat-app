@@ -723,6 +723,53 @@ mod tests {
     }
 
     #[test]
+    fn server_ignoring_range_restarts_without_appending() {
+        let body = data(80_000);
+        let spec = spec_for("model.gguf", &body);
+        let mirror = TestServer::start(Behavior::ServeFull(body.clone()));
+        let dir = temp_dir();
+        fs::write(dir.join("model.gguf.part"), &body[..1000]).unwrap();
+        let sources = Sources {
+            mirror: Some(mirror.base.clone()),
+            hf: mirror.base.clone(),
+            timeouts: fast(),
+        };
+
+        let path =
+            download_model(spec, &dir, &sources, &AtomicBool::new(false), &mut noop).unwrap();
+
+        assert_eq!(fs::read(&path).unwrap(), body, "200 odtwarza plik od zera");
+        assert_eq!(mirror.ranges(), vec![Some("bytes=1000-".to_string())]);
+    }
+
+    #[test]
+    fn oversized_part_is_removed_and_downloaded_again() {
+        let body = data(60_000);
+        let spec = spec_for("model.gguf", &body);
+        let mirror = TestServer::start(Behavior::Serve(body.clone()));
+        let dir = temp_dir();
+        let mut oversized = body.clone();
+        oversized.extend_from_slice(&[7u8; 1000]);
+        fs::write(dir.join("model.gguf.part"), oversized).unwrap();
+        let sources = Sources {
+            mirror: Some(mirror.base.clone()),
+            hf: mirror.base.clone(),
+            timeouts: fast(),
+        };
+
+        let path =
+            download_model(spec, &dir, &sources, &AtomicBool::new(false), &mut noop).unwrap();
+
+        assert_eq!(fs::read(&path).unwrap(), body);
+        assert_eq!(
+            mirror.ranges(),
+            vec![None],
+            "za duży .part nie wysyła Range"
+        );
+        assert!(!dir.join("model.gguf.part").exists());
+    }
+
+    #[test]
     fn wrong_checksum_rejects_and_removes_part() {
         let body = data(50_000);
         let other = data(51_000);
