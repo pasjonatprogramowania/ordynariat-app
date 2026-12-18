@@ -152,6 +152,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0103](0103-leniwe-renderowanie-listy-tresci.md) | Leniwe renderowanie list treści w aplikacji pielgrzyma | Proponowany | 2026-12-17 |
 | [0104](0104-dostep-grup-do-danych.md) | Dostęp grup do danych (dyski, nagrania, czaty, aktualności, plan) | Proponowany | 2026-12-17 |
 | [0105](0105-transmisja-tlumaczenia-mszy.md) | Transmisja tłumaczenia mszy (jeden nadawca → wielu słuchaczy) i usunięcie tłumacza dokumentów oraz asystenta AI | Proponowany | 2026-12-17 |
+| [0108](0108-metoda-doboru-ustawien-transmisji.md) | Metoda doboru ustawień transmisji tłumaczenia mszy (eliminacja etapami, front Pareto) | Proponowany | 2026-12-18 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
