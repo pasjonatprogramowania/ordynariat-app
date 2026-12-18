@@ -38,7 +38,7 @@ const refreshStatus = async (): Promise<void> => {
   const res = repos ? await repos.liveMass.status() : null
   if (res?.ok) {
     live.value = res.data.live
-    mode.value = res.data.mode === 'voice' ? 'voice' : 'machine'
+    mode.value = res.data.mode
   }
 }
 
