@@ -13,7 +13,9 @@ export function hasPreamble(text) {
 
 /** Liczby z tekstu jako multizbiór tokenów (separator dziesiętny/cyfry). */
 function numbers(text) {
-  return (text.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.replace(',', '.'))
+  return (text.match(/\d{1,3}(?:[ \u00A0\u202F]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?/g) ?? []).map((n) =>
+    n.replace(/[ \u00A0\u202F]/g, '').replace(',', '.'),
+  )
 }
 
 /** Czy każda liczba z tekstu źródłowego występuje w tłumaczeniu (z krotnością). */

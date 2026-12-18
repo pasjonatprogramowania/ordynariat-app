@@ -36,12 +36,33 @@ test('WER terminów glosariusza: identyczna hipoteza = 0 (bez przecieków słów
   assert.equal(termErrorRate(ref, ref, frTerms), 0)
 })
 
+test('WER terminów: identyczny tekst z terminami w różnych miejscach = 0', () => {
+  const frTerms = Object.keys(GLOSSARY.fr)
+  assert.equal(
+    termErrorRate('La maison de Dieu. Agneau de Dieu.', 'La maison de Dieu. Agneau de Dieu.', frTerms),
+    0,
+  )
+  assert.equal(
+    termErrorRate(
+      'Le pèlerin prie. Seigneur, prends pitié. Le Seigneur soit avec vous.',
+      'Le pèlerin prie. Seigneur, prends pitié. Le Seigneur soit avec vous.',
+      frTerms,
+    ),
+    0,
+  )
+})
+
+test('WER terminów: termin nie wystąpił w hipotezie = 1', () => {
+  const frTerms = Object.keys(GLOSSARY.fr)
+  assert.equal(termErrorRate('Agneau de Dieu.', 'La maison de Dieu, agneau.', frTerms), 1)
+})
+
 test('WER terminów glosariusza: brak jednego słowa w terminie', () => {
   const terms = ['le Seigneur soit avec vous', 'Évangile']
   const ref = "Le Seigneur soit avec vous, écoutons l'Évangile."
   const hyp = "Le Seigneur avec vous, écoutons l'Évangile."
-  // Pokrycie: [le,seigneur,soit,avec,vous,evangile] vs [le,seigneur,avec,vous,evangile] → 1/6.
-  assert.ok(Math.abs(termErrorRate(ref, hyp, terms) - 1 / 6) < 1e-12)
+  // Niekompletna sekwencja terminu nie jest liczona jako wystąpienie: tylko „Évangile” dopasowane → 5/6.
+  assert.ok(Math.abs(termErrorRate(ref, hyp, terms) - 5 / 6) < 1e-12)
   assert.equal(termErrorRate('rien ici', 'rien', terms), null)
 })
 
@@ -60,6 +81,11 @@ test('glosariusz: odmiana polska i granice słów w źródle', () => {
   assert.equal(glossaryAccuracy('Le prêtre parle', 'Słowa kapłana', 'fr'), 1)
   // "pèlerinage" nie może trafiać w termin "pèlerin" (granica słowa w źródle)
   assert.equal(glossaryAccuracy('pèlerinage et Évangile', 'pielgrzymka i coś', 'fr'), 0.5)
+})
+
+test('glosariusz: odrzuca luźne dopasowania rdzenia', () => {
+  assert.equal(glossaryAccuracy('communion', 'komunikat o świętach', 'fr'), 0)
+  assert.equal(glossaryAccuracy('Saint-Esprit', 'duchowny świętuje', 'fr'), 0)
 })
 
 test('percentyle p50/p95/max i RTF', () => {
@@ -83,6 +109,7 @@ test('zachowane liczby w tłumaczeniu', () => {
   )
   assert.equal(numbersPreserved('Le 25 décembre 2026.', '25 grudnia.'), false)
   assert.equal(numbersPreserved('Il a 1.5 ans.', 'Ma 1,5 roku.'), true)
+  assert.equal(numbersPreserved('1 000 personnes', '1000 osób'), true)
 })
 
 test('heurystyka języka polskiego', () => {
