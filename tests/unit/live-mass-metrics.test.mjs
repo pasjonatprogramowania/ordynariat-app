@@ -82,6 +82,7 @@ test('zachowane liczby w tłumaczeniu', () => {
     true,
   )
   assert.equal(numbersPreserved('Le 25 décembre 2026.', '25 grudnia.'), false)
+  assert.equal(numbersPreserved('Il a 1.5 ans.', 'Ma 1,5 roku.'), true)
 })
 
 test('heurystyka języka polskiego', () => {
@@ -96,4 +97,5 @@ test('liczba zdań i stosunek po tłumaczeniu', () => {
   assert.equal(sentenceCount('Un. Deux! Trois ?'), 3)
   assert.equal(sentenceRatio('Un. Deux. Trois.', 'Jeden. Dwa. Trzy.'), 1)
   assert.ok(Math.abs(sentenceRatio('Un. Deux. Trois.', 'Jeden. Dwa.') - 2 / 3) < 1e-12)
+  assert.equal(sentenceRatio('Il a 1.5 ans.', 'Ma 1,5 roku.'), 1)
 })

@@ -13,7 +13,7 @@ export function hasPreamble(text) {
 
 /** Liczby z tekstu jako multizbiór tokenów (separator dziesiętny/cyfry). */
 function numbers(text) {
-  return text.match(/\d+(?:[.,]\d+)?/g) ?? []
+  return (text.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.replace(',', '.'))
 }
 
 /** Czy każda liczba z tekstu źródłowego występuje w tłumaczeniu (z krotnością). */
@@ -90,9 +90,11 @@ export function isPolish(text, minScore = 0.2) {
   return polishScore(text) > 0 && polishScore(text) >= minScore
 }
 
-/** Liczba zdań (fragmenty rozdzielone `.`, `!`, `?`, `…`). */
+/** Liczba zdań (końcówki zdań: `.`, `!`, `?`, `…` przed spacą/końcem tekstu). */
 export function sentenceCount(text) {
-  return (text.match(/[^.!?…]+/g) ?? []).filter((part) => part.trim().length > 0).length
+  const matches = text.match(/[.!?…](?=\s|$)/g) ?? []
+  if (matches.length > 0) return matches.length
+  return text.trim().length > 0 ? 1 : 0
 }
 
 /** Stosunek liczby zdań tłumaczenia do referencji (1 = tyle samo zdań). */
