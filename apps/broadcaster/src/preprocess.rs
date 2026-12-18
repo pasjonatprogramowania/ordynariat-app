@@ -110,6 +110,8 @@ pub struct RmsNormalizer {
     pub time_constant_s: f32,
     /// Częstotliwość próbkowania wejścia (Hz).
     pub sample_rate: f32,
+    /// Próg mowy VAD: wejście poniżej niego nie może zostać podniesione ponad próg.
+    pub speech_threshold: f32,
     gain: f32,
 }
 
@@ -123,8 +125,15 @@ impl RmsNormalizer {
             noise_floor: 0.003,
             time_constant_s: 2.0,
             sample_rate: 16_000.0,
+            speech_threshold: crate::chunking::VadOptions::default().speech_threshold,
             gain: 1.0,
         }
+    }
+
+    /// Ustawia próg mowy (z `VadOptions` potoku, przed którym stoi normalizator).
+    pub fn with_speech_threshold(mut self, speech_threshold: f32) -> Self {
+        self.speech_threshold = speech_threshold;
+        self
     }
 }
 
@@ -134,11 +143,19 @@ impl Preprocessor for RmsNormalizer {
         if level <= self.noise_floor {
             return;
         }
-        let desired = (self.target_rms / level).min(self.max_gain);
+        let mut desired = (self.target_rms / level).min(self.max_gain);
+        if level < self.speech_threshold {
+            // wejście poniżej progu mowy nie może zostać podniesione ponad próg
+            desired = desired.min(0.9 * self.speech_threshold / level);
+        }
         // wolne wygładzanie: po jednej ramce wzmocnienie zmienia się minimalnie
         let alpha =
             1.0 - (-(samples.len() as f32) / (self.time_constant_s * self.sample_rate)).exp();
         self.gain += alpha * (desired - self.gain);
+        if level < self.speech_threshold {
+            // nawet po głośniejszym dźwięku szum nie może chwilowo przekroczyć progu
+            self.gain = self.gain.min(desired);
+        }
         for s in samples.iter_mut() {
             *s = (*s * self.gain).clamp(-1.0, 1.0);
         }
@@ -277,6 +294,25 @@ mod tests {
         let before = silence.clone();
         RmsNormalizer::new(0.1).process(&mut silence);
         assert_eq!(silence, before);
+    }
+
+    #[test]
+    fn normalizer_never_lifts_noise_above_speech_threshold() {
+        // Szum poniżej progu mowy nie może wyjść ponad próg, nawet po 4 s wzmacniania.
+        let threshold = crate::chunking::VadOptions::default().speech_threshold;
+        for level in [0.004_f32, 0.006, 0.008] {
+            let mut n = RmsNormalizer::new(0.1).with_speech_threshold(threshold);
+            let mut max_out = 0.0_f32;
+            for _ in 0..200 {
+                // 200 × 320 próbek = 4 s; RMS ramki dokładnie `level`
+                let mut frame: Vec<f32> = (0..320)
+                    .map(|i| if i % 2 == 0 { level } else { -level })
+                    .collect();
+                n.process(&mut frame);
+                max_out = max_out.max(rms(&frame));
+            }
+            assert!(max_out < threshold, "level={level} max={max_out}");
+        }
     }
 
     #[test]

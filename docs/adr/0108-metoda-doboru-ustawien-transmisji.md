@@ -101,8 +101,10 @@ w raporcie JSON (`front`), a `report.mjs` renderuje go jako osobną sekcję.
 `apps/broadcaster/src/preprocess.rs` definiuje trait `Preprocessor` (wejście/wyjście: ramka `f32`
 mono 16 kHz) i implementacje bez zależności zewnętrznych: filtr górnoprzepustowy, bramka szumu,
 normalizacja głośności RMS AGC (`rms-agc`). AGC ma **wolno wygładzane wzmocnienie** (stała czasowa
-~2 s) i `noise_floor` nie niższy niż próg mowy VAD / `max_gain` (0.012/8 = 0.0015; domyślnie 0.003):
-wzmocnienie per ramka zamieniałoby szum w mowę przed VAD. Potok (`pipeline.rs`) przyjmuje opcjonalny
+~2 s), a wejście poniżej progu mowy VAD (`VadOptions::speech_threshold`, przekazywany do konfiguracji
+normalizatora) **nigdy nie jest podnoszone ponad ten próg**: docelowe wzmocnienie jest ograniczone do
+`0,9 × próg / poziom`. `noise_floor` (domyślnie 0.003) chroni ciszę: wzmocnienie per ramka
+zamieniałoby szum w mowę przed VAD. Potok (`pipeline.rs`) przyjmuje opcjonalny
 preprocessor (domyślnie `None`) wywoływany przed VAD — ten sam kod służy w benchmarku i w nadawcy.
 Warianty `rnnoise`/`deepfilternet3` pozostają zewnętrznymi etapami macierzy (brak wiązań natywnych
 w tym repo), a `compressor` to wariant zewnętrzny `[PLANOWANE]` (brak implementacji w Rust;

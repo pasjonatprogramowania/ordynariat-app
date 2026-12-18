@@ -532,14 +532,39 @@ mod tests {
 
     #[test]
     fn normalizer_does_not_turn_noise_into_speech() {
-        // Szum o RMS 0.003 (poniżej progu mowy 0.012) nie może zostać wzmocniony
-        // do poziomu mowy przez normalizator przed VAD.
-        let mut noise = tone(1.0, 0.003);
-        noise.extend(tone(0.7, 0.0));
+        // Szum o RMS 0.004/0.006/0.008 (poniżej progu mowy 0.012) nie może zostać
+        // wzmocniony do poziomu mowy przez normalizator przed VAD.
+        let vad = VadOptions::default();
+        for level in [0.004_f32, 0.006, 0.008] {
+            let mut p = Pipeline::new(
+                engines(Mode::Local),
+                MemorySink::default(),
+                languages(),
+                Vad::new(vad),
+                4,
+            )
+            .with_preprocessor(Box::new(
+                crate::preprocess::RmsNormalizer::new(0.1)
+                    .with_speech_threshold(vad.speech_threshold),
+            ));
+            for chunk in tone(4.0, level).chunks(320) {
+                p.push_audio(chunk);
+            }
+            // cisza po szumie: gdyby szum był „mową”, VAD domknąłby segment
+            p.push_audio(&tone(0.8, 0.0));
+            assert_eq!(p.queued(), 0, "poziom szumu {level}");
+        }
+    }
+
+    #[test]
+    fn normalizer_keeps_speech() {
+        // Mowa (RMS 0.05, powyżej progu) nadal przechodzi przez normalizator.
         let mut p = pipeline(engines(Mode::Local), 4)
             .with_preprocessor(Box::new(crate::preprocess::RmsNormalizer::new(0.1)));
-        p.push_audio(&noise);
-        assert_eq!(p.queued(), 0);
+        let mut audio = tone(1.0, 0.05);
+        audio.extend(tone(0.7, 0.001));
+        p.push_audio(&audio);
+        assert_eq!(p.queued(), 1);
     }
 
     #[test]
