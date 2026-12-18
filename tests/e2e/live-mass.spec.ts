@@ -2,8 +2,8 @@
 // prawdziwego Icecasta za Caddy. Scenariusze bez Icecasta (brak transmisji,
 // gość, flaga grupy, odrzucony bilet) działają na zwykłym stosie E2E.
 // Scenariusze ze strumieniem wymagają stosu z nakładką `docker-compose.e2e.yml`
-// (Icecast na 127.0.0.1:18000) i zmiennych E2E_ICECAST_URL /
-// E2E_ICECAST_SOURCE_PASSWORD — bez nich są pomijane z czytelnym powodem.
+// (Icecast na 127.0.0.1:18000) i zmiennej E2E_ICECAST_URL — lokalnie bez niej
+// są pomijane z czytelnym powodem, w CI to błąd konfiguracji.
 //
 // Źródło testowe: `fixtures/live-mass-silence.mp3` (10 s ciszy, 24 kb/s, bez ID3,
 // wygenerowane ffmpegiem — bez praw autorskich). Test wysyła je do Icecasta
@@ -19,6 +19,11 @@ const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? ''
 const ICECAST_URL = process.env.E2E_ICECAST_URL ?? ''
 const ICE_CAST_SKIP = 'stos bez Icecasta: ustaw E2E_ICECAST_URL (docker-compose.e2e.yml)'
 
+// W CI stos E2E ma Icecast (docker-compose.e2e.yml) - brak adresu to błąd
+// konfiguracji, nie ciche pominięcie. Lokalnie bez Icecasta scenariusze
+// transmisji zostają pominięte.
+if (process.env.CI && !ICECAST_URL) throw new Error('E2E_ICECAST_URL wymagany w CI (#594)')
+
 const FIXTURE = fileURLToPath(new URL('./fixtures/live-mass-silence.mp3', import.meta.url))
 /** Plik ma 10 s; wysyłamy 1/10 na sekundę, żeby Icecast dostał strumień w czasie rzeczywistym. */
 const FIXTURE_SECONDS = 10
@@ -32,42 +37,49 @@ interface Source {
 }
 
 /** Wysyła źródło MP3 do Icecasta tokenem nadawcy z API (stream_auth). */
-const startSource = async (token: string): Promise<Source> => {
-  const url = new URL('/msza.mp3', ICECAST_URL)
-  const req: ClientRequest = httpRequest({
-    hostname: url.hostname,
-    port: url.port,
-    path: url.pathname,
-    method: 'PUT',
-    headers: {
-      Authorization: `Basic ${Buffer.from(`source:${token}`).toString('base64')}`,
-      'Content-Type': 'audio/mpeg',
-      'Ice-Name': 'E2E msza',
-      'Ice-Public': '0',
-    },
+const startSource = (token: string): Promise<Source> =>
+  new Promise((resolve, reject) => {
+    const url = new URL('/msza.mp3', ICECAST_URL)
+    const req: ClientRequest = httpRequest({
+      hostname: url.hostname,
+      port: url.port,
+      path: url.pathname,
+      method: 'PUT',
+      headers: {
+        Authorization: `Basic ${Buffer.from(`source:${token}`).toString('base64')}`,
+        'Content-Type': 'audio/mpeg',
+        'Ice-Name': 'E2E msza',
+        'Ice-Public': '0',
+      },
+    })
+    req.on('error', reject)
+    req.on('response', (res) => {
+      res.resume()
+      if (res.statusCode !== 200) {
+        req.destroy()
+        reject(new Error(`Icecast odrzucił źródło: HTTP ${res.statusCode}`))
+        return
+      }
+      let offset = 0
+      const timer = setInterval(() => {
+        const end = Math.min(offset + slice, fixture.length)
+        req.write(fixture.subarray(offset, end))
+        offset = end >= fixture.length ? 0 : end
+      }, 1000)
+      resolve({
+        stop: () => {
+          clearInterval(timer)
+          req.destroy()
+        },
+      })
+    })
+    // Bez chunked: Icecast przepisuje ramki chunked źródła do strumienia słuchaczy
+    // i MP3 się psuje (odtwarzacz nie rusza). `useChunkedEncodingByDefault` to
+    // pole wewnętrzne Node, nie API publiczne - po zmianie wersji Node sprawdź,
+    // czy źródło nie idzie chunked (alternatywa: surowe żądanie przez `net`).
+    req.useChunkedEncodingByDefault = false
+    req.flushHeaders()
   })
-  // Odrzucenie źródła (zły token) jest częścią scenariuszy — nie wywalamy testu z procesu.
-  req.on('error', () => undefined)
-  req.on('response', (res) => res.resume())
-
-  let offset = 0
-  const timer = setInterval(() => {
-    const end = Math.min(offset + slice, fixture.length)
-    req.write(fixture.subarray(offset, end))
-    offset = end >= fixture.length ? 0 : end
-  }, 1000)
-  // Bez chunked: Icecast przepisuje ramki chunked źródła do strumienia słuchaczy
-  // i MP3 się psuje (odtwarzacz nie rusza). Strumień żyje do zamknięcia połączenia.
-  req.useChunkedEncodingByDefault = false
-  req.flushHeaders()
-
-  return {
-    stop: () => {
-      clearInterval(timer)
-      req.destroy()
-    },
-  }
-}
 
 const broadcasterToken = async (request: APIRequestContext, session: TestSession): Promise<string> => {
   const response = await request.post('/api/ordynariat/live-mass/broadcaster-token', {
