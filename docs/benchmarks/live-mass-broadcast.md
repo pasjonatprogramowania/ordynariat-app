@@ -7,6 +7,10 @@
 Nagrania, modele i surowe wyniki (JSON, pliki WAV z TTS) leżą **poza repo** — prawa autorskie
 nagrań i rozmiar modeli. W repo są tylko skrypty, krótki tekst referencyjny czytania i ten raport.
 
+<!-- bench:start -->
+Brak przebiegu — uruchom `npm run bench:live-mass` (patrz [`tests/eval/live-mass/README.md`](../../tests/eval/live-mass/README.md)).
+<!-- bench:end -->
+
 ## Materiał testowy
 
 | Plik | Język | Długość | Źródło | Referencja |

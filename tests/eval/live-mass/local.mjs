@@ -14,22 +14,28 @@
  */
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { fileURLToPath } from 'node:url'
 import {
+  GLOSSARY,
   buildTranslationPrompt,
   chatterboxText,
-  percentile,
+  glossaryAccuracy,
+  percentileStats,
   readWavPcm16,
+  realTimeFactor,
   splitUtterances,
   wordErrorRate,
   writeWavPcm16,
 } from './lib.mjs'
 import { chrfPlusPlus } from './chrf.mjs'
+import { charErrorRate, termErrorRate } from './wer.mjs'
+import { hasPreamble, isPolish, numbersPreserved, sentenceRatio } from './quality.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const profile = process.argv[2] === 'cpu' ? 'cpu' : 'gpu'
+const profile = process.argv[2] === 'cpu' || process.env.BENCH_PROFILE === 'cpu' ? 'cpu' : 'gpu'
 const env = (name) => {
   const value = process.env[name]
   if (!value) throw new Error(`Brak zmiennej ${name} (patrz nagłówek pliku)`)
@@ -41,6 +47,9 @@ const AUDIO = env('BENCH_AUDIO')
 const OUT = env('BENCH_OUT')
 const MAX_UTTERANCES = Number(process.env.BENCH_MAX_UTTERANCES ?? 12)
 const SILENCE_MS = 500
+const REFERENCES = existsSync(path.join(here, 'data', 'references.json'))
+  ? JSON.parse(readFileSync(path.join(here, 'data', 'references.json'), 'utf8'))
+  : { entries: [] }
 // Porty izolowane od dev-stacku (AGENTS.md § 11).
 const PORTS = { asr: 18181, mt: 18182, tts: 18183 }
 
@@ -186,7 +195,20 @@ function trackPeakRam(children) {
 
 async function main() {
   mkdirSync(OUT, { recursive: true })
-  const result = { profile, date: new Date().toISOString(), models, servers: {}, files: [], warmupMs: {} }
+  const result = {
+    profile,
+    date: new Date().toISOString(),
+    hardware: {
+      cpu: os.cpus()[0]?.model ?? 'nieznany',
+      threads: os.cpus().length,
+      ramGiB: Math.round(os.totalmem() / 2 ** 30),
+      platform: `${os.platform()} ${os.release()}`,
+    },
+    models,
+    servers: {},
+    files: [],
+    warmupMs: {},
+  }
   const gpuArgs = profile === 'gpu'
   const asrServer = await startServer(
     'asr',
@@ -304,13 +326,25 @@ async function main() {
         transcript: full.text,
       }
       const referencePath = path.join(OUT, `reference-${file}.txt`)
-      if (file.startsWith('synthetic-reading')) entry.werVsReference = wordErrorRate(refFr, full.text)
-      else if (existsSync(referencePath))
+      const referenceFile = REFERENCES.entries.find((e) => e.audioFile === file)?.reference ?? null
+      const manualPath = referenceFile ? path.join(here, 'data', referenceFile) : null
+      const manual =
+        manualPath && existsSync(manualPath)
+          ? { path: `data/${referenceFile}`, text: readFileSync(manualPath, 'utf8').trim() }
+          : null
+      if (manual) {
+        const glossaryTerms = Object.keys(GLOSSARY[lang] ?? {})
+        entry.reference = manual.path
+        entry.werVsReference = wordErrorRate(manual.text, full.text)
+        entry.cerVsReference = charErrorRate(manual.text, full.text)
+        entry.termWer = termErrorRate(manual.text, full.text, glossaryTerms)
+      } else if (existsSync(referencePath))
         entry.werVsWhisperLargeTurbo = wordErrorRate(readFileSync(referencePath, 'utf8'), full.text)
 
       const utterances = splitUtterances(pcm, sampleRate, { silenceMs: SILENCE_MS }).slice(0, MAX_UTTERANCES)
       const rows = []
       const translations = []
+      const pairs = []
       for (const [index, u] of utterances.entries()) {
         const chunk = writeWavPcm16(pcm.subarray(u.start, u.end), sampleRate)
         const a = await asr(chunk, lang)
@@ -318,6 +352,7 @@ async function main() {
         const m = await translate(a.text, lang)
         const s = m.text ? await speak(m.text) : { firstMs: 0, ms: 0, audioSec: 0 }
         translations.push(m.text)
+        pairs.push({ source: a.text, translation: m.text })
         // Opóźnienie od końca wypowiedzi do początku audio tłumaczenia (bez dystrybucji do słuchacza).
         const e2eMs = SILENCE_MS + a.ms + m.ms + (s.firstMs ?? s.ms)
         const row = {
@@ -339,15 +374,38 @@ async function main() {
         writeFileSync(path.join(OUT, `local-${profile}-${file}-${index}.wav`), s.buffer ?? Buffer.alloc(0))
       }
       const pick = (key) => rows.map((r) => r[key])
+      const latencyKeys = ['asrMs', 'mtMs', 'ttsFirstMs', 'ttsMs', 'e2eMs']
+      const statsOf = (key) => Object.fromEntries(latencyKeys.map((k) => [k, percentileStats(pick(k))[key]]))
       entry.utterances = rows.length
-      entry.p50 = Object.fromEntries(
-        ['asrMs', 'mtMs', 'ttsFirstMs', 'ttsMs', 'e2eMs'].map((k) => [k, percentile(pick(k), 50)]),
-      )
-      entry.p95 = Object.fromEntries(
-        ['asrMs', 'mtMs', 'ttsFirstMs', 'ttsMs', 'e2eMs'].map((k) => [k, percentile(pick(k), 95)]),
-      )
+      entry.p50 = statsOf('p50')
+      entry.p95 = statsOf('p95')
+      entry.max = statsOf('max')
       const ttsAudio = rows.reduce((sum, r) => sum + r.ttsAudioSec, 0)
-      entry.ttsRtf = ttsAudio > 0 ? rows.reduce((sum, r) => sum + r.ttsMs, 0) / 1000 / ttsAudio : null
+      const speechSec = rows.reduce((sum, r) => sum + r.utteranceSec, 0)
+      entry.ttsRtf = realTimeFactor(
+        rows.reduce((sum, r) => sum + r.ttsMs, 0),
+        ttsAudio,
+      )
+      entry.mtRtf = realTimeFactor(
+        rows.reduce((sum, r) => sum + r.mtMs, 0),
+        speechSec,
+      )
+      const glossaryScores = pairs
+        .map((p) => glossaryAccuracy(p.source, p.translation, lang))
+        .filter((score) => score !== null)
+      entry.glossaryAccuracy = glossaryScores.length
+        ? glossaryScores.reduce((sum, score) => sum + score, 0) / glossaryScores.length
+        : null
+      entry.translationChecks = pairs.length
+        ? {
+            preambleRate: pairs.filter((p) => hasPreamble(p.translation)).length / pairs.length,
+            numbersLostRate:
+              pairs.filter((p) => !numbersPreserved(p.source, p.translation)).length / pairs.length,
+            nonPolishRate: pairs.filter((p) => !isPolish(p.translation)).length / pairs.length,
+            sentenceRatio:
+              pairs.reduce((sum, p) => sum + sentenceRatio(p.source, p.translation), 0) / pairs.length,
+          }
+        : null
       if (file.startsWith('synthetic-reading'))
         entry.chrfVsReference = chrfPlusPlus(translations.join(' '), refPl)
       entry.rows = rows
