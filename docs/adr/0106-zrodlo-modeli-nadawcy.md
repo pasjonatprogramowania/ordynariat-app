@@ -50,7 +50,8 @@ anulowaniem sterowanym flagą atomową i weryfikacją SHA-256 przed zmianą nazw
    `<repo>@<rewizja>/<plik>`.
 2. **Wybór źródła:** najpierw lustro z `BROADCASTER_MODEL_MIRROR_URL` (np. `https://models.example.org`
    dla R2 albo `https://serwer.example.org/models`); pusta zmienna = brak lustra, pobieramy od razu
-   z HF. Każdy błąd lustra (połączenie, timeout, HTTP spoza 200/206) przełącza na to samo pobranie
+   z HF. Każdy błąd lustra (połączenie, timeout, odpowiedź HTTP inna niż oczekiwana, niezgodny
+   rozmiar/zakres nagłówków, niezgodny SHA-256 pobranych bajtów) przełącza na to samo pobranie
    z `https://huggingface.co/<repo>/resolve/<rewizja>/<plik>` (`BROADCASTER_MODEL_HF_URL` nadpisuje
    bazę w testach). Nie robimy pomiaru prędkości jak w ADR-0082 pkt 4 — nadawca pobiera cztery
    duże pliki raz na komputer, więc pierwszeństwo lustra jest regułą, a nie wyścigiem; odejście od
@@ -63,13 +64,19 @@ anulowaniem sterowanym flagą atomową i weryfikacją SHA-256 przed zmianą nazw
    - katalog docelowy wybiera wywołujący; plik roboczy to `<plik>.part`;
    - jeśli plik docelowy już istnieje, pobieranie jest pomijane (nazwa docelowa powstaje tylko po
      weryfikacji, więc istniejący plik jest z definicji kompletny);
-   - wznowienie: `Range: bytes=<rozmiar .part>-`; odpowiedź `206` dopisuje resztę, `200` (serwer
-     ignoruje Range) odtwarza plik od zera; `.part` większy niż rozmiar z manifestu jest kasowany;
-   - zatrzymaj / wznów = flaga `AtomicBool` sprawdzana między porcjami 64 KB; anulowanie zostawia
-     `.part` do wznowienia i zwraca błąd `Cancelled`; plik częściowy nigdy nie jest zwracany jako
-     gotowy;
-   - po skończeniu pobrania liczony jest SHA-256 pliku `.part`; niezgodność → usunięcie `.part` i
-     błąd `Checksum` (bez zmiany nazwy);
+   - wznowienie: `Range: bytes=<rozmiar .part>-`; odpowiedź `206` dopisuje resztę tylko po zgodzie
+     `Content-Range` (start = offset, total = rozmiar z manifestu), inaczej jest odrzucana;
+     `200` (serwer ignoruje Range) odtwarza plik od zera, ale przy istniejącym `.part` musi mieć
+     `Content-Length` równy rozmiarowi z manifestu — `200` bez `Content-Length` jest odrzucane,
+     żeby nie obciąć postępu przed weryfikacją; `.part` większy niż rozmiar z manifestu jest kasowany;
+     `416` przy istniejącym `.part` oznacza „kompletny” i przechodzi do weryfikacji; kompletny
+     `.part` (offset = rozmiar) nie wysyła żadnego żądania HTTP;
+   - zatrzymaj / wznów = flaga `AtomicBool` sprawdzana przed żądaniem, między porcjami 64 KB
+     i w pętli liczenia SHA-256; anulowanie zostawia `.part` do wznowienia i zwraca błąd `Cancelled`;
+     plik częściowy nigdy nie jest zwracany jako gotowy;
+   - po każdym źródle liczony jest SHA-256 pliku `.part` (może więc być policzony dwa razy, gdy
+     lustro zawiedzie); niezgodność → usunięcie `.part` i próba kolejnego źródła, a gdy żadne nie
+     zgodzi się z manifestem → błąd `Checksum` (bez zmiany nazwy);
    - zgoda → atomowa zmiana nazwy `.part` → plik docelowy;
    - postęp: wywołanie zwrotne dostaje `Progress { klucz, źródło, pobrane, rozmiar }` (ETA liczy UI).
 5. **Klient HTTPS: `ureq` 3.6 (`default-features = false, features = ["native-tls-no-default"]`)
@@ -116,7 +123,8 @@ anulowaniem sterowanym flagą atomową i weryfikacją SHA-256 przed zmianą nazw
   ruch z R2 bezpośrednio (egress nadal darmowy, ale wolniejszy dla odległych klientów).
 - Różnica względem ADR-0082 pkt 4: bez pomiaru prędkości źródła — lustro wygrywa zawsze, gdy
   odpowiada poprawnie; jeśli lustro jest wolniejsze od HF, nadawca i tak z niego pobiera.
-- SHA-256 całego pliku (do 1,9 GB) liczone raz po pobraniu — kilka sekund na słabszym CPU.
+- SHA-256 całego pliku (do 1,9 GB) liczone po każdym źródle, więc przy nieudanym lustrze dwa razy
+  — kilka sekund na słabszym CPU.
 - Kontener `models` dociąga przy starcie dodatkowe ~3,45 GB (4 pliki nadawcy) z Hugging Face, gdy
   `MODELS_SYNC_ENABLED` nie jest wyłączone (domyślnie włączone) — koszt dysku i czasu startu serwera.
 
