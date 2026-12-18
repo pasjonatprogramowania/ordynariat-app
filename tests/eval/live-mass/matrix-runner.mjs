@@ -30,25 +30,30 @@ function comboFileName(combo, profileName) {
   return `${createHash('sha1').update(comboKey(combo, profileName)).digest('hex')}.json`
 }
 
-/** Plan eliminacji: dla każdego etapu warianty przy bazie. */
+/**
+ * Plan eliminacji: etapy w kolejności. Kombinacje etapu powstają dopiero
+ * w trakcie przebiegu, na zwycięzcy poprzednich etapów (sekwencyjnie).
+ */
 export function buildEliminationPlan(matrix) {
-  const base = baselineCombo(matrix)
-  return (matrix.stages ?? []).map((stage) => {
-    const seen = new Set()
-    const combos = []
-    for (const variant of stage.variants ?? []) {
-      const combo = { ...base, [stage.id]: variant.id }
-      const key = comboKey(combo)
-      if (seen.has(key)) continue
-      seen.add(key)
-      combos.push(combo)
-    }
-    return {
-      stageId: stage.id,
-      keepTopN: matrix.elimination?.keepTopN ?? 1,
-      combos,
-    }
-  })
+  return (matrix.stages ?? []).map((stage) => ({
+    stageId: stage.id,
+    keepTopN: matrix.elimination?.keepTopN ?? 1,
+    variants: (stage.variants ?? []).map((v) => v.id),
+  }))
+}
+
+/** Kombinacje jednego etapu: warianty etapu na aktualnej bazie (zwycięzcy poprzednich etapów). */
+export function stageCombos(step, base) {
+  const seen = new Set()
+  const combos = []
+  for (const variant of step.variants) {
+    const combo = { ...base, [step.stageId]: variant }
+    const key = comboKey(combo)
+    if (seen.has(key)) continue
+    seen.add(key)
+    combos.push(combo)
+  }
+  return combos
 }
 
 /**
@@ -199,10 +204,12 @@ export async function runMatrix({ matrix, outDir, profileName, runCombo }) {
   const elimination = []
   const allResults = []
   const finalistsByStage = new Map()
+  // baza etapu = zwycięzcy etapów już rozegranych (kolejność ma znaczenie)
+  const base = baselineCombo(matrix)
 
   for (const step of plan) {
     const records = []
-    for (const combo of step.combos) {
+    for (const combo of stageCombos(step, base)) {
       const record = await evaluateCombo(combo, { outDir, profileName, profile, matrix, runCombo, cache })
       records.push(record)
       if (!allResults.some((r) => comboKey(r.combo, profileName) === comboKey(combo, profileName)))
@@ -217,6 +224,8 @@ export async function runMatrix({ matrix, outDir, profileName, runCombo }) {
     // jeśli nic nie przeszło ograniczeń, zostaw bazę (żeby siatka finalistów nie była pusta)
     const keptFinal = kept.length > 0 ? kept : [matrix.baseline[step.stageId]]
     finalistsByStage.set(step.stageId, keptFinal)
+    // zwycięzca etapu jest bazą dla następnego etapu („najlepsze STT na zwycięskim przetwarzaniu”)
+    base[step.stageId] = keptFinal[0]
     elimination.push({
       stageId: step.stageId,
       keepTopN: step.keepTopN,

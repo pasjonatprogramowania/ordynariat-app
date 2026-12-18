@@ -43,10 +43,13 @@ env); implementacje wbudowane w Rust to wyłącznie `none`/`gate-hpf`/normalizac
 
 ### 2. Eliminacja etapami → siatka finalistów
 
-1. **Eliminacja (per etap):** dla badanego etapu iterujemy jego warianty przy pozostałych etapach
-   ustawionych na bazę z macierzy. Dla każdego wariantu liczymy metryki (WER, CER, chrF++, trafność
-   glosariusza, RTF ASR/MT/TTS, p50/p95/max e2e, VRAM, koszt/h). Odrzucamy warianty łamiące twarde
-   ograniczenia. Z reszty zostawiamy najlepsze `N` (parametr macierzy) wg funkcji celu etapu.
+1. **Eliminacja (per etap, sekwencyjnie):** etapy rozgrywamy po kolei. Dla pierwszego etapu bazą jest
+   `baseline` macierzy; dla każdego kolejnego bazą jest zwycięzca etapów już rozegranych („najlepsze STT
+   na zwycięskim przetwarzaniu”, nie na bazie). W obrębie etapu iterujemy jego warianty na aktualnej
+   bazie. Dla każdego wariantu liczymy metryki (WER, CER, chrF++, trafność glosariusza, RTF ASR/MT/TTS,
+   p50/p95/max e2e, VRAM, koszt/h). Odrzucamy warianty łamiące twarde ograniczenia. Z reszty zostawiamy
+   najlepsze `N` (parametr macierzy) wg funkcji celu etapu, a najlepszy z nich staje się bazą następnego
+   etapu.
 2. **Siatka finalistów:** iloczyn kartezjański finalistów ze wszystkich etapów. Mierzymy end-to-end.
 3. **Wynik:** front Pareto + jeden zwycięzca na profil sprzętu.
 

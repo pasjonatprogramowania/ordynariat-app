@@ -59,18 +59,16 @@ test('baselineCombo bierze bazę z macierzy', () => {
   assert.deepEqual(baselineCombo(matrix), matrix.baseline)
 })
 
-test('plan eliminacji: per etap warianty vs baza, bez duplikatów w etapie', () => {
+test('plan eliminacji: etapy w kolejności, z listą wariantów i keepTopN', () => {
   const plan = buildEliminationPlan(matrix)
   assert.equal(plan.length, 6)
+  assert.deepEqual(
+    plan.map((p) => p.stageId),
+    ['noiseReduction', 'vad', 'normalization', 'stt', 'mt', 'tts'],
+  )
   const noise = plan.find((p) => p.stageId === 'noiseReduction')
   assert.equal(noise.keepTopN, 1)
-  assert.deepEqual(noise.combos.map((c) => c.noiseReduction).sort(), ['gate-hpf', 'none'])
-  // inne etapy zostają na bazie
-  for (const c of noise.combos) assert.equal(c.stt, 's1')
-  for (const step of plan) {
-    const keys = step.combos.map((c) => comboKey(c))
-    assert.equal(new Set(keys).size, keys.length, step.stageId)
-  }
+  assert.deepEqual(noise.variants.slice().sort(), ['gate-hpf', 'none'])
 })
 
 test('checkConstraints odrzuca p95, RTF, VRAM i koszt', () => {
@@ -240,6 +238,25 @@ test('runMatrix: ucięty plik wyniku i niezgodne combo/profil = kombinacja liczo
     assert.ok(first.results.length > 0)
     // brak plików tymczasowych po zapisie atomowym
     assert.equal(readdirSync(dir).filter((f) => f.endsWith('.tmp')).length, 0)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('runMatrix: kolejny etap liczy kombinacje na zwycięzcy poprzedniego (sekwencyjnie)', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'bench-matrix-'))
+  try {
+    const combos = []
+    const runCombo = async (combo) => {
+      combos.push({ ...combo })
+      // redukcja szumu poprawia WER -> gate-hpf wygrywa etap
+      return combo.noiseReduction === 'gate-hpf' ? { ...good, wer: 0.05 } : { ...good, wer: 0.3 }
+    }
+    await runMatrix({ matrix, outDir: dir, profileName: 'gpu', runCombo })
+    const nonBaselineStt = combos.filter((c) => c.stt !== matrix.baseline.stt)
+    assert.ok(nonBaselineStt.length > 0)
+    // STT oceniane po wybraniu redukcji szumu z poprzedniego etapu
+    for (const c of nonBaselineStt) assert.equal(c.noiseReduction, 'gate-hpf', JSON.stringify(c))
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
