@@ -216,36 +216,40 @@ pub fn download_model(
     let part = dest_dir.join(format!("{}.part", spec.file));
 
     let mut errors = Vec::new();
-    let mut fetched = false;
+    let mut checksum = None;
     for (name, url) in sources.targets(spec) {
         match fetch_into(spec, name, &url, &part, sources, cancel, on_progress) {
             Ok(()) => {
-                fetched = true;
-                break;
+                let actual = sha256_file(&part)?;
+                if actual == spec.sha256 {
+                    fs::rename(&part, &target).map_err(local)?;
+                    return Ok(target);
+                }
+                // Złe bajty z tego źródła: usuń plik i próbuj następnego.
+                let _ = fs::remove_file(&part);
+                checksum = Some((spec.sha256.to_string(), actual));
             }
             Err(FetchError::Cancelled) => return Err(DownloadError::Cancelled),
             Err(FetchError::Local(why)) => return Err(DownloadError::Local(why)),
             Err(FetchError::Source(why)) => errors.push(format!("{name}: {why}")),
         }
     }
-    if !fetched {
-        return Err(DownloadError::Unreachable(errors.join("; ")));
+    if let Some((expected, actual)) = checksum {
+        return Err(DownloadError::Checksum { expected, actual });
     }
-
-    let actual = sha256_file(&part)?;
-    if actual != spec.sha256 {
-        let _ = fs::remove_file(&part);
-        return Err(DownloadError::Checksum {
-            expected: spec.sha256.to_string(),
-            actual,
-        });
-    }
-    fs::rename(&part, &target).map_err(local)?;
-    Ok(target)
+    Err(DownloadError::Unreachable(errors.join("; ")))
 }
 
 /// Porcja odczytu i zapisu przy pobieraniu.
 const CHUNK: usize = 64 * 1024;
+
+/// Parsuje `Content-Range: bytes <start>-<end>/<total>` na `(start, total)`.
+fn parse_content_range(value: &str) -> Option<(u64, u64)> {
+    let rest = value.strip_prefix("bytes ")?;
+    let (range, total) = rest.split_once('/')?;
+    let (start, _end) = range.split_once('-')?;
+    Some((start.parse().ok()?, total.parse().ok()?))
+}
 
 enum FetchError {
     Cancelled,
@@ -292,12 +296,40 @@ fn fetch_into(
         .call()
         .map_err(|e| FetchError::Source(e.to_string()))?;
     let status = response.status().as_u16();
-    let append = match (status, offset) {
-        (200, _) => false,
-        (206, n) if n > 0 => true,
+    // Nagłówki sprawdzamy PRZED otwarciem pliku: odrzucona odpowiedź nie może
+    // obciąć istniejącego `.part`.
+    let append = match status {
+        200 => {
+            if let Some(value) = response.headers().get("Content-Length") {
+                let length = value.to_str().ok().and_then(|v| v.parse::<u64>().ok());
+                if length != Some(spec.size) {
+                    return Err(FetchError::Source(format!(
+                        "HTTP 200 z rozmiarem {length:?} zamiast {}",
+                        spec.size
+                    )));
+                }
+            }
+            false
+        }
+        206 if offset > 0 => {
+            let range = response
+                .headers()
+                .get("Content-Range")
+                .and_then(|value| value.to_str().ok())
+                .and_then(parse_content_range);
+            match range {
+                Some((start, total)) if start == offset && total == spec.size => true,
+                other => {
+                    return Err(FetchError::Source(format!(
+                        "HTTP 206 z zakresem {other:?}, oczekiwano {offset}-/{}",
+                        spec.size
+                    )));
+                }
+            }
+        }
         // 416 przy istniejącym pliku częściowym: źródło nie ma już nic więcej,
         // o kompletności rozstrzyga weryfikacja SHA-256.
-        (416, n) if n > 0 => return Ok(()),
+        416 if offset > 0 => return Ok(()),
         _ => return Err(FetchError::Source(format!("HTTP {status}"))),
     };
     let local_str = |e: std::io::Error| FetchError::Local(e.to_string());
@@ -371,6 +403,7 @@ mod tests {
     #[derive(Clone)]
     enum Behavior {
         Serve(Vec<u8>),
+        ServeFull(Vec<u8>),
         Status(u16),
         Hang,
     }
@@ -445,6 +478,14 @@ mod tests {
                                 );
                                 let _ = stream.write_all(response.as_bytes());
                                 let _ = stream.write_all(slice);
+                            }
+                            Behavior::ServeFull(body) => {
+                                let response = format!(
+                                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                                    body.len()
+                                );
+                                let _ = stream.write_all(response.as_bytes());
+                                let _ = stream.write_all(&body);
                             }
                         }
                         let _ = stream.flush();
@@ -629,6 +670,56 @@ mod tests {
         assert!(!dir.join("model.gguf.part").exists());
         assert_eq!(mirror.hits(), 0, "kompletny .part nie wysyła żądania Range");
         assert_eq!(hf.hits(), 0);
+    }
+
+    #[test]
+    fn mirror_bad_checksum_falls_back_to_hf() {
+        let body = data(50_000);
+        let mut wrong = body.clone();
+        wrong[0] ^= 0xff;
+        let spec = spec_for("model.gguf", &body);
+        let mirror = TestServer::start(Behavior::Serve(wrong));
+        let hf = TestServer::start(Behavior::Serve(body.clone()));
+        let dir = temp_dir();
+        let sources = Sources {
+            mirror: Some(mirror.base.clone()),
+            hf: hf.base.clone(),
+            timeouts: fast(),
+        };
+
+        let path =
+            download_model(spec, &dir, &sources, &AtomicBool::new(false), &mut noop).unwrap();
+
+        assert_eq!(fs::read(&path).unwrap(), body);
+        assert_eq!(mirror.hits(), 1);
+        assert_eq!(hf.hits(), 1);
+        assert!(!dir.join("model.gguf.part").exists());
+    }
+
+    #[test]
+    fn mirror_short_200_keeps_part_for_hf_resume() {
+        let body = data(100_000);
+        let spec = spec_for("model.gguf", &body);
+        let mirror = TestServer::start(Behavior::ServeFull(b"<html>not a model</html>".to_vec()));
+        let hf = TestServer::start(Behavior::Serve(body.clone()));
+        let dir = temp_dir();
+        fs::write(dir.join("model.gguf.part"), &body[..1000]).unwrap();
+        let sources = Sources {
+            mirror: Some(mirror.base.clone()),
+            hf: hf.base.clone(),
+            timeouts: fast(),
+        };
+
+        let path =
+            download_model(spec, &dir, &sources, &AtomicBool::new(false), &mut noop).unwrap();
+
+        assert_eq!(fs::read(&path).unwrap(), body);
+        assert_eq!(mirror.hits(), 1);
+        assert_eq!(
+            hf.ranges(),
+            vec![Some("bytes=1000-".to_string())],
+            "krótka odpowiedź lustra nie może obciąć .part"
+        );
     }
 
     #[test]
