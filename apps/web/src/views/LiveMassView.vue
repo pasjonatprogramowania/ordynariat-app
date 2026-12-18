@@ -7,6 +7,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import type { LiveMassMode } from '@ordynariat/api-client'
 import { sessionClient, useSessionStore } from '@/stores/session'
 
 type PlayerState = 'idle' | 'connecting' | 'playing' | 'reconnecting' | 'error'
@@ -20,6 +21,7 @@ const router = useRouter()
 const session = useSessionStore()
 
 const live = ref(false)
+const mode = ref<LiveMassMode>('machine')
 const state = ref<PlayerState>('idle')
 const volume = ref(100)
 const audio = ref<HTMLAudioElement | null>(null)
@@ -34,7 +36,10 @@ const listening = computed(() => state.value !== 'idle' && state.value !== 'erro
 const refreshStatus = async (): Promise<void> => {
   const repos = await session.loadRepos().catch(() => null)
   const res = repos ? await repos.liveMass.status() : null
-  if (res?.ok) live.value = res.data.live
+  if (res?.ok) {
+    live.value = res.data.live
+    mode.value = res.data.mode === 'voice' ? 'voice' : 'machine'
+  }
 }
 
 const clearReconnect = (): void => {
@@ -149,6 +154,9 @@ onBeforeUnmount(() => {
           </q-chip>
         </div>
         <p class="q-mt-sm q-mb-none">{{ t('liveMass.intro') }}</p>
+        <div v-if="live" class="text-subtitle1 q-mt-sm" data-testid="live-mass-mode">
+          {{ t(mode === 'voice' ? 'liveMass.modeVoice' : 'liveMass.modeMachine') }}
+        </div>
         <p v-if="!live" class="text-caption q-mt-sm q-mb-none">{{ t('liveMass.offlineHint') }}</p>
       </q-card-section>
 

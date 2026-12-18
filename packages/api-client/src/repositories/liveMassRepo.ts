@@ -2,9 +2,13 @@ import type { Result } from '@ordynariat/shared'
 import type { PocketBaseClient } from '../client.js'
 import { fail, ok, toAppError } from '../result.js'
 
-/** Stan transmisji tłumaczenia mszy (ADR-0105). */
+/** Tryb transmisji ogłaszany słuchaczom (ADR-0107). */
+export type LiveMassMode = 'voice' | 'machine'
+
+/** Stan transmisji tłumaczenia mszy (ADR-0105, ADR-0107). */
 export interface LiveMassStatus {
   live: boolean
+  mode: LiveMassMode
 }
 
 /** Bilet słuchacza: krótkotrwały adres strumienia Icecast. */
@@ -20,8 +24,11 @@ export class LiveMassRepository {
 
   async status(): Promise<Result<LiveMassStatus>> {
     try {
-      const res = await this.client.get<{ live?: boolean }>('/api/ordynariat/live-mass/status')
-      return ok({ live: res.live === true })
+      const res = await this.client.get<{ live?: boolean; mode?: string }>('/api/ordynariat/live-mass/status')
+      return ok({
+        live: res.live === true,
+        mode: res.mode === 'voice' ? 'voice' : 'machine',
+      })
     } catch (e) {
       return fail(toAppError(e))
     }
