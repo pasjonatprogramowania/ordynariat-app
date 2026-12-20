@@ -134,16 +134,31 @@ test('log — podgląd cudzego rekordu zapisuje view_participant (B-11)', async 
 test('log — eksport przez endpoint zapisuje export_participants (B-11)', async () => {
   await setup()
   const before = (await countLogs()).length
-  const r = await fetch(`${base}/api/ordynariat/log-export?pilgrimage=${pg.id}&count=7`, {
+  const rejected = await fetch(`${base}/api/ordynariat/log-export?pilgrimage=${pg.id}&count=7`, {
     headers: { Authorization: admin.token },
   })
+  assert.notEqual(rejected.status, 200, 'GET nie jest już obsługiwany')
+  assert.equal((await countLogs()).length, before, 'odrzucony GET nie zapisuje wpisu')
+
+  const participants = await listParticipants(su, `pilgrimage='${pg.id}'`)
+  assert.equal(participants.status, 200)
+  const expectedCount = (await participants.json()).items.length
+
+  const r = await fetch(`${base}/api/ordynariat/log-export`, {
+    method: 'POST',
+    headers: { Authorization: admin.token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pilgrimage: pg.id, count: 9999, details: 'Jan Kowalski' }),
+  })
   assert.equal(r.status, 200)
+  assert.equal(r.headers.get('cache-control'), 'no-store')
   const after = await countLogs()
   assert.equal(after.length, before + 1)
   const entry = after[after.length - 1]
   assert.equal(entry.action, 'export_participants')
   assert.equal(entry.pilgrimage, pg.id)
-  assert.equal(entry.record_count, 7)
+  assert.equal(entry.details, 'eksport listy uczestników')
+  assert.ok(!entry.details.includes('Jan Kowalski'))
+  assert.equal(entry.record_count, expectedCount)
 })
 
 test('log NEGATYWNY — własny rekord usera nie jest logowany (B-11)', async () => {

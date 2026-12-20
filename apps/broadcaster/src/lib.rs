@@ -3,6 +3,7 @@
 //! Bez sieci i modeli w testach: silniki STT / MT / TTS i wyjście są interfejsami,
 //! a testy używają atrap.
 
+pub mod capture;
 pub mod chunking;
 pub mod clock;
 pub mod cloudflared;
@@ -13,6 +14,7 @@ pub mod mp3_sidecar;
 pub mod pipeline;
 pub mod preprocess;
 pub mod queue;
+pub mod server_sink;
 pub mod session;
 pub mod sink;
 pub mod tunnel;

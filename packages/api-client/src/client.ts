@@ -261,14 +261,9 @@ export class PocketBaseClient {
     details?: string
   }): Promise<void> {
     await this.send<{ logged?: boolean }>('/api/ordynariat/log-export', {
-      method: 'GET',
+      method: 'POST',
       token: this.token,
-      query: {
-        action: input.action,
-        pilgrimage: input.pilgrimageId ?? '',
-        count: input.count ?? 0,
-        details: input.details ?? '',
-      },
+      body: { action: input.action, pilgrimage: input.pilgrimageId ?? '' },
     })
   }
 

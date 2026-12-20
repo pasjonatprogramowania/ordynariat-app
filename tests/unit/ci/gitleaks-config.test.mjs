@@ -57,6 +57,12 @@ test('allowlista ścieżek nie wycisza tests/integration', () => {
   }
 })
 
+test('allowlista ścieżek nie wycisza seedów API', () => {
+  for (const file of ['apps/api/seed/seed.mjs', 'apps/api/seed/data/pilgrimages.json']) {
+    assert.equal(matchesPath(file), false, `${file} nie może być wyciszony allowlistą ścieżek`)
+  }
+})
+
 test('fikcyjne hasło i kod z testów integracyjnych są dozwolone przez regex treści', () => {
   for (const line of [
     "password: 'inne-haslo-12345'",

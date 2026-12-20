@@ -12,6 +12,18 @@ services:
     image: 'alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf'
     profiles: ['backup']
     restart: 'no'
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # apk add i rsync na wolumen hosta wymagają zapisu w rootfs oraz zmiany praw/właściciela,
+    # dlatego brak `read_only: true` i zachowane minimalne uprawnienia plikowe.
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
     environment:
       TZ: UTC
       PB_DATA_DIR: /pb/pb_data
