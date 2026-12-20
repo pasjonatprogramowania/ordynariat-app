@@ -109,6 +109,7 @@ describe('PocketBaseClient', () => {
 
     await api.logClientEvent({ action: 'access_log.view' })
 
+    expect(calls[0]?.method).toBe('POST')
     expect(calls[0]?.headers.Authorization).toBe('token-123')
   })
 
@@ -323,16 +324,24 @@ describe('PocketBaseClient', () => {
     ).toBe('https://api.example.org/api/files/pilgrimage_documents/doc1/plan%20marszu%20%231.pdf')
   })
 
-  it('przekazuje token Authorization przy logClientEvent', async () => {
+  it('logClientEvent wysyła POST z akcją i pielgrzymką, bez count/details od klienta', async () => {
     const { calls } = installFetch(() => jsonResponse({ logged: true }))
     const api = client()
     api.setToken('tok-admin-1')
 
-    await api.logClientEvent({ action: 'access_log.view', pilgrimageId: 'p1', count: 5 })
+    await api.logClientEvent({
+      action: 'access_log.view',
+      pilgrimageId: 'p1',
+      count: 5,
+      details: 'PII',
+    })
 
     expect(calls).toHaveLength(1)
+    expect(calls[0]?.method).toBe('POST')
     expect(calls[0]?.url).toContain('/api/ordynariat/log-export')
+    expect(calls[0]?.url).not.toContain('?')
     expect(calls[0]?.headers.Authorization).toBe('tok-admin-1')
+    expect(calls[0]?.body).toEqual({ action: 'access_log.view', pilgrimage: 'p1' })
   })
 
   it('wywołuje onUnauthorized po 403/404 gdy token JWT wygasł, a nie dla ważnego tokenu', async () => {

@@ -291,17 +291,15 @@ test('#ical link tylko dla własnej pielgrzymki i z appURL', async () => {
 
 test('#log-export nie zapisuje wpisu dla obcej pielgrzymki', async () => {
   await setup()
-  const foreign = await api(
-    'GET',
-    `/api/ordynariat/log-export?action=request_deletion&pilgrimage=${pgB.id}&count=3`,
-    adminA.token,
-  )
+  const foreign = await api('POST', '/api/ordynariat/log-export', adminA.token, {
+    action: 'request_deletion',
+    pilgrimage: pgB.id,
+  })
   assert.equal(foreign.status, 403)
-  const own = await api(
-    'GET',
-    `/api/ordynariat/log-export?action=request_deletion&pilgrimage=${pgA.id}&count=3`,
-    adminA.token,
-  )
+  const own = await api('POST', '/api/ordynariat/log-export', adminA.token, {
+    action: 'request_deletion',
+    pilgrimage: pgA.id,
+  })
   assert.equal(own.status, 200)
 })
 

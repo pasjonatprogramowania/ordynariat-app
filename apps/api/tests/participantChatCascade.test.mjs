@@ -41,6 +41,7 @@ function fakeApp(seed) {
       const rows = store[name] || []
       if (filter === 'author = {:user}') return byField(rows, 'author', params.user)
       if (filter === 'user = {:user}') return byField(rows, 'user', params.user)
+      if (filter === 'created_by = {:user}') return byField(rows, 'created_by', params.user)
       if (filter === 'message = {:id}') return byField(rows, 'message', params.id)
       if (filter === 'poll = {:id}') return byField(rows, 'poll', params.id)
       if (filter === 'reply_to = {:id} && reply_preview != ""') {
@@ -121,6 +122,18 @@ function seedApp() {
       { id: 'o1', message: 'm1', user: 'u2', cipher_preview: {} },
       { id: 'o2', message: 'mOther', user: 'u2', cipher_preview: {} },
     ],
+    chat_attendance_checks: [
+      { id: 'ac1', created_by: 'u1' },
+      { id: 'ac2', created_by: 'u2' },
+    ],
+    chat_attendance_tokens: [
+      { id: 'at1', check: 'ac1', created_by: 'u1' },
+      { id: 'at2', check: 'ac2', created_by: 'u2' },
+    ],
+    chat_attendance_entries: [
+      { id: 'ae1', check: 'ac1', user: 'u1' },
+      { id: 'ae2', check: 'ac2', user: 'u2' },
+    ],
     chat_message_archive: [],
   })
 }
@@ -172,6 +185,9 @@ test('cascadeUserChatData tworzy nagrobki i archiwum oraz usuwa dane czatu autor
   assert.deepEqual(ids('chat_reactions'), ['re2'])
   assert.deepEqual(ids('chat_pins'), ['pinU2'])
   assert.deepEqual(ids('chat_push_outbox'), ['o2'])
+  assert.deepEqual(ids('chat_attendance_checks'), ['ac2'])
+  assert.deepEqual(ids('chat_attendance_tokens'), ['at2'])
+  assert.deepEqual(ids('chat_attendance_entries'), ['ae2'])
   delete globalThis.Record
 })
 
