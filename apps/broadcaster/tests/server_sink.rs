@@ -155,6 +155,7 @@ fn rejected_403_maps_to_mount_busy_without_retry() {
 #[test]
 fn mid_stream_drop_reconnects_automatically() {
     let (tx, rx) = mpsc::channel::<Vec<u8>>();
+    let (closed_tx, closed_rx) = mpsc::channel::<()>();
     let seen = Arc::new(AtomicUsize::new(0));
     let index = Arc::clone(&seen);
     let (addr, _accepted) = fake_server(move |mut stream| {
@@ -166,7 +167,11 @@ fn mid_stream_drop_reconnects_automatically() {
         stream.write_all(b"HTTP/1.1 100 Continue\r\n\r\n").unwrap();
         stream.flush().unwrap();
         if index.fetch_add(1, Ordering::AcqRel) == 0 {
-            // Pierwsze połączenie zamyka się zaraz po nagłówkach.
+            // Pierwsze połączenie zamykamy natychmiast po nagłówkach i sygnalizujemy klientowi.
+            let _ = stream.shutdown(std::net::Shutdown::Both);
+            drop(reader);
+            drop(stream);
+            let _ = closed_tx.send(());
             return;
         }
         let mut buf = [0u8; 64];
@@ -186,10 +191,12 @@ fn mid_stream_drop_reconnects_automatically() {
         SecretString::new(TOKEN),
         FixedEncoder(b"reconnect-frame"),
     );
-    // Pierwsza wysyłka może jeszcze trafić w bufor zamkniętego gniazda.
+    // Pierwsza wysyłka nawiązuje połączenie i może trafić w bufor zamykanego gniazda.
     let _ = sink.send(&[0.1]);
+    closed_rx.recv_timeout(Duration::from_secs(5)).unwrap();
     let mut recovered = false;
     for _ in 0..10 {
+        thread::sleep(Duration::from_millis(20));
         if sink.send(&[0.2]).is_ok() && sink.reconnect_count() >= 1 {
             recovered = true;
             break;
