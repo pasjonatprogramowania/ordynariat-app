@@ -353,9 +353,14 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     const secondCode = await ackE2eeDialog(page, 20_000)
     expect(secondCode).toMatch(/^[A-HJ-NP-Z2-9]{5}(-[A-HJ-NP-Z2-9]{5}){3}$/)
     expect(secondCode).not.toBe(firstCode)
-    await expect(page.getByTestId('chat-e2ee-note')).toContainText('Szyfrowane end-to-end', {
-      timeout: 15_000,
-    })
+    await expect(page.getByTestId('e2ee-dialog')).toHaveCount(0, { timeout: 15_000 })
+    // Jeśli inny członek pokoju (np. konto sztabowe z wcześniejszego scenariusza)
+    // posiada już klucz epoki 1, po resecie tożsamości pokój zgodnie z ADR-0060
+    // przechodzi w stan oczekiwania na przekazanie klucza; gdy brak innych kluczy — od razu `ready`.
+    await expect(page.getByTestId('chat-e2ee-note')).toContainText(
+      /Szyfrowane end-to-end|Czekam na klucz od uczestnika pokoju/,
+      { timeout: 15_000 },
+    )
   })
 
   test('usunięcie (ADR-0063): autor usuwa po potwierdzeniu, zostaje nagrobek bez szyfrogramu w API i magazynie', async ({
