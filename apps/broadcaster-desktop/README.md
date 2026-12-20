@@ -38,3 +38,21 @@ cargo test
 ## Wydania
 
 Po merge do `master` workflow buduje instalatory i publikuje je jako prerelease z tagiem `broadcaster-desktop-v<wersja>-build.<run_number>`. macOS i Windows są bez podpisu — przy pierwszym uruchomieniu system poprosi o potwierdzenie.
+
+## Sidecary (cloudflared, ffmpeg)
+
+Instalatory dołączają dwa programy pomocnicze z `sidecars-manifest.json` (ADR-0109). Workflow pobiera je przed budową przez `scripts/fetch-broadcaster-sidecars.mjs`; pliki lądują w `src-tauri/binaries/` (poza gitem).
+
+| Sidecar       | Wersja                       | Licencja          | Windows | Linux     | macOS  |
+| ------------- | ---------------------------- | ----------------- | ------- | --------- | ------ |
+| `cloudflared` | `2026.12.2`                  | Apache-2.0        | `.exe`  | binarka   | `.tgz` |
+| `ffmpeg`      | `autobuild-2026-12-20-12-53` | LGPL-2.1-or-later | `.zip`  | `.tar.xz` | brak   |
+
+Na macOS pakowany jest tylko `cloudflared` — `FFmpeg-Builds` nie publikuje oficjalnego archiwum macOS. `ffmpeg` na macOS instaluje się z Homebrew (`brew install ffmpeg`) albo dołączy po wyborze źródła podpisanych binarek macOS.
+
+```bash
+# pobranie sidecarów dla targetu (domyślnie do src-tauri/binaries)
+node scripts/fetch-broadcaster-sidecars.mjs --target x86_64-unknown-linux-gnu
+# sama walidacja manifestu
+node scripts/fetch-broadcaster-sidecars.mjs --validate
+```
