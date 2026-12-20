@@ -32,7 +32,7 @@ Etapy i warianty (minimum z #598):
 | --- | --- |
 | Redukcja szumu | `none`, `rnnoise`, `deepfilternet3`, `gate-hpf` (bramka + filtr górnoprzepustowy) |
 | VAD | silnik: `silero`, `webrtc`, `builtin`; pakiet: 560 / 1120 / 2240 ms; progi ciszy/mowy |
-| Normalizacja | `none`, `rms-agc`, `compressor` (zewnętrzny) |
+| Normalizacja | `none`, `rms-agc`, `compressor` |
 | STT | model + kwantyzacja: Nemotron f16/q8_0/q4_k, whisper.cpp large-v3-turbo i small; online: Soniox, Cloudflare Whisper |
 | MT | model + kwantyzacja: Hy-MT2 1.8B/7B (Q4_K_M/Q8_0); online: Soniox MT, OpenRouter |
 | Glosariusz | z glosariuszem / bez |
@@ -108,8 +108,8 @@ normalizatora) **nigdy nie jest podnoszone ponad ten próg**: docelowe wzmocnien
 zamieniałoby szum w mowę przed VAD. Potok (`pipeline.rs`) przyjmuje opcjonalny
 preprocessor (domyślnie `None`) wywoływany przed VAD — ten sam kod służy w benchmarku i w nadawcy.
 Warianty `rnnoise`/`deepfilternet3` pozostają zewnętrznymi etapami macierzy (brak wiązań natywnych
-w tym repo), a `compressor` to wariant zewnętrzny `[PLANOWANE]` (issue #602; brak implementacji
-w Rust; binarka podawana przez `BENCH_COMPRESSOR_BIN`).
+w tym repo), a `compressor` (kompresor dynamiki) jest już wbudowany w
+`apps/broadcaster/src/preprocess.rs` zgodnie z issue #602 — bez `BENCH_COMPRESSOR_BIN`.
 
 ## Konsekwencje
 

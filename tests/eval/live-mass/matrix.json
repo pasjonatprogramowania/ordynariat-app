@@ -137,9 +137,8 @@
         { "id": "rms-agc", "kind": "builtin", "label": "RMS AGC (wolno wygładzane wzmocnienie)" },
         {
           "id": "compressor",
-          "kind": "external",
-          "label": "[PLANOWANE] Kompresor dynamiki (issue #602)",
-          "env": "BENCH_COMPRESSOR_BIN"
+          "kind": "builtin",
+          "label": "Kompresor dynamiki (próg, atak/zwolnienie, make-up)"
         }
       ]
     },

@@ -45,13 +45,13 @@ test('VAD ma wymagane silniki i długości paczek', () => {
   }
 })
 
-test('normalizacja ma wymagane warianty; kompresor jest zewnętrzny i planowany', () => {
+test('normalizacja ma wymagane warianty; kompresor jest wbudowany', () => {
   const norm = matrix.stages.find((s) => s.id === 'normalization')
   assert.deepEqual(norm.variants.map((v) => v.id).sort(), ['compressor', 'none', 'rms-agc'])
   const compressor = norm.variants.find((v) => v.id === 'compressor')
-  assert.equal(compressor.kind, 'external')
-  assert.match(compressor.label, /PLANOWANE/)
-  assert.match(compressor.env, /^BENCH_[A-Z0-9_]+$/)
+  assert.equal(compressor.kind, 'builtin')
+  assert.doesNotMatch(compressor.label, /PLANOWANE/)
+  assert.equal(compressor.env, undefined)
 })
 
 test('profile sprzętu zawierają wymagane nazwy i limity', () => {
