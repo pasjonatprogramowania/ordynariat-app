@@ -7,6 +7,7 @@ pub mod chunking;
 pub mod clock;
 pub mod cloudflared;
 pub mod distribution;
+pub mod local_adapters;
 pub mod models;
 pub mod pipeline;
 pub mod preprocess;
