@@ -108,7 +108,6 @@ test('czat grup: pokój wielogrupowy [B, C] izoluje grupę A i tworzy go admin',
   assert.equal(created.body.room_type, 'group')
   assert.equal(created.body.name, 'Czat B i C')
 
-
   // Powtórzenie zwraca ten sam pokój (bez duplikatu).
   const again = await api('POST', '/api/ordynariat/chat/rooms', admin.token, {
     groups: [gB, gC],
