@@ -9,6 +9,7 @@ pub mod clock;
 pub mod cloudflared;
 pub mod distribution;
 pub mod models;
+pub mod mp3_sidecar;
 pub mod pipeline;
 pub mod preprocess;
 pub mod queue;
