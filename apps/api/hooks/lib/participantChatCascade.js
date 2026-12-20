@@ -99,6 +99,13 @@ function cascadeUserChatData(txApp, userId, actorId, nowIso) {
 
   // 4. Przypięcia autorstwa uczestnika (wymagana relacja `author`).
   deleteAll(txApp, 'chat_pins', 'author = {:user}', { user: uid })
+
+  // 5. Sprawdzanie obecności w czacie (decyzja właściciela 2026-12-15: kaskada, bez anonimizacji).
+  // Najpierw tokeny QR utworzone przez użytkownika, potem sprawdzenia obecności
+  // (ich usunięcie kaskadowo kasuje pozostałe tokeny i wpisy przez relację `check`).
+  deleteAll(txApp, 'chat_attendance_tokens', 'created_by = {:user}', { user: uid })
+  deleteAll(txApp, 'chat_attendance_checks', 'created_by = {:user}', { user: uid })
+  deleteAll(txApp, 'chat_attendance_entries', 'user = {:user}', { user: uid })
 }
 
 module.exports = { cascadeUserChatData }
