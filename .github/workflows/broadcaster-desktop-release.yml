@@ -67,6 +67,9 @@ jobs:
           key: broadcaster-desktop-${{ runner.os }}-${{ hashFiles('apps/broadcaster-desktop/src-tauri/Cargo.lock') }}
           restore-keys: broadcaster-desktop-${{ runner.os }}-
 
+      - name: Tauri CLI (pinowana wersja)
+        run: npm install -g @tauri-apps/cli@2.13.1
+
       - name: Wersja aplikacji
         id: version
         run: |
@@ -78,6 +81,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: apps/broadcaster-desktop
+          tauriScript: tauri
           tagName: broadcaster-desktop-v${{ steps.version.outputs.version }}-build.${{ github.run_number }}
           releaseName: Nadawca ${{ steps.version.outputs.version }} (build ${{ github.run_number }})
           releaseBody: |
