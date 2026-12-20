@@ -1,7 +1,11 @@
 use broadcaster::cloudflared::{Cloudflared, CloudflaredError};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Duration;
+
+/// Na Linuxie równoległy zapis skryptu i spawn innego testu daje ETXTBSY.
+static SPAWN_LOCK: Mutex<()> = Mutex::new(());
 
 fn temp_script(name: &str, body: &str) -> PathBuf {
     let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
@@ -36,6 +40,7 @@ const SLEEP_WITHOUT_URL: &str = "exec sleep 4";
 
 #[test]
 fn starts_tunnel_and_reads_public_url() {
+    let _lock = SPAWN_LOCK.lock().unwrap();
     let script = temp_script("ok", PRINT_URL);
     let tunnel = Cloudflared::start(&script, "http://127.0.0.1:12345", Duration::from_secs(5))
         .expect("tunel");
@@ -45,6 +50,7 @@ fn starts_tunnel_and_reads_public_url() {
 
 #[test]
 fn times_out_when_no_url_is_printed() {
+    let _lock = SPAWN_LOCK.lock().unwrap();
     let script = temp_script("hang", SLEEP_WITHOUT_URL);
     let result = Cloudflared::start(
         &script,
@@ -59,6 +65,7 @@ fn times_out_when_no_url_is_printed() {
 
 #[test]
 fn missing_binary_is_an_error() {
+    let _lock = SPAWN_LOCK.lock().unwrap();
     let result = Cloudflared::start(
         Path::new("missing-cloudflared-binary-for-test"),
         "http://127.0.0.1:12345",
