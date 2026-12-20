@@ -5,7 +5,7 @@
  * oceny człowieka 1–5 z `BENCH_SCORES` (CSV lub JSON) i aktualizuje sekcję między
  * znacznikami `<!-- bench:start -->` / `<!-- bench:end -->` w raporcie markdown.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -183,6 +183,103 @@ export function loadResults(outDir) {
   return results
 }
 
+function fmtMetric(value) {
+  return Number.isFinite(value) ? value.toFixed(3) : '—'
+}
+
+function fmtMs(value) {
+  return Number.isFinite(value) ? `${Math.round(value)}` : '—'
+}
+
+function comboLabel(combo) {
+  if (!combo || typeof combo !== 'object') return '—'
+  return Object.entries(combo)
+    .map(([k, v]) => `${k}=${v}`)
+    .join(', ')
+}
+
+/** Renderuje raport macierzy (eliminacja + finaliści + zwycięzcy per profil). */
+export function renderMatrixReport({ reports, date = new Date().toISOString().slice(0, 10) }) {
+  const lines = ['<!-- matrix:start -->', `## Wyniki macierzy (${date})`, '']
+  if (!reports || reports.length === 0) {
+    lines.push('_Brak wyników. Uruchom matrix-runner z `BENCH_OUT`._', '<!-- matrix:end -->', '')
+    return lines.join('\n')
+  }
+  for (const report of reports) {
+    lines.push(`### Profil: ${cell(report.profile ?? 'nieznany')}`, '')
+    lines.push('#### Eliminacja etapami', '')
+    lines.push('| Etap | Top N | Zachowane | Odrzucone | Ranking (wariant: wynik, status) |')
+    lines.push('| --- | ---: | --- | --- | --- |')
+    for (const step of report.elimination ?? []) {
+      const ranked = (step.ranked ?? [])
+        .map(
+          (r) =>
+            `${r.variant}: ${fmtMetric(r.score)} ${r.ok ? 'OK' : `ODRZUCONY (${(r.violations ?? []).join('; ') || 'ograniczenia'})`}`,
+        )
+        .join('<br>')
+      lines.push(
+        `| ${cell(step.stageId)} | ${step.keepTopN ?? '—'} | ${cell((step.kept ?? []).join(', '))} | ${cell((step.rejected ?? []).join(', ') || '—')} | ${ranked || '—'} |`,
+      )
+    }
+    lines.push('', '#### Finaliści (pełna siatka)', '')
+    lines.push(
+      '| Kombinacja | Wynik | OK | WER | CER | chrF++ | Glosariusz | p95 e2e (ms) | RTF ASR/MT/TTS | Koszt/h |',
+    )
+    lines.push('| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |')
+    for (const f of report.finalists ?? []) {
+      const m = f.metrics ?? {}
+      const rtf = [m.asrRtf, m.mtRtf, m.ttsRtf].map(fmtMetric).join(' / ')
+      lines.push(
+        `| ${cell(comboLabel(f.combo))} | ${fmtMetric(f.score)} | ${f.ok ? 'tak' : 'nie'} | ${fmtMetric(m.wer)} | ${fmtMetric(m.cer)} | ${fmtMetric(m.chrf)} | ${fmtMetric(m.glossaryAccuracy)} | ${fmtMs(m.p95E2eMs)} | ${rtf} | ${fmtMetric(m.costPerHourUsd)} |`,
+      )
+    }
+    lines.push('', '#### Front Pareto (jakość↑, p95↓, koszt↓)', '')
+    if ((report.front ?? []).length === 0) {
+      lines.push('_Brak frontu w raporcie._')
+    } else {
+      lines.push('| Kombinacja | Wynik | OK | WER | p95 e2e (ms) | Koszt/h |')
+      lines.push('| --- | ---: | --- | ---: | ---: | ---: |')
+      for (const f of report.front) {
+        const m = f.metrics ?? {}
+        lines.push(
+          `| ${cell(comboLabel(f.combo))} | ${fmtMetric(f.score)} | ${f.ok ? 'tak' : 'nie'} | ${fmtMetric(m.wer)} | ${fmtMs(m.p95E2eMs)} | ${fmtMetric(m.costPerHourUsd)} |`,
+        )
+      }
+    }
+    const w = report.winner
+    if (w) {
+      lines.push(
+        '',
+        `**Zwycięzca (${cell(report.profile ?? '')}):** ${cell(comboLabel(w.combo))} (wynik ${fmtMetric(w.score)}, ${w.ok ? 'spełnia ograniczenia' : 'brak kandydata w ograniczeniach'})`,
+        '',
+      )
+    }
+  }
+  lines.push('<!-- matrix:end -->', '')
+  return lines.join('\n')
+}
+
+/** Podmienia treść między znacznikami `<!-- matrix:start -->` i `<!-- matrix:end -->`. */
+export function updateMatrixReportText(markdown, section) {
+  const start = markdown.indexOf('<!-- matrix:start -->')
+  const end = markdown.indexOf('<!-- matrix:end -->')
+  if (start < 0 || end < 0 || end < start)
+    throw new Error('Brak znaczników <!-- matrix:start --> / <!-- matrix:end -->')
+  const trimmed = section.trimEnd()
+  const body = trimmed.endsWith('\n') ? trimmed : `${trimmed}\n`
+  return (
+    markdown.slice(0, start) + body + markdown.slice(end + '<!-- matrix:end -->'.length).replace(/^\r?\n/, '')
+  )
+}
+
+function loadMatrixReports(outDir) {
+  if (!existsSync(outDir)) return []
+  return readdirSync(outDir)
+    .filter((name) => /^matrix-.*-report\.json$/.test(name))
+    .sort()
+    .map((name) => JSON.parse(readFileSync(path.join(outDir, name), 'utf8')))
+}
+
 function main() {
   const outDir = process.env.BENCH_OUT ?? process.argv[2]
   if (!outDir) {
@@ -190,18 +287,31 @@ function main() {
     process.exit(1)
   }
   const results = loadResults(outDir)
-  if (results.length === 0) {
+  const matrixReports = loadMatrixReports(outDir)
+  if (results.length === 0 && matrixReports.length === 0) {
     console.error(`Brak wyników JSON w ${outDir}`)
     process.exit(1)
   }
-  const scoreFile = process.env.BENCH_SCORES ?? path.join(here, 'scores.csv')
-  const scores = loadScores(scoreFile)
-  const reportPath =
-    process.env.REPORT_PATH ?? path.resolve(here, '../../../docs/benchmarks/live-mass-broadcast.md')
-  const current = readFileSync(reportPath, 'utf8')
-  const updated = updateReportText(current, renderReport({ results, scores }))
-  writeFileSync(reportPath, updated)
-  console.log(`Raport zaktualizowany: ${path.relative(process.cwd(), reportPath)}`)
+  if (results.length > 0) {
+    const scoreFile = process.env.BENCH_SCORES ?? path.join(here, 'scores.csv')
+    const scores = loadScores(scoreFile)
+    const reportPath =
+      process.env.REPORT_PATH ?? path.resolve(here, '../../../docs/benchmarks/live-mass-broadcast.md')
+    const current = readFileSync(reportPath, 'utf8')
+    const updated = updateReportText(current, renderReport({ results, scores }))
+    writeFileSync(reportPath, updated)
+    console.log(`Raport zaktualizowany: ${path.relative(process.cwd(), reportPath)}`)
+  }
+  if (matrixReports.length > 0) {
+    const matrixPath =
+      process.env.MATRIX_REPORT_PATH ?? path.resolve(here, '../../../docs/benchmarks/live-mass-matrix.md')
+    if (existsSync(matrixPath)) {
+      const current = readFileSync(matrixPath, 'utf8')
+      const updated = updateMatrixReportText(current, renderMatrixReport({ reports: matrixReports }))
+      writeFileSync(matrixPath, updated)
+      console.log(`Raport macierzy zaktualizowany: ${path.relative(process.cwd(), matrixPath)}`)
+    }
+  }
 }
 
 if (path.resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) main()

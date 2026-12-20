@@ -74,3 +74,11 @@ obiektów o tych samych polach.
 - Testy deterministyczne (bez modeli i sieci) wchodzą w `npm run test`:
   `tests/unit/live-mass-*.test.mjs`.
 - Czas etapów i backpressure w Rust: `apps/broadcaster` (`Clock`, `ManualClock`, `cargo test`).
+
+## Macierz kombinacji (ADR-0108, issue #598)
+
+- `matrix.json` — deklaratywna macierz wariantów (redukcja szumu, VAD/pakiety, normalizacja, STT/MT/TTS, profile). Klucze/ścieżki tylko przez `BENCH_*` env.
+- `matrix.mjs` — walidacja schematu.
+- `matrix-runner.mjs` — eliminacja etapami → pełna siatka finalistów, zapis wyników do `BENCH_OUT`, wznowienie po przerwaniu (pomija gotowe kombinacje). `runCombo` jest wstrzykiwane (testy bez modeli). Dla profili lokalnych `runCombo` musi zwracać `costPerHourUsd: 0` i `vramGiB` — brak metryki przy skończonym limicie to naruszenie ograniczenia, a brak kosztu liczy się w rankingu gorzej niż limit.
+- `pareto.mjs` — front Pareto (jakość/p95/koszt) i wybór zwycięzcy na profil.
+- Raport macierzy: `docs/benchmarks/live-mass-matrix.md` (znaczniki `<!-- matrix:start/end -->`, uzupełniane przez `report.mjs`).
