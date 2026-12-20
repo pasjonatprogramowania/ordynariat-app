@@ -33,6 +33,8 @@
 | `PB_MEDIA_WORKER_PASSWORD` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po zmianie personelu | konto techniczne konwersji nagrań czyta oczekujące `recordings` i oryginały oraz zapisuje wynik konwersji | § 4.13 | § 4.13 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `CLOUDFLARE_API_TOKEN` | baza PocketBase (`ai_provider_settings`, szyfrowane AES-256-GCM) lub `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po podejrzeniu wycieku | wywołania Workers AI na koncie Cloudflare (limit 10k neuronów/dzień) oraz opcjonalny deploy Workera | § 4.14 | § 4.14 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `AI_SETTINGS_ENCRYPTION_KEY` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po podejrzeniu wycieku | odszyfrowanie tokenu `CLOUDFLARE_API_TOKEN` z `ai_provider_settings` (wymaga ponownego zapisu klucza w panelu po rotacji) | § 4.14 | § 4.14 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `GOOGLE_CLOUD_API_KEY` (ADR-0110) | wyłącznie aplikacja nadawcy (magazyn sekretów systemu / env lokalny przy testach); nigdy w repo, API ani aplikacji pielgrzyma | administrator systemu / operator nadawcy | 12 mies. lub po podejrzeniu wycieku | wywołania Google Cloud Speech-to-Text i Text-to-Speech (ograniczone w GCP do obu API; limit budżetu i alert po stronie GCP) | wygeneruj nowy klucz ograniczony do Speech/TTS w konsoli GCP, wpisz w nadawcy, unieważnij stary klucz | wywołanie `speech:recognize` / `text:synthesize` starym kluczem zwraca `401`/`403` | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `GEMINI_API_KEY` (ADR-0110) | wyłącznie aplikacja nadawcy (magazyn sekretów systemu / env lokalny przy testach); nigdy w repo, API ani aplikacji pielgrzyma | administrator systemu / operator nadawcy | 12 mies. lub po podejrzeniu wycieku | wywołania Gemini API (STT/MT/TTS) i zużycie limitu projektu AI Studio / GCP | wygeneruj nowy klucz w Google AI Studio, wpisz w nadawcy, usuń stary klucz w panelu | wywołanie `generateContent` starym kluczem zwraca `401`/`403` | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 
 **Uwaga o nazwach:** `CONSENT_IP_PEPPER` i `OTP_IP_SALT` oznaczają tę samą sól
 skrótu adresu IP. W `.env.example` występuje `OTP_IP_SALT`; w zadaniu `R-02`
@@ -79,6 +81,8 @@ blokować build, gdy data następnej rotacji minie.
 | `PB_MEDIA_WORKER_PASSWORD` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 | `CLOUDFLARE_API_TOKEN` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 | `AI_SETTINGS_ENCRYPTION_KEY` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
+| `GOOGLE_CLOUD_API_KEY` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
+| `GEMINI_API_KEY` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 
 ## 4. Procedury wymiany
 

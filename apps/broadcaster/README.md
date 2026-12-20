@@ -6,19 +6,34 @@ Aplikacja organizatora na Windows, Linux i macOS ([ADR-0105](../../docs/adr/0105
 
 Jest rdzeń w Rust z dwiema zależnościami (`ureq` do HTTPS, `sha2` do SHA-256), z testami:
 
-| Moduł             | Co robi                                                                                                            |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `chunking.rs`     | VAD i cięcie na wypowiedzi — algorytm 1:1 z dawnego `liveTranslation.ts` (te same testy)                           |
-| `models.rs`       | pobieranie modeli z lustra z zapasem Hugging Face (ADR-0106): SHA-256, Range, anulowanie                           |
-| `pipeline.rs`     | interfejsy `Stt`, `Translator`, `Tts`, tryb lokalny / online, przełączanie bez restartu                            |
-| `queue.rs`        | kolejka z backpressure: przy zatorze pomija najstarszą wypowiedź i liczy pominięcia                                |
-| `session.rs`      | najwyżej jedna transmisja w aplikacji                                                                              |
-| `sink.rs`         | interfejs `Sink`, tryb `StreamMode` (`Ice-Genre`) i klient źródła Icecasta (`PUT`, token nadawcy z API jako hasło) |
-| `voice.rs`        | tryb głosu żywego tłumacza: porcje 200 ms, filtr górnoprzepustowy, bramka szumu, normalizacja, pauza i poziom      |
-| `wav.rs`          | odczyt i zapis WAV PCM16 mono                                                                                      |
-| `distribution.rs` | wybór trybu dystrybucji (Serwer / Tunel); zmiana tylko przy zatrzymanej transmisji (ADR-0109)                      |
-| `tunnel.rs`       | wbudowany serwer HTTP MP3 na `127.0.0.1`: token sesji w ścieżce, limit słuchaczy, fan-out do klientów              |
-| `cloudflared.rs`  | uruchomienie quick tunnel `cloudflared`, odczyt adresu HTTPS, timeout i zatrzymanie procesu potomnego              |
+| Moduł                | Co robi                                                                                                            |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `chunking.rs`        | VAD i cięcie na wypowiedzi — algorytm 1:1 z dawnego `liveTranslation.ts` (te same testy)                           |
+| `models.rs`          | pobieranie modeli z lustra z zapasem Hugging Face (ADR-0106): SHA-256, Range, anulowanie                           |
+| `pipeline.rs`        | interfejsy `Stt`, `Translator`, `Tts`, tryb lokalny / online, przełączanie bez restartu                            |
+| `google_adapters.rs` | silniki Google Cloud (STT/TTS) i Gemini API (STT/MT/TTS); klucz tylko w nagłówku HTTP (ADR-0110)                   |
+| `queue.rs`           | kolejka z backpressure: przy zatorze pomija najstarszą wypowiedź i liczy pominięcia                                |
+| `session.rs`         | najwyżej jedna transmisja w aplikacji                                                                              |
+| `sink.rs`            | interfejs `Sink`, tryb `StreamMode` (`Ice-Genre`) i klient źródła Icecasta (`PUT`, token nadawcy z API jako hasło) |
+| `voice.rs`           | tryb głosu żywego tłumacza: porcje 200 ms, filtr górnoprzepustowy, bramka szumu, normalizacja, pauza i poziom      |
+| `wav.rs`             | odczyt i zapis WAV PCM16 mono                                                                                      |
+| `distribution.rs`    | wybór trybu dystrybucji (Serwer / Tunel); zmiana tylko przy zatrzymanej transmisji (ADR-0109)                      |
+| `tunnel.rs`          | wbudowany serwer HTTP MP3 na `127.0.0.1`: token sesji w ścieżce, limit słuchaczy, fan-out do klientów              |
+| `cloudflared.rs`     | uruchomienie quick tunnel `cloudflared`, odczyt adresu HTTPS, timeout i zatrzymanie procesu potomnego              |
+
+## Silniki Google (ADR-0110)
+
+Tryb online może używać Google Cloud Speech-to-Text / Text-to-Speech albo Gemini API (STT, tłumaczenie i TTS jednym kluczem). Klucze idą wyłącznie w nagłówkach (`X-Goog-Api-Key` dla Cloud, `x-goog-api-key` dla Gemini), nigdy w URL ani logach; `Debug` konfiguracji pokazuje `[REDACTED]`.
+
+- `GOOGLE_CLOUD_API_KEY` — klucz ograniczony w GCP do Speech-to-Text i Text-to-Speech.
+- `GOOGLE_CLOUD_SPEECH_URL` / `GOOGLE_CLOUD_TTS_URL` — adresy bazowe API (testy używają lokalnej atrapy).
+- `GOOGLE_CLOUD_TTS_VOICE` — głos TTS, domyślnie `pl-PL-Wavenet-A`.
+- `GEMINI_API_KEY` — klucz Gemini API (STT, MT, TTS).
+- `GEMINI_API_URL` — adres bazowy, domyślnie `https://generativelanguage.googleapis.com`.
+- `GEMINI_STT_MODEL` / `GEMINI_MT_MODEL` / `GEMINI_TTS_MODEL` — modele, domyślnie `gemini-2.5-flash` (TTS: `gemini-2.5-flash-preview-tts`).
+- `GEMINI_TTS_VOICE` — głos TTS, domyślnie `Kore`; `GEMINI_GLOSSARY` — opcjonalny glosariusz tłumaczenia.
+
+Po wyczerpaniu darmowych pul (60 min STT i 1–4 mln znaków TTS miesięcznie w Cloud, limitowany Free Tier Gemini) wymagane jest konto billingowe i DPA (ADR-0110).
 
 ## Modele (ADR-0106)
 
