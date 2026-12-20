@@ -385,6 +385,65 @@ button:focus-visible {
   color: var(--surface);
 }
 
+.warning {
+  margin: 8px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--primary);
+  border-radius: 12px;
+  background: var(--background);
+  font-size: 14px;
+}
+
+.secret {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.secret .actions {
+  padding: 0 8px;
+}
+
+.models {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.model-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+}
+
+.model-name {
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+#gpu-status {
+  margin: 8px 8px 0;
+}
+
+#models-progress {
+  margin: 8px 8px 0;
+}
+
+#models-progress-text {
+  margin: 4px 8px 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .meter-fill {
     transition: none;
