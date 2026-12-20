@@ -1,0 +1,98 @@
+# Testy obciążeniowe k6 na stosie E2E (ADR-0111, issue #558).
+# Wyłącznie ręcznie: workflow NIE uruchamia się na Pull Requestach ani pushach
+# (koszt czasu CI i niestabilna wydajność współdzielonych runnerów).
+name: Load test (k6)
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: 'Scenariusz k6'
+        type: choice
+        options:
+          - steady
+          - burst
+        default: steady
+      vus:
+        description: 'Wirtualni użytkownicy (VUS)'
+        default: '50'
+      duration:
+        description: 'Czas trwania (DURATION)'
+        default: '5m'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  load-test:
+    name: k6 (${{ inputs.scenario }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PB_VERSION: 0.40.5
+      PB_SHA256: 1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4
+      IMAGE_TAG: load
+      APP_ADDRESS: http://localhost
+      # Stos E2E (docker-compose.e2e.yml): Caddy 18080, API 18090.
+      E2E_HTTP_PORT: 18080
+      E2E_API_PORT: 18090
+      BASE_URL: http://127.0.0.1:18080
+      PB_URL: http://127.0.0.1:18090
+      PB_ADMIN_EMAIL: load-admin@example.com
+      VUS: ${{ inputs.vus }}
+      DURATION: ${{ inputs.duration }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Hasło żyje tylko w tym przebiegu - żadna wartość nie trafia do repo.
+      - name: Tymczasowe hasło administratora
+        run: echo "PB_ADMIN_PASSWORD=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
+
+      - name: Podnieś stos E2E
+        run: |
+          COMPOSE="-f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml -f infra/docker/docker-compose.e2e.yml"
+          # --wait dla api/web/admin: mają stabilne healthchecki. Caddy w nakładce
+          # E2E dostaje APP_ADDRESS ':80', więc jego healthcheck (Host z APP_ADDRESS)
+          # bywa czerwony mimo działającej usługi - czekamy na /healthz przez curl.
+          docker compose $COMPOSE up -d --build --wait api web admin
+          docker compose $COMPOSE up -d caddy
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18080/healthz; then exit 0; fi
+            sleep 2
+          done
+          echo "Caddy nie odpowiada na http://127.0.0.1:18080/healthz"
+          exit 1
+
+      - name: Seed danych obciążeniowych
+        run: node tests/load/seed-load.mjs
+
+      - name: k6 (${{ inputs.scenario }})
+        run: >
+          docker run --rm --network host
+          -v "$PWD/tests/load:/scripts:ro"
+          -e BASE_URL -e VUS -e DURATION
+          grafana/k6:0.54.0 run "/scripts/${{ inputs.scenario }}.js"
+
+      - name: Telemetria stosu
+        if: always()
+        run: bash tests/load/collect-telemetry.sh > load-telemetry.txt
+        env:
+          API_CONTAINER: ordynariat-e2e-api-1
+          WAL_PATH: /pb/pb_data/data.db-wal
+
+      - name: Artefakt telemetrii
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: load-test-telemetry-${{ inputs.scenario }}
+          path: load-telemetry.txt
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: Sprzątnij stos
+        if: always()
+        run: docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml -f infra/docker/docker-compose.e2e.yml down -v
