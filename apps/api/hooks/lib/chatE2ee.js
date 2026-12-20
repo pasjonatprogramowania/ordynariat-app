@@ -16,19 +16,32 @@ function listRoomMemberIds($app, room, helpers) {
     return out
   }
   var pgId = String(room.get('pilgrimage') || '')
-  var gId = String(room.get('group') || '')
+  // ADR-0104: pokój może należeć do wielu grup - członkostwo to unia grup.
+  var gids = helpers.roomGroupIds(room)
 
-  var parts = $app.findRecordsByFilter(
-    'participants',
-    gId
-      ? 'group = {:grp} && status != "cancelled" && user != ""'
-      : 'pilgrimage = {:pg} && status != "cancelled" && user != ""',
-    '',
-    0,
-    0,
-    gId ? { grp: gId } : { pg: pgId },
-  )
-  for (var i = 0; i < (parts || []).length; i++) add(parts[i].get('user'))
+  if (gids.length === 0) {
+    var parts = $app.findRecordsByFilter(
+      'participants',
+      'pilgrimage = {:pg} && status != "cancelled" && user != ""',
+      '',
+      0,
+      0,
+      { pg: pgId },
+    )
+    for (var i = 0; i < (parts || []).length; i++) add(parts[i].get('user'))
+  } else {
+    for (var g = 0; g < gids.length; g++) {
+      var partsG = $app.findRecordsByFilter(
+        'participants',
+        'group = {:grp} && status != "cancelled" && user != ""',
+        '',
+        0,
+        0,
+        { grp: gids[g] },
+      )
+      for (var p = 0; p < (partsG || []).length; p++) add(partsG[p].get('user'))
+    }
+  }
 
   var admins = $app.findRecordsByFilter('users', 'role = "admin" && assigned_pilgrimage = {:pg}', '', 0, 0, {
     pg: pgId,
@@ -37,17 +50,18 @@ function listRoomMemberIds($app, room, helpers) {
 
   var guardians = $app.findRecordsByFilter(
     'users',
-    gId
-      ? 'role = "opiekun" && assigned_pilgrimage = {:pg} && guardian_group = {:grp}'
-      : 'role = "opiekun" && assigned_pilgrimage = {:pg}',
+    'role = "opiekun" && assigned_pilgrimage = {:pg}',
     '',
     0,
     0,
-    gId ? { pg: pgId, grp: gId } : { pg: pgId },
+    { pg: pgId },
   )
-  for (var k = 0; k < (guardians || []).length; k++) add(guardians[k].id)
+  for (var k = 0; k < (guardians || []).length; k++) {
+    var guardianGroup = String(guardians[k].get('guardian_group') || '')
+    if (gids.length === 0 || gids.indexOf(guardianGroup) !== -1) add(guardians[k].id)
+  }
 
-  if (gId) add(helpers.groupCreatedBy($app, gId))
+  for (var c = 0; c < gids.length; c++) add(helpers.groupCreatedBy($app, gids[c]))
   return out
 }
 

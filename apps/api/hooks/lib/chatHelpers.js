@@ -101,6 +101,22 @@ function readStringArrayField(rec, field) {
   return []
 }
 
+/**
+ * Grupy pokoju (ADR-0104): `groups` multi, a gdy puste - stare pojedyncze `group`.
+ */
+function roomGroupIds(room) {
+  if (!room) return []
+  var ids = readStringArrayField(room, 'groups')
+  if (ids.length > 0) return ids
+  var single = ''
+  try {
+    single = String(room.get('group') || '').trim()
+  } catch (_e) {
+    single = ''
+  }
+  return single ? [single] : []
+}
+
 function formatDisplayName(firstName, lastName, fallbackLabel) {
   var fb = sanitizeText(fallbackLabel || 'Uczestnik') || 'Uczestnik'
   var first = sanitizeText(firstName || '')
@@ -220,7 +236,7 @@ function isRoomMember($app, room, authId, role) {
     }
 
     var pgId = String(room.get('pilgrimage') || '')
-    var gId = String(room.get('group') || '')
+    var gids = roomGroupIds(room)
 
     try {
       var u = $app.findRecordById('users', authId)
@@ -230,10 +246,13 @@ function isRoomMember($app, room, authId, role) {
         var assigned = String(u.get('assigned_pilgrimage') || '')
         if (userRole === 'admin' && assigned && assigned === pgId) return true
         if (userRole === 'opiekun' && assigned === pgId) {
-          if (!gId) return true
-          if (String(u.get('guardian_group') || '') === gId) return true
-          // ADR-0053: twórca podgrupy jest sztabem jej czatu.
-          if (groupCreatedBy($app, gId) === String(authId)) return true
+          if (gids.length === 0) return true
+          var guardianGroup = String(u.get('guardian_group') || '')
+          for (var gi = 0; gi < gids.length; gi++) {
+            if (guardianGroup && guardianGroup === gids[gi]) return true
+            // ADR-0053: twórca podgrupy jest sztabem jej czatu.
+            if (groupCreatedBy($app, gids[gi]) === String(authId)) return true
+          }
         }
       }
     } catch (_e) {
@@ -242,17 +261,18 @@ function isRoomMember($app, room, authId, role) {
       }
     }
 
-    if (gId) {
+    for (var gp = 0; gp < gids.length; gp++) {
       var partsG = $app.findRecordsByFilter(
         'participants',
         'user = {:user} && group = {:grp} && status != "cancelled"',
         '',
         1,
         0,
-        { user: authId, grp: gId },
+        { user: authId, grp: gids[gp] },
       )
-      return !!(partsG && partsG.length > 0)
+      if (partsG && partsG.length > 0) return true
     }
+    if (gids.length > 0) return false
     var partsP = $app.findRecordsByFilter(
       'participants',
       'user = {:user} && pilgrimage = {:pg} && status != "cancelled"',
@@ -275,13 +295,18 @@ function canModerateRoom($app, room, user) {
   if (!user || getRoomType(room) === 'direct') return false
   if (user.get('is_superadmin') === true) return true
   var pg = String(room.get('pilgrimage') || '')
-  var grp = String(room.get('group') || '')
+  var gids = roomGroupIds(room)
   var role = String(user.get('role') || '')
   if (String(user.get('assigned_pilgrimage') || '') !== pg) return false
   if (role === 'admin') return true
   if (role !== 'opiekun') return false
-  if (!grp) return true
-  return String(user.get('guardian_group') || '') === grp || groupCreatedBy($app, grp) === String(user.id)
+  if (gids.length === 0) return true
+  var guardianGroup = String(user.get('guardian_group') || '')
+  for (var i = 0; i < gids.length; i++) {
+    if (guardianGroup && guardianGroup === gids[i]) return true
+    if (groupCreatedBy($app, gids[i]) === String(user.id)) return true
+  }
+  return false
 }
 
 /** Wzmianki: tylko `all` i członkowie pokoju, bez duplikatów, max 50 (ADR-0063). */
@@ -322,6 +347,7 @@ module.exports = {
   extractLinks: extractLinks,
   parseStringArray: parseStringArray,
   readStringArrayField: readStringArrayField,
+  roomGroupIds: roomGroupIds,
   formatDisplayName: formatDisplayName,
   buildDmPairKey: buildDmPairKey,
   normalizeMentions: normalizeMentions,

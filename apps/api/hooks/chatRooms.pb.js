@@ -67,14 +67,33 @@ onRecordDelete(function (e) {
   var groupId = String(e.record.id || '')
   var rooms = []
   try {
-    rooms = $app.findRecordsByFilter('chat_rooms', 'room_type = "group" && group = {:gid}', '', 5, 0, {
-      gid: groupId,
-    })
+    // ADR-0104: pokój może należeć do wielu grup - szukamy w `group` i `groups`.
+    rooms = $app.findRecordsByFilter(
+      'chat_rooms',
+      'room_type = "group" && (group = {:gid} || groups ?= {:gid})',
+      '',
+      100,
+      0,
+      { gid: groupId },
+    )
   } catch (_e) {}
   e.next()
+  var helpers = require(__hooks + '/lib/chatHelpers.js')
   for (var i = 0; i < rooms.length; i++) {
     try {
-      $app.delete(rooms[i])
+      var gids = helpers.roomGroupIds(rooms[i])
+      if (gids.length <= 1) {
+        $app.delete(rooms[i])
+      } else {
+        // Usuwana grupa odchodzi z pokoju, ale pokój i historia zostają.
+        var remaining = []
+        for (var j = 0; j < gids.length; j++) {
+          if (gids[j] !== groupId) remaining.push(gids[j])
+        }
+        rooms[i].set('groups', remaining)
+        if (String(rooms[i].get('group') || '') === groupId) rooms[i].set('group', '')
+        $app.save(rooms[i])
+      }
     } catch (err) {
       try {
         $app
