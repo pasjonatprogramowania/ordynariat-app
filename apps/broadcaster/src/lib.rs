@@ -8,6 +8,7 @@ pub mod clock;
 pub mod cloudflared;
 pub mod distribution;
 pub mod models;
+pub mod online_adapters;
 pub mod pipeline;
 pub mod preprocess;
 pub mod queue;
