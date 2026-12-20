@@ -406,6 +406,8 @@ async function ensureChatDemoUsers(token) {
     let rec = await findFirst('users', `email = '${u.email}'`, token)
     if (!rec) {
       try {
+        const password =
+          'demo-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e12).toString(36)
         await api('/api/collections/users/records', 'POST', token, {
           email: u.email,
           emailVisibility: true,
@@ -415,8 +417,8 @@ async function ensureChatDemoUsers(token) {
           demo_all_pilgrimages: false,
           assigned_pilgrimage: '',
           name: u.name,
-          password: 'DemoChat!12345',
-          passwordConfirm: 'DemoChat!12345',
+          password,
+          passwordConfirm: password,
         })
       } catch {
         /* ignore */

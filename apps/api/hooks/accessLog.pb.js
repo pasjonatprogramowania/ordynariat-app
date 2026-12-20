@@ -1,7 +1,7 @@
 // B-11: rejestr dostępu do danych osobowych (RODO art. 30).
 // Logujemy wyłącznie dostęp organizatorów (rola admin) do participants:
 // lista, podgląd cudzego rekordu, usunięcie. Własne rekordy userów — bez logu.
-// Eksport: GET /api/ordynariat/log-export (admin) → action export_participants.
+// Eksport: POST /api/ordynariat/log-export (admin) → action export_participants.
 // Wpis nigdy nie blokuje operacji (try/catch wszędzie, e.next() zawsze).
 // UWAGA JSVM: deklaracje z góry pliku NIE SĄ widoczne w callbackach —
 // każdy helper jest zdefiniowany LOKALNIE w swoim handlerze (duplikacja celowa).
@@ -289,7 +289,10 @@ onRecordUpdateRequest((e) => {
   }
 })
 // Eksport (E3-13, B-14): jawne logowanie po stronie backendu.
-routerAdd('GET', '/api/ordynariat/log-export', (e) => {
+routerAdd('POST', '/api/ordynariat/log-export', (e) => {
+  try {
+    e.response.header().set('Cache-Control', 'no-store')
+  } catch (err) {}
   const normStr = (v) => (v === null || v === undefined ? '' : String(v))
   let who = { role: '', id: '', pilgrimage: '', superadmin: false }
   let isSU = false
@@ -308,13 +311,13 @@ routerAdd('GET', '/api/ordynariat/log-export', (e) => {
   } catch (err) {}
   if (!isSU && who.role !== 'admin') return e.noContent(403)
   let pg = ''
-  let n = 0
   let action = 'export_participants'
-  let details = ''
+  let details = 'eksport listy uczestników'
+  let recordCount = 0
   try {
     const ri = e.requestInfo()
-    const q = ri && ri.query ? ri.query : {}
-    const requestedPg = normStr(q.pilgrimage)
+    const body = (ri && ri.body) || {}
+    const requestedPg = normStr(body.pilgrimage)
     // Administrator loguje wyłącznie czynności we własnej pielgrzymce.
     if (!isSU && !who.superadmin) {
       if (!who.pilgrimage) return e.noContent(403)
@@ -323,28 +326,41 @@ routerAdd('GET', '/api/ordynariat/log-export', (e) => {
     } else {
       pg = requestedPg
     }
-    n = parseInt(normStr(q.count || '0'), 10) || 0
-    if (n < 0) n = 0
-    if (n > 1000000) n = 1000000
-    const requested = normStr(q.action)
-    if (
-      requested === 'request_deletion' ||
-      requested === 'assign_group' ||
-      requested === 'publish_plan' ||
-      requested === 'access_log.view'
-    ) {
+    // Szczegóły i licznik wyłącznie ze strony serwera - klient nie jest źródłem prawdy.
+    const requested = normStr(body.action)
+    if (requested === 'request_deletion') {
       action = requested
+      details = 'wniosek o usunięcie'
+      recordCount = 1
+    } else if (requested === 'assign_group') {
+      action = requested
+      details = 'przydział do grupy'
+      recordCount = 1
+    } else if (requested === 'publish_plan') {
+      action = requested
+      details = 'publikacja planu'
+      recordCount = 1
+    } else if (requested === 'access_log.view') {
+      action = requested
+      details = 'podgląd rejestru dostępu'
+      recordCount = 0
+    } else if (pg) {
+      try {
+        const rows = $app.findRecordsByFilter('participants', 'pilgrimage = {:pg}', '', 0, 0, {
+          pg: pg,
+        })
+        recordCount = rows.length
+      } catch (err) {
+        recordCount = 0
+      }
     }
-    details = normStr(q.details)
-      .replace(/[\r\n]+/g, ' ')
-      .slice(0, 300)
   } catch (err) {}
   try {
     const r = new Record($app.findCollectionByNameOrId('access_logs'), {
       user: who.id,
       pilgrimage: pg,
       action: action,
-      record_count: n,
+      record_count: recordCount,
       details: details,
     })
     $app.save(r)
