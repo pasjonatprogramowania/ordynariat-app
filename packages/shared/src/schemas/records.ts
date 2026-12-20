@@ -538,6 +538,8 @@ export const chatRoomRecordSchema = z.object({
   id,
   pilgrimage: text(32),
   group: optionalRelation,
+  /** ADR-0104: grupy pokoju (multi); puste = cała pielgrzymka. */
+  groups: jsonStringArray,
   room_type: z.union([chatRoomType, z.literal(''), z.null()]).optional(),
   dm_participants: jsonStringArray,
   dm_pair_key: optionalText(160),

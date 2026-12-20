@@ -753,6 +753,8 @@ export interface ChatRoom {
   id: string
   pilgrimage: string
   group?: string
+  /** Grupy pokoju (ADR-0104); puste = pokój całej pielgrzymki. */
+  groups?: string[]
   roomType: ChatRoomType
   dmParticipants: string[]
   dmPairKey?: string

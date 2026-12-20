@@ -29,8 +29,12 @@ routerAdd('POST', '/api/ordynariat/chat/rooms/{id}/members', (e) => {
     return e.json(404, { code: 'room_not_found' })
   }
 
-  var groupId = String(room.getString('group') || '')
-  if (!groupId) return e.json(400, { code: 'not_group_room' })
+  var helpers = require(__hooks + '/lib/chatHelpers.js')
+  var gids = helpers.roomGroupIds(room)
+  if (gids.length === 0) return e.json(400, { code: 'not_group_room' })
+  // Przy wielu grupach nie zgadujemy, do której dopisać - sztab działa per grupa.
+  if (gids.length > 1) return e.json(400, { code: 'multi_group_room' })
+  var groupId = gids[0]
 
   try {
     if (!att.staffAllowed(auth, room)) return e.json(403, { code: 'forbidden' })

@@ -30,6 +30,13 @@ module.exports = {
           room.set('room_type', roomType)
           changed = true
         }
+        // ADR-0104: stare pokoje grup dostają grupę także w `groups`.
+        var groupsNow = room.get('groups')
+        var groupsEmpty = !groupsNow || (Array.isArray(groupsNow) && groupsNow.length === 0)
+        if (groupId && groupsEmpty) {
+          room.set('groups', [groupId])
+          changed = true
+        }
         if (changed) $app.save(room)
         return
       }
@@ -37,6 +44,7 @@ module.exports = {
       var newRoom = new Record(col, {
         pilgrimage: pilgrimageId,
         group: groupId || '',
+        groups: groupId ? [groupId] : [],
         room_type: roomType,
         name: name || 'Czat',
       })

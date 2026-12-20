@@ -549,7 +549,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji fc83706f 2026-12-17 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 5a280d63 2026-12-20 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -736,6 +736,7 @@ erDiagram
         text dm_pair_key
         relation dm_participants "-> users"
         relation group "-> groups"
+        relation groups "-> groups"
         date last_message_at
         text name "wymagane"
         relation pilgrimage "-> pilgrimages"
@@ -1118,6 +1119,7 @@ erDiagram
     groups ||--o{ chat_rooms : group
     groups ||--o{ participants : group
     groups ||--o{ users : guardian_group
+    groups }o--o{ chat_rooms : groups
     groups }o--o{ drive_links : groups
     groups }o--o{ events : groups
     groups }o--o{ news : groups
@@ -1332,6 +1334,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | chat_rooms.dm_pair_key | text | nie | brak danych osobowych |
 | chat_rooms.dm_participants | relation | nie | brak danych osobowych |
 | chat_rooms.group | relation | nie | brak danych osobowych |
+| chat_rooms.groups | relation | nie | brak danych osobowych |
 | chat_rooms.last_message_at | date | nie | brak danych osobowych |
 | chat_rooms.name | text | tak | okres pielgrzymki + 14 dni |
 | chat_rooms.pilgrimage | relation | nie | brak danych osobowych |
