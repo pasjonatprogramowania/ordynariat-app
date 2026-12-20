@@ -197,6 +197,17 @@ zapisuje w `localStorage` pod kluczem `ordynariat:perf` maksymalnie 50 próbek:
 Zero danych osobowych i zero wysyłki na zewnątrz - zgodnie z AGENTS.md § 5.
 Mediana jest widoczna w `/ustawienia` → „Stan aplikacji".
 
+## Testy obciążeniowe (k6)
+
+Obciążenie stosu mierzą scenariusze k6 z [`tests/load/`](../../tests/load/README.md)
+(`steady` i `burst`, progi SLA w `common.js`), uruchamiane ręcznie workflow
+[`.github/workflows/load-test.yml`](../../.github/workflows/load-test.yml)
+(`workflow_dispatch`, nigdy na PR ani push). Decyzja:
+[ADR-0111](../adr/0111-testy-obciazeniowe-k6-i-bramki-sla.md).
+
+Wynik bazowy maksymalnej liczby VU na docelowym hoście jest `[PLANOWANE]` w
+[#558](https://github.com/pasjonatprogramowania/ordynariat-app/issues/558).
+
 ## Testy
 
 ```bash
