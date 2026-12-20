@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nadawca transmisji</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header>
+        <h1>Nadawca transmisji</h1>
+        <p class="subtitle">Tłumaczenie mszy na żywo · wersja <span id="version">0.1.0</span></p>
+      </header>
+
+      <form id="settings">
+        <fieldset>
+          <legend>Źródło dźwięku</legend>
+          <label class="option">
+            <input type="radio" name="audio_source" value="microphone" />
+            <span>
+              <strong>Mikrofon</strong>
+              <small>Wbudowany lub podłączony mikrofon.</small>
+            </span>
+          </label>
+          <label class="option">
+            <input type="radio" name="audio_source" value="usb" />
+            <span>
+              <strong>Wejście USB</strong>
+              <small>Karta dźwiękowa USB, np. kabel ze wzmacniacza.</small>
+            </span>
+          </label>
+          <label class="option">
+            <input type="radio" name="audio_source" value="jack" />
+            <span>
+              <strong>Wejście jack</strong>
+              <small>Kabel ze wzmacniacza do gniazda jack.</small>
+            </span>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Tłumaczenie</legend>
+          <label class="option">
+            <input type="radio" name="translation" value="voice" />
+            <span>
+              <strong>Głos tłumacza</strong>
+              <small>Tłumacz mówi do mikrofonu, bez tłumaczenia maszynowego.</small>
+            </span>
+          </label>
+          <label class="option">
+            <input type="radio" name="translation" value="machine_local" />
+            <span>
+              <strong>Maszynowe — lokalne modele</strong>
+              <small>Modele na tym komputerze; wymaga karty graficznej.</small>
+            </span>
+          </label>
+          <label class="option">
+            <input type="radio" name="translation" value="machine_online" />
+            <span>
+              <strong>Maszynowe — providerzy online</strong>
+              <small>Wymaga internetu i kluczy providerów.</small>
+            </span>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Dystrybucja</legend>
+          <label class="option">
+            <input type="radio" name="distribution" value="server" />
+            <span>
+              <strong>Serwer</strong>
+              <small>Strumień przez Icecast na serwerze; pielgrzymi słuchają w aplikacji.</small>
+            </span>
+          </label>
+          <label class="option">
+            <input type="radio" name="distribution" value="tunnel" />
+            <span>
+              <strong>Tunel Cloudflare</strong>
+              <small>Własny adres HTTPS z tego komputera; pielgrzym wpisuje go w aplikacji.</small>
+            </span>
+          </label>
+        </fieldset>
+      </form>
+
+      <footer>
+        <p id="status" role="status" aria-live="polite">Wczytywanie ustawień…</p>
+        <p class="note">Nadawanie dźwięku, silniki tłumaczenia i strumień są w budowie (#583).</p>
+      </footer>
+    </main>
+    <script src="main.js"></script>
+  </body>
+</html>

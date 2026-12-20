@@ -6,6 +6,9 @@ legacy
 docs
 *.log
 pb_data
+# Rust/Tauri: artefakty builda generowane przez cargo
+**/src-tauri/target
+
 # Cordova: generowane przez build/CLI (ADR-0032)
 src-cordova/www
 src-cordova/platforms

@@ -155,6 +155,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0106](0106-zrodlo-modeli-nadawcy.md) | Źródło modeli nadawcy — nasze lustro (serwer/R2) z zapasem Hugging Face | Proponowany | 2026-12-18 |
 | [0107](0107-tryb-glosu-zywego-tlumacza.md) | Tryb głosu żywego tłumacza w nadawcy (mikrofon bez STT/MT/TTS) | Proponowany | 2026-12-18 |
 | [0108](0108-metoda-doboru-ustawien-transmisji.md) | Metoda doboru ustawień transmisji tłumaczenia mszy (eliminacja etapami, front Pareto) | Proponowany | 2026-12-18 |
+| [0109](0109-aplikacja-nadawcy-tauri-i-tryby-dystrybucji.md) | Aplikacja nadawcy jako osobny podprojekt Tauri 2 z dwoma trybami dystrybucji i wydaniami po każdym merge | Proponowany | 2026-12-20 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
