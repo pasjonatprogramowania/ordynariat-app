@@ -11,10 +11,12 @@ import type { LiveMassMode } from '@ordynariat/api-client'
 import { sessionClient, useSessionStore } from '@/stores/session'
 
 type PlayerState = 'idle' | 'connecting' | 'playing' | 'reconnecting' | 'error'
+type Source = 'server' | 'address'
 
 const STATUS_POLL_MS = 10_000
 const RECONNECT_DELAY_MS = 3_000
 const MAX_RECONNECTS = 5
+const ADDRESS_KEY = 'ordynariat.liveMass.address'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -23,6 +25,9 @@ const session = useSessionStore()
 const live = ref(false)
 const mode = ref<LiveMassMode>('machine')
 const state = ref<PlayerState>('idle')
+const source = ref<Source>('server')
+const address = ref(localStorage.getItem(ADDRESS_KEY) ?? '')
+const addressError = ref(false)
 const volume = ref(100)
 const audio = ref<HTMLAudioElement | null>(null)
 let pollTimer: ReturnType<typeof setInterval> | null = null
@@ -47,17 +52,38 @@ const clearReconnect = (): void => {
   reconnectTimer = null
 }
 
+const normalizedAddress = (): string | null => {
+  const value = address.value.trim()
+  return value.startsWith('https://') && value.length > 'https://'.length ? value : null
+}
+
 const connect = async (): Promise<void> => {
   const current = ++attempt
-  const repos = await session.loadRepos().catch(() => null)
-  const res = repos ? await repos.liveMass.ticket() : null
-  if (current !== attempt) return
   const el = audio.value
-  if (!res?.ok || !el) {
+  if (!el) {
     state.value = 'error'
     return
   }
-  el.src = new URL(res.data.streamUrl, sessionClient.url).href
+  let url: string
+  if (source.value === 'address') {
+    const value = normalizedAddress()
+    if (!value) {
+      addressError.value = true
+      state.value = 'error'
+      return
+    }
+    url = value
+  } else {
+    const repos = await session.loadRepos().catch(() => null)
+    const res = repos ? await repos.liveMass.ticket() : null
+    if (current !== attempt) return
+    if (!res?.ok) {
+      state.value = 'error'
+      return
+    }
+    url = new URL(res.data.streamUrl, sessionClient.url).href
+  }
+  el.src = url
   el.volume = volume.value / 100
   try {
     await el.play()
@@ -69,8 +95,31 @@ const connect = async (): Promise<void> => {
 const listen = (): void => {
   clearReconnect()
   reconnects = 0
+  if (source.value === 'address') {
+    const value = normalizedAddress()
+    if (!value) {
+      addressError.value = true
+      state.value = 'error'
+      return
+    }
+    addressError.value = false
+    localStorage.setItem(ADDRESS_KEY, value)
+  }
   state.value = 'connecting'
   void connect()
+}
+
+const setSource = (next: Source): void => {
+  if (source.value === next) return
+  stop()
+  source.value = next
+  addressError.value = false
+}
+
+const clearAddress = (): void => {
+  address.value = ''
+  addressError.value = false
+  localStorage.removeItem(ADDRESS_KEY)
 }
 
 const stop = (): void => {
@@ -160,7 +209,59 @@ onBeforeUnmount(() => {
         <p v-if="!live" class="text-caption q-mt-sm q-mb-none">{{ t('liveMass.offlineHint') }}</p>
       </q-card-section>
 
-      <q-card-section v-if="!session.isAuthenticated">
+      <q-card-section>
+        <div class="text-subtitle2 q-mb-sm">{{ t('liveMass.source') }}</div>
+        <div class="row q-gutter-sm">
+          <q-btn
+            class="col utd-live-toggle"
+            no-caps
+            color="primary"
+            :unelevated="source === 'server'"
+            :outline="source !== 'server'"
+            :label="t('liveMass.sourceServer')"
+            :aria-pressed="source === 'server'"
+            data-testid="live-mass-source-server"
+            @click="setSource('server')"
+          />
+          <q-btn
+            class="col utd-live-toggle"
+            no-caps
+            color="primary"
+            :unelevated="source === 'address'"
+            :outline="source !== 'address'"
+            :label="t('liveMass.sourceAddress')"
+            :aria-pressed="source === 'address'"
+            data-testid="live-mass-source-address"
+            @click="setSource('address')"
+          />
+        </div>
+        <template v-if="source === 'address'">
+          <div class="q-mt-md" data-testid="live-mass-address">
+            <q-input
+              v-model="address"
+              outlined
+              type="url"
+              inputmode="url"
+              autocomplete="url"
+              :label="t('liveMass.address')"
+              :hint="t('liveMass.addressHint')"
+              :error="addressError"
+              :error-message="t('liveMass.addressInvalid')"
+            />
+          </div>
+          <q-btn
+            flat
+            no-caps
+            color="primary"
+            class="utd-live-toggle"
+            :label="t('liveMass.clearAddress')"
+            data-testid="live-mass-clear-address"
+            @click="clearAddress"
+          />
+        </template>
+      </q-card-section>
+
+      <q-card-section v-if="source === 'server' && !session.isAuthenticated">
         <q-btn
           unelevated
           no-caps
@@ -181,7 +282,7 @@ onBeforeUnmount(() => {
             class="full-width utd-live-btn"
             :icon="listening ? 'mdi-stop' : 'mdi-headphones'"
             :label="listening ? t('liveMass.stop') : t('liveMass.listen')"
-            :disable="!live && !listening"
+            :disable="source === 'server' && !live && !listening"
             :loading="state === 'connecting'"
             data-testid="live-mass-listen"
             @click="toggle"
@@ -207,7 +308,7 @@ onBeforeUnmount(() => {
     </q-card>
 
     <q-banner v-if="state === 'error'" class="bg-warning text-white q-mt-md" role="alert">
-      {{ t('liveMass.error') }}
+      {{ addressError ? t('liveMass.addressInvalid') : t('liveMass.error') }}
       <template #action>
         <q-btn flat no-caps class="utd-live-btn" :label="t('liveMass.retry')" @click="listen" />
       </template>
@@ -229,6 +330,10 @@ onBeforeUnmount(() => {
 .utd-live-btn {
   min-height: 56px;
   font-size: var(--fs-lg);
+}
+
+.utd-live-toggle {
+  min-height: 44px;
 }
 
 /* Cel dotykowy 44 px (AGENTS § 14): domyślny tor suwaka ma 28 px wysokości. */

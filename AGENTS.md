@@ -125,6 +125,10 @@ Typy: `feat fix docs style refactor perf test build ci chore revert`. Zakresy: `
 
 Zmiany Cordovy i builda Android (`src-cordova/`, `scripts/build-mobile.mjs`, pluginy, konfiguracja natywna, ADR-0032) **wyłącznie** na `feat/android-cordova`. Bez pushu na `master`, PR i merge do wyraźnej zgody. Zgoda na inne zmiany nie obejmuje Cordovy. Wyjątek: bezpieczeństwo Cordovy — najpierw pytasz człowieka.
 
+### 4.4 Wydania aplikacji nadawcy (`apps/broadcaster-desktop`)
+
+Po każdym merge do `master`, który zmienia `apps/broadcaster-desktop/**` albo workflow wydania, GitHub Actions buduje instalatory dla Windows, Linux i macOS i publikuje je jako **prerelease** w GitHub Releases (tag `broadcaster-desktop-v<wersja>-build.<run_number>`). macOS i Windows są bez podpisu — użytkownik potwierdza uruchomienie („Open Anyway” / „Uruchom mimo to”). Wydania nie tworzy się ręcznie; wersję w `tauri.conf.json` podnosi się świadomie osobnym commitem.
+
 ## 5. Bezpieczeństwo i dane
 
 | Zakaz                                                               | Dlaczego                                           |

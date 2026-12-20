@@ -1,7 +1,7 @@
 // ADR-0105: /msza to odbiornik transmisji tłumaczenia mszy (strumień audio z Icecasta).
 // Telefon nie pobiera modeli; słuchać może zalogowany użytkownik z biletem z API.
 import { flushPromises, mount } from '@vue/test-utils'
-import { QBanner, QBtn, QCard, QCardSection, QChip, QIcon, QSlider, Quasar } from 'quasar'
+import { QBanner, QBtn, QCard, QCardSection, QChip, QIcon, QInput, QSlider, Quasar } from 'quasar'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fail, ok } from '@ordynariat/shared'
@@ -35,7 +35,7 @@ async function mountView() {
   const wrapper = mount(LiveMassView, {
     global: {
       plugins: [Quasar, i18n, router],
-      components: { QBanner, QBtn, QCard, QCardSection, QChip, QIcon, QSlider },
+      components: { QBanner, QBtn, QCard, QCardSection, QChip, QIcon, QInput, QSlider },
     },
     attachTo: document.body,
   })
@@ -47,6 +47,7 @@ const audio = (): HTMLAudioElement =>
   document.querySelector('[data-testid="live-mass-audio"]') as HTMLAudioElement
 
 beforeEach(() => {
+  localStorage.clear()
   harness.session.isAuthenticated = true
   harness.repos.liveMass.status.mockReset().mockResolvedValue(ok({ live: true }))
   harness.repos.liveMass.ticket
@@ -166,5 +167,94 @@ describe('LiveMassView - odbiornik transmisji (ADR-0105)', () => {
     wrapper.unmount()
     await vi.advanceTimersByTimeAsync(30_000)
     expect(harness.repos.liveMass.status).toHaveBeenCalledTimes(2)
+  })
+
+  it('źródło Adres: odtwarza wpisany adres HTTPS bez biletu i zapamiętuje go', async () => {
+    const { wrapper } = await mountView()
+    await wrapper.get('[data-testid="live-mass-source-address"]').trigger('click')
+    await wrapper
+      .get('[data-testid="live-mass-address"] input')
+      .setValue('https://tunel.example.org/s/tok/stream.mp3')
+    await wrapper.get('[data-testid="live-mass-listen"]').trigger('click')
+    await flushPromises()
+    expect(harness.repos.liveMass.ticket).not.toHaveBeenCalled()
+    expect(audio().src).toBe('https://tunel.example.org/s/tok/stream.mp3')
+    expect(play).toHaveBeenCalledTimes(1)
+    expect(localStorage.getItem('ordynariat.liveMass.address')).toBe(
+      'https://tunel.example.org/s/tok/stream.mp3',
+    )
+    wrapper.unmount()
+  })
+
+  it('źródło Adres: odrzuca adres bez https i pokazuje błąd', async () => {
+    const { wrapper } = await mountView()
+    await wrapper.get('[data-testid="live-mass-source-address"]').trigger('click')
+    await wrapper.get('[data-testid="live-mass-address"] input').setValue('http://tunel.example.org')
+    await wrapper.get('[data-testid="live-mass-listen"]').trigger('click')
+    await flushPromises()
+    expect(play).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('HTTPS')
+    expect(audio().getAttribute('src')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('źródło Adres: wczytuje zapamiętany adres i czyści go przyciskiem Wyczyść', async () => {
+    localStorage.setItem('ordynariat.liveMass.address', 'https://tunel.example.org/s/abc/stream.mp3')
+    const { wrapper } = await mountView()
+    await wrapper.get('[data-testid="live-mass-source-address"]').trigger('click')
+    await flushPromises()
+    const input = wrapper.get('[data-testid="live-mass-address"] input').element as HTMLInputElement
+    expect(input.value).toBe('https://tunel.example.org/s/abc/stream.mp3')
+    await wrapper.get('[data-testid="live-mass-clear-address"]').trigger('click')
+    await flushPromises()
+    expect(input.value).toBe('')
+    expect(localStorage.getItem('ordynariat.liveMass.address')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('źródło Adres: gość może słuchać bez logowania', async () => {
+    harness.session.isAuthenticated = false
+    const { wrapper } = await mountView()
+    await wrapper.get('[data-testid="live-mass-source-address"]').trigger('click')
+    await wrapper
+      .get('[data-testid="live-mass-address"] input')
+      .setValue('https://tunel.example.org/s/tok/stream.mp3')
+    await wrapper.get('[data-testid="live-mass-listen"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="live-mass-login"]').exists()).toBe(false)
+    expect(play).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('zmiana źródła zatrzymuje odtwarzanie', async () => {
+    const { wrapper } = await mountView()
+    await wrapper.get('[data-testid="live-mass-listen"]').trigger('click')
+    await flushPromises()
+    expect(play).toHaveBeenCalledTimes(1)
+    await wrapper.get('[data-testid="live-mass-source-address"]').trigger('click')
+    await flushPromises()
+    expect(pause).toHaveBeenCalled()
+    expect(audio().getAttribute('src')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('źródło Adres: zerwany strumień łączy ponownie ten sam adres bez biletu', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const { wrapper } = await mountView()
+    await wrapper.get('[data-testid="live-mass-source-address"]').trigger('click')
+    await wrapper
+      .get('[data-testid="live-mass-address"] input')
+      .setValue('https://tunel.example.org/s/tok/stream.mp3')
+    await wrapper.get('[data-testid="live-mass-listen"]').trigger('click')
+    await flushPromises()
+    audio().dispatchEvent(new Event('playing'))
+    audio().dispatchEvent(new Event('error'))
+    await flushPromises()
+    expect(wrapper.text()).toContain('łączę ponownie')
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(harness.repos.liveMass.ticket).not.toHaveBeenCalled()
+    expect(play).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
   })
 })
