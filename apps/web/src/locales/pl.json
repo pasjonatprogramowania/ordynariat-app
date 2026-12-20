@@ -310,7 +310,14 @@
     "reconnecting": "Słaby zasięg — łączę ponownie…",
     "error": "Nie udało się połączyć z transmisją.",
     "retry": "Spróbuj ponownie",
-    "lockScreenHint": "Dźwięk gra także przy wygaszonym ekranie. Nie zamykaj aplikacji."
+    "lockScreenHint": "Dźwięk gra także przy wygaszonym ekranie. Nie zamykaj aplikacji.",
+    "source": "Źródło transmisji",
+    "sourceServer": "Serwer",
+    "sourceAddress": "Adres",
+    "address": "Adres strumienia",
+    "addressHint": "Wklej adres HTTPS od organizatora (np. https://…/s/…/stream.mp3).",
+    "addressInvalid": "Adres musi zaczynać się od HTTPS (https://).",
+    "clearAddress": "Wyczyść"
   },
   "settings": {
     "title": "Ustawienia",
