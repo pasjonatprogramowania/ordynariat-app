@@ -1,0 +1,54 @@
+{
+  "sidecars": {
+    "cloudflared": {
+      "version": "2026.12.2",
+      "license": "Apache-2.0",
+      "source": "https://github.com/cloudflare/cloudflared",
+      "targets": {
+        "x86_64-pc-windows-msvc": {
+          "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-windows-amd64.exe",
+          "sha256": "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264",
+          "format": "raw",
+          "binary": "cloudflared"
+        },
+        "x86_64-unknown-linux-gnu": {
+          "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-amd64",
+          "sha256": "758796d8fdea3c095a6899865e50a7a80b99d12d63a6e0e881ac14dcb1da51c2",
+          "format": "raw",
+          "binary": "cloudflared"
+        },
+        "aarch64-apple-darwin": {
+          "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-darwin-arm64.tgz",
+          "sha256": "9a01239dc2fbdb1af4b7ea7230db612069ae2e6a2ca4466ee70e18b04b7156e3",
+          "format": "tgz",
+          "binary": "cloudflared"
+        },
+        "x86_64-apple-darwin": {
+          "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-darwin-amd64.tgz",
+          "sha256": "f64432dc7b116f78f70853900cc2bb2fd8bc2d9b38acd704b23dcdce2cacfa97",
+          "format": "tgz",
+          "binary": "cloudflared"
+        }
+      }
+    },
+    "ffmpeg": {
+      "version": "autobuild-2026-12-20-12-53",
+      "license": "LGPL-2.1-or-later",
+      "source": "https://github.com/FFmpeg-Builds/FFmpeg-Builds",
+      "targets": {
+        "x86_64-pc-windows-msvc": {
+          "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-20-12-53/ffmpeg-N-130365-g34cdb7c1ee-win64-lgpl.zip",
+          "sha256": "c37e2f4cfd65263bb9664d295004c80092297fa8f8839af4f1972ca6f4c00cdf",
+          "format": "zip",
+          "binary": "ffmpeg"
+        },
+        "x86_64-unknown-linux-gnu": {
+          "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-20-12-53/ffmpeg-N-130365-g34cdb7c1ee-linux64-lgpl.tar.xz",
+          "sha256": "b4841a740445c833dcf8ed5238f4d878feff220601c5be820ed10d3052415f8d",
+          "format": "tar.xz",
+          "binary": "ffmpeg"
+        }
+      }
+    }
+  }
+}
