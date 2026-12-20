@@ -117,6 +117,44 @@
           </div>
           <div id="tunnel-qr" class="qr" aria-label="Kod QR adresu tunelu"></div>
         </section>
+
+        <section id="preview-box" class="preview" aria-labelledby="preview-title">
+          <h2 id="preview-title">Podgląd transmisji</h2>
+          <div id="preview-machine" class="preview-grid">
+            <div class="preview-field">
+              <span class="preview-label">Ostatnia wypowiedź źródłowa</span>
+              <p id="preview-source" class="preview-text">—</p>
+            </div>
+            <div class="preview-field">
+              <span class="preview-label">Tłumaczenie</span>
+              <p id="preview-translated" class="preview-text">—</p>
+            </div>
+            <div class="preview-field">
+              <span class="preview-label">Opóźnienie</span>
+              <p id="preview-latency" class="preview-text">0 ms</p>
+            </div>
+          </div>
+          <div id="preview-voice" class="preview-voice" hidden>
+            <span class="preview-label">Poziom mikrofonu</span>
+            <div
+              class="meter"
+              role="meter"
+              aria-label="Poziom mikrofonu"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+            >
+              <div id="voice-meter-fill" class="meter-fill"></div>
+            </div>
+            <span id="voice-level-text" class="hint">cisza</span>
+          </div>
+          <div class="preview-stats">
+            <span class="stat-chip">Wysłane <strong id="stat-sent">0</strong></span>
+            <span class="stat-chip">Pominięte <strong id="stat-dropped">0</strong></span>
+            <span class="stat-chip">Błędy silnika <strong id="stat-failed">0</strong></span>
+            <span class="stat-chip">W kolejce <strong id="stat-queued">0</strong></span>
+          </div>
+        </section>
       </section>
 
       <footer>

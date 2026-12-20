@@ -14,6 +14,18 @@ const tunnelBox = document.querySelector('#tunnel-box')
 const tunnelUrl = document.querySelector('#tunnel-url')
 const copyTunnel = document.querySelector('#copy-tunnel')
 const tunnelQr = document.querySelector('#tunnel-qr')
+const previewMachine = document.querySelector('#preview-machine')
+const previewVoice = document.querySelector('#preview-voice')
+const previewSource = document.querySelector('#preview-source')
+const previewTranslated = document.querySelector('#preview-translated')
+const previewLatency = document.querySelector('#preview-latency')
+const voiceMeter = document.querySelector('#preview-voice .meter')
+const voiceMeterFill = document.querySelector('#voice-meter-fill')
+const voiceLevelText = document.querySelector('#voice-level-text')
+const statSent = document.querySelector('#stat-sent')
+const statDropped = document.querySelector('#stat-dropped')
+const statFailed = document.querySelector('#stat-failed')
+const statQueued = document.querySelector('#stat-queued')
 
 const TOKEN_KEY = 'broadcaster_token'
 const STATE_LABELS = {
@@ -37,6 +49,47 @@ function renderQr(svg) {
   const doc = new DOMParser().parseFromString(svg, 'image/svg+xml')
   if (doc.documentElement.nodeName !== 'svg') return
   tunnelQr.replaceChildren(doc.documentElement)
+}
+
+function currentTranslation() {
+  return form.querySelector('input[name="translation"]:checked')?.value ?? 'machine_online'
+}
+
+function syncPreviewMode(mode = currentTranslation()) {
+  const voice = mode === 'voice'
+  previewMachine.hidden = voice
+  previewVoice.hidden = !voice
+}
+
+function applyPreview(preview) {
+  if (!preview) return
+  // Tryb z potoku wygrywa dla głosu; przy maszynie liczy się wybór użytkownika.
+  syncPreviewMode(preview.mode === 'voice' ? 'voice' : currentTranslation())
+
+  previewSource.textContent = preview.source_text || '—'
+  previewTranslated.textContent = preview.translated_text || '—'
+  previewLatency.textContent = `${preview.latency_ms} ms`
+
+  const ratio = Number.isFinite(preview.level_ratio) ? preview.level_ratio : 0
+  const percent = Math.round(Math.min(1, Math.max(0, ratio)) * 100)
+  voiceMeterFill.style.width = `${percent}%`
+  voiceMeter.setAttribute('aria-valuenow', String(percent))
+  voiceLevelText.textContent = preview.rms_dbfs == null ? 'cisza' : `${preview.rms_dbfs.toFixed(1)} dBFS`
+
+  statSent.textContent = String(preview.sent)
+  statDropped.textContent = String(preview.dropped)
+  statFailed.textContent = String(preview.failed)
+  statQueued.textContent = String(preview.queued)
+  statDropped.parentElement.classList.toggle('warn', preview.dropped > 0)
+}
+
+async function refreshPreview() {
+  if (!invoke) return
+  try {
+    applyPreview(await invoke('get_preview'))
+  } catch {
+    // Podgląd jest informacyjny; błąd nie blokuje transmisji.
+  }
 }
 
 function applyStatus(result) {
@@ -148,6 +201,7 @@ form.addEventListener('change', async (event) => {
       applyStatus(await invoke('switch_distribution', { mode: next }))
       await saveSettings()
       applyStatus(await invoke('start_broadcast', { mode: next, cloudflaredBin: null }))
+      await refreshPreview()
     } catch (error) {
       setStatus(String(error))
       applyStatus(await invoke('get_status'))
@@ -155,6 +209,7 @@ form.addEventListener('change', async (event) => {
     return
   }
 
+  if (event.target.name === 'translation') syncPreviewMode(event.target.value)
   previousDistribution = currentDistribution()
   await saveSettings()
 })
@@ -205,6 +260,7 @@ toggleBroadcast.addEventListener('click', async () => {
             cloudflaredBin: null,
           })
     applyStatus(result)
+    await refreshPreview()
   } catch (error) {
     setStatus(String(error))
   } finally {
@@ -232,7 +288,12 @@ if (invoke) {
     })
 }
 
+window.__TAURI__?.event
+  ?.listen?.('broadcast://preview', (event) => applyPreview(event.payload))
+  ?.catch?.(() => {})
+
 loadSettings()
 loadAudioDevices()
 refreshTokenStatus()
 loadBroadcastStatus()
+refreshPreview()

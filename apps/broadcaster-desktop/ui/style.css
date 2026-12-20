@@ -292,3 +292,101 @@ button:focus-visible {
   border-radius: 12px;
   background: #fff;
 }
+
+.preview {
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.preview h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.preview-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.preview-field {
+  display: grid;
+  gap: 4px;
+}
+
+.preview-label {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.preview-text {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.preview-voice {
+  display: grid;
+  gap: 8px;
+}
+
+.meter {
+  height: 14px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--background);
+}
+
+.meter-fill {
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+  transition: width 120ms linear;
+}
+
+.preview-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.stat-chip {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--background);
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.stat-chip strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.stat-chip.warn {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--surface);
+}
+
+.stat-chip.warn strong {
+  color: var(--surface);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meter-fill {
+    transition: none;
+  }
+}
