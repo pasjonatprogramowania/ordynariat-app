@@ -113,6 +113,6 @@ Każdy przebieg tworzy **prerelease** z tagiem `broadcaster-desktop-v<wersja>-bu
 
 ## Powiązane
 
-- Issues: [#583](https://github.com/pasjonatprogramowania/ordynariat-app/issues/583) (część E — aplikacja nadawcy); podzadania: [#607](https://github.com/pasjonatprogramowania/ordynariat-app/issues/607)–[#615](https://github.com/pasjonatprogramowania/ordynariat-app/issues/615)
+- Issues: [#583](https://github.com/pasjonatprogramowania/ordynariat-app/issues/583) (część E — aplikacja nadawcy); podzadania: [#607](https://github.com/pasjonatprogramowania/ordynariat-app/issues/607)–[#618](https://github.com/pasjonatprogramowania/ordynariat-app/issues/618) (m.in. podpisywanie instalatorów i auto-update [#618](https://github.com/pasjonatprogramowania/ordynariat-app/issues/618), odtwarzanie w tle Cordovy [#617](https://github.com/pasjonatprogramowania/ordynariat-app/issues/617))
 - Dokumentacja: [`apps/broadcaster-desktop/README.md`](../../apps/broadcaster-desktop/README.md), [`apps/broadcaster/README.md`](../../apps/broadcaster/README.md), [`docs/benchmarks/live-mass-broadcast.md`](../benchmarks/live-mass-broadcast.md)
 - Workflow: `.github/workflows/broadcaster-desktop-release.yml`
