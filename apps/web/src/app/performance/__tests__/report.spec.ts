@@ -1,14 +1,59 @@
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import {
-  compareReports,
-  metricsFromLighthouse,
-  TBT_BUDGET_MS,
-} from '../../../../../../tests/lighthouse/report.mjs'
+import * as lighthouseReport from '../../../../../../tests/lighthouse/report.mjs'
 import lighthouserc from '../../../../../../tests/lighthouse/lighthouserc.json'
+
+const { compareReports, metricsFromLighthouse, TBT_BUDGET_MS } = lighthouseReport
 
 const baseline = { lcpMs: 2000, cls: 0.05, tbtMs: 200, startJsKb: 250 }
 
 const current = (lcpMs: number) => ({ lcpMs, cls: 0.05, tbtMs: 200, startJsKb: 240 })
+
+type RepresentativeReport = { route: string; path: string }
+
+/**
+ * `env.d.ts` deklaruje tylko część eksportów `report.mjs`; zawężamy moduł
+ * strażnikiem typu zamiast rzutowania, żeby test nowego eksportu się typował.
+ */
+const isMultiRouteReportExport = (
+  value: unknown,
+): value is { findRepresentativeReports: (dir?: string) => RepresentativeReport[] } =>
+  typeof value === 'object' &&
+  value !== null &&
+  'findRepresentativeReports' in value &&
+  typeof value.findRepresentativeReports === 'function'
+
+const findRepresentativeReports = (dir: string): RepresentativeReport[] => {
+  const loaded: unknown = lighthouseReport
+  if (!isMultiRouteReportExport(loaded)) {
+    throw new Error('report.mjs nie eksportuje findRepresentativeReports')
+  }
+  return loaded.findRepresentativeReports(dir)
+}
+
+const manifestEntry = (route: string, file: string, representative = true) => ({
+  url: `http://localhost:4173${route}`,
+  isRepresentativeRun: representative,
+  jsonPath: file,
+})
+
+const withReportsDir = (entries: Array<ReturnType<typeof manifestEntry>>, check: (dir: string) => void) => {
+  const dir = mkdtempSync(join(tmpdir(), 'lighthouse-report-'))
+  try {
+    for (const { jsonPath } of entries) {
+      writeFileSync(
+        join(dir, jsonPath),
+        JSON.stringify({ audits: { 'largest-contentful-paint': { numericValue: 1000 } } }),
+      )
+    }
+    writeFileSync(join(dir, 'manifest.json'), JSON.stringify(entries))
+    check(dir)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
 
 describe('porównanie raportu Lighthouse z bazą', () => {
   it('LCP gorsze o 20% oznacza regresję', () => {
@@ -64,5 +109,35 @@ describe('porównanie raportu Lighthouse z bazą', () => {
     })
 
     expect(metrics).toEqual({ lcpMs: 1234, cls: 0.02, tbtMs: 90 })
+  })
+})
+
+describe('wybór raportów z manifestu LHCI', () => {
+  it('findLatestReport wybiera /plan, gdy /logowanie jest wcześniej w manifeście', () => {
+    withReportsDir(
+      [manifestEntry('/logowanie', 'logowanie.json'), manifestEntry('/plan', 'plan.json')],
+      (dir) => {
+        expect(lighthouseReport.findLatestReport(dir)).toBe(join(dir, 'plan.json'))
+      },
+    )
+  })
+
+  it('findRepresentativeReports zwraca 4 trasy bez duplikatów', () => {
+    withReportsDir(
+      [
+        manifestEntry('/logowanie', 'logowanie.json'),
+        manifestEntry('/plan', 'plan.json'),
+        manifestEntry('/plan', 'plan-2.json'),
+        manifestEntry('/spiewnik', 'spiewnik.json'),
+        manifestEntry('/mapa', 'mapa.json'),
+        manifestEntry('/mapa', 'mapa-2.json', false),
+      ],
+      (dir) => {
+        const reports = findRepresentativeReports(dir)
+
+        expect(reports.map(({ route }) => route)).toEqual(['/logowanie', '/plan', '/spiewnik', '/mapa'])
+        expect(reports.every(({ path }) => existsSync(path))).toBe(true)
+      },
+    )
   })
 })
