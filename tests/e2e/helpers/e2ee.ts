@@ -29,6 +29,10 @@ export const ackE2eeDialog = async (page: Page, timeoutMs = 4_000): Promise<stri
   const code = page.getByTestId('e2ee-recovery-code')
   await code.waitFor({ state: 'visible', timeout: 20_000 })
   const value = (await code.innerText()).trim()
+  // Zapis kodu trzeba świadomie potwierdzić: sam przycisk nie działa bez zaznaczenia.
+  await expect(page.getByTestId('e2ee-ack')).toBeDisabled()
+  await page.getByTestId('e2ee-ack-confirm').click()
+  await expect(page.getByTestId('e2ee-ack')).toBeEnabled()
   await page.getByTestId('e2ee-ack').click()
   await dialog.waitFor({ state: 'hidden' })
   return value

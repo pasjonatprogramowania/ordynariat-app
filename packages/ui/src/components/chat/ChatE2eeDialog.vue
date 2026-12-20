@@ -4,7 +4,7 @@
  * po pierwszej konfiguracji albo odblokowanie czatu kodem na nowym urządzeniu.
  * Dialog nie zamyka się przypadkiem — użytkownik musi świadomie potwierdzić.
  */
-import { QBtn, QCard, QCardActions, QCardSection, QDialog, QInput } from 'quasar'
+import { QBtn, QCard, QCardActions, QCardSection, QCheckbox, QDialog, QInput } from 'quasar'
 import { computed, ref, watch } from 'vue'
 import { useClipboard } from '../../composables/useClipboard.js'
 
@@ -28,6 +28,8 @@ const dismissed = ref(false)
 const code = ref('')
 const confirmReset = ref(props.request === 'reset')
 const copied = ref(false)
+/** Świadome potwierdzenie zapisania kodu: bez niego „Zapisałem kod" jest zablokowany. */
+const ackConfirmed = ref(false)
 
 const open = computed(
   () => !dismissed.value && (Boolean(props.recoveryCode) || props.request != null || confirmReset.value),
@@ -36,12 +38,22 @@ const open = computed(
 // Nowe żądanie (albo nowy kod) ma znowu pokazać dialog, także po wcześniejszym „Później".
 watch(
   () => [props.recoveryCode, props.request] as const,
-  ([recoveryCode, request]) => {
+  ([recoveryCode, request], previous) => {
     dismissed.value = false
-    if (recoveryCode) confirmReset.value = false
+    if (recoveryCode) {
+      confirmReset.value = false
+      // Nowy kod (np. po resecie) wymaga ponownego potwierdzenia zapisania.
+      if (recoveryCode !== previous?.[0]) ackConfirmed.value = false
+    }
     if (request) confirmReset.value = request === 'reset'
   },
 )
+
+const confirmAck = (): void => {
+  if (!ackConfirmed.value) return
+  ackConfirmed.value = false
+  emit('ack')
+}
 
 const close = (): void => {
   dismissed.value = true
@@ -95,6 +107,13 @@ const copy = async (): Promise<void> => {
             style="min-height: 44px"
             @click="copy"
           />
+          <QCheckbox
+            v-model="ackConfirmed"
+            class="q-mt-md"
+            style="min-height: 44px; min-width: 44px"
+            label="Zapisałem kod i rozumiem, że bez niego nie odzyskam historii na nowym urządzeniu."
+            data-testid="e2ee-ack-confirm"
+          />
         </QCardSection>
         <QCardActions align="right" class="q-pa-md">
           <QBtn
@@ -104,7 +123,8 @@ const copy = async (): Promise<void> => {
             label="Zapisałem kod"
             style="min-height: 44px"
             data-testid="e2ee-ack"
-            @click="emit('ack')"
+            :disable="!ackConfirmed"
+            @click="confirmAck"
           />
         </QCardActions>
       </template>
