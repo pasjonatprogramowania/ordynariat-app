@@ -1101,3 +1101,117 @@ test('czat RODO (#525): delete-participant kaskaduje czat, blokuje obcą pielgrz
     await sink.stop()
   }
 })
+
+test('czat RODO (#525): delete-participant kaskaduje sprawdzanie obecności dla opiekuna', async () => {
+  const sink = await startSink(1048)
+  let server = null
+  try {
+    server = await ensureTestServer({
+      port: 8133,
+      env: { SMTP_HOST: '127.0.0.1', SMTP_PORT: '1048', SMTP_TLS: 'false' },
+    })
+    const base = server.base
+    const su = await superToken(base)
+    const api = async (method, path, token, body) => {
+      const r = await fetch(base + path, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: token } : {}),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+      const txt = await r.text()
+      return { status: r.status, body: txt ? JSON.parse(txt) : null }
+    }
+
+    const pg = await makePilgrimageApi(base, su, { name: 'Pielgrzymka Obecność' })
+    const group = await api('POST', '/api/collections/groups/records', su, {
+      pilgrimage: pg.id,
+      name: 'Grupa Obecność',
+    })
+    assert.equal(group.status, 200, JSON.stringify(group.body))
+
+    const rooms = await api(
+      'GET',
+      `/api/collections/chat_rooms/records?filter=${encodeURIComponent(`pilgrimage="${pg.id}"`)}&perPage=50`,
+      su,
+    )
+    const room = rooms.body.items.find((r) => !r.group) || rooms.body.items[0]
+    assert.ok(room, 'pokój pielgrzymki istnieje')
+
+    const adminA = await loginAs(base, `att-admin-${uid()}@example.com`)
+    const promote = await api('PATCH', `/api/collections/users/records/${adminA.user.id}`, su, {
+      role: 'admin',
+      assigned_pilgrimage: pg.id,
+    })
+    assert.equal(promote.status, 200, JSON.stringify(promote.body))
+
+    const opiekun = await loginAs(base, `att-opiekun-${uid()}@example.com`)
+    const setGuardian = await api('PATCH', `/api/collections/users/records/${opiekun.user.id}`, su, {
+      role: 'opiekun',
+      assigned_pilgrimage: pg.id,
+      guardian_group: group.body.id,
+    })
+    assert.equal(setGuardian.status, 200, JSON.stringify(setGuardian.body))
+
+    const part = await api('POST', '/api/collections/participants/records', su, {
+      user: opiekun.user.id,
+      pilgrimage: pg.id,
+      group: group.body.id,
+      first_name: 'Marek',
+      last_name: 'Obecnosciowy',
+      email: opiekun.user.email,
+      phone: '600100299',
+      consent_processing: true,
+      consent_version: '2026-12-14-v2',
+      status: 'confirmed',
+    })
+    assert.equal(part.status, 200, JSON.stringify(part.body))
+
+    const check = await api('POST', '/api/collections/chat_attendance_checks/records', su, {
+      pilgrimage: pg.id,
+      room: room.id,
+      created_by: opiekun.user.id,
+      title: 'Zbiórka wieczorna',
+      deadline: '2026-12-30 18:00:00.000Z',
+      status: 'open',
+    })
+    assert.equal(check.status, 200, JSON.stringify(check.body))
+    const token = await api('POST', '/api/collections/chat_attendance_tokens/records', su, {
+      check: check.body.id,
+      room: room.id,
+      created_by: opiekun.user.id,
+      token: 'tok-' + uid(),
+    })
+    assert.equal(token.status, 200, JSON.stringify(token.body))
+    const entry = await api('POST', '/api/collections/chat_attendance_entries/records', su, {
+      check: check.body.id,
+      user: opiekun.user.id,
+      status: 'present',
+      method: 'manual',
+      room: room.id,
+    })
+    assert.equal(entry.status, 200, JSON.stringify(entry.body))
+
+    const deleted = await api('POST', '/api/ordynariat/delete-participant', adminA.token, {
+      participantId: part.body.id,
+      confirmationName: 'Obecnosciowy',
+    })
+    assert.equal(deleted.status, 200, JSON.stringify(deleted.body))
+    assert.equal(deleted.body.deleted, true)
+
+    for (const [label, path, id] of [
+      ['rekord uczestnika usunięty', '/api/collections/participants/records', part.body.id],
+      ['konto opiekuna usunięte', '/api/collections/users/records', opiekun.user.id],
+      ['sprawdzenie obecności usunięte', '/api/collections/chat_attendance_checks/records', check.body.id],
+      ['token QR usunięty', '/api/collections/chat_attendance_tokens/records', token.body.id],
+      ['wpis obecności usunięty', '/api/collections/chat_attendance_entries/records', entry.body.id],
+    ]) {
+      assert.equal((await api('GET', `${path}/${id}`, su)).status, 404, label)
+    }
+  } finally {
+    if (server) await server.cleanup()
+    await sink.stop()
+  }
+})

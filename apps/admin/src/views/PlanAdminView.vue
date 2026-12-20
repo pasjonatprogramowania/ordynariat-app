@@ -18,10 +18,13 @@ import { adminClient, adminRepos, useAdminSessionStore } from '@/stores/adminSes
 import { useAdminViewModeStore } from '@/stores/viewMode'
 import { useProgressiveList } from '@/composables/useProgressiveList'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
+import { downloadCsv } from '@/utils/csv'
 import { formatDateTime, formatDayMonthYear } from '@/utils/dates'
+import { PLAN_IMPORT_COLUMNS, exportPlanCsv, toParsedPlanRow, validatePlanRow } from '@/utils/planCsv'
 import { moveItem, nextSortOrder, persistSortOrder, sortByOrder } from '@/utils/reorder'
 import DayFormDialog from '@/components/content/DayFormDialog.vue'
 import EventFormDialog from '@/components/content/EventFormDialog.vue'
+import ImportDialog from '@/components/ImportDialog.vue'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -321,6 +324,81 @@ const deleteEvent = async (): Promise<void> => {
   }
 }
 
+/* ------------------------- import/eksport CSV ------------------------- */
+
+const importOpen = ref(false)
+
+const importExampleRow = [
+  '1',
+  '2026-08-01',
+  'Dzień 1',
+  '',
+  '07:00',
+  '08:00',
+  'Msza poranna',
+  'Sanktuarium',
+  'ul. Przykładowa 1',
+  'Msza na rozpoczęcie',
+  '',
+]
+
+const validateImportRow = (row: Record<string, string>): string | null => validatePlanRow(row, groups.value)
+
+/** Wiersz CSV → dzień (dopasowany po numerze i dacie) + wydarzenie planu. */
+const importPlanRow = async (row: Record<string, string>): Promise<{ ok: boolean; error?: string }> => {
+  const parsed = toParsedPlanRow(row, groups.value)
+  let day = days.value.find(
+    (candidate) => candidate.dayNumber === parsed.dayNumber && candidate.date.slice(0, 10) === parsed.date,
+  )
+  if (!day) {
+    const created = await adminRepos.planDays.create({
+      pilgrimage: pilgrimageId.value,
+      date: parsed.date,
+      dayNumber: parsed.dayNumber,
+      title: parsed.dayTitle,
+      isPublished: false,
+      groups: parsed.dayGroups,
+    })
+    if (!created.ok) return { ok: false, error: created.error.message }
+    day = created.data
+    // Kolejne wiersze tego samego nowego dnia muszą go znaleźć.
+    days.value = [...days.value, day]
+  }
+  const slugBase = parsed.eventTitle
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+  const result = await adminRepos.events.create({
+    pilgrimage: pilgrimageId.value,
+    day: day.id,
+    slug: `${slugBase || 'wydarzenie'}-${Date.now()}`,
+    title: parsed.eventTitle,
+    type: 'other',
+    startsAt: parsed.startsAt,
+    endsAt: parsed.endsAt,
+    placeName: parsed.placeName,
+    address: parsed.address,
+    description: parsed.description,
+    groups: parsed.eventGroups,
+  })
+  return result.ok ? { ok: true } : { ok: false, error: result.error.message }
+}
+
+const exportPlan = async (): Promise<void> => {
+  const csv = exportPlanCsv(days.value, events.value, groups.value)
+  const saved = await downloadCsv('plan-pielgrzymki.csv', csv)
+  if (!saved) {
+    Notify.create({ type: 'warning', message: t('common.csvUnavailable') })
+    return
+  }
+  Notify.create({ type: 'positive', message: t('plan.exported') })
+}
+
+const onImported = async (): Promise<void> => {
+  Notify.create({ type: 'positive', message: t('plan.imported') })
+  await fetchAll()
+}
+
 const loadGroups = async (): Promise<void> => {
   const result = await adminRepos.groups.list(pilgrimageId.value)
   groups.value = result.ok ? result.data : []
@@ -361,6 +439,26 @@ useRefreshOnResume(() => {
           :label="t('plan.publish')"
           data-testid="admin-plan-publish"
           @click="askPublish(true)"
+        />
+        <q-btn
+          outline
+          no-caps
+          color="primary"
+          icon="mdi-download"
+          :label="t('plan.exportCsv')"
+          style="min-height: 44px"
+          data-testid="admin-plan-export"
+          @click="exportPlan"
+        />
+        <q-btn
+          outline
+          no-caps
+          color="primary"
+          icon="mdi-upload"
+          :label="t('plan.importCsv')"
+          style="min-height: 44px"
+          data-testid="admin-plan-import"
+          @click="importOpen = true"
         />
       </div>
     </template>
@@ -565,6 +663,18 @@ useRefreshOnResume(() => {
         :default-sort-order="nextSortOrder(eventDay ? eventsOf(eventDay.id) : [])"
         :default-groups="groupFilter ? [groupFilter] : []"
         @saved="onSaved"
+      />
+
+      <ImportDialog
+        v-if="canEdit"
+        v-model="importOpen"
+        :title="t('plan.importTitle')"
+        template-filename="plan-wzor.csv"
+        :columns="PLAN_IMPORT_COLUMNS"
+        :example-row="importExampleRow"
+        :validate-row="validateImportRow"
+        :import-row="importPlanRow"
+        @imported="onImported"
       />
 
       <q-dialog v-model="publishOpen" persistent>
