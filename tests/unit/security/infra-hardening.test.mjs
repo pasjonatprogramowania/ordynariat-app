@@ -182,6 +182,14 @@ test('kopia zapasowa używa wspieranej linii Alpine (jak API)', () => {
   assert.match(backup, /image: '?alpine:3\.24@sha256:/)
 })
 
+test('kontener backupu bez nowych uprawnień i ze zbędnymi capabilities usuniętymi', () => {
+  const backup = read('infra/docker/docker-compose.backup.yml')
+  assert.match(backup, /no-new-privileges:true/)
+  assert.match(backup, /cap_drop:\s*\n\s+- ALL/)
+  // Wyjątek od read_only: apk add i rsync na wolumenie hosta wymagają zapisu.
+  assert.match(backup, /read_only/)
+})
+
 test('Trivy skanuje dokładne digesty Alpine i Caddy używane w wdrożeniu', () => {
   const workflow = read('.github/workflows/security.yml')
   for (const image of [

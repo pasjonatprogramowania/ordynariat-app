@@ -22,7 +22,6 @@ regexTarget = "match"
 paths = [
   '''tests/fixtures/.*''',
   '''tests/factories/.*''',
-  '''apps/api/seed/.*''',
   '''\.gitleaks\.toml$''',
   # Fixture testowy: hasło jest celowo takie samo jak w allowliście powyżej.
   '''^tests/unit/ci/compose\.test\.mjs$''',
@@ -47,4 +46,6 @@ regexes = [
   '''(?i)otpCode:\s*['"]000000['"]''',
   # Atrapa sekretu transmisji mszy w teście hooków Icecasta (tests/integration/live-mass.test.mjs, #583).
   '''sekret-testowy-transmisji-mszy-0123456789''',
+  # Historyczne fikcyjne hasło w seed.mjs przed #290 (zastąpione losowym).
+  '''DemoChat!12345''',
 ]
