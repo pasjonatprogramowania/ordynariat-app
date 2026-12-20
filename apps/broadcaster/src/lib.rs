@@ -8,6 +8,7 @@ pub mod chunking;
 pub mod clock;
 pub mod cloudflared;
 pub mod distribution;
+pub mod google_adapters;
 pub mod local_adapters;
 pub mod models;
 pub mod mp3_sidecar;
