@@ -116,14 +116,15 @@
 
 ## 10. Bezpieczeństwo / RODO
 
-| ID   | Kroki                                | Oczekiwany wynik                        |
-| ---- | ------------------------------------ | --------------------------------------- |
-| R-01 | Użytkownik A próbuje odczytać dane B | 403/404; brak danych w odpowiedzi       |
-| R-02 | E-maile w tabeli uczestników         | Maskowane (`j***@example.com`)          |
-| R-03 | Kody OTP w logach/odpowiedziach      | Brak poza testowym endpointem w dev     |
-| R-04 | `v-html` w treściach z API           | Brak; tekst renderowany jako plain text |
-| R-05 | Popupy Leaflet z danymi API          | HTML escapowany                         |
-| R-06 | Eksport danych                       | Tylko na żądanie, po potwierdzeniu      |
+| ID   | Kroki                                                                                                                               | Oczekiwany wynik                                                                                                                               |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| R-01 | Użytkownik A próbuje odczytać dane B                                                                                                | 403/404; brak danych w odpowiedzi                                                                                                              |
+| R-02 | E-maile w tabeli uczestników                                                                                                        | Maskowane (`j***@example.com`)                                                                                                                 |
+| R-03 | Kody OTP w logach/odpowiedziach                                                                                                     | Brak poza testowym endpointem w dev                                                                                                            |
+| R-04 | `v-html` w treściach z API                                                                                                          | Brak; tekst renderowany jako plain text                                                                                                        |
+| R-05 | Popupy Leaflet z danymi API                                                                                                         | HTML escapowany                                                                                                                                |
+| R-06 | Eksport danych                                                                                                                      | Tylko na żądanie, po potwierdzeniu                                                                                                             |
+| R-07 | Wpisz w wyszukiwarki (`/spiewnik`, `/modlitwy`, admin: uczestnicy i użytkownicy) ładunki: `" \|\| 1=1 \|\| "`, `\ % \"`, 500 znaków | Brak HTTP 5xx i wyjątków strony; pole dalej działa; dla OR brak trafień (pusty stan po polsku) **[auto]** `tests/e2e/filter-injection.spec.ts` |
 
 ### 10.1 Funkcje aplikacji per grupa (ADR-0093)
 
