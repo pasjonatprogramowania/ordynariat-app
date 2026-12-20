@@ -15,6 +15,7 @@ pub mod online_adapters;
 pub mod pipeline;
 pub mod preprocess;
 pub mod queue;
+pub mod server_sink;
 pub mod session;
 pub mod sink;
 pub mod tunnel;
