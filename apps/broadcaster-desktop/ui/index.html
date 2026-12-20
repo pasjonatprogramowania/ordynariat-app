@@ -37,6 +37,10 @@
               <small>Kabel ze wzmacniacza do gniazda jack.</small>
             </span>
           </label>
+          <label class="field" for="audio-device">
+            <span>Urządzenie wejściowe</span>
+            <select id="audio-device"></select>
+          </label>
         </fieldset>
 
         <fieldset>
@@ -81,7 +85,39 @@
             </span>
           </label>
         </fieldset>
+
+        <fieldset>
+          <legend>Token nadawcy (tryb Serwer)</legend>
+          <label class="field" for="server-token">
+            <span>Token</span>
+            <input id="server-token" type="password" autocomplete="off" placeholder="Wklej token nadawcy" />
+          </label>
+          <div class="actions">
+            <button id="save-token" type="button">Zapisz token</button>
+            <button id="clear-token" type="button" class="secondary">Usuń token</button>
+            <span id="token-status" class="hint">Brak tokenu</span>
+          </div>
+        </fieldset>
       </form>
+
+      <section class="broadcast" aria-labelledby="broadcast-title">
+        <div class="broadcast-head">
+          <h2 id="broadcast-title">Transmisja</h2>
+          <span id="broadcast-state" class="badge" data-state="stopped">Zatrzymane</span>
+        </div>
+        <button id="toggle-broadcast" type="button">Rozpocznij transmisję</button>
+
+        <section id="tunnel-box" class="tunnel" hidden>
+          <label class="field" for="tunnel-url">
+            <span>Adres dla pielgrzymów</span>
+            <input id="tunnel-url" type="text" readonly />
+          </label>
+          <div class="actions">
+            <button id="copy-tunnel" type="button" class="secondary">Kopiuj adres</button>
+          </div>
+          <div id="tunnel-qr" class="qr" aria-label="Kod QR adresu tunelu"></div>
+        </section>
+      </section>
 
       <footer>
         <p id="status" role="status" aria-live="polite">Wczytywanie ustawień…</p>
