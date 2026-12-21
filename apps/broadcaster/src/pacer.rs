@@ -11,6 +11,9 @@ use std::time::Duration;
 /// Domyślny limit kolejki TTS: 10 s PCM (powyżej najstarsze próbki odpadają).
 const DEFAULT_MAX_QUEUE_SECONDS: usize = 10;
 
+/// Najwięcej porcji wypuszczanych w jednym `tick` po przestoju; starsze terminy przepadają.
+const MAX_CATCH_UP_FRAMES: u32 = 5;
+
 /// Wypuszcza PCM w tempie zegara: najpierw bufor TTS, potem cisza.
 #[derive(Debug)]
 pub struct Pacer {
@@ -21,6 +24,7 @@ pub struct Pacer {
     queue: VecDeque<f32>,
     dropped: u64,
     silence_frames: u64,
+    late_frames: u64,
 }
 
 impl Pacer {
@@ -36,6 +40,7 @@ impl Pacer {
             queue: VecDeque::new(),
             dropped: 0,
             silence_frames: 0,
+            late_frames: 0,
         }
     }
 
@@ -65,6 +70,11 @@ impl Pacer {
         self.silence_frames
     }
 
+    /// Porcje zegara pominięte po przestoju (np. wolnym silniku), zamiast nadrabiać je burstem.
+    pub fn late_frames(&self) -> u64 {
+        self.late_frames
+    }
+
     /// Dokłada PCM TTS; ponad limit najstarsze próbki odpadają.
     pub fn feed(&mut self, pcm: &[f32]) {
         self.queue.extend(pcm.iter().copied());
@@ -85,6 +95,16 @@ impl Pacer {
                 return Vec::new();
             }
         };
+        // Po przestoju (silnik zablokował pętlę) nie nadrabiamy zaległych sekund
+        // burstem: przesuwamy kotwicę i liczymy pominięte porcje.
+        let catch_up = self.frame * MAX_CATCH_UP_FRAMES;
+        if now >= at + catch_up {
+            let behind = now - at;
+            let due = (behind.as_nanos() / self.frame.as_nanos()) as u64 + 1;
+            let keep = u64::from(MAX_CATCH_UP_FRAMES);
+            self.late_frames += due - keep;
+            at = now - self.frame * (MAX_CATCH_UP_FRAMES - 1);
+        }
         let mut frames = Vec::new();
         while at <= now {
             let mut frame = Vec::with_capacity(self.frame_samples);
