@@ -184,18 +184,36 @@ fn slow_client_does_not_delay_fast_client_and_is_dropped() {
     assert!(read_headers(&mut slow).starts_with("HTTP/1.1 200"));
     wait_listeners(&server, 2);
 
-    const CHUNK: usize = 1024;
-    const SENDS: usize = 256;
-    let reader = thread::spawn(move || {
-        let mut total = 0;
-        while total < CHUNK * SENDS {
-            total += read_chunk(&mut fast).len();
+    // Bufory gniazd bywają duże (na Linuksie po kilka MB), więc test wysyła porcje
+    // aż do rozłączenia wolnego klienta, z limitem 64 MB. Szybki klient potwierdza
+    // każdą porcję, zanim pójdzie następna - inaczej sam mógłby zostać w tyle.
+    const CHUNK: usize = 64 * 1024;
+    const MAX_SENDS: usize = 1024;
+    let (received, confirmations) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        let mut pending = 0;
+        loop {
+            let len = read_chunk(&mut fast).len();
+            if len == 0 {
+                return;
+            }
+            pending += len;
+            while pending >= CHUNK {
+                pending -= CHUNK;
+                if received.send(()).is_err() {
+                    return;
+                }
+            }
         }
-        total
     });
 
     let chunk = vec![7u8; CHUNK];
-    for _ in 0..SENDS {
+    let mut sends = 0;
+    while server.listener_count() > 1 {
+        assert!(
+            sends < MAX_SENDS,
+            "wolny klient nie został rozłączony po przepełnieniu bufora"
+        );
         let started = Instant::now();
         server.broadcast(&chunk);
         assert!(
@@ -203,17 +221,10 @@ fn slow_client_does_not_delay_fast_client_and_is_dropped() {
             "broadcast czekał na wolnego klienta: {:?}",
             started.elapsed()
         );
-        thread::sleep(Duration::from_millis(1));
-    }
-    assert_eq!(reader.join().unwrap(), CHUNK * SENDS);
-
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while server.listener_count() > 1 {
-        assert!(
-            Instant::now() < deadline,
-            "wolny klient nie został rozłączony po przepełnieniu bufora"
-        );
-        thread::sleep(Duration::from_millis(5));
+        confirmations
+            .recv_timeout(Duration::from_secs(2))
+            .expect("szybki klient nie dostał porcji");
+        sends += 1;
     }
     assert_eq!(server.listener_count(), 1, "został tylko szybki klient");
 }
