@@ -676,9 +676,12 @@ toggleBroadcast.addEventListener('click', async () => {
 
 toggleTranslationPause.addEventListener('click', () => setTranslationPaused(!translationPaused))
 
-// Skrót P działa tylko poza polami tekstowymi i gdy przełącznik jest widoczny.
+// Skrót P działa tylko poza polami tekstowymi, bez Ctrl/Cmd/Alt (Ctrl+P = drukuj),
+// przy zamkniętych oknach dialogowych i gdy przełącznik jest widoczny.
 document.addEventListener('keydown', (event) => {
   if (event.repeat || event.key.toLowerCase() !== 'p' || isTextField(event.target)) return
+  if (event.ctrlKey || event.metaKey || event.altKey) return
+  if (document.querySelector('dialog[open]')) return
   if (translationPauseBox.hidden) return
   event.preventDefault()
   setTranslationPaused(!translationPaused)

@@ -69,3 +69,18 @@ fn two_repetitions_still_pass() {
     // Próg powtórzeń to ≥ 3: podwójne „amen” może być prawdziwą odpowiedzią.
     assert!(is_meaningful_transcript("amen amen"));
 }
+
+#[test]
+fn real_speech_after_closing_phrase_passes() {
+    // Halucynacja to sama fraza; ta sama fraza z dalszą treścią jest mową.
+    assert!(is_meaningful_transcript(
+        "Dziękuję za uwagę, a teraz zapraszam na procesję."
+    ));
+}
+
+#[test]
+fn sanctus_acclamation_passes() {
+    // „Święty, Święty, Święty” to prawdziwa aklamacja (VAD może ją wyciąć osobno).
+    assert!(is_meaningful_transcript("Święty, Święty, Święty"));
+    assert!(is_meaningful_transcript("Holy, Holy, Holy"));
+}

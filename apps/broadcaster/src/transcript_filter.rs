@@ -18,13 +18,15 @@ pub const MUSIC_MARKERS: &[&str] = &[
     "♫",
 ];
 
-/// Typowe halucynacje Whispera na ciszy (porównanie bez wielkości liter, prefiks).
-pub const HALLUCINATIONS: &[&str] = &[
-    "dziękuję za uwagę",
-    "napisy wykonane przez",
-    "subtitles by",
-    "thank you for watching",
-];
+/// Typowe halucynacje Whispera na ciszy: cały transkrypt równy frazie
+/// (bez wielkości liter i interpunkcji na końcach) — z dalszą treścią to mowa.
+pub const HALLUCINATIONS: &[&str] = &["dziękuję za uwagę", "thank you for watching"];
+
+/// Halucynacje-podpisy: zaczynają transkrypt i nigdy nie otwierają mowy w kościele.
+pub const HALLUCINATION_PREFIXES: &[&str] = &["napisy wykonane przez", "subtitles by"];
+
+/// Aklamacje liturgiczne powtarzane trzykrotnie (Sanctus) — nie są szumem.
+pub const LITURGICAL_REPEATS: &[&str] = &["święty", "holy", "sanctus"];
 
 /// Od jak wielu powtórzeń jednego słowa transkrypt uznajemy za niebędący mową.
 pub const MIN_REPEATED_WORDS: usize = 3;
@@ -52,9 +54,11 @@ pub fn is_meaningful_transcript(text: &str) -> bool {
         return false;
     }
 
-    if HALLUCINATIONS
-        .iter()
-        .any(|phrase| lower.starts_with(phrase))
+    let core = lower.trim_matches(|c: char| !c.is_alphanumeric());
+    if HALLUCINATIONS.contains(&core)
+        || HALLUCINATION_PREFIXES
+            .iter()
+            .any(|phrase| lower.starts_with(phrase))
     {
         return false;
     }
@@ -67,7 +71,10 @@ pub fn is_meaningful_transcript(text: &str) -> bool {
         })
         .filter(|word| !word.is_empty())
         .collect();
-    if words.len() >= MIN_REPEATED_WORDS && words.iter().all(|word| *word == words[0]) {
+    if words.len() >= MIN_REPEATED_WORDS
+        && words.iter().all(|word| *word == words[0])
+        && !LITURGICAL_REPEATS.contains(&words[0].as_str())
+    {
         return false;
     }
     true
