@@ -84,3 +84,14 @@ fn sanctus_acclamation_passes() {
     assert!(is_meaningful_transcript("Święty, Święty, Święty"));
     assert!(is_meaningful_transcript("Holy, Holy, Holy"));
 }
+
+#[test]
+fn repeated_closing_hallucination_is_rejected() {
+    // Whisper na długiej ciszy powtarza tę samą frazę kilka razy.
+    for text in [
+        "Dziękuję za uwagę. Dziękuję za uwagę.",
+        "Thank you for watching! Thank you for watching.",
+    ] {
+        assert!(!is_meaningful_transcript(text), "przeszło: {text}");
+    }
+}
