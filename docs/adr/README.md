@@ -133,7 +133,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0084](0084-stylizacja-ui-paleta-i-quasar-surfaces.md) | Stylizacja UI — paleta kolorów, miękka geometria i `quasar-surfaces.css` | Zatwierdzony | 2026-12-14 |
 | [0085](0085-brak-samoobslugowej-edycji-i-usuwania-konta.md) | Brak samoobsługowej edycji danych i usuwania konta oraz lekka retencja eventowa | Zatwierdzony | 2026-12-14 |
 | [0086](0086-proweniencja-formularzy-panelu-i-pola-licencji.md) | Spójna bramka proweniencji i pola licencyjne treści (`songs` i `prayers`) | Zatwierdzony | 2026-12-14 |
-| [0087](0087-wycofanie-toru-cordova-android-legacy.md) | Wycofanie i zamrożenie toru Android/Cordova (`[LEGACY]`) | Zatwierdzony | 2026-12-14 |
+| [0087](0087-wycofanie-toru-cordova-android-legacy.md) | Wycofanie i zamrożenie toru Android/Cordova (`[LEGACY]`) | Zastąpiony przez ADR-0112 | 2026-12-14 |
 | [0088](0088-blokada-kont-demo-na-produkcji.md) | Blokada logowania demo na produkcji i w wydaniach produkcyjnych | Zatwierdzony | 2026-12-14 |
 | [0089](0089-uprawnienia-claude-code-bez-sekcji-allow.md) | Uprawnienia Claude Code w `.claude/settings.json` bez sekcji `allow` | Zatwierdzony | 2026-12-14 |
 | [0090](0090-usuniecie-zapisane-offline-i-funkcje-aplikacji-dla-personelu.md) | Usunięcie zakładki „Zapisane offline” w całym systemie i dostęp personelu do funkcji aplikacji | Zatwierdzony | 2026-12-14 |
@@ -158,6 +158,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0109](0109-aplikacja-nadawcy-tauri-i-tryby-dystrybucji.md) | Aplikacja nadawcy jako osobny podprojekt Tauri 2 z dwoma trybami dystrybucji i wydaniami po każdym merge | Proponowany | 2026-12-20 |
 | [0110](0110-providerzy-google-cloud-i-gemini-api.md) | Providerzy Google Cloud (STT/TTS) i Gemini API (STT/MT/TTS) w nadawcy | Proponowany | 2026-12-20 |
 | [0111](0111-testy-obciazeniowe-k6-i-bramki-sla.md) | Testy obciążeniowe k6 i bramki SLA | Proponowany | 2026-12-20 |
+| [0112](0112-usuniecie-toru-cordova-i-odtwarzanie-mszy-w-tle-pwa.md) | Usunięcie toru Android/Cordova i odtwarzanie mszy w tle (PWA i przeglądarka) | Zatwierdzony | 2026-12-21 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

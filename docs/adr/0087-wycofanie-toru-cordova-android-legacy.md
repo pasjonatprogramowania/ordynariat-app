@@ -1,6 +1,6 @@
 # ADR-0087: Wycofanie i zamrożenie toru Android/Cordova (`[LEGACY]`)
 
-- **Status:** Zatwierdzony
+- **Status:** Zastąpiony przez ADR-0112
 - **Data:** 2026-12-14
 - **Zweryfikowano z kodem:** 2026-12-14 (aktualny stan w `docs/architecture/adr-current-state.md`)
 - **Decydenci:** właściciel repozytorium

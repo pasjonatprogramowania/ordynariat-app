@@ -18,6 +18,8 @@ import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
 const PilgrimageSelect = defineAsyncComponent(() => import('@/app/components/PilgrimageSelect.vue'))
 const BottomNav = defineAsyncComponent(() => import('@/app/components/BottomNav.vue'))
 const OfflineQueueBanner = defineAsyncComponent(() => import('@/app/components/OfflineQueueBanner.vue'))
+// Mini-pasek mszy (#617) - leniwie, żeby store odtwarzacza nie wchodził do initial JS.
+const LiveMassMiniBar = defineAsyncComponent(() => import('@/components/LiveMassMiniBar.vue'))
 
 const { t } = useI18n()
 const route = useRoute()
@@ -115,6 +117,7 @@ watch(offlineReady, (ready) => {
     </template>
 
     <OfflineQueueBanner />
+    <LiveMassMiniBar />
     <router-view />
   </AppShell>
 </template>

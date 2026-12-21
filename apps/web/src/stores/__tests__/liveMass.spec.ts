@@ -1,0 +1,380 @@
+/**
+ * Trwały odtwarzacz mszy (#617, ADR-0112): element audio poza widokiem,
+ * Media Session, reconnect po zerwaniu i opcjonalny Wake Lock.
+ */
+import { flushPromises } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ok } from '@ordynariat/shared'
+
+const harness = vi.hoisted(() => {
+  const repos = { liveMass: { status: vi.fn(), ticket: vi.fn() } }
+  const session = { isAuthenticated: true, loadRepos: async () => repos }
+  return { repos, session }
+})
+
+vi.mock('@/stores/session', () => ({
+  sessionClient: { url: 'https://app.example.org' },
+  useSessionStore: () => harness.session,
+}))
+
+import { ADDRESS_KEY, MAX_RECONNECTS, RECONNECT_DELAY_MS, useLiveMassStore } from '../liveMass'
+
+interface MetadataLike {
+  title?: string
+  artist?: string
+  artwork?: Array<{ src: string; sizes: string; type: string }>
+}
+
+const mediaSession = {
+  metadata: null as MetadataLike | null,
+  playbackState: 'none' as MediaSessionPlaybackState,
+  setActionHandler: vi.fn(),
+}
+
+let actions: Partial<Record<MediaSessionAction, (() => void) | null>> = {}
+let wakeLockRequest: ReturnType<typeof vi.fn>
+let wakeLockRelease: ReturnType<typeof vi.fn>
+let store: ReturnType<typeof useLiveMassStore> | null = null
+
+const createStore = (): ReturnType<typeof useLiveMassStore> => {
+  store = useLiveMassStore()
+  return store
+}
+
+const audio = (): HTMLAudioElement =>
+  document.querySelector('[data-testid="live-mass-audio"]') as HTMLAudioElement
+
+const setHidden = (hidden: boolean): void => {
+  Object.defineProperty(document, 'hidden', { value: hidden, configurable: true })
+}
+
+const installWakeLock = (): void => {
+  wakeLockRelease = vi.fn()
+  wakeLockRequest = vi.fn().mockResolvedValue({
+    release: wakeLockRelease,
+    addEventListener: vi.fn(),
+  })
+  Object.defineProperty(navigator, 'wakeLock', {
+    value: { request: wakeLockRequest },
+    configurable: true,
+  })
+}
+
+const removeWakeLock = (): void => {
+  delete (navigator as unknown as Record<string, unknown>).wakeLock
+}
+
+const play = vi.fn<() => Promise<void>>()
+const pause = vi.fn()
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  setHidden(false)
+  harness.repos.liveMass.status.mockReset().mockResolvedValue(ok({ live: true, mode: 'machine' }))
+  harness.repos.liveMass.ticket.mockReset().mockResolvedValue(
+    ok({
+      ticket: 't1',
+      streamUrl: '/live/msza.mp3?ticket=t1',
+      expiresAt: '2026-12-21T10:05:00Z',
+    }),
+  )
+
+  actions = {}
+  mediaSession.metadata = null
+  mediaSession.playbackState = 'none'
+  mediaSession.setActionHandler
+    .mockReset()
+    .mockImplementation((action: MediaSessionAction, handler: (() => void) | null) => {
+      actions[action] = handler
+    })
+  Object.defineProperty(navigator, 'mediaSession', {
+    value: mediaSession,
+    configurable: true,
+  })
+  class MediaMetadataStub {
+    title = ''
+    artist = ''
+    artwork: MetadataLike['artwork'] = []
+    constructor(init: MetadataLike = {}) {
+      this.title = init.title ?? ''
+      this.artist = init.artist ?? ''
+      this.artwork = init.artwork ?? []
+    }
+  }
+  vi.stubGlobal('MediaMetadata', MediaMetadataStub)
+  installWakeLock()
+
+  play.mockReset().mockResolvedValue(undefined)
+  pause.mockReset()
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(play)
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(pause)
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+})
+
+afterEach(() => {
+  store?.dispose()
+  store = null
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  document.body.innerHTML = ''
+})
+
+describe('liveMass store - trwały odtwarzacz (#617)', () => {
+  it('tworzy jeden ukryty element audio w body dopiero przy pierwszym użyciu', () => {
+    const liveMass = createStore()
+    expect(document.querySelector('[data-testid="live-mass-audio"]')).toBeNull()
+
+    liveMass.listen()
+    const el = audio()
+    expect(el.parentElement).toBe(document.body)
+    expect(el.getAttribute('preload')).toBe('none')
+    expect(el.hasAttribute('playsinline')).toBe(true)
+    expect(el.hasAttribute('webkit-playsinline')).toBe(true)
+    expect(el.style.display).toBe('none')
+
+    liveMass.listen()
+    expect(document.querySelectorAll('[data-testid="live-mass-audio"]')).toHaveLength(1)
+  })
+
+  it('Słuchaj pobiera bilet i gra; Stop czyści źródło i stan', async () => {
+    const liveMass = createStore()
+    liveMass.listen()
+    await flushPromises()
+    expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(1)
+    expect(audio().src).toBe('https://app.example.org/live/msza.mp3?ticket=t1')
+    expect(play).toHaveBeenCalledTimes(1)
+
+    audio().dispatchEvent(new Event('playing'))
+    expect(liveMass.state).toBe('playing')
+    expect(liveMass.listening).toBe(true)
+
+    liveMass.stop()
+    expect(pause).toHaveBeenCalled()
+    expect(audio().getAttribute('src')).toBeNull()
+    expect(liveMass.state).toBe('idle')
+    expect(liveMass.listening).toBe(false)
+  })
+
+  it('Media Session: metadane z ikonami PWA oraz akcje play/pause/stop', async () => {
+    const liveMass = createStore()
+    liveMass.listen()
+    await flushPromises()
+
+    expect(mediaSession.metadata?.title).toBe('Msza na żywo')
+    expect(mediaSession.metadata?.artist).toBe('Ordynariat Polowy WP')
+    expect(mediaSession.metadata?.artwork).toEqual([
+      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+    ])
+    expect(actions.play).toBeTypeOf('function')
+    expect(actions.pause).toBeTypeOf('function')
+    expect(actions.stop).toBeTypeOf('function')
+
+    actions.play?.()
+    await flushPromises()
+    expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(2)
+
+    audio().dispatchEvent(new Event('playing'))
+    actions.pause?.()
+    expect(mediaSession.playbackState).toBe('paused')
+    expect(liveMass.state).toBe('paused')
+
+    actions.stop?.()
+    expect(mediaSession.playbackState).toBe('none')
+    expect(liveMass.state).toBe('idle')
+  })
+
+  it('playbackState: playing po starcie, paused po zewnętrznej pauzie, none po stop', async () => {
+    const liveMass = createStore()
+    liveMass.listen()
+    await flushPromises()
+    audio().dispatchEvent(new Event('playing'))
+    expect(mediaSession.playbackState).toBe('playing')
+
+    // Przerwanie przez system (połączenie, słuchawki): shouldPlay zostaje, można wznowić.
+    audio().dispatchEvent(new Event('pause'))
+    expect(liveMass.state).toBe('paused')
+    expect(mediaSession.playbackState).toBe('paused')
+
+    liveMass.listen()
+    await flushPromises()
+    audio().dispatchEvent(new Event('playing'))
+    liveMass.stop()
+    expect(mediaSession.playbackState).toBe('none')
+
+    // Pauza wywołana przez stop() nie wraca jako stan „paused”.
+    audio().dispatchEvent(new Event('pause'))
+    expect(liveMass.state).toBe('idle')
+  })
+
+  it('visibilitychange: ukrycie wstrzymuje polling, powrót wznawia i odświeża status', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const liveMass = createStore()
+    liveMass.ensureStatusPolling()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(harness.repos.liveMass.status).toHaveBeenCalledTimes(1)
+
+    setHidden(true)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(harness.repos.liveMass.status).toHaveBeenCalledTimes(1)
+
+    setHidden(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(harness.repos.liveMass.status).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(harness.repos.liveMass.status).toHaveBeenCalledTimes(3)
+  })
+
+  it('powrót do karty ponawia przerwane połączenie bez podwójnego reconnectu', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const liveMass = createStore()
+    liveMass.listen()
+    await vi.advanceTimersByTimeAsync(0)
+    audio().dispatchEvent(new Event('playing'))
+    audio().dispatchEvent(new Event('error'))
+    expect(liveMass.state).toBe('reconnecting')
+
+    setHidden(true)
+    document.dispatchEvent(new Event('visibilitychange'))
+    setHidden(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+    expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(2)
+  })
+
+  it('online ponawia połączenie po zerwaniu', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const liveMass = createStore()
+    liveMass.listen()
+    await vi.advanceTimersByTimeAsync(0)
+    audio().dispatchEvent(new Event('playing'))
+    audio().dispatchEvent(new Event('error'))
+    expect(liveMass.state).toBe('reconnecting')
+
+    window.dispatchEvent(new Event('online'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+    expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(2)
+  })
+
+  it('po limicie prób zerwanie kończy się błędem', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const liveMass = createStore()
+    liveMass.listen()
+    await vi.advanceTimersByTimeAsync(0)
+    for (let i = 0; i < MAX_RECONNECTS; i++) {
+      audio().dispatchEvent(new Event('error'))
+      expect(liveMass.state).toBe('reconnecting')
+      await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+    }
+    audio().dispatchEvent(new Event('error'))
+    expect(liveMass.state).toBe('error')
+  })
+
+  it('sekwencja Chromium pause → ended po zerwaniu źródła wchodzi w reconnecting i wznawia', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const liveMass = createStore()
+    liveMass.listen()
+    await vi.advanceTimersByTimeAsync(0)
+    audio().dispatchEvent(new Event('playing'))
+
+    // Chromium emituje `pause` tuż przed `ended`, gdy Icecast zamknie strumień.
+    audio().dispatchEvent(new Event('pause'))
+    audio().dispatchEvent(new Event('ended'))
+    expect(liveMass.state).toBe('reconnecting')
+
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+    expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(2)
+    audio().dispatchEvent(new Event('playing'))
+    expect(liveMass.state).toBe('playing')
+  })
+
+  it('jawne pause() (Media Session) nie uruchamia auto-reconnectu po ended/stalled', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const liveMass = createStore()
+    liveMass.listen()
+    await vi.advanceTimersByTimeAsync(0)
+    audio().dispatchEvent(new Event('playing'))
+
+    liveMass.pause()
+    expect(liveMass.state).toBe('paused')
+    audio().dispatchEvent(new Event('ended'))
+    audio().dispatchEvent(new Event('stalled'))
+    expect(liveMass.state).toBe('paused')
+
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS * 2)
+    expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(1)
+  })
+
+  it('odrzucone play() w trakcie ponownego łączenia próbuje dalej aż do limitu', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const liveMass = createStore()
+    liveMass.listen()
+    await vi.advanceTimersByTimeAsync(0)
+    audio().dispatchEvent(new Event('playing'))
+
+    play.mockRejectedValueOnce(new Error('stream unavailable'))
+    audio().dispatchEvent(new Event('ended'))
+    expect(liveMass.state).toBe('reconnecting')
+
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+    expect(liveMass.state).toBe('reconnecting')
+
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+    expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(3)
+    audio().dispatchEvent(new Event('playing'))
+    expect(liveMass.state).toBe('playing')
+  })
+
+  it('Wake Lock: setKeepAwake(true) prosi o blokadę ekranu, stop ją zwalnia', async () => {
+    const liveMass = createStore()
+    expect(liveMass.wakeLockSupported).toBe(true)
+    liveMass.listen()
+    await flushPromises()
+    audio().dispatchEvent(new Event('playing'))
+
+    liveMass.setKeepAwake(true)
+    await flushPromises()
+    expect(wakeLockRequest).toHaveBeenCalledWith('screen')
+
+    liveMass.stop()
+    expect(wakeLockRelease).toHaveBeenCalled()
+  })
+
+  it('Wake Lock: bez wsparcia przeglądarki przełącznik jest niedostępny i nic nie wybucha', () => {
+    removeWakeLock()
+    const liveMass = createStore()
+    expect(liveMass.wakeLockSupported).toBe(false)
+    expect(() => liveMass.setKeepAwake(true)).not.toThrow()
+  })
+
+  it('źródło Adres: zapamiętuje HTTPS, odrzuca http i czyści wpis', async () => {
+    const liveMass = createStore()
+    liveMass.setSource('address')
+    liveMass.address = 'http://tunel.example.org'
+    liveMass.listen()
+    expect(liveMass.addressError).toBe(true)
+    expect(liveMass.state).toBe('error')
+    expect(play).not.toHaveBeenCalled()
+
+    liveMass.address = 'https://tunel.example.org/s/tok/stream.mp3'
+    liveMass.listen()
+    await flushPromises()
+    expect(localStorage.getItem(ADDRESS_KEY)).toBe('https://tunel.example.org/s/tok/stream.mp3')
+    expect(audio().src).toBe('https://tunel.example.org/s/tok/stream.mp3')
+
+    liveMass.clearAddress()
+    expect(liveMass.address).toBe('')
+    expect(localStorage.getItem(ADDRESS_KEY)).toBeNull()
+  })
+})
