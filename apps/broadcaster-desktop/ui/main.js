@@ -26,8 +26,39 @@ const statSent = document.querySelector('#stat-sent')
 const statDropped = document.querySelector('#stat-dropped')
 const statFailed = document.querySelector('#stat-failed')
 const statQueued = document.querySelector('#stat-queued')
+const audioTestStart = document.querySelector('#start-audio-test')
+const audioTestStop = document.querySelector('#stop-audio-test')
+const audioTestStatus = document.querySelector('#audio-test-status')
+const audioTestMeter = document.querySelector('#audio-test-meter')
+const audioTestFill = document.querySelector('#audio-test-fill')
+const onlineKeysSection = document.querySelector('#online-keys-section')
+const localModelsSection = document.querySelector('#local-models-section')
+const keyringWarning = document.querySelector('#keyring-warning')
+const onlineProvider = document.querySelector('#online-provider')
+const gpuStatus = document.querySelector('#gpu-status')
+const modelsList = document.querySelector('#models-list')
+const modelsTotal = document.querySelector('#models-total')
+const downloadModels = document.querySelector('#download-models')
+const cancelModels = document.querySelector('#cancel-models')
+const modelsProgress = document.querySelector('#models-progress')
+const modelsProgressFill = modelsProgress.querySelector('.meter-fill')
+const modelsProgressText = document.querySelector('#models-progress-text')
 
 const TOKEN_KEY = 'broadcaster_token'
+const SECRET_KEYS = [
+  'soniox_api_key',
+  'openrouter_api_key',
+  'workers_ai_api_key',
+  'inworld_api_key',
+  'google_cloud_api_key',
+  'gemini_api_key',
+]
+const DEVICE_GROUPS = [
+  { kind: 'microphone', label: 'Mikrofon' },
+  { kind: 'usb', label: 'USB' },
+  { kind: 'jack', label: 'Jack' },
+]
+const AUDIO_TEST_POLL_MS = 250
 const STATE_LABELS = {
   stopped: 'Zatrzymane',
   connecting: 'Łączenie…',
@@ -36,6 +67,10 @@ const STATE_LABELS = {
 }
 
 let previousDistribution = 'server'
+let currentSettings = null
+let audioDevices = []
+let audioTestTimer = null
+let modelsRefreshTimer = null
 
 function setStatus(text) {
   status.textContent = text
@@ -59,6 +94,19 @@ function syncPreviewMode(mode = currentTranslation()) {
   const voice = mode === 'voice'
   previewMachine.hidden = voice
   previewVoice.hidden = !voice
+}
+
+function syncTranslationSections() {
+  const mode = currentTranslation()
+  const online = mode === 'machine_online'
+  const local = mode === 'machine_local'
+  onlineKeysSection.hidden = !online
+  localModelsSection.hidden = !local
+  if (online) refreshSecretStatuses()
+  if (local) {
+    refreshGpuStatus()
+    refreshLocalModels()
+  }
 }
 
 function applyPreview(preview) {
@@ -117,7 +165,14 @@ function applyStatus(result) {
 
 async function saveSettings() {
   if (!invoke) return
-  const settings = Object.fromEntries(new FormData(form))
+  const data = new FormData(form)
+  const settings = {
+    audio_source: data.get('audio_source') ?? 'microphone',
+    translation: data.get('translation') ?? 'machine_online',
+    distribution: data.get('distribution') ?? 'server',
+    selected_device_id: audioDevice.disabled ? null : audioDevice.value || null,
+    online_provider: onlineProvider.value || 'soniox',
+  }
   try {
     await invoke('save_settings', { settings })
     setStatus('Zapisano.')
@@ -142,12 +197,14 @@ async function loadSettings() {
     return
   }
   try {
-    const settings = await invoke('load_settings')
-    for (const [key, value] of Object.entries(settings)) {
+    currentSettings = await invoke('load_settings')
+    for (const [key, value] of Object.entries(currentSettings)) {
       const input = form.querySelector(`input[name="${key}"][value="${value}"]`)
       if (input) input.checked = true
     }
+    if (currentSettings.online_provider) onlineProvider.value = currentSettings.online_provider
     previousDistribution = currentDistribution()
+    syncTranslationSections()
     setStatus('Ustawienia zapisane na tym komputerze.')
   } catch {
     setStatus('Nie udało się wczytać ustawień.')
@@ -157,24 +214,36 @@ async function loadSettings() {
 async function loadAudioDevices() {
   if (!invoke) return
   try {
-    const devices = await invoke('list_audio_devices')
-    audioDevice.replaceChildren()
-    for (const device of devices) {
+    audioDevices = await invoke('list_audio_devices')
+  } catch {
+    audioDevices = []
+  }
+}
+
+function renderAudioDevices() {
+  audioDevice.replaceChildren()
+  for (const group of DEVICE_GROUPS) {
+    const items = audioDevices.filter((device) => device.kind === group.kind)
+    if (items.length === 0) continue
+    const optgroup = document.createElement('optgroup')
+    optgroup.label = group.label
+    for (const device of items) {
       const option = document.createElement('option')
       option.value = device.id
       option.textContent = device.is_default ? `${device.name} (domyślne)` : device.name
-      option.dataset.kind = device.kind
-      audioDevice.append(option)
+      optgroup.append(option)
     }
-    audioDevice.disabled = devices.length === 0
-    if (devices.length === 0) {
-      const option = document.createElement('option')
-      option.textContent = 'Brak urządzeń wejściowych'
-      audioDevice.append(option)
-    }
-  } catch {
-    audioDevice.disabled = true
+    audioDevice.append(optgroup)
   }
+  audioDevice.disabled = audioDevices.length === 0
+  if (audioDevices.length === 0) {
+    const option = document.createElement('option')
+    option.textContent = 'Brak urządzeń wejściowych'
+    audioDevice.append(option)
+    return
+  }
+  const selected = currentSettings?.selected_device_id
+  if (selected && audioDevices.some((device) => device.id === selected)) audioDevice.value = selected
 }
 
 async function loadBroadcastStatus() {
@@ -184,6 +253,148 @@ async function loadBroadcastStatus() {
   } catch (error) {
     setStatus(String(error))
   }
+}
+
+function applyAudioTest(result) {
+  const ratio = Number.isFinite(result.level_ratio) ? result.level_ratio : 0
+  const percent = Math.round(Math.min(1, Math.max(0, ratio)) * 100)
+  audioTestFill.style.width = `${percent}%`
+  audioTestMeter.setAttribute('aria-valuenow', String(percent))
+
+  audioTestStart.disabled = result.active
+  audioTestStop.disabled = !result.active
+
+  if (result.error) {
+    audioTestStatus.textContent = result.error
+  } else if (result.active) {
+    const dbfs = result.rms_dbfs == null ? 'cisza' : `${result.rms_dbfs.toFixed(1)} dBFS`
+    audioTestStatus.textContent = `Nagrywanie… ${Math.round(result.elapsed_s)}/${Math.round(result.duration_s)} s · ${dbfs}`
+  } else if (result.complete) {
+    audioTestStatus.textContent = 'Test zakończony.'
+  } else {
+    audioTestStatus.textContent = 'Test nieuruchomiony.'
+  }
+
+  if (!result.active) stopAudioTestPolling()
+}
+
+function stopAudioTestPolling() {
+  if (audioTestTimer === null) return
+  clearInterval(audioTestTimer)
+  audioTestTimer = null
+}
+
+function startAudioTestPolling() {
+  stopAudioTestPolling()
+  audioTestTimer = setInterval(async () => {
+    if (!invoke) return stopAudioTestPolling()
+    try {
+      applyAudioTest(await invoke('get_audio_test_status'))
+    } catch {
+      stopAudioTestPolling()
+    }
+  }, AUDIO_TEST_POLL_MS)
+}
+
+function secretRow(key) {
+  return onlineKeysSection.querySelector(`[data-key="${key}"]`)
+}
+
+async function refreshSecretStatuses() {
+  if (!invoke) return
+  try {
+    const info = await invoke('get_secret_store_info')
+    keyringWarning.hidden = info.keyring_available
+  } catch {
+    keyringWarning.hidden = false
+  }
+  for (const key of SECRET_KEYS) {
+    const row = secretRow(key)
+    if (!row) continue
+    const statusEl = row.querySelector('[data-secret-status]')
+    try {
+      statusEl.textContent = (await invoke('has_secret', { key })) ? 'Klucz zapisany' : 'Nie zapisano'
+    } catch {
+      statusEl.textContent = 'Nie zapisano'
+    }
+  }
+}
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 MB'
+  const mb = bytes / (1024 * 1024)
+  return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`
+}
+
+async function refreshGpuStatus() {
+  if (!invoke) return
+  try {
+    const gpu = await invoke('check_gpu_status')
+    gpuStatus.textContent = gpu.available
+      ? `Karta graficzna: ${gpu.name ?? 'wykryta'}`
+      : `Karta graficzna niedostępna: ${gpu.reason}`
+  } catch {
+    gpuStatus.textContent = 'Nie udało się sprawdzić karty graficznej.'
+  }
+}
+
+function applyModels(modelsState) {
+  modelsList.replaceChildren()
+  for (const model of modelsState.models) {
+    const item = document.createElement('li')
+    item.className = 'model-item'
+    const name = document.createElement('span')
+    name.className = 'model-name'
+    name.textContent = model.file
+    const size = document.createElement('span')
+    size.className = 'hint'
+    size.textContent = model.downloaded
+      ? `${formatBytes(model.disk_bytes)} · pobrany`
+      : `${formatBytes(model.disk_bytes)} z ${formatBytes(model.expected_bytes)}`
+    item.append(name, size)
+    modelsList.append(item)
+  }
+  modelsTotal.textContent = `Łącznie ${formatBytes(modelsState.total_disk_bytes)} z ${formatBytes(modelsState.total_expected_bytes)}.`
+  downloadModels.disabled = modelsState.downloading
+  cancelModels.disabled = !modelsState.downloading
+}
+
+async function refreshLocalModels() {
+  if (!invoke) return
+  try {
+    applyModels(await invoke('list_local_models'))
+  } catch {
+    modelsTotal.textContent = 'Nie udało się odczytać listy modeli.'
+  }
+}
+
+function scheduleModelsRefresh() {
+  if (modelsRefreshTimer !== null) clearTimeout(modelsRefreshTimer)
+  modelsRefreshTimer = setTimeout(() => {
+    modelsRefreshTimer = null
+    refreshLocalModels()
+  }, 300)
+}
+
+function applyModelProgress(progress) {
+  const percent = Math.min(100, Math.max(0, progress.percent ?? 0))
+  modelsProgressFill.style.width = `${percent}%`
+  modelsProgress.setAttribute('aria-valuenow', String(Math.round(percent)))
+
+  if (progress.error) {
+    modelsProgressText.textContent = `${progress.key}: ${progress.error}`
+  } else if (progress.done) {
+    modelsProgressText.textContent = `${progress.key}: pobrano`
+  } else {
+    modelsProgressText.textContent = `${progress.key}: ${percent}% (${formatBytes(progress.downloaded)} z ${formatBytes(progress.total)})`
+  }
+
+  if (!progress.done) {
+    downloadModels.disabled = true
+    cancelModels.disabled = false
+    return
+  }
+  scheduleModelsRefresh()
 }
 
 form.addEventListener('change', async (event) => {
@@ -209,17 +420,114 @@ form.addEventListener('change', async (event) => {
     return
   }
 
-  if (event.target.name === 'translation') syncPreviewMode(event.target.value)
+  if (event.target.name === 'translation') {
+    syncPreviewMode(event.target.value)
+    syncTranslationSections()
+  }
   previousDistribution = currentDistribution()
   await saveSettings()
 })
 
 audioDevice.addEventListener('change', async () => {
-  const kind = audioDevice.selectedOptions[0]?.dataset.kind
-  const input = form.querySelector(`input[name="audio_source"][value="${kind}"]`)
-  if (!input || input.checked) return
-  input.checked = true
-  await saveSettings()
+  if (!invoke) return
+  const device = audioDevices.find((item) => item.id === audioDevice.value)
+  if (!device) return
+  const input = form.querySelector(`input[name="audio_source"][value="${device.kind}"]`)
+  if (input) input.checked = true
+  try {
+    currentSettings = await invoke('switch_audio_device', { deviceId: device.id })
+    await saveSettings()
+  } catch (error) {
+    setStatus(String(error))
+    if (currentSettings?.selected_device_id) audioDevice.value = currentSettings.selected_device_id
+  }
+})
+
+audioTestStart.addEventListener('click', async () => {
+  if (!invoke) return
+  audioTestStart.disabled = true
+  try {
+    const result = await invoke('start_audio_test', {
+      deviceId: audioDevice.disabled ? null : audioDevice.value || null,
+    })
+    applyAudioTest(result)
+    if (result.active) startAudioTestPolling()
+  } catch (error) {
+    audioTestStatus.textContent = String(error)
+    audioTestStart.disabled = false
+  }
+})
+
+audioTestStop.addEventListener('click', async () => {
+  if (!invoke) return
+  stopAudioTestPolling()
+  try {
+    applyAudioTest(await invoke('stop_audio_test'))
+  } catch (error) {
+    audioTestStatus.textContent = String(error)
+  }
+})
+
+onlineKeysSection.addEventListener('click', async (event) => {
+  if (!invoke) return
+  const button = event.target.closest('button')
+  const row = button?.closest('[data-key]')
+  if (!button || !row) return
+  const key = row.dataset.key
+  const input = row.querySelector('input[type="password"]')
+  const statusEl = row.querySelector('[data-secret-status]')
+
+  if (button.hasAttribute('data-save-secret')) {
+    const value = input.value.trim()
+    if (!value) {
+      statusEl.textContent = 'Wpisz klucz.'
+      return
+    }
+    try {
+      await invoke('set_secret', { key, value })
+      input.value = ''
+      statusEl.textContent = 'Klucz zapisany'
+    } catch {
+      statusEl.textContent = 'Nie udało się zapisać.'
+    }
+    return
+  }
+
+  if (button.hasAttribute('data-clear-secret')) {
+    try {
+      await invoke('clear_secret', { key })
+      statusEl.textContent = 'Nie zapisano'
+    } catch {
+      statusEl.textContent = 'Nie udało się usunąć.'
+    }
+  }
+})
+
+downloadModels.addEventListener('click', async () => {
+  if (!invoke) return
+  downloadModels.disabled = true
+  cancelModels.disabled = false
+  modelsProgressText.textContent = 'Pobieranie modeli…'
+  try {
+    await invoke('download_local_models', { mirrorUrl: null })
+    await refreshLocalModels()
+  } catch (error) {
+    modelsProgressText.textContent = String(error)
+    downloadModels.disabled = false
+    cancelModels.disabled = true
+  }
+})
+
+cancelModels.addEventListener('click', async () => {
+  if (!invoke) return
+  cancelModels.disabled = true
+  try {
+    await invoke('cancel_model_download')
+    modelsProgressText.textContent = 'Anulowano pobieranie.'
+    scheduleModelsRefresh()
+  } catch {
+    modelsProgressText.textContent = 'Nie udało się anulować.'
+  }
 })
 
 saveToken.addEventListener('click', async () => {
@@ -292,8 +600,16 @@ window.__TAURI__?.event
   ?.listen?.('broadcast://preview', (event) => applyPreview(event.payload))
   ?.catch?.(() => {})
 
-loadSettings()
-loadAudioDevices()
-refreshTokenStatus()
-loadBroadcastStatus()
-refreshPreview()
+window.__TAURI__?.event
+  ?.listen?.('broadcast://model-progress', (event) => applyModelProgress(event.payload))
+  ?.catch?.(() => {})
+
+async function init() {
+  await Promise.all([loadSettings(), loadAudioDevices()])
+  renderAudioDevices()
+  refreshTokenStatus()
+  loadBroadcastStatus()
+  refreshPreview()
+}
+
+init()

@@ -41,6 +41,24 @@
             <span>Urządzenie wejściowe</span>
             <select id="audio-device"></select>
           </label>
+          <div class="audio-test">
+            <div class="actions">
+              <button id="start-audio-test" type="button">Test mikrofonu (10 s)</button>
+              <button id="stop-audio-test" type="button" class="secondary" disabled>Zatrzymaj test</button>
+              <span id="audio-test-status" class="hint">Test nieuruchomiony.</span>
+            </div>
+            <div
+              id="audio-test-meter"
+              class="meter"
+              role="meter"
+              aria-label="Poziom sygnału testu mikrofonu"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+            >
+              <div id="audio-test-fill" class="meter-fill"></div>
+            </div>
+          </div>
         </fieldset>
 
         <fieldset>
@@ -66,6 +84,118 @@
               <small>Wymaga internetu i kluczy providerów.</small>
             </span>
           </label>
+        </fieldset>
+
+        <fieldset id="online-keys-section" hidden>
+          <legend>Klucze usług chmurowych</legend>
+          <p id="keyring-warning" class="warning" hidden>
+            Magazyn kluczy systemu jest niedostępny. Klucze mogą być zapisane tylko lokalnie na dysku.
+          </p>
+          <label class="field" for="online-provider">
+            <span>Provider online</span>
+            <select id="online-provider" name="online_provider">
+              <option value="soniox">Soniox</option>
+              <option value="google_cloud">Google Cloud</option>
+              <option value="gemini">Gemini</option>
+              <option value="open_router">OpenRouter</option>
+              <option value="workers_ai">Cloudflare Workers AI</option>
+            </select>
+          </label>
+
+          <div class="secret" data-key="soniox_api_key">
+            <label class="field" for="secret-soniox_api_key">
+              <span>Klucz Soniox</span>
+              <input id="secret-soniox_api_key" type="password" autocomplete="off" />
+            </label>
+            <div class="actions">
+              <button type="button" data-save-secret>Zapisz</button>
+              <button type="button" class="secondary" data-clear-secret>Usuń</button>
+              <span class="hint" data-secret-status>Nie zapisano</span>
+            </div>
+          </div>
+
+          <div class="secret" data-key="openrouter_api_key">
+            <label class="field" for="secret-openrouter_api_key">
+              <span>Klucz OpenRouter</span>
+              <input id="secret-openrouter_api_key" type="password" autocomplete="off" />
+            </label>
+            <div class="actions">
+              <button type="button" data-save-secret>Zapisz</button>
+              <button type="button" class="secondary" data-clear-secret>Usuń</button>
+              <span class="hint" data-secret-status>Nie zapisano</span>
+            </div>
+          </div>
+
+          <div class="secret" data-key="workers_ai_api_key">
+            <label class="field" for="secret-workers_ai_api_key">
+              <span>Klucz Cloudflare Workers AI</span>
+              <input id="secret-workers_ai_api_key" type="password" autocomplete="off" />
+            </label>
+            <div class="actions">
+              <button type="button" data-save-secret>Zapisz</button>
+              <button type="button" class="secondary" data-clear-secret>Usuń</button>
+              <span class="hint" data-secret-status>Nie zapisano</span>
+            </div>
+          </div>
+
+          <div class="secret" data-key="inworld_api_key">
+            <label class="field" for="secret-inworld_api_key">
+              <span>Klucz Inworld</span>
+              <input id="secret-inworld_api_key" type="password" autocomplete="off" />
+            </label>
+            <div class="actions">
+              <button type="button" data-save-secret>Zapisz</button>
+              <button type="button" class="secondary" data-clear-secret>Usuń</button>
+              <span class="hint" data-secret-status>Nie zapisano</span>
+            </div>
+          </div>
+
+          <div class="secret" data-key="google_cloud_api_key">
+            <label class="field" for="secret-google_cloud_api_key">
+              <span>Klucz Google Cloud</span>
+              <input id="secret-google_cloud_api_key" type="password" autocomplete="off" />
+            </label>
+            <div class="actions">
+              <button type="button" data-save-secret>Zapisz</button>
+              <button type="button" class="secondary" data-clear-secret>Usuń</button>
+              <span class="hint" data-secret-status>Nie zapisano</span>
+            </div>
+          </div>
+
+          <div class="secret" data-key="gemini_api_key">
+            <label class="field" for="secret-gemini_api_key">
+              <span>Klucz Gemini</span>
+              <input id="secret-gemini_api_key" type="password" autocomplete="off" />
+            </label>
+            <div class="actions">
+              <button type="button" data-save-secret>Zapisz</button>
+              <button type="button" class="secondary" data-clear-secret>Usuń</button>
+              <span class="hint" data-secret-status>Nie zapisano</span>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset id="local-models-section" hidden>
+          <legend>Modele lokalne</legend>
+          <p id="gpu-status" class="hint">Sprawdzanie karty graficznej…</p>
+          <ul id="models-list" class="models"></ul>
+          <p id="models-total" class="hint"></p>
+          <div class="actions">
+            <button id="download-models" type="button">Pobierz modele</button>
+            <button id="cancel-models" type="button" class="secondary" disabled>Anuluj</button>
+          </div>
+          <div
+            id="models-progress"
+            class="meter"
+            role="meter"
+            aria-label="Postęp pobierania modeli"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+          >
+            <div class="meter-fill"></div>
+          </div>
+          <p id="models-progress-text" class="hint">Nie pobierano modeli.</p>
         </fieldset>
 
         <fieldset>
