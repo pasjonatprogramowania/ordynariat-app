@@ -84,7 +84,55 @@ impl fmt::Display for CaptureError {
 
 impl Error for CaptureError {}
 
+/// Sekcja biquada (direct form II transposed) filtra dolnoprzepustowego.
+///
+/// Stan (`z1`, `z2`) jest częścią struktury, więc filtr działa strumieniowo:
+/// kolejne bloki sygnału sklejają się bez trzasków na granicach.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Biquad {
+    b0: f32,
+    b1: f32,
+    b2: f32,
+    a1: f32,
+    a2: f32,
+    z1: f32,
+    z2: f32,
+}
+
+impl Biquad {
+    /// Dolnoprzepustowy Butterworth (wzory RBJ) o częstotliwości odcięcia i dobroci `q`.
+    fn low_pass(rate: u32, cutoff_hz: f32, q: f32) -> Self {
+        let w0 = 2.0 * std::f32::consts::PI * cutoff_hz / rate as f32;
+        let cos = w0.cos();
+        let alpha = w0.sin() / (2.0 * q);
+        let a0 = 1.0 + alpha;
+        Self {
+            b0: (1.0 - cos) / 2.0 / a0,
+            b1: (1.0 - cos) / a0,
+            b2: (1.0 - cos) / 2.0 / a0,
+            a1: -2.0 * cos / a0,
+            a2: (1.0 - alpha) / a0,
+            z1: 0.0,
+            z2: 0.0,
+        }
+    }
+
+    fn process(&mut self, x: f32) -> f32 {
+        let y = self.b0 * x + self.z1;
+        self.z1 = self.b1 * x - self.a1 * y + self.z2;
+        self.z2 = self.b2 * x - self.a2 * y;
+        y
+    }
+}
+
+/// Dobroci sekcji Butterwortha 4. rzędu (kaskada dwóch biquadów).
+const BUTTERWORTH_4_Q: [f32; 2] = [0.541_196_1, 1.306_563];
+
 /// Stanowy resampler liniowy do 16 kHz mono f32.
+///
+/// Przy decymacji (źródło > 16 kHz) przed interpolacją działa kaskada dwóch
+/// biquadów Butterwortha 4. rzędu z odcięciem 0,45 × 16 kHz, żeby nie aliasować
+/// składowych powyżej pasma docelowego.
 ///
 /// Faza ułamkowa i poprzednia próbka są zachowywane między wywołaniami, więc
 /// kolejne fragmenty sygnału sklejają się bez skoków i trzasków.
@@ -95,6 +143,7 @@ pub struct Resampler {
     phase: f64,
     prev: f32,
     started: bool,
+    anti_alias: Option<[Biquad; 2]>,
 }
 
 impl Resampler {
@@ -110,12 +159,18 @@ impl Resampler {
                 "Liczba kanałów nie może być zerowa".to_string(),
             ));
         }
+        // Filtr antyaliasingowy tylko przy decymacji; przy interpolacji nie ma czego usuwać.
+        let anti_alias = (src_rate > TARGET_SAMPLE_RATE).then(|| {
+            let cutoff_hz = 0.45 * TARGET_SAMPLE_RATE as f32;
+            BUTTERWORTH_4_Q.map(|q| Biquad::low_pass(src_rate, cutoff_hz, q))
+        });
         Ok(Self {
             channels,
             ratio: f64::from(src_rate) / f64::from(TARGET_SAMPLE_RATE),
             phase: 0.0,
             prev: 0.0,
             started: false,
+            anti_alias,
         })
     }
 
@@ -153,6 +208,13 @@ impl Resampler {
 
     /// Dopisuje jedną próbkę mono, interpolując między poprzednią a bieżącą.
     fn push_mono(&mut self, sample: f32, out: &mut Vec<f32>) {
+        // Filtr antyaliasingowy działa na strumieniu źródłowym, przed decymacją.
+        let sample = match &mut self.anti_alias {
+            Some(sections) => sections
+                .iter_mut()
+                .fold(sample, |value, section| section.process(value)),
+            None => sample,
+        };
         if !self.started {
             self.started = true;
             self.prev = sample;

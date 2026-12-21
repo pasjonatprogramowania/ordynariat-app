@@ -9,6 +9,9 @@ use crate::preprocess::Preprocessor;
 use crate::queue::DropOldestQueue;
 use crate::session::{AlreadyLive, BroadcastGuard, BroadcastSlot};
 use crate::sink::{Sink, SinkError};
+use crate::transcript_filter::is_meaningful_transcript;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// Błąd silnika STT / MT / TTS.
@@ -110,8 +113,10 @@ pub struct Utterance {
 pub enum Step {
     /// Kolejka pusta.
     Idle,
-    /// STT nie rozpoznało mowy — nic nie wysłano.
+    /// STT nie rozpoznało mowy (albo transkrypt odrzucił filtr) — nic nie wysłano.
     Silent,
+    /// Tłumaczenie wstrzymane (pieśń/cisza): fragment audio odrzucony bez STT/MT/TTS.
+    Paused,
     /// Wypowiedź przetłumaczona i wysłana.
     Sent(Utterance),
     /// Silnik zawiódł; wypowiedź pominięta, potok działa dalej.
@@ -146,6 +151,7 @@ pub struct Pipeline<S: Sink> {
     stats: Stats,
     clock: Box<dyn Clock>,
     preprocessor: Option<Box<dyn Preprocessor + Send>>,
+    paused: Arc<AtomicBool>,
 }
 
 impl<S: Sink> Pipeline<S> {
@@ -168,6 +174,7 @@ impl<S: Sink> Pipeline<S> {
             stats: Stats::default(),
             clock: Box::new(SystemClock::new()),
             preprocessor: None,
+            paused: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -195,6 +202,20 @@ impl<S: Sink> Pipeline<S> {
     /// Włącza wstępne przetwarzanie audio (przed VAD). Domyślnie brak.
     pub fn with_preprocessor(mut self, preprocessor: Box<dyn Preprocessor + Send>) -> Self {
         self.preprocessor = Some(preprocessor);
+        self
+    }
+
+    /// Współdzielona flaga pauzy tłumaczenia („Wycisz tłumaczenie (pieśń/cisza)”).
+    ///
+    /// Gdy ustawiona, fragmenty audio są odrzucane bez STT/MT/TTS, a wyjście
+    /// pozostaje otwarte; zdjęcie flagi wznawia przetwarzanie od następnej wypowiedzi.
+    pub fn pause_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.paused)
+    }
+
+    /// Podłącza zewnętrzną flagę pauzy (np. z kontrolera aplikacji desktop).
+    pub fn with_pause_flag(mut self, flag: Arc<AtomicBool>) -> Self {
+        self.paused = flag;
         self
     }
 
@@ -270,6 +291,9 @@ impl<S: Sink> Pipeline<S> {
         let Some(segment) = self.queue.pop() else {
             return Step::Idle;
         };
+        if self.paused.load(Ordering::Relaxed) {
+            return Step::Paused;
+        }
         let started = self.clock.now();
         let Languages { source, target } = &self.languages;
         let stt_start = self.clock.now();
@@ -283,6 +307,10 @@ impl<S: Sink> Pipeline<S> {
             }
         };
         if text.is_empty() {
+            return Step::Silent;
+        }
+        // Śpiew, organy i cisza: transkrypt bez treści nie idzie do MT/TTS.
+        if !is_meaningful_transcript(&text) {
             return Step::Silent;
         }
         let mt_start = self.clock.now();
@@ -502,6 +530,28 @@ mod tests {
             4,
         );
         p.push_audio(&utterance());
+        assert_eq!(p.process_next(), Step::Silent);
+        assert!(p.sink().chunks.is_empty());
+    }
+
+    struct MusicStt;
+    impl Stt for MusicStt {
+        fn transcribe(&mut self, _: &[f32], _: &str) -> Result<String, EngineError> {
+            Ok("[Music] ♪".into())
+        }
+    }
+
+    #[test]
+    fn music_marker_transcript_skips_mt_and_tts() {
+        let mut p = pipeline(
+            Engines {
+                stt: Box::new(MusicStt),
+                ..engines(Mode::Local)
+            },
+            4,
+        );
+        p.push_audio(&utterance());
+        // Bez filtra transkrypt trafiłby do MT i TTS i wyszedł jako Step::Sent.
         assert_eq!(p.process_next(), Step::Silent);
         assert!(p.sink().chunks.is_empty());
     }
