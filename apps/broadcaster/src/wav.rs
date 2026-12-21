@@ -26,7 +26,12 @@ pub fn parse_pcm16_mono(bytes: &[u8]) -> Result<Mono, String> {
     let mut format: Option<(u16, u16, u32, u16)> = None;
     while let (Some(id), Some(size)) = (bytes.get(at..at + 4), u32_at(bytes, at + 4)) {
         let body = at + 8;
-        let size = size as usize;
+        // Strumieniowany WAV nie zna długości danych: czytamy do końca bufora.
+        let size = if id == b"data" && size == u32::MAX {
+            bytes.len() - body
+        } else {
+            size as usize
+        };
         let end = body
             .checked_add(size)
             .filter(|end| *end <= bytes.len())
@@ -115,6 +120,21 @@ mod tests {
         });
         bytes.truncate(60);
         assert!(parse_pcm16_mono(&bytes).is_err());
+    }
+
+    /// `tts-server` strumieniuje WAV, więc nie zna długości i wpisuje `0xFFFF_FFFF`.
+    #[test]
+    fn streamed_wav_with_unknown_length_reads_to_the_end() {
+        let audio = Mono {
+            sample_rate: 24_000,
+            samples: vec![0.25; 50],
+        };
+        let mut bytes = encode_pcm16_mono(&audio);
+        bytes[4..8].copy_from_slice(&u32::MAX.to_le_bytes());
+        bytes[40..44].copy_from_slice(&u32::MAX.to_le_bytes());
+        let parsed = parse_pcm16_mono(&bytes).unwrap();
+        assert_eq!(parsed.sample_rate, 24_000);
+        assert_eq!(parsed.samples.len(), 50);
     }
 
     #[test]

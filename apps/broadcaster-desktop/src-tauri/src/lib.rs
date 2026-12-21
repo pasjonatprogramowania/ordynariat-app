@@ -9,8 +9,10 @@ use broadcaster::capture::{
 };
 use broadcaster::cloudflared::Cloudflared;
 use broadcaster::distribution::{Distribution as CoreDistribution, DistributionMode};
-use broadcaster::local_adapters::GpuStatus;
-use broadcaster::models::{DownloadError, MODELS, Progress, Sources, download_model};
+use broadcaster::local_adapters::{EngineModels, EnginePaths, GpuStatus, LocalEngines};
+use broadcaster::models::{
+    DownloadError, MODELS, Progress, Sources, download_model, engine_spec, ensure_engine,
+};
 use broadcaster::mp3_sidecar::generate_session_token;
 use broadcaster::pipeline::{Stats, Step};
 use broadcaster::server_sink::{
@@ -25,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{Emitter, Manager};
@@ -590,6 +592,11 @@ pub struct BroadcastController {
     keyring_available: bool,
     audio_test: Arc<Mutex<AudioTestState>>,
     model_download: Arc<Mutex<ModelDownloadState>>,
+    local_engines: Mutex<Option<LocalEngines>>,
+    /// Pobieranie i start silników: jedna próba naraz (wspólny katalog na dysku).
+    engine_start: Mutex<()>,
+    /// Rośnie przy każdym zatrzymaniu; start z nieaktualnym numerem jest porzucany.
+    engine_epoch: AtomicU64,
 }
 
 impl Default for BroadcastController {
@@ -607,6 +614,9 @@ impl Default for BroadcastController {
             keyring_available: false,
             audio_test: Arc::new(Mutex::new(AudioTestState::default())),
             model_download: Arc::new(Mutex::new(ModelDownloadState::default())),
+            local_engines: Mutex::new(None),
+            engine_start: Mutex::new(()),
+            engine_epoch: AtomicU64::new(0),
         }
     }
 }
@@ -1011,8 +1021,9 @@ impl BroadcastController {
         }
     }
 
-    /// Zatrzymuje proces tunelu, serwer, czyści adres i zwalnia gniazdo.
+    /// Zatrzymuje proces tunelu, serwer, silniki lokalne, czyści adres i zwalnia gniazdo.
     pub fn stop(&self) -> BroadcastStatus {
+        self.stop_local_engines();
         drop(
             self.cloudflared
                 .lock()
@@ -1038,6 +1049,50 @@ impl BroadcastController {
         *self.state.lock().unwrap_or_else(|error| error.into_inner()) = BroadcastState::Stopped;
         self.reset_preview();
         self.status()
+    }
+
+    /// Numer bieżącej próby startu silników (patrz [`Self::install_local_engines`]).
+    pub fn engine_epoch(&self) -> u64 {
+        self.engine_epoch.load(Ordering::SeqCst)
+    }
+
+    /// Przechowuje uchwyt uruchomionych silników lokalnych (jeden zestaw naraz).
+    ///
+    /// Start trwa długo (pobieranie, ładowanie modeli). Jeśli w tym czasie użytkownik
+    /// wyszedł z trybu lokalnego, `epoch` jest nieaktualny i silniki są zatrzymywane.
+    pub fn install_local_engines(&self, engines: LocalEngines, epoch: u64) -> Result<(), String> {
+        let mut slot = self
+            .local_engines
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if epoch != self.engine_epoch() {
+            return Err(ENGINE_START_CANCELLED.to_string());
+        }
+        if slot.is_some() {
+            return Err("Silniki lokalne już działają.".to_string());
+        }
+        *slot = Some(engines);
+        Ok(())
+    }
+
+    /// Czy silniki lokalne działają.
+    pub fn local_engines_running(&self) -> bool {
+        self.local_engines
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some()
+    }
+
+    /// Zatrzymuje silniki lokalne; brak silników nie jest błędem.
+    pub fn stop_local_engines(&self) {
+        let mut slot = self
+            .local_engines
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        self.engine_epoch.fetch_add(1, Ordering::SeqCst);
+        if let Some(mut engines) = slot.take() {
+            engines.stop();
+        }
     }
 
     /// Zmienia tryb dystrybucji; w trakcie transmisji odrzuca zmianę.
@@ -1319,6 +1374,125 @@ fn check_gpu_status() -> GpuStatusDto {
     detect_gpu_status().into()
 }
 
+/// Komunikat startu porzuconego po wyjściu z trybu lokalnego.
+const ENGINE_START_CANCELLED: &str = "Start silników lokalnych anulowany.";
+
+fn engines_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join("engines"))
+        .map_err(|error| error.to_string())
+}
+
+fn model_file(models_dir: &Path, key: &str) -> Result<PathBuf, String> {
+    let spec = MODELS
+        .iter()
+        .find(|spec| spec.key == key)
+        .ok_or_else(|| format!("Brak modelu {key} w manifeście."))?;
+    let path = models_dir.join(spec.file);
+    if !path.is_file() {
+        return Err(format!(
+            "Brak modelu {}. Pobierz modele lokalne przed startem silników.",
+            spec.file
+        ));
+    }
+    Ok(path)
+}
+
+/// Czytelny komunikat przy braku GPU (blokuje start trybu lokalnego).
+fn gpu_gate(status: &GpuStatus) -> Result<(), String> {
+    broadcaster::local_adapters::require_gpu(status).map_err(|error| {
+        format!(
+            "{error}. Tryb lokalny wymaga karty graficznej (NVIDIA z CUDA/Vulkan albo Apple Silicon)."
+        )
+    })
+}
+
+fn engine_binary(
+    key: &str,
+    engines_dir: &Path,
+    handle: &tauri::AppHandle,
+) -> Result<PathBuf, String> {
+    let spec = engine_spec(key).ok_or_else(|| {
+        format!("Brak silnika {key} dla tej platformy. STT na macOS wymaga własnej kompilacji.")
+    })?;
+    let mut on_progress = |progress: &Progress| {
+        emit_model_progress(
+            handle,
+            ModelProgressDto {
+                key: progress.key.to_string(),
+                source: progress.source.to_string(),
+                downloaded: progress.downloaded,
+                total: progress.total,
+                percent: progress_percent(progress.downloaded, progress.total),
+                done: false,
+                error: None,
+            },
+        );
+    };
+    ensure_engine(spec, engines_dir, &AtomicBool::new(false), &mut on_progress)
+        .map_err(|error| format!("Silnik {key}: {error}"))
+}
+
+fn resolve_engine_paths(
+    engines_dir: &Path,
+    models_dir: &Path,
+    handle: &tauri::AppHandle,
+) -> Result<(EnginePaths, EngineModels), String> {
+    // Najpierw modele: ich brak zgłaszamy od razu, zanim zaczniemy pobierać binarki.
+    let models = EngineModels {
+        stt: model_file(models_dir, "asr")?,
+        mt: model_file(models_dir, "mt")?,
+        tts: model_file(models_dir, "tts")?,
+        tts_codec: model_file(models_dir, "tts-codec")?,
+    };
+    let paths = EnginePaths {
+        stt: engine_binary("stt", engines_dir, handle)?,
+        mt: engine_binary("mt", engines_dir, handle)?,
+        tts: engine_binary("tts", engines_dir, handle)?,
+    };
+    Ok((paths, models))
+}
+
+/// Uruchamia silniki trybu lokalnego po sprawdzeniu GPU; pobiera brakujące
+/// binarki w tle, więc okno nie czeka na rozpakowanie archiwów.
+#[tauri::command]
+async fn start_local_engines(
+    app: tauri::AppHandle,
+    controller: tauri::State<'_, BroadcastController>,
+) -> Result<(), String> {
+    let gpu = detect_gpu_status();
+    gpu_gate(&gpu)?;
+    let epoch = controller.engine_epoch();
+    let models = models_dir(&app)?;
+    let engines = engines_dir(&app)?;
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let controller = handle.state::<BroadcastController>();
+        let _one_start = controller
+            .engine_start
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if epoch != controller.engine_epoch() {
+            return Err(ENGINE_START_CANCELLED.to_string());
+        }
+        if controller.local_engines_running() {
+            return Ok(());
+        }
+        let (paths, models) = resolve_engine_paths(&engines, &models, &handle)?;
+        let local =
+            LocalEngines::start(&paths, &models, &gpu).map_err(|error| error.to_string())?;
+        controller.install_local_engines(local, epoch)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+fn stop_local_engines(controller: tauri::State<BroadcastController>) {
+    controller.stop_local_engines();
+}
+
 #[tauri::command]
 fn cancel_model_download(controller: tauri::State<BroadcastController>) {
     controller.cancel_model_download();
@@ -1437,6 +1611,8 @@ pub fn run() {
             stop_audio_test,
             list_local_models,
             check_gpu_status,
+            start_local_engines,
+            stop_local_engines,
             download_local_models,
             cancel_model_download
         ])
@@ -2028,6 +2204,44 @@ mod tests {
         let status = controller.audio_test_status();
         assert!(!status.active);
         assert!(status.error.is_some());
+    }
+
+    #[test]
+    fn leaving_local_mode_during_start_discards_engines() {
+        use broadcaster::local_adapters::WaitPolicy;
+        let controller = BroadcastController::default();
+        let empty = || {
+            LocalEngines::launch(Vec::new(), WaitPolicy::default(), &mut |_, _, _| Ok(())).unwrap()
+        };
+        let epoch = controller.engine_epoch();
+        // Użytkownik wraca do trybu online, zanim silniki się podniosły.
+        controller.stop_local_engines();
+        let error = controller
+            .install_local_engines(empty(), epoch)
+            .unwrap_err();
+        assert_eq!(error, ENGINE_START_CANCELLED);
+        assert!(!controller.local_engines_running());
+        let epoch = controller.engine_epoch();
+        controller.install_local_engines(empty(), epoch).unwrap();
+        assert!(controller.local_engines_running());
+    }
+
+    #[test]
+    fn gpu_gate_blocks_local_mode_without_gpu() {
+        let missing = GpuStatus {
+            available: false,
+            name: None,
+            reason: "brak karty NVIDIA".to_string(),
+        };
+        let error = gpu_gate(&missing).unwrap_err();
+        assert!(error.contains("brak GPU: brak karty NVIDIA"), "{error}");
+        assert!(error.contains("karty graficznej"), "{error}");
+        let present = GpuStatus {
+            available: true,
+            name: Some("RTX 4060".to_string()),
+            reason: "wykryto kartę NVIDIA".to_string(),
+        };
+        assert_eq!(gpu_gate(&present), Ok(()));
     }
 
     #[test]

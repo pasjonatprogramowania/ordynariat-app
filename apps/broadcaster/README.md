@@ -9,7 +9,7 @@ Jest rdzeń w Rust z dwiema zależnościami (`ureq` do HTTPS, `sha2` do SHA-256)
 | Moduł                | Co robi                                                                                                            |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `chunking.rs`        | VAD i cięcie na wypowiedzi — algorytm 1:1 z dawnego `liveTranslation.ts` (te same testy)                           |
-| `models.rs`          | pobieranie modeli z lustra z zapasem Hugging Face (ADR-0106): SHA-256, Range, anulowanie                           |
+| `models.rs`          | pobieranie modeli i binarek silników z lustra / wydań GitHub (ADR-0106, ADR-0116): SHA-256, Range, anulowanie      |
 | `pipeline.rs`        | interfejsy `Stt`, `Translator`, `Tts`, tryb lokalny / online, przełączanie bez restartu                            |
 | `google_adapters.rs` | silniki Google Cloud (STT/TTS) i Gemini API (STT/MT/TTS); klucz tylko w nagłówku HTTP (ADR-0110)                   |
 | `queue.rs`           | kolejka z backpressure: przy zatorze pomija najstarszą wypowiedź i liczy pominięcia                                |
@@ -35,12 +35,19 @@ Tryb online może używać Google Cloud Speech-to-Text / Text-to-Speech albo Gem
 
 Po wyczerpaniu darmowych pul (60 min STT i 1–4 mln znaków TTS miesięcznie w Cloud, limitowany Free Tier Gemini) wymagane jest konto billingowe i DPA (ADR-0110).
 
-## Modele (ADR-0106)
+## Modele (ADR-0106, ADR-0116)
 
-Tryb lokalny potrzebuje czterech plików Q8_0 (STT, tłumaczenie, TTS + codec, razem 3,45 GB).
-Nadawca pobiera je z **naszego lustra** (`/models` serwera albo Cloudflare R2), a przy błędzie
-lub timeout z **Hugging Face**. Plik częściowy to `<plik>.part`; nazwę docelową dostaje dopiero po
-weryfikacji SHA-256, więc silnik nigdy nie wczyta połowy.
+Tryb lokalny potrzebuje czterech plików (ok. 3,25 GB): modelu STT whisper.cpp `ggml-small.bin`,
+modelu tłumaczenia `Hy-MT2-1.8B-Q8_0.gguf` oraz pary TTS Chatterbox (`chatterbox-mtl-q8_0.gguf`
+
+- `codec-q8_0.gguf`).
+  Nadawca pobiera je z **naszego lustra** (`/models` serwera albo Cloudflare R2), a przy błędzie
+  lub timeout z **Hugging Face**. Plik częściowy to `<plik>.part`; nazwę docelową dostaje dopiero po
+  weryfikacji SHA-256, więc silnik nigdy nie wczyta połowy.
+
+Silniki (STT `whisper-server`, MT `llama-server`, TTS `tts-server`) są pobierane z oficjalnych
+wydań GitHub tym samym mechanizmem: archiwum z SHA-256, rozpakowanie systemowym `tar` do
+`engines/<rola>-<wersja>` (ADR-0116).
 
 Zmienne środowiskowe:
 
@@ -58,7 +65,10 @@ Jak dodać plik modelu:
    `infra/scripts/sync-models-r2.mjs` (`wrangler r2 object put`), większe (wszystkie 4 pliki
    nadawcy) multipartem S3 API R2 (`rclone`). Do czasu wgrania do R2 źródłem jest `/models` serwera.
 
-Jeszcze nie ma (część E): przechwytywania `cpal`, enkodera MP3 jako sidecara (interfejs `Mp3Encoder`), silników lokalnych (CrispASR, `llama-server`, `tts-server` jako procesy pomocnicze) i chmurowych, podłączenia start/stop do okna Tauri 2 (`apps/broadcaster-desktop`).
+Jeszcze nie ma (część E): podłączenia przechwytywania `cpal` i enkodera MP3 (interfejs `Mp3Encoder`) do
+potoku oraz podłączenia start/stop silników lokalnych do toru audio w oknie Tauri 2
+(`apps/broadcaster-desktop`). Adaptery silników lokalnych (`whisper-server`, `llama-server`,
+`tts-server`) i cykl życia ich procesów są w `local_adapters.rs` (ADR-0116).
 
 ## Tryb głosu żywego tłumacza
 
