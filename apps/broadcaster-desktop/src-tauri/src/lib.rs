@@ -174,6 +174,24 @@ pub fn validate_server_url(value: &str) -> Result<String, String> {
     Ok(trimmed.trim_end_matches('/').to_string())
 }
 
+/// Sprawdza adres serwera przed zapisem ustawień. W trybie Tunel adres nie jest używany,
+/// więc niedokończony wpis nie blokuje zapisu pozostałych pól; start trybu Serwer
+/// i tak sprawdza go ponownie.
+fn with_checked_server_url(mut settings: Settings) -> Result<Settings, String> {
+    let server_url = settings
+        .server_url
+        .clone()
+        .filter(|url| !url.trim().is_empty());
+    if let Some(url) = server_url {
+        match validate_server_url(&url) {
+            Ok(url) => settings.server_url = Some(url),
+            Err(error) if settings.distribution == Distribution::Server => return Err(error),
+            Err(_) => {}
+        }
+    }
+    Ok(settings)
+}
+
 /// Stan transmisji widoczny w UI.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BroadcastState {
@@ -1199,16 +1217,10 @@ fn load_settings(app: tauri::AppHandle) -> Result<Settings, String> {
 fn save_settings(
     app: tauri::AppHandle,
     controller: tauri::State<BroadcastController>,
-    mut settings: Settings,
+    settings: Settings,
 ) -> Result<(), String> {
     let store = SettingsStore::new(settings_path(&app)?);
-    let server_url = settings
-        .server_url
-        .clone()
-        .filter(|url| !url.trim().is_empty());
-    if let Some(url) = server_url {
-        settings.server_url = Some(validate_server_url(&url)?);
-    }
+    let settings = with_checked_server_url(settings)?;
     if controller.is_live() {
         let current = store.load();
         if settings.audio_source != current.audio_source
@@ -1786,6 +1798,18 @@ mod tests {
         assert_eq!(legacy.app_url, None);
         assert_eq!(legacy.server_url, None);
         cleanup(&store);
+    }
+
+    #[test]
+    fn unfinished_server_url_blocks_saving_only_in_server_mode() {
+        let settings = |distribution| Settings {
+            distribution,
+            server_url: Some("ingest.example.org".to_string()),
+            ..Settings::default()
+        };
+        assert!(with_checked_server_url(settings(Distribution::Server)).is_err());
+        let saved = with_checked_server_url(settings(Distribution::Tunnel)).unwrap();
+        assert_eq!(saved.server_url.as_deref(), Some("ingest.example.org"));
     }
 
     #[test]

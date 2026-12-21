@@ -4,7 +4,7 @@ Aplikacja organizatora na Windows, Linux i macOS ([ADR-0105](../../docs/adr/0105
 
 ## Stan
 
-Jest rdzeń w Rust z dwiema zależnościami (`ureq` do HTTPS, `sha2` do SHA-256), z testami:
+Jest rdzeń w Rust (zależności w `Cargo.toml`), z testami:
 
 | Moduł                  | Co robi                                                                                                                                             |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |

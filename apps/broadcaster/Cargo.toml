@@ -19,7 +19,3 @@ cpal = "0.15"
 # ADR-0115: TLS źródła Icecasta (native-tls już w Cargo.lock przez ureq 3.6).
 native-tls = "0.2"
 keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
-
-[dev-dependencies]
-# ADR-0115: lokalny serwer TLS w testach (ten sam crate co w zależnościach).
-native-tls = "0.2"
