@@ -1,7 +1,7 @@
 // ADR-0105: /msza to odbiornik transmisji tłumaczenia mszy (strumień audio z Icecasta).
 // Telefon nie pobiera modeli; słuchać może zalogowany użytkownik z biletem z API.
 import { flushPromises, mount } from '@vue/test-utils'
-import { QBanner, QBtn, QCard, QCardSection, QChip, QIcon, QInput, QSlider, QToggle, Quasar } from 'quasar'
+import { QBanner, QBtn, QCard, QCardSection, QChip, QIcon, QInput, QSlider, Quasar } from 'quasar'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -39,7 +39,7 @@ async function mountView() {
   const wrapper = mount(LiveMassView, {
     global: {
       plugins: [pinia, Quasar, i18n, router],
-      components: { QBanner, QBtn, QCard, QCardSection, QChip, QIcon, QInput, QSlider, QToggle },
+      components: { QBanner, QBtn, QCard, QCardSection, QChip, QIcon, QInput, QSlider },
     },
     attachTo: document.body,
   })
@@ -281,5 +281,24 @@ describe('LiveMassView - odbiornik transmisji (ADR-0105)', () => {
     expect(pause).not.toHaveBeenCalled()
     expect(store.state).toBe('playing')
     expect(audio().src).toBe('https://app.example.org/live/msza.mp3?ticket=t1')
+  })
+
+  it('przełącznik Wake Lock to przycisk switch (bez ukrytego inputu 0×0) i przełącza keepAwake', async () => {
+    Object.defineProperty(navigator, 'wakeLock', {
+      value: { request: vi.fn().mockResolvedValue({ release: vi.fn(), addEventListener: vi.fn() }) },
+      configurable: true,
+    })
+    const { wrapper, store } = await mountView()
+    const toggle = wrapper.get('[data-testid="live-mass-keep-awake"]')
+    expect(toggle.element.tagName).toBe('BUTTON')
+    expect(toggle.attributes('role')).toBe('switch')
+    expect(toggle.attributes('aria-checked')).toBe('false')
+    expect(wrapper.findAll('input')).toHaveLength(0)
+
+    await toggle.trigger('click')
+    await flushPromises()
+    expect(store.keepAwake).toBe(true)
+    expect(toggle.attributes('aria-checked')).toBe('true')
+    wrapper.unmount()
   })
 })

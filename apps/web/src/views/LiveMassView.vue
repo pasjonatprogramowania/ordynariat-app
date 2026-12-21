@@ -172,12 +172,19 @@ onBeforeUnmount(() => {
             <q-icon name="mdi-volume-high" size="sm" />
             <q-slider v-model="volume" :min="0" :max="100" :aria-label="t('liveMass.volume')" class="col" />
           </div>
-          <q-toggle
+          <q-btn
             v-if="liveMass.wakeLockSupported"
-            :model-value="liveMass.keepAwake"
+            class="full-width utd-live-toggle q-mt-sm"
+            no-caps
+            color="primary"
+            :unelevated="liveMass.keepAwake"
+            :outline="!liveMass.keepAwake"
+            :icon="liveMass.keepAwake ? 'mdi-cellphone-lock' : 'mdi-cellphone'"
             :label="t('liveMass.keepAwake')"
+            role="switch"
+            :aria-checked="liveMass.keepAwake"
             data-testid="live-mass-keep-awake"
-            @update:model-value="liveMass.setKeepAwake"
+            @click="liveMass.setKeepAwake(!liveMass.keepAwake)"
           />
           <p v-if="liveMass.wakeLockSupported" class="text-caption q-mt-xs q-mb-none">
             {{ t('liveMass.keepAwakeHint') }}

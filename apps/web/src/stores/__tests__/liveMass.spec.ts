@@ -281,6 +281,61 @@ describe('liveMass store - trwały odtwarzacz (#617)', () => {
     expect(liveMass.state).toBe('error')
   })
 
+  it('sekwencja Chromium pause → ended po zerwaniu źródła wchodzi w reconnecting i wznawia', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const liveMass = createStore()
+    liveMass.listen()
+    await vi.advanceTimersByTimeAsync(0)
+    audio().dispatchEvent(new Event('playing'))
+
+    // Chromium emituje `pause` tuż przed `ended`, gdy Icecast zamknie strumień.
+    audio().dispatchEvent(new Event('pause'))
+    audio().dispatchEvent(new Event('ended'))
+    expect(liveMass.state).toBe('reconnecting')
+
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+    expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(2)
+    audio().dispatchEvent(new Event('playing'))
+    expect(liveMass.state).toBe('playing')
+  })
+
+  it('jawne pause() (Media Session) nie uruchamia auto-reconnectu po ended/stalled', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const liveMass = createStore()
+    liveMass.listen()
+    await vi.advanceTimersByTimeAsync(0)
+    audio().dispatchEvent(new Event('playing'))
+
+    liveMass.pause()
+    expect(liveMass.state).toBe('paused')
+    audio().dispatchEvent(new Event('ended'))
+    audio().dispatchEvent(new Event('stalled'))
+    expect(liveMass.state).toBe('paused')
+
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS * 2)
+    expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(1)
+  })
+
+  it('odrzucone play() w trakcie ponownego łączenia próbuje dalej aż do limitu', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const liveMass = createStore()
+    liveMass.listen()
+    await vi.advanceTimersByTimeAsync(0)
+    audio().dispatchEvent(new Event('playing'))
+
+    play.mockRejectedValueOnce(new Error('stream unavailable'))
+    audio().dispatchEvent(new Event('ended'))
+    expect(liveMass.state).toBe('reconnecting')
+
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+    expect(liveMass.state).toBe('reconnecting')
+
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+    expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(3)
+    audio().dispatchEvent(new Event('playing'))
+    expect(liveMass.state).toBe('playing')
+  })
+
   it('Wake Lock: setKeepAwake(true) prosi o blokadę ekranu, stop ją zwalnia', async () => {
     const liveMass = createStore()
     expect(liveMass.wakeLockSupported).toBe(true)

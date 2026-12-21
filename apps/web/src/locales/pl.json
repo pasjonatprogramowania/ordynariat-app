@@ -312,7 +312,7 @@
     "reconnecting": "Słaby zasięg — łączę ponownie…",
     "error": "Nie udało się połączyć z transmisją.",
     "retry": "Spróbuj ponownie",
-    "lockScreenHint": "Dźwięk gra w tle: przy zgaszonym ekranie, w PWA i w przeglądarce, także po zmianie zakładki. Nie zamykaj aplikacji.",
+    "lockScreenHint": "Dźwięk gra także przy wygaszonym ekranie — w PWA, w przeglądarce i po zmianie zakładki. Nie zamykaj aplikacji.",
     "keepAwake": "Nie wygaszaj ekranu",
     "keepAwakeHint": "Zapobiega usypianiu przez telefon, ale zwiększa zużycie baterii.",
     "backToMass": "Wróć do mszy",

@@ -94,15 +94,24 @@ export const useLiveMassStore = defineStore('liveMass', () => {
 
   /** Zewnętrzna pauza: połączenie telefoniczne, odłączenie słuchawek, system. */
   function onPause(): void {
-    if (!shouldPlay || stopping) return
+    if (!shouldPlay || stopping || audioEl?.ended || audioEl?.error) return
     state.value = 'paused'
     setPlaybackState('paused')
   }
 
   /** Zerwany strumień (słaby zasięg, koniec transmisji): nowy bilet po chwili, z limitem prób. */
-  function onDropped(): void {
+  function onDropped(ev?: Event): void {
     if (!shouldPlay) return
-    if (state.value !== 'playing' && state.value !== 'connecting' && state.value !== 'reconnecting') return
+    // Chromium potrafi wyemitować `pause` tuż przed `ended`/`error` przy zerwaniu
+    // źródła Icecasta — taki spadek musi nadal uruchamiać ponowne łączenie.
+    const streamInterrupted =
+      ev?.type === 'ended' || ev?.type === 'error' || Boolean(audioEl?.ended || audioEl?.error)
+    const canReconnect =
+      state.value === 'playing' ||
+      state.value === 'connecting' ||
+      state.value === 'reconnecting' ||
+      (state.value === 'paused' && streamInterrupted)
+    if (!canReconnect) return
     if (reconnects >= MAX_RECONNECTS) {
       stop()
       state.value = 'error'
@@ -165,7 +174,8 @@ export const useLiveMassStore = defineStore('liveMass', () => {
       const res = repos ? await repos.liveMass.ticket() : null
       if (current !== attempt) return
       if (!res?.ok) {
-        state.value = 'error'
+        if (state.value === 'reconnecting' && shouldPlay) onDropped()
+        else state.value = 'error'
         return
       }
       url = new URL(res.data.streamUrl, sessionClient.url).href
@@ -175,7 +185,9 @@ export const useLiveMassStore = defineStore('liveMass', () => {
     try {
       await el.play()
     } catch {
-      if (current === attempt) state.value = 'error'
+      if (current !== attempt) return
+      if (state.value === 'reconnecting' && shouldPlay) onDropped()
+      else state.value = 'error'
     }
   }
 
@@ -199,8 +211,11 @@ export const useLiveMassStore = defineStore('liveMass', () => {
   }
 
   function pause(): void {
+    const wasActive = shouldPlay
+    shouldPlay = false
+    clearReconnect()
     if (audioEl) audioEl.pause()
-    if (shouldPlay) {
+    if (wasActive) {
       state.value = 'paused'
       setPlaybackState('paused')
     }
