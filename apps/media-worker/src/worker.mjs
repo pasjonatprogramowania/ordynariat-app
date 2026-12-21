@@ -86,6 +86,16 @@ export function createPbClient({ baseUrl, workerCollection = 'media_worker' }) {
     },
 
     /**
+     * Weryfikuje i odświeża token konta workera. PocketBase dla kolekcji z niepustą
+     * `listRule` zwraca 200 z pustą listą zamiast 401 dla unieważnionego tokenu,
+     * więc okresowe `auth-refresh` jawnie wykrywa rotację/wygaśnięcie sesji.
+     */
+    async refreshAuth() {
+      const data = await request('POST', `/api/collections/${workerCollection}/auth-refresh`)
+      token = data.token
+    },
+
+    /**
      * Nagrania o danym statusie (rekordy, które worker widzi).
      * @param {string} status
      */
