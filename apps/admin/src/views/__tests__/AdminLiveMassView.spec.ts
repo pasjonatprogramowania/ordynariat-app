@@ -104,3 +104,48 @@ describe('AdminLiveMassView (#650)', () => {
     localStorage.clear()
   })
 })
+
+describe('AdminLiveMassView - status przy źródle Adres / Tunel (#664)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    mockLiveMass.status.mockResolvedValue({ ok: true, data: { live: false, mode: 'machine' } })
+  })
+
+  it('Serwer: chip „Brak transmisji” bez zmian', async () => {
+    const { wrapper, store } = await mountView()
+    expect(wrapper.get('[data-testid="live-mass-status"]').text()).toContain('Brak transmisji')
+    expect(wrapper.find('[data-testid="live-mass-connection"]').exists()).toBe(false)
+
+    store.dispose()
+    wrapper.unmount()
+  })
+
+  it('Adres po kodzie QR: stan odtwarzacza zamiast „Brak transmisji” i bez pollingu statusu', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    try {
+      const { wrapper, store } = await mountView()
+      expect(mockLiveMass.status).toHaveBeenCalledTimes(1)
+
+      wrapper
+        .findComponent({ name: 'ChatQrScannerDialog' })
+        .vm.$emit('scanned', 'https://tunel.example.org/s/qr/stream.mp3')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="live-mass-status"]').exists()).toBe(false)
+      expect(wrapper.text()).not.toContain('Brak transmisji')
+      expect(wrapper.text()).not.toContain('Transmisja jeszcze się nie zaczęła')
+      expect(wrapper.get('[data-testid="live-mass-connection"]').text()).toContain('Gotowe do połączenia')
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(mockLiveMass.status).toHaveBeenCalledTimes(1)
+
+      await wrapper.get('[data-testid="live-mass-source-server"]').trigger('click')
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(mockLiveMass.status).toHaveBeenCalledTimes(3)
+
+      store.dispose()
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
