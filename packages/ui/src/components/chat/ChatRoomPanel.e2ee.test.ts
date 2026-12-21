@@ -55,7 +55,11 @@ const mountPanel = (
     },
     global: {
       plugins: [Quasar, i18n],
-      stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+      stubs: {
+        QPage: { template: '<div class="q-page"><slot /></div>' },
+        // Menu pokoju bez teleportu: pozycje są w drzewie od razu, bez animacji otwierania.
+        QMenu: { template: '<div><slot /></div>' },
+      },
     },
   })
 
@@ -99,6 +103,28 @@ describe('ChatRoomPanel - szyfrowanie end-to-end (ADR-0060)', () => {
     const wrapper = mountPanel([], 'waiting')
     await flushPromises()
     expect(wrapper.find('[data-testid="e2ee-recovery-banner"]').exists()).toBe(false)
+  })
+
+  it('menu pokoju: reset kodu tylko przy gotowym E2E, klik emituje e2eeReset', async () => {
+    const ready = mountPanel([], 'ready')
+    await flushPromises()
+    const actions = ready.get('[data-testid="chat-room-actions-btn"]')
+    expect(actions.attributes('style')).toContain('44px')
+    const reset = ready.get('[data-testid="chat-room-e2ee-reset"]')
+    expect(reset.attributes('style')).toContain('44px')
+    await reset.trigger('click')
+    expect(ready.emitted('e2eeReset')).toHaveLength(1)
+    ready.unmount()
+
+    const waiting = mountPanel([], 'waiting')
+    await flushPromises()
+    expect(waiting.find('[data-testid="chat-room-e2ee-reset"]').exists()).toBe(false)
+    waiting.unmount()
+
+    const needsRecovery = mountPanel([], 'ready', undefined, { e2eeNeedsRecovery: true })
+    await flushPromises()
+    expect(needsRecovery.find('[data-testid="chat-room-e2ee-reset"]').exists()).toBe(false)
+    needsRecovery.unmount()
   })
 
   it('wiadomość z szyfrogramem bez odszyfrowanej treści jest oznaczona jako zablokowana', async () => {

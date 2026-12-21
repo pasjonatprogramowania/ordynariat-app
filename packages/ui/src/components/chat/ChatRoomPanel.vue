@@ -1143,6 +1143,16 @@ const toggleSystemDetails = (id: string) => {
               <QItemSection>{{ t('chat.pin.manage', 'Zarządzaj przypiętymi') }}</QItemSection>
             </QItem>
             <QItem
+              v-if="e2eeState === 'ready' && !e2eeNeedsRecovery"
+              clickable
+              style="min-height: 44px"
+              data-testid="chat-room-e2ee-reset"
+              @click="emit('e2eeReset')"
+            >
+              <QItemSection avatar><QIcon name="mdi-lock-reset" /></QItemSection>
+              <QItemSection>{{ t('chat.e2ee.resetMenu', 'Zresetuj kod szyfrowania') }}</QItemSection>
+            </QItem>
+            <QItem
               v-if="isStaff && room?.roomType !== 'direct'"
               clickable
               data-testid="chat-room-mention-groups"
