@@ -5,8 +5,10 @@
 // epik B-08 krok 6 dopuszcza połączenie.)
 //
 // UWAGA JSVM: deklaracje z poziomu pliku NIE są widoczne wewnątrz
-// callbacków hooków — WSZYSTKO (mailbox, helpery) definiujemy wewnątrz
-// każdego handlera. Nie przenosić na górę pliku.
+// callbacków hooków — helpery definiujemy wewnątrz każdego handlera.
+// Nie przenosić na górę pliku. Stan widoczny między żądaniami trzymamy
+// w $app.store() albo w bazie, nigdy w globalThis: każdy runtime z puli
+// JSVM ma własny globalThis (#655).
 console.log('HOOKLOAD onRecordRequestOTPRequest.pb.js')
 
 onRecordRequestOTPRequest((e) => {

@@ -44,8 +44,9 @@ test('równoległe żądania OTP: każdy kod jest widoczny w last-otp niezależn
   const emails = Array.from({ length: 24 }, (_, i) => `mailbox-${i}-${uid()}@example.com`)
   const otpIds = await Promise.all(emails.map(requestOtp))
 
-  // Wysyłka jest asynchroniczna; 10 s to z zapasem ponad lokalne 0,4–2,9 s.
-  const deadline = Date.now() + 10000
+  // Wysyłka jest asynchroniczna; okno jak w loginAs (30 s, #394) — pętla kończy się,
+  // gdy wszystko dotarło, więc zielony przebieg nie trwa dłużej.
+  const deadline = Date.now() + 30000
   const found = new Map()
   const sentTo = () => new Set(sink.messages.flatMap((m) => emails.filter((email) => m.includes(email))))
   const done = () => found.size === emails.length && sentTo().size === emails.length
