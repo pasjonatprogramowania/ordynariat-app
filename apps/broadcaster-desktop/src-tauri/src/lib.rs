@@ -590,6 +590,8 @@ pub struct BroadcastController {
     keyring_available: bool,
     audio_test: Arc<Mutex<AudioTestState>>,
     model_download: Arc<Mutex<ModelDownloadState>>,
+    /// Flaga pauzy tłumaczenia („Wycisz tłumaczenie (pieśń/cisza)”), współdzielona z potokiem.
+    translation_paused: Arc<AtomicBool>,
 }
 
 impl Default for BroadcastController {
@@ -607,6 +609,7 @@ impl Default for BroadcastController {
             keyring_available: false,
             audio_test: Arc::new(Mutex::new(AudioTestState::default())),
             model_download: Arc::new(Mutex::new(ModelDownloadState::default())),
+            translation_paused: Arc::new(AtomicBool::new(false)),
         }
     }
 }
@@ -861,6 +864,24 @@ impl BroadcastController {
             .mode = mode;
     }
 
+    /// Wstrzymuje albo wznawia tłumaczenie („Wycisz tłumaczenie (pieśń/cisza)”).
+    ///
+    /// Flaga jest współdzielona z potokiem, jeśli istnieje ([`Self::translation_pause_flag`]);
+    /// wyjście do słuchaczy pozostaje otwarte. Zatrzymanie transmisji zdejmuje pauzę.
+    pub fn set_translation_paused(&self, paused: bool) {
+        self.translation_paused.store(paused, Ordering::Relaxed);
+    }
+
+    /// Czy tłumaczenie jest wstrzymane.
+    pub fn translation_paused(&self) -> bool {
+        self.translation_paused.load(Ordering::Relaxed)
+    }
+
+    /// Współdzielona flaga pauzy do przekazania potokowi (`Pipeline::pause_flag`).
+    pub fn translation_pause_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.translation_paused)
+    }
+
     /// Podłącza kanał podglądu; wysyłka nigdy nie blokuje wątku audio.
     pub fn attach_preview_sender(&self, tx: std::sync::mpsc::SyncSender<BroadcastPreview>) {
         *self
@@ -1036,6 +1057,7 @@ impl BroadcastController {
                 .take(),
         );
         *self.state.lock().unwrap_or_else(|error| error.into_inner()) = BroadcastState::Stopped;
+        self.set_translation_paused(false);
         self.reset_preview();
         self.status()
     }
@@ -1260,6 +1282,12 @@ fn switch_distribution(
 }
 
 #[tauri::command]
+fn set_translation_paused(controller: tauri::State<BroadcastController>, paused: bool) -> bool {
+    controller.set_translation_paused(paused);
+    controller.translation_paused()
+}
+
+#[tauri::command]
 fn get_secret_store_info(controller: tauri::State<BroadcastController>) -> SecretStoreInfo {
     controller.secret_store_info()
 }
@@ -1430,6 +1458,7 @@ pub fn run() {
             start_broadcast,
             stop_broadcast,
             switch_distribution,
+            set_translation_paused,
             get_secret_store_info,
             switch_audio_device,
             start_audio_test,
@@ -2040,5 +2069,17 @@ mod tests {
         let dto: GpuStatusDto = status.into();
         assert!(!dto.reason.is_empty());
         assert_eq!(dto.available, dto.name.is_some());
+    }
+
+    #[test]
+    fn translation_pause_flag_is_shared_and_reset_on_stop() {
+        let controller = BroadcastController::new();
+        assert!(!controller.translation_paused());
+        let flag = controller.translation_pause_flag();
+        controller.set_translation_paused(true);
+        assert!(flag.load(Ordering::Relaxed));
+        assert!(controller.translation_paused());
+        controller.stop();
+        assert!(!controller.translation_paused());
     }
 }
