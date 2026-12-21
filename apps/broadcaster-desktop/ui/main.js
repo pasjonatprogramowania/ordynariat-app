@@ -3,6 +3,7 @@ const invoke = window.__TAURI__?.core?.invoke
 const form = document.querySelector('#settings')
 const status = document.querySelector('#status')
 const version = document.querySelector('#version')
+const toggleTheme = document.querySelector('#toggle-theme')
 const audioDevice = document.querySelector('#audio-device')
 const serverToken = document.querySelector('#server-token')
 const saveToken = document.querySelector('#save-token')
@@ -641,6 +642,18 @@ copyTunnel.addEventListener('click', async () => {
     setStatus('Nie udało się skopiować adresu.')
   }
 })
+
+// Motyw jak w aplikacji webowej: start i zapis wyboru w theme.js.
+function syncThemeButton() {
+  toggleTheme.setAttribute('aria-pressed', String(document.documentElement.dataset.theme === 'dark'))
+}
+
+toggleTheme.addEventListener('click', () => {
+  window.toggleBroadcasterTheme()
+  syncThemeButton()
+})
+
+syncThemeButton()
 
 enlargePairing.addEventListener('click', () => {
   if (pairingUrl.value) pairingDialog.showModal()
