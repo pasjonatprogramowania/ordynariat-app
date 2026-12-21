@@ -167,16 +167,10 @@ pub fn validate_server_url(value: &str) -> Result<String, String> {
     if trimmed.is_empty() {
         return Err("Podaj adres serwera nadawczego (https://…).".to_string());
     }
-    let address = IcecastAddress::parse(trimmed).map_err(|error| match error {
+    IcecastAddress::parse(trimmed).map_err(|error| match error {
         SinkError::Io(message) => message,
         other => other.to_string(),
     })?;
-    if !address.tls && !address.is_local() {
-        return Err(
-            "Adres serwera nadawczego musi zaczynać się od https:// (http:// tylko dla localhost)."
-                .to_string(),
-        );
-    }
     Ok(trimmed.trim_end_matches('/').to_string())
 }
 

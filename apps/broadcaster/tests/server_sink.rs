@@ -139,28 +139,53 @@ fn happy_path_streams_encoded_bytes_and_becomes_live() {
 }
 
 #[test]
-fn network_failures_retry_with_exponential_backoff() {
+fn first_connection_failure_is_reported_without_waiting() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap().to_string();
-    drop(listener); // nikt nie nasłuchuje - każde połączenie się nie udaje
+    drop(listener);
     let sleeper = RecordingSleeper::default();
     let mut sink = ServerSink::new(
-        config(&addr, 5),
+        config(&addr, 8),
         SecretString::new(TOKEN),
         FixedEncoder(b"x"),
     )
     .with_sleeper(sleeper.clone());
     assert!(matches!(sink.send(&[0.1]), Err(SinkError::Io(_))));
-    let delays: Vec<u64> = sleeper
-        .0
-        .lock()
-        .unwrap()
-        .iter()
-        .map(|delay| delay.as_secs())
-        .collect();
-    assert_eq!(delays, vec![1, 2, 4, 8, 16]);
-    assert_eq!(sink.reconnect_count(), 5);
     assert!(matches!(sink.state(), ServerState::Error(_)));
+    assert!(sleeper.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn network_failures_after_live_stream_retry_with_exponential_backoff() {
+    let seen = AtomicUsize::new(0);
+    let (addr, _) = fake_server(move |mut stream| {
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        read_headers(&mut reader);
+        // Pierwsze połączenie przyjęte i zerwane, kolejne zamykane bez odpowiedzi.
+        if seen.fetch_add(1, Ordering::AcqRel) == 0 {
+            stream.write_all(b"HTTP/1.1 200 OK\r\n\r\n").unwrap();
+        }
+    });
+    let sleeper = RecordingSleeper::default();
+    let mut sink = ServerSink::new(
+        config(&addr, 7),
+        SecretString::new(TOKEN),
+        FixedEncoder(b"x"),
+    )
+    .with_sleeper(sleeper.clone());
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let error = loop {
+        assert!(Instant::now() < deadline, "brak błędu po wyczerpaniu prób");
+        if let Err(error) = sink.send(&[0.1]) {
+            break error;
+        }
+        thread::sleep(Duration::from_millis(5));
+    };
+    assert!(matches!(error, SinkError::Io(_)), "{error:?}");
+    assert_eq!(
+        sleeper.0.lock().unwrap().as_slice(),
+        [1, 2, 4, 8, 16, 30, 30].map(Duration::from_secs)
+    );
 }
 
 #[test]

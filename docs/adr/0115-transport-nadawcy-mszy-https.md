@@ -102,10 +102,10 @@ Nowa witryna w `infra/caddy/Caddyfile` (bez `encode`, bez stron statusu, bez log
   `Ice-Name: Msza na zywo`, `Ice-Genre: voice|machine` (ADR-0107).
 - **Token** pochodzi z `SecretString` (magazyn sekretów systemu); nigdy do `Debug`/`Display`,
   logów, `settings.json` ani URL.
-- **Błędy i ponawianie** (`ServerSink`): `401` zawsze, a `403` przy pierwszym połączeniu →
-  `SinkError::Rejected` bez ponawiania, z czytelnym komunikatem (`SinkError::user_message()`: nieprawidłowy lub wygasły token nadawcy /
-  zajęty punkt transmisji). Po zerwaniu trwającej
-  transmisji `403` (Icecast trzyma stare źródło ok. 10 s) i `5xx` są ponawiane. Inne błędy sieci → ponowne połączenie z wykładniczym backoffem
+- **Błędy i ponawianie** (`ServerSink`): każdy błąd pierwszego połączenia (adres, certyfikat,
+  `401`, `403`, brak sieci) wraca od razu, z czytelnym komunikatem (`SinkError::user_message()`).
+  Po zerwaniu trwającej transmisji tylko `401` kończy od razu; `403` (Icecast trzyma stare źródło
+  ok. 10 s), `5xx` i błędy sieci → ponowne połączenie z wykładniczym backoffem
   **1 s, 2 s, 4 s, 8 s, 16 s, 30 s, 30 s…** (`backoff_delay`), maksymalnie `max_reconnects` prób;
   usypiacz jest wstrzykiwany (`Sleeper`, w testach bez prawdziwego czekania).
 - Publiczny interfejs zostaje: `Sink`, `IcecastTarget`, `IcecastClient::connect/write_chunk`,

@@ -7,7 +7,7 @@
 use native_tls::{Certificate, TlsConnector, TlsStream};
 use std::fmt;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{IpAddr, TcpStream};
+use std::net::{IpAddr, TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
 /// Błąd wyjścia.
@@ -160,6 +160,15 @@ impl IcecastAddress {
         if host.is_empty() {
             return Err(SinkError::Io("brak hosta w adresie serwera".into()));
         }
+        // Host trafia do nagłówka `Host`: tylko nazwa DNS albo adres IP.
+        let is_name = host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.'));
+        if !is_name && host.parse::<IpAddr>().is_err() {
+            return Err(SinkError::Io(
+                "adres serwera nadawczego ma mieć postać https://nazwa.domeny".into(),
+            ));
+        }
         let tls = match scheme.as_deref() {
             Some("https") => true,
             Some("http") | None => false,
@@ -287,21 +296,33 @@ pub fn base64(input: &[u8]) -> String {
     out
 }
 
+/// Łączy TCP z limitem czasu, próbując po kolei adresów hosta (np. `::1`, `127.0.0.1`).
+fn connect_tcp(address: &IcecastAddress, timeout: Duration) -> Result<TcpStream, SinkError> {
+    let mut last = SinkError::Io("host serwera nadawczego nie ma adresu IP".into());
+    for socket in (address.host.as_str(), address.port).to_socket_addrs()? {
+        match TcpStream::connect_timeout(&socket, timeout) {
+            Ok(stream) => return Ok(stream),
+            Err(error) => last = error.into(),
+        }
+    }
+    Err(last)
+}
+
 impl IcecastClient {
     /// Łączy się i uwierzytelnia źródło; zwraca [`SinkError::Rejected`] przy odmowie.
     pub fn connect(target: &IcecastTarget, timeout: Duration) -> Result<Self, SinkError> {
         Self::connect_with_root_certificate(target, timeout, None)
     }
 
-    /// Jak [`Self::connect`], ale z własnym certyfikatem root TLS (PEM) zamiast
-    /// systemowego magazynu zaufania — używane w testach z certyfikatem self-signed.
+    /// Jak [`Self::connect`], ale z własnym certyfikatem root TLS (PEM) dodanym
+    /// do systemowego magazynu zaufania — używane w testach z certyfikatem self-signed.
     pub fn connect_with_root_certificate(
         target: &IcecastTarget,
         timeout: Duration,
         root_certificate: Option<&[u8]>,
     ) -> Result<Self, SinkError> {
         let address = IcecastAddress::parse(&target.addr)?;
-        let tcp = TcpStream::connect((address.host.as_str(), address.port))?;
+        let tcp = connect_tcp(&address, timeout)?;
         tcp.set_nodelay(true)?;
         tcp.set_read_timeout(Some(timeout))?;
         tcp.set_write_timeout(Some(timeout))?;
@@ -446,6 +467,9 @@ mod tests {
             "https://",
             "ftp://example.org",
             "https://user:pass@example.org",
+            "https://:443",
+            "https://ingest example.org",
+            "https://a\r\nX-Evil: 1",
         ] {
             assert!(IcecastAddress::parse(value).is_err(), "{value:?}");
         }

@@ -329,7 +329,12 @@
     "scanInvalid": "To nie jest kod transmisji mszy. Zeskanuj kod QR z aplikacji nadawcy (adres HTTPS).",
     "paired": "Sparowano z nadajnikiem. Naciśnij „Słuchaj”.",
     "pairedServer": "Sparowano: źródło Serwer.",
-    "clearAddress": "Wyczyść"
+    "clearAddress": "Wyczyść",
+    "connectionReady": "Gotowe do połączenia",
+    "connectionConnecting": "Łączenie…",
+    "connected": "Połączono",
+    "connectionPaused": "Wstrzymano",
+    "connectionError": "Błąd połączenia"
   },
   "settings": {
     "title": "Ustawienia",

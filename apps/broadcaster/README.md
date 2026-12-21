@@ -18,7 +18,9 @@ Jest rdzeń w Rust z dwiema zależnościami (`ureq` do HTTPS, `sha2` do SHA-256)
 | `voice.rs`           | tryb głosu żywego tłumacza: porcje 200 ms, filtr górnoprzepustowy, bramka szumu, normalizacja, pauza i poziom                                       |
 | `wav.rs`             | odczyt i zapis WAV PCM16 mono                                                                                                                       |
 | `distribution.rs`    | wybór trybu dystrybucji (Serwer / Tunel); zmiana tylko przy zatrzymanej transmisji (ADR-0109)                                                       |
-| `tunnel.rs`          | wbudowany serwer HTTP MP3 na `127.0.0.1`: token sesji w ścieżce, limit słuchaczy, fan-out do klientów                                               |
+| `tunnel.rs`          | wbudowany serwer HTTP MP3 na `127.0.0.1`: token sesji w ścieżce, limit słuchaczy, nieblokujący fan-out per słuchacz, `HEAD`/`chunked`/CORS          |
+| `mp3_sidecar.rs`     | długowieczny enkoder MP3 (`ffmpeg`/`lame`) na czas sesji + token sesji tunelu z CSPRNG                                                              |
+| `pacer.rs`           | pacing trybu maszynowego: TTS w tempie 1× real-time i cisza keep-alive w przerwach                                                                  |
 | `cloudflared.rs`     | uruchomienie quick tunnel `cloudflared`, odczyt adresu HTTPS, timeout i zatrzymanie procesu potomnego                                               |
 
 ## Transport źródła (ADR-0115)
@@ -26,8 +28,10 @@ Jest rdzeń w Rust z dwiema zależnościami (`ureq` do HTTPS, `sha2` do SHA-256)
 Nadawca łączy się z `https://<host ingest>` (TLS przez `native-tls`) i wysyła strumieniowy
 `PUT` z `Content-Length` — bez `Expect: 100-continue` i bez `Transfer-Encoding: chunked`
 (Icecast 2.4.4 nie dekoduje chunked dla źródła). `http://` jest dozwolony tylko dla
-localhost (testy i dev). `401`/`403` nie jest ponawiane i ma czytelny komunikat
-(`SinkError::user_message`); inne błędy sieci ponawiamy z backoffem 1 s, 2 s, 4 s… maks. 30 s.
+localhost (testy i dev). Nieudane pierwsze
+połączenie od razu zwraca błąd z czytelnym komunikatem (`SinkError::user_message`). Po
+zerwaniu trwającej transmisji ponawiamy z backoffem 1 s, 2 s, 4 s… maks. 30 s, także przy
+`403` i `5xx`; tylko `401` kończy od razu.
 
 ## Silniki Google (ADR-0110)
 
@@ -66,7 +70,9 @@ Jak dodać plik modelu:
    `infra/scripts/sync-models-r2.mjs` (`wrangler r2 object put`), większe (wszystkie 4 pliki
    nadawcy) multipartem S3 API R2 (`rclone`). Do czasu wgrania do R2 źródłem jest `/models` serwera.
 
-Jeszcze nie ma (część E): przechwytywania `cpal`, enkodera MP3 jako sidecara (interfejs `Mp3Encoder`), silników lokalnych (CrispASR, `llama-server`, `tts-server` jako procesy pomocnicze) i chmurowych, podłączenia start/stop do okna Tauri 2 (`apps/broadcaster-desktop`).
+Jeszcze nie ma (część E): przechwytywania `cpal`, podłączenia enkodera MP3 do okna Tauri 2
+(`apps/broadcaster-desktop`), silników lokalnych (CrispASR, `llama-server`, `tts-server` jako
+procesy pomocnicze) i chmurowych.
 
 ## Tryb głosu żywego tłumacza
 

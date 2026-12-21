@@ -52,23 +52,34 @@ fn read_headers(stream: &mut impl Read) -> Vec<String> {
 /// Atrapa Icecasta po TLS: jedno połączenie, podany status odpowiedzi, zbieranie treści.
 ///
 /// Windows Schannel potrzebuje do serwera TLS konta klucza prywatnego; w środowisku
-/// testowym bez dostępu do magazynu kluczy (`os error 5`) test kończy się komunikatem
-/// zamiast fałszywego sukcesu. Na Linuksie (OpenSSL) i w normalnym profilu Windows działa.
+/// testowym bez dostępu do magazynu kluczy (`os error 5`) test jest pomijany z
+/// komunikatem. Na innych systemach (CI: Linux/OpenSSL) brak tożsamości to błąd testu.
 fn tls_icecast(status: &'static str) -> Option<(String, mpsc::Receiver<Received>)> {
+    tls_icecast_on("127.0.0.1", status)
+}
+
+/// Jak [`tls_icecast`], ale na wskazanym adresie pętli zwrotnej.
+fn tls_icecast_on(ip: &str, status: &'static str) -> Option<(String, mpsc::Receiver<Received>)> {
     let identity = match Identity::from_pkcs8(CERT, KEY) {
         Ok(identity) => identity,
         Err(error) => {
+            if !cfg!(windows) {
+                panic!("tożsamość TLS: {error}");
+            }
             eprintln!("POMINIĘTO test TLS: brak dostępu do magazynu kluczy: {error}");
             return None;
         }
     };
     let acceptor = TlsAcceptor::new(identity).expect("akceptor TLS");
-    let listener = TcpListener::bind("127.0.0.1:0").expect("port lokalny");
+    let listener = TcpListener::bind((ip, 0)).expect("port lokalny");
     let port = listener.local_addr().unwrap().port();
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         let (stream, _) = listener.accept().expect("połączenie");
-        let mut stream = acceptor.accept(stream).expect("handshake TLS");
+        // Klient odrzucający certyfikat przerywa handshake: wątek kończy się bez wyniku.
+        let Ok(mut stream) = acceptor.accept(stream) else {
+            return;
+        };
         let headers = read_headers(&mut stream);
         write!(stream, "HTTP/1.1 {status}\r\n\r\n").unwrap();
         stream.flush().unwrap();
@@ -82,7 +93,7 @@ fn tls_icecast(status: &'static str) -> Option<(String, mpsc::Receiver<Received>
         }
         let _ = tx.send((headers, body));
     });
-    Some((format!("https://127.0.0.1:{port}"), rx))
+    Some((format!("https://{ip}:{port}"), rx))
 }
 
 fn target(addr: &str) -> IcecastTarget {
@@ -154,4 +165,35 @@ fn tls_401_is_rejected_with_token_message() {
     .unwrap_err();
     assert_eq!(error, SinkError::Rejected(401));
     assert!(error.user_message().contains("token"), "{error}");
+}
+
+#[test]
+fn untrusted_certificate_is_rejected_before_the_token_is_sent() {
+    let Some((addr, rx)) = tls_icecast("200 OK") else {
+        return;
+    };
+    let Err(error) = IcecastClient::connect(&target(&addr), Duration::from_secs(5)) else {
+        panic!("certyfikat spoza magazynu zaufania");
+    };
+    assert!(error.to_string().contains("TLS"), "{error}");
+    assert!(rx.recv_timeout(Duration::from_secs(10)).is_err());
+}
+
+/// Certyfikat jest dla `localhost`/`127.0.0.1`; `127.0.0.2` to inny host.
+/// macOS nie ma domyślnie adresu `127.0.0.2`.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn certificate_for_another_host_is_rejected() {
+    let Some((addr, rx)) = tls_icecast_on("127.0.0.2", "200 OK") else {
+        return;
+    };
+    let Err(error) = IcecastClient::connect_with_root_certificate(
+        &target(&addr),
+        Duration::from_secs(5),
+        Some(CERT),
+    ) else {
+        panic!("certyfikat innego hosta");
+    };
+    assert!(error.to_string().contains("TLS"), "{error}");
+    assert!(rx.recv_timeout(Duration::from_secs(10)).is_err());
 }

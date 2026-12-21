@@ -368,17 +368,16 @@ impl<E: Mp3Encoder> Sink for ServerSink<E> {
         let mut retries = 0usize;
         loop {
             if self.client.is_none() {
-                // Zły token (401) kończy się od razu, tak samo każda odmowa przy pierwszym
-                // połączeniu. Po zerwaniu trwającej transmisji Icecast trzyma stare źródło
+                // Zły token (401) kończy się od razu, tak samo każdy błąd pierwszego
+                // połączenia (adres, certyfikat, odmowa): użytkownik ma go zobaczyć. Po zerwaniu trwającej transmisji Icecast trzyma stare źródło
                 // jeszcze ok. 10 s (403), a proxy może oddać 502 — wtedy ponawiamy.
                 match self.connect_once() {
                     Ok(()) => {}
-                    Err(error @ SinkError::Rejected(code)) if code == 401 || !self.was_live => {
-                        self.state = map_sink_error(&error);
-                        return Err(error);
-                    }
                     Err(error) => {
-                        if retries >= self.config.max_reconnects {
+                        if !self.was_live
+                            || error == SinkError::Rejected(401)
+                            || retries >= self.config.max_reconnects
+                        {
                             self.state = map_sink_error(&error);
                             return Err(error);
                         }

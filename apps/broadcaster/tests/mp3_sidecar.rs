@@ -1,6 +1,10 @@
-//! Testy integracyjne sidecar enkodera MP3 z serwerem tunelu i fan-outem.
+//! Testy integracyjne sidecar enkodera MP3 z serwerem tunelu i fan-outem (issue #668).
+//!
+//! Prawdziwego `ffmpeg` nie ma w CI: enkoder to skrypt atrapa, tak jak dotychczas.
 
-use broadcaster::mp3_sidecar::{EncoderKind, Mp3SidecarConfig, SidecarMp3Encoder};
+use broadcaster::mp3_sidecar::{
+    EncoderKind, Mp3SidecarConfig, SidecarMp3Encoder, generate_session_token,
+};
 use broadcaster::sink::{Sink, SinkError};
 use broadcaster::tunnel::{Mp3Encoder, TunnelServer, TunnelSink};
 use std::fs;
@@ -35,15 +39,18 @@ fn temp_script(name: &str, body: &str) -> PathBuf {
     }
 }
 
-#[cfg(windows)]
-const ENCODE_OK: &str = "echo FAKE-MP3-DATA";
-#[cfg(unix)]
 const ENCODE_OK: &str = "echo FAKE-MP3-DATA";
 
 #[cfg(windows)]
 const ENCODE_FAIL: &str = "echo boom 1>&2\r\nexit /b 2";
 #[cfg(unix)]
 const ENCODE_FAIL: &str = "echo boom >&2\nexit 2";
+
+/// Długowieczny proces: jeden znacznik startu, potem czeka (nie czyta stdin).
+#[cfg(windows)]
+const ENCODE_LOOP: &str = "echo STARTED\r\n:loop\r\nping -n 2 127.0.0.1 >nul\r\ngoto loop";
+#[cfg(unix)]
+const ENCODE_LOOP: &str = "echo STARTED\nwhile true; do sleep 0.2; done";
 
 #[cfg(windows)]
 const FAKE_MP3: &[u8] = b"FAKE-MP3-DATA\r\n";
@@ -71,6 +78,30 @@ fn read_headers(stream: &mut TcpStream) -> String {
     String::from_utf8(buf).expect("UTF-8")
 }
 
+/// Czyta jedną porcję `Transfer-Encoding: chunked`.
+fn read_chunk(stream: &mut TcpStream) -> Vec<u8> {
+    let mut line = Vec::new();
+    let mut byte = [0u8; 1];
+    loop {
+        let n = stream.read(&mut byte).expect("rozmiar porcji");
+        assert!(n > 0, "połączenie zamknięte przed porcją");
+        if byte[0] == b'\n' {
+            assert!(line.ends_with(b"\r"), "porcja bez CRLF");
+            line.pop();
+            break;
+        }
+        line.push(byte[0]);
+    }
+    let text = String::from_utf8(line).expect("hex UTF-8");
+    let size = usize::from_str_radix(text.trim(), 16).expect("rozmiar hex");
+    let mut data = vec![0u8; size];
+    stream.read_exact(&mut data).expect("dane porcji");
+    let mut crlf = [0u8; 2];
+    stream.read_exact(&mut crlf).expect("koniec porcji");
+    assert_eq!(&crlf, b"\r\n");
+    data
+}
+
 fn wait_listeners(server: &TunnelServer, expected: usize) {
     let deadline = Instant::now() + Duration::from_secs(3);
     while server.listener_count() < expected {
@@ -80,6 +111,13 @@ fn wait_listeners(server: &TunnelServer, expected: usize) {
         );
         thread::sleep(Duration::from_millis(5));
     }
+}
+
+fn count(haystack: &[u8], needle: &[u8]) -> usize {
+    haystack
+        .windows(needle.len())
+        .filter(|window| *window == needle)
+        .count()
 }
 
 #[test]
@@ -100,12 +138,8 @@ fn sidecar_encoder_with_tunnel_sink_fans_out_to_two_clients() {
     let mut sink = TunnelSink::new(server, SidecarMp3Encoder::new(config));
     sink.send(&[0.0, 0.5]).unwrap();
 
-    let mut buf_first = vec![0u8; FAKE_MP3.len()];
-    let mut buf_second = vec![0u8; FAKE_MP3.len()];
-    first.read_exact(&mut buf_first).unwrap();
-    second.read_exact(&mut buf_second).unwrap();
-    assert_eq!(buf_first, FAKE_MP3);
-    assert_eq!(buf_second, FAKE_MP3);
+    assert_eq!(read_chunk(&mut first), FAKE_MP3);
+    assert_eq!(read_chunk(&mut second), FAKE_MP3);
     assert_eq!(sink.server().listener_count(), 2);
 
     let mut wrong = request(addr, "/s/zly-token/stream.mp3");
@@ -137,4 +171,78 @@ fn nonzero_exit_returns_sink_io_error() {
         Err(SinkError::Io(message)) => assert!(message.contains("boom"), "{message}"),
         other => panic!("oczekiwano SinkError::Io, otrzymano {other:?}"),
     }
+}
+
+#[test]
+fn many_sends_share_one_encoder_process() {
+    let _lock = SCRIPT_LOCK.lock().unwrap();
+    let script = temp_script("loop", ENCODE_LOOP);
+    let config = Mp3SidecarConfig::new(script, EncoderKind::Ffmpeg);
+    let mut encoder = SidecarMp3Encoder::new(config);
+
+    let mut output = encoder.encode(&[0.1; 320]).unwrap();
+    assert!(count(&output, b"STARTED") >= 1, "pierwsza porcja z procesu");
+    // Drugi send trafia do tego samego procesu: brak nowego znacznika startu.
+    output.extend(encoder.encode(&[0.1; 320]).unwrap());
+    assert_eq!(count(&output, b"STARTED"), 1, "jeden proces na sesję");
+}
+
+#[test]
+fn steady_state_encode_does_not_wait_for_encoder_output() {
+    // Enkoder buforuje (ffmpeg oddaje MP3 porcjami): po rozgrzaniu sesji `encode`
+    // nie może czekać na wyjście, bo pacer wysyła porcje co ~100 ms w czasie rzeczywistym.
+    let _lock = SCRIPT_LOCK.lock().unwrap();
+    let script = temp_script("steady", ENCODE_LOOP);
+    let config = Mp3SidecarConfig::new(script, EncoderKind::Ffmpeg);
+    let mut encoder = SidecarMp3Encoder::new(config);
+    let first = encoder.encode(&[0.1; 1600]).unwrap();
+    assert!(
+        count(&first, b"STARTED") >= 1,
+        "sesja rozgrzana pierwszą porcją"
+    );
+
+    let started = Instant::now();
+    for _ in 0..5 {
+        encoder.encode(&[0.1; 1600]).unwrap();
+    }
+    assert!(
+        started.elapsed() < Duration::from_millis(500),
+        "5 porcji trwało {:?} — encode czeka na wyjście enkodera",
+        started.elapsed()
+    );
+}
+
+#[test]
+fn stop_and_drop_end_the_process_within_the_timeout() {
+    let _lock = SCRIPT_LOCK.lock().unwrap();
+    let script = temp_script("stop", ENCODE_LOOP);
+    let config = Mp3SidecarConfig::new(script, EncoderKind::Ffmpeg);
+    let mut encoder = SidecarMp3Encoder::new(config);
+    let _ = encoder.encode(&[0.0; 320]).unwrap();
+
+    let started = Instant::now();
+    encoder.stop();
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "stop trwał {:?}",
+        started.elapsed()
+    );
+    encoder.stop(); // drugi stop nic nie robi
+
+    let script = temp_script("drop", ENCODE_LOOP);
+    let config = Mp3SidecarConfig::new(script, EncoderKind::Ffmpeg);
+    let mut encoder = SidecarMp3Encoder::new(config);
+    let _ = encoder.encode(&[0.0; 320]).unwrap();
+    let started = Instant::now();
+    drop(encoder);
+    assert!(started.elapsed() < Duration::from_secs(5));
+}
+
+#[test]
+fn session_token_is_128_bits_and_varies() {
+    let first = generate_session_token();
+    let second = generate_session_token();
+    assert_eq!(first.len(), 32, "{first}");
+    assert!(first.chars().all(|c| c.is_ascii_hexdigit()), "{first}");
+    assert_ne!(first, second);
 }
