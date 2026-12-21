@@ -87,8 +87,8 @@ test.describe('menu szuflady - ukrywanie i kolejność (gość)', () => {
     await page.mouse.up()
 
     await openMenu(page)
-    // Przeciągnięte „Aktualności” lądują na trzecim miejscu, za „Dokumentami”.
-    await expect(drawer(page).locator('.q-item').nth(2)).toContainText('Aktualności')
+    // Przeciągnięte „Aktualności” lądują na drugim miejscu, za „Dokumentami”.
+    await expect(drawer(page).locator('.q-item').nth(1)).toContainText('Aktualności')
   })
 
   test('przywróć domyślne menu przywraca kolejność i widoczność', async ({ page }) => {
