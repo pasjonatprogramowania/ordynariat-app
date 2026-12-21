@@ -476,8 +476,8 @@ describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
   it('categories() współdzieli zapytanie równoległe i pobiera strony 2..N', async () => {
     const { calls } = installFetch((call) => {
       const page = Number(new URL(call.url).searchParams.get('page') ?? '1')
-      if (page === 1) return pageBody([{ category: 'B' }], 1, 500, 600)
-      return pageBody([{ category: 'A' }], 2, 500, 600)
+      if (page === 1) return pageBody([{ category: 'B' }], 1, 1000, 1200)
+      return pageBody([{ category: 'A' }], 2, 1000, 1200)
     })
     const repo = new SongsRepository(client())
 
@@ -488,6 +488,26 @@ describe('strony treści z wyszukiwaniem i pobraniem po slugu', () => {
       expect(r1.data).toEqual(['A', 'B'])
       expect(r2.data).toEqual(['A', 'B'])
     }
+    expect(calls).toHaveLength(2)
+    const p1Params = new URL(calls[0]?.url ?? '').searchParams
+    const p2Params = new URL(calls[1]?.url ?? '').searchParams
+    expect(p1Params.get('perPage')).toBe('1000')
+    expect(p1Params.get('skipTotal')).toBeNull()
+    expect(p2Params.get('perPage')).toBe('1000')
+    expect(p2Params.get('skipTotal')).toBe('1')
+  })
+
+  it('categories() i searchPage() nie ponawiają po 503 (retries: 0)', async () => {
+    const { calls } = installFetch(() => pbError(503, 'busy'))
+    const retryClient = createPocketBaseClient({ baseUrl: BASE, retries: 2 })
+    const prayers = new PrayersRepository(retryClient)
+
+    const catResult = await prayers.categoriesPublic()
+    expect(catResult.ok).toBe(false)
+    expect(calls).toHaveLength(1)
+
+    const searchResult = await prayers.pagePublic({ search: 'a'.repeat(500) })
+    expect(searchResult.ok).toBe(false)
     expect(calls).toHaveLength(2)
   })
 
