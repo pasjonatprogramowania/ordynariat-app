@@ -19,6 +19,19 @@ fn frames_samples(frames: &[Vec<f32>]) -> usize {
     frames.iter().map(Vec::len).sum()
 }
 
+/// Tyka pacerem co 50 ms przez `total` — tak jak pętla potoku w aplikacji.
+fn run_for(pacer: &mut Pacer, clock: &ManualClock, total: Duration) -> Vec<Vec<f32>> {
+    let step = Duration::from_millis(50);
+    let mut frames = Vec::new();
+    let mut elapsed = Duration::ZERO;
+    while elapsed < total {
+        clock.advance(step);
+        elapsed += step;
+        frames.extend(pacer.tick(clock.now()));
+    }
+    frames
+}
+
 #[test]
 fn idle_output_keeps_flowing_as_silence() {
     let clock = ManualClock::new();
@@ -26,8 +39,7 @@ fn idle_output_keeps_flowing_as_silence() {
     // Pierwsze tyknięcie tylko zakotwicza zegar.
     assert!(pacer.tick(clock.now()).is_empty());
 
-    clock.advance(Duration::from_secs(30));
-    let frames = pacer.tick(clock.now());
+    let frames = run_for(&mut pacer, &clock, Duration::from_secs(30));
     assert_eq!(frames.len(), 300, "30 s ciszy = 300 porcji po 100 ms");
     assert_eq!(
         pacer.silence_frames(),
@@ -47,8 +59,7 @@ fn tts_clip_is_released_over_real_time_not_at_once() {
     pacer.feed(&vec![0.5; RATE as usize * 6]);
     assert!(pacer.tick(clock.now()).is_empty(), "nic przed czasem");
 
-    clock.advance(Duration::from_secs(3));
-    let first = pacer.tick(clock.now());
+    let first = run_for(&mut pacer, &clock, Duration::from_secs(3));
     assert_eq!(
         frames_samples(&first),
         RATE as usize * 3,
@@ -56,13 +67,11 @@ fn tts_clip_is_released_over_real_time_not_at_once() {
     );
     assert!(first.iter().flatten().all(|sample| *sample == 0.5));
 
-    clock.advance(Duration::from_secs(3));
-    let rest = pacer.tick(clock.now());
+    let rest = run_for(&mut pacer, &clock, Duration::from_secs(3));
     assert_eq!(frames_samples(&rest), RATE as usize * 3);
     assert_eq!(pacer.pending_samples(), 0);
 
-    clock.advance(Duration::from_secs(1));
-    let silence = pacer.tick(clock.now());
+    let silence = run_for(&mut pacer, &clock, Duration::from_secs(1));
     assert!(!silence.is_empty());
     assert!(silence.iter().flatten().all(|sample| *sample == 0.0));
 }
@@ -75,11 +84,39 @@ fn tts_queue_is_bounded_and_keeps_newest_audio() {
     assert_eq!(pacer.pending_samples(), RATE as usize * 2);
     assert_eq!(pacer.dropped_samples(), RATE as u64);
 
-    let frames = pacer.tick(Duration::from_secs(2));
+    let clock = ManualClock::new();
+    assert!(pacer.tick(clock.now()).is_empty());
+    let frames = run_for(&mut pacer, &clock, Duration::from_secs(2));
     assert!(
         frames.iter().flatten().all(|sample| *sample == 0.2),
         "najstarsze próbki odpadły"
     );
+}
+
+#[test]
+fn stall_does_not_burst_backlog_and_counts_late_frames() {
+    // Przestój (np. wolny silnik online) nie może po powrocie wypuścić zaległych
+    // sekund naraz — to byłby burst, który #668 usuwa, i przepełnienie kanałów słuchaczy.
+    let clock = ManualClock::new();
+    let mut pacer = Pacer::new(RATE, FRAME_MS);
+    assert!(pacer.tick(clock.now()).is_empty());
+    pacer.feed(&vec![0.5; RATE as usize * 6]);
+
+    clock.advance(Duration::from_secs(5));
+    let burst = pacer.tick(clock.now());
+    assert!(
+        burst.len() <= 5,
+        "po 5 s przestoju najwyżej 5 porcji naraz, było {}",
+        burst.len()
+    );
+    assert_eq!(
+        pacer.late_frames(),
+        45,
+        "pominięte porcje zegara są liczone"
+    );
+
+    let next = run_for(&mut pacer, &clock, Duration::from_secs(1));
+    assert_eq!(next.len(), 10, "po przestoju dalej tempo 1x");
 }
 
 // --- integracja z potokiem ---
@@ -137,6 +174,19 @@ fn tone(seconds: f32, rms: f32) -> Vec<f32> {
 }
 
 /// Jedna wypowiedź: 1 s mowy + 0,7 s ciszy.
+/// Tyka potokiem co 50 ms przez `total`; zwraca liczbę wysłanych porcji.
+fn tick_for(p: &mut Pipeline<MemorySink>, clock: &ManualClock, total: Duration) -> usize {
+    let step = Duration::from_millis(50);
+    let mut sent = 0;
+    let mut elapsed = Duration::ZERO;
+    while elapsed < total {
+        clock.advance(step);
+        elapsed += step;
+        sent += p.tick();
+    }
+    sent
+}
+
 fn utterance() -> Vec<f32> {
     let mut v = tone(1.0, 0.08);
     v.extend(tone(0.7, 0.001));
@@ -149,8 +199,7 @@ fn pipeline_tick_sends_keep_alive_silence() {
     let mut p = pipeline(&clock);
     assert_eq!(p.tick(), 0, "pierwsze tyknięcie tylko zakotwicza pacer");
 
-    clock.advance(Duration::from_secs(30));
-    assert_eq!(p.tick(), 300);
+    assert_eq!(tick_for(&mut p, &clock, Duration::from_secs(30)), 300);
     assert_eq!(p.sink().chunks.len(), 300);
     assert!(
         p.sink()
@@ -175,8 +224,7 @@ fn pipeline_paces_tts_output_with_the_clock() {
         "TTS nie leci do wyjścia od razu w całości"
     );
 
-    clock.advance(Duration::from_secs(1));
-    p.tick();
+    tick_for(&mut p, &clock, Duration::from_secs(1));
     let sent: usize = p.sink().chunks.iter().map(Vec::len).sum();
     assert_eq!(sent, RATE as usize, "po 1 s zegara cały 1 s klipu");
     assert!(
@@ -187,8 +235,7 @@ fn pipeline_paces_tts_output_with_the_clock() {
             .all(|sample| *sample == 0.25)
     );
 
-    clock.advance(Duration::from_secs(1));
-    p.tick();
+    tick_for(&mut p, &clock, Duration::from_secs(1));
     assert!(
         p.sink().chunks[10..]
             .iter()
@@ -196,4 +243,29 @@ fn pipeline_paces_tts_output_with_the_clock() {
             .all(|sample| *sample == 0.0),
         "po klipie leci cisza keep-alive"
     );
+}
+
+#[test]
+fn pipeline_fills_engine_time_with_silence_before_new_clip() {
+    let clock = Arc::new(ManualClock::new());
+    let mut p = pipeline(&clock);
+    assert_eq!(p.tick(), 0);
+    p.push_audio(&utterance());
+    // Pętla nie tykała przez 300 ms (praca silników) — ten czas to cisza, nie TTS.
+    clock.advance(Duration::from_millis(300));
+    let step = p.process_next();
+    assert!(
+        matches!(step, broadcaster::pipeline::Step::Sent(_)),
+        "{step:?}"
+    );
+    assert!(!p.sink().chunks.is_empty(), "zaległe porcje wysłane");
+    assert!(
+        p.sink()
+            .chunks
+            .iter()
+            .flatten()
+            .all(|sample| *sample == 0.0),
+        "zaległy czas wypełnia cisza, klip TTS czeka na swoje tempo"
+    );
+    assert_eq!(p.tick(), 0, "klip nie leci przed czasem");
 }

@@ -332,9 +332,13 @@ impl<S: Sink> Pipeline<S> {
                 return Step::Skipped(error);
             }
         };
-        if let Some(pacer) = self.pacer.as_mut() {
-            pacer.feed(&audio);
+        if self.pacer.is_some() {
+            // Najpierw zaległe porcje zegara (cisza za czas pracy silników),
+            // dopiero potem nowy klip — inaczej przestój zjadłby początek TTS burstem.
             self.tick();
+            if let Some(pacer) = self.pacer.as_mut() {
+                pacer.feed(&audio);
+            }
         } else if let Err(error) = self.sink.send(&audio) {
             self.stats.sink_errors += 1;
             return Step::SinkFailed(error);
