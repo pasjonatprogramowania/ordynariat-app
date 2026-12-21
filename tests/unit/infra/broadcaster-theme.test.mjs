@@ -85,6 +85,24 @@ test('każdy token :root ma wartość w motywie ciemnym', () => {
   )
 })
 
+test('okno powiększonego kodu QR (biała karta) zostaje jasne w motywie ciemnym', () => {
+  const css = readFileSync(join(UI, 'style.css'), 'utf8')
+  const values = (selector) => {
+    const start = css.indexOf(`${selector} {`)
+    assert.notEqual(start, -1, selector)
+    const body = css.slice(start, css.indexOf('}', start))
+    return new Map(
+      [...body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((match) => [match[1], match[2].trim()]),
+    )
+  }
+  const light = values(':root')
+  const dialog = values('.pairing-dialog')
+  // Tekst, podpowiedź i przycisk „Zamknij” na białym tle muszą użyć jasnej palety.
+  for (const token of ['--text', '--muted', '--primary', '--on-primary', '--accent']) {
+    assert.equal(dialog.get(token), light.get(token), token)
+  }
+})
+
 test('theme.js ładuje się w <head> przed treścią, przełącznik ma stałą etykietę', () => {
   const html = readFileSync(join(UI, 'index.html'), 'utf8')
   const head = html.slice(0, html.indexOf('</head>'))

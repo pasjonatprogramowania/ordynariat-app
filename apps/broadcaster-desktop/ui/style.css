@@ -332,8 +332,14 @@ button:focus-visible {
   font-weight: 600;
 }
 
-/* Powiększony kod do skanowania z odległości: biała karta, maksymalny kontrast. */
+/* Powiększony kod do skanowania z odległości: biała karta, maksymalny kontrast.
+   Karta zostaje biała także w motywie ciemnym, więc treść bierze jasną paletę z :root. */
 .pairing-dialog {
+  --primary: #34474d;
+  --on-primary: #d9d8d2;
+  --accent: #34474d;
+  --text: #171a1b;
+  --muted: #4f5658;
   width: min(92vw, 640px);
   padding: 24px;
   border: 0;
