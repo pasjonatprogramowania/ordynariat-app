@@ -28,6 +28,9 @@ var memoryStore = {
   set: function (key, value) {
     memoryData.set(key, value)
   },
+  remove: function (key) {
+    memoryData.delete(key)
+  },
 }
 
 function parseStamps(raw) {
@@ -55,11 +58,19 @@ function prune(stamps, cutoff) {
 
 // Czyta klucz i od razu przycina wygasłe znaczniki (zapis z powrotem tylko gdy
 // wartość faktycznie się zmieniła) — osobny sweep nie jest potrzebny.
+// Gdy magazyn ma `setFunc`, nie zapisujemy: zwykły set mógłby nadpisać równoległą
+// aktualizację setFunc (lost update). Puste listy kasujemy z magazynu.
 function read(store, key, cutoff) {
   var raw = store.get(key)
   var stamps = prune(parseStamps(raw), cutoff)
+  if (typeof store.setFunc === 'function') return stamps
+  if (raw === null || raw === undefined) return stamps
+  if (stamps.length === 0) {
+    if (typeof store.remove === 'function') store.remove(key)
+    return stamps
+  }
   var next = JSON.stringify(stamps)
-  if (raw !== null && raw !== undefined && String(raw) !== next) store.set(key, next)
+  if (String(raw) !== next) store.set(key, next)
   return stamps
 }
 
@@ -103,10 +114,11 @@ function allowAnonymousRegistration(ip, email, now, store) {
     .toLowerCase()
   if (read(target, IP_PREFIX + ipKey, cutoff).length >= MAX_PER_IP) return false
   if (emailKey && read(target, EMAIL_PREFIX + emailKey, cutoff).length >= MAX_PER_EMAIL) return false
-  if (!checkAndRecord(target, IP_PREFIX + ipKey, nowMs, cutoff, MAX_PER_IP)) return false
+  // E-mail przed IP: żądanie odrzucone przez limit e-mail nie zużywa miejsca IP.
   if (emailKey && !checkAndRecord(target, EMAIL_PREFIX + emailKey, nowMs, cutoff, MAX_PER_EMAIL)) {
     return false
   }
+  if (!checkAndRecord(target, IP_PREFIX + ipKey, nowMs, cutoff, MAX_PER_IP)) return false
   return true
 }
 
