@@ -29,14 +29,14 @@ interface MapRoutesRepo {
   ) => Promise<Result<MapRoute>>
 }
 
+const model = defineModel<boolean>({ required: true })
 const props = defineProps<{
-  modelValue: boolean
   pilgrimageId: string
   points: MapRoutePointOption[]
   route?: MapRoute | null
   defaultSortOrder?: number
 }>()
-const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
+const emit = defineEmits<{ (e: 'saved'): void }>()
 
 const { t } = useI18n()
 
@@ -69,18 +69,17 @@ const resetFromRoute = (): void => {
   repoMissing.value = false
 }
 
-watch(
-  () => props.modelValue,
-  (open) => {
-    if (open) resetFromRoute()
-  },
-)
+watch(model, (open) => {
+  if (open) resetFromRoute()
+})
 
 /** Repo tras - do czasu dowiezienia B1 może go nie być (packages/api-client). */
 const routesRepo = (): MapRoutesRepo | null =>
   (adminRepos as unknown as { mapRoutes?: MapRoutesRepo }).mapRoutes ?? null
 
-const close = (): void => emit('update:modelValue', false)
+const close = (): void => {
+  model.value = false
+}
 
 const save = async (): Promise<void> => {
   const parsed = mapRouteFormSchema.safeParse({
@@ -135,7 +134,7 @@ const save = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-dialog :model-value="props.modelValue" persistent @update:model-value="close">
+  <q-dialog v-model="model" persistent>
     <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">{{ props.route ? t('mapRoutes.edit') : t('mapRoutes.create') }}</div>

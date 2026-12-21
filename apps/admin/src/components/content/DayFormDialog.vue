@@ -9,14 +9,14 @@ import { adminRepos } from '@/stores/adminSession'
 
 const { t } = useI18n()
 
+const model = defineModel<boolean>({ required: true })
 const props = defineProps<{
-  modelValue: boolean
   pilgrimageId: string
   day?: PlanDay | null
   /** Grupy nowego dnia, gdy panel jest filtrowany po grupie (ADR-0104). */
   defaultGroups?: string[]
 }>()
-const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
+const emit = defineEmits<{ (e: 'saved'): void }>()
 
 const form = ref({
   date: '',
@@ -52,16 +52,15 @@ const resetFromDay = (): void => {
 }
 
 // Otwarcie dialogu zawsze startuje ze świeżych danych edytowanego dnia.
-watch(
-  () => props.modelValue,
-  (open) => {
-    if (!open) return
-    resetFromDay()
-    void loadGroups()
-  },
-)
+watch(model, (open) => {
+  if (!open) return
+  resetFromDay()
+  void loadGroups()
+})
 
-const close = (): void => emit('update:modelValue', false)
+const close = (): void => {
+  model.value = false
+}
 
 const save = async (): Promise<void> => {
   const parsed = planDayFormSchema.safeParse({
@@ -103,7 +102,7 @@ const save = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-dialog :model-value="props.modelValue" persistent @update:model-value="close">
+  <q-dialog v-model="model" persistent>
     <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">{{ props.day ? t('plan.editDay') : t('plan.addDay') }}</div>

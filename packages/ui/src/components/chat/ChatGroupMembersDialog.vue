@@ -12,7 +12,6 @@ import { useChatText } from './useChatText.js'
 
 const props = withDefaults(
   defineProps<{
-    modelValue: boolean
     candidates?: ChatDirectoryEntry[]
     /** userId osób, które już są w grupie pokoju. */
     memberIds?: string[]
@@ -21,8 +20,9 @@ const props = withDefaults(
   { candidates: () => [], memberIds: () => [], saving: false },
 )
 
+const model = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void
   (e: 'save', userIds: string[]): void
 }>()
 
@@ -30,15 +30,12 @@ const { t } = useChatText()
 const search = ref('')
 const selected = ref<string[]>([])
 
-watch(
-  () => props.modelValue,
-  (open) => {
-    if (open) {
-      search.value = ''
-      selected.value = []
-    }
-  },
-)
+watch(model, (open) => {
+  if (open) {
+    search.value = ''
+    selected.value = []
+  }
+})
 
 const available = computed(() => {
   const members = new Set(props.memberIds)
@@ -56,7 +53,9 @@ const toggle = (userId: string, value: boolean): void => {
   selected.value = value ? [...selected.value, userId] : selected.value.filter((id) => id !== userId)
 }
 
-const close = (): void => emit('update:modelValue', false)
+const close = (): void => {
+  model.value = false
+}
 
 const save = (): void => {
   if (!selected.value.length) return
@@ -65,7 +64,7 @@ const save = (): void => {
 </script>
 
 <template>
-  <QDialog :model-value="modelValue" @update:model-value="(v) => emit('update:modelValue', Boolean(v))">
+  <QDialog v-model="model">
     <QCard class="chat-group-members-dialog" data-testid="chat-group-members-dialog">
       <QCardSection class="q-pb-xs">
         <div class="text-subtitle1 text-weight-bold">

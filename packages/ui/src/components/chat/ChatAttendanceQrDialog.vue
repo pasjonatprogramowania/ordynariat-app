@@ -7,8 +7,8 @@ import { QBtn, QDialog } from 'quasar'
 import qrcode from 'qrcode-generator'
 import { computed } from 'vue'
 
-const props = defineProps<{ modelValue: boolean; title: string; token: string }>()
-const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void }>()
+const props = defineProps<{ title: string; token: string }>()
+const model = defineModel<boolean>({ required: true })
 
 const qrValue = '.'
 
@@ -55,7 +55,7 @@ const print = (): void => {
 </script>
 
 <template>
-  <QDialog :model-value="modelValue" @update:model-value="(v) => emit('update:modelValue', v)">
+  <QDialog v-model="model">
     <div class="bg-white text-dark q-pa-md text-center" style="width: min(92vw, 360px); border-radius: 16px">
       <div class="text-subtitle1 text-weight-bold q-mb-sm">{{ title }}</div>
       <img
@@ -71,13 +71,7 @@ const print = (): void => {
         potwierdza obecność.
       </div>
       <div class="row justify-end q-gutter-x-sm q-mt-md">
-        <QBtn
-          flat
-          no-caps
-          label="Zamknij"
-          style="min-height: 44px"
-          @click="emit('update:modelValue', false)"
-        />
+        <QBtn flat no-caps label="Zamknij" style="min-height: 44px" @click="model = false" />
         <QBtn
           unelevated
           no-caps

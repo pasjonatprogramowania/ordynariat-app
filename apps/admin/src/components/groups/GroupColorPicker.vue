@@ -9,8 +9,7 @@ import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
 
-const props = defineProps<{ modelValue?: string }>()
-const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
+const model = defineModel<string>()
 
 /** Testid bez znaku # (selektory CSS/testowe nie lubią # w atrybucie). */
 const testIdFor = (color: string): string => `admin-group-color-${color.replace('#', '')}`
@@ -23,14 +22,14 @@ const testIdFor = (color: string): string => `admin-group-color-${color.replace(
       :key="color"
       type="button"
       class="group-color"
-      :class="{ 'group-color--active': props.modelValue === color }"
+      :class="{ 'group-color--active': model === color }"
       :style="{ backgroundColor: color }"
       :aria-label="`${t('groups.color')}: ${color}`"
-      :aria-pressed="props.modelValue === color"
+      :aria-pressed="model === color"
       :data-testid="testIdFor(color)"
-      @click="emit('update:modelValue', color)"
+      @click="model = color"
     >
-      <q-icon v-if="props.modelValue === color" name="mdi-check" color="white" size="20px" />
+      <q-icon v-if="model === color" name="mdi-check" color="white" size="20px" />
     </button>
   </div>
 </template>

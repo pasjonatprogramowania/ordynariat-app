@@ -24,7 +24,6 @@ import { computed, ref, watch } from 'vue'
 
 const props = withDefaults(
   defineProps<{
-    modelValue: boolean
     directoryItems?: ChatDirectoryEntry[]
     currentUserId?: string
     loading?: boolean
@@ -32,8 +31,9 @@ const props = withDefaults(
   { directoryItems: () => [], currentUserId: '', loading: false },
 )
 
+const model = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void
   (e: 'create', payload: { title: string; deadline: string; userIds: string[] }): void
 }>()
 
@@ -67,12 +67,9 @@ const reset = (): void => {
   selected.value = people.value.map((p) => p.userId)
 }
 
-watch(
-  () => props.modelValue,
-  (open) => {
-    if (open) reset()
-  },
-)
+watch(model, (open) => {
+  if (open) reset()
+})
 
 const openTimePicker = (): void => {
   draftTime.value = timeStr.value || defaultDeadline().time
@@ -124,7 +121,7 @@ const submit = (): void => {
 </script>
 
 <template>
-  <QDialog :model-value="modelValue" @update:model-value="(v) => emit('update:modelValue', v)">
+  <QDialog v-model="model">
     <QCard class="chat-attendance-dialog">
       <QCardSection class="q-pb-xs">
         <div class="text-subtitle1 text-weight-bold">Sprawdź obecność</div>
@@ -217,13 +214,7 @@ const submit = (): void => {
         </div>
       </QCardSection>
       <QCardActions align="right" class="q-gutter-sm">
-        <QBtn
-          flat
-          no-caps
-          label="Anuluj"
-          style="min-height: 44px"
-          @click="emit('update:modelValue', false)"
-        />
+        <QBtn flat no-caps label="Anuluj" style="min-height: 44px" @click="model = false" />
         <QBtn
           color="primary"
           unelevated

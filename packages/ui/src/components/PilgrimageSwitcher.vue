@@ -6,7 +6,6 @@
 import { QSelect } from 'quasar'
 
 defineProps<{
-  modelValue: string
   options: Array<{ label: string; value: string }>
   ariaLabel?: string
   disabled?: boolean
@@ -14,14 +13,12 @@ defineProps<{
   dark?: boolean
 }>()
 
-const emit = defineEmits<{
-  'update:modelValue': [value: string]
-}>()
+const model = defineModel<string>({ required: true })
 </script>
 
 <template>
   <QSelect
-    :model-value="modelValue"
+    :model-value="model"
     :options="options"
     :aria-label="ariaLabel"
     :disable="disabled"
@@ -29,6 +26,6 @@ const emit = defineEmits<{
     emit-value
     map-options
     outlined
-    @update:model-value="(value) => emit('update:modelValue', String(value))"
+    @update:model-value="(value) => (model = String(value))"
   />
 </template>

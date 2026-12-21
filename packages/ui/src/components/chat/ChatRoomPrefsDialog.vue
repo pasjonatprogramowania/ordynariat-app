@@ -20,7 +20,6 @@ const COLOR_LABELS: Record<ChatRoomColor, string> = {
 
 const props = withDefaults(
   defineProps<{
-    modelValue: boolean
     roomName: string
     initialFolder?: string
     initialColor?: ChatRoomColor | ''
@@ -29,32 +28,30 @@ const props = withDefaults(
   { initialFolder: '', initialColor: '', existingFolders: () => [] },
 )
 
+const model = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void
   (e: 'save', payload: { folder: string; color: ChatRoomColor | '' }): void
 }>()
 
 const folder = ref('')
 const color = ref<ChatRoomColor | ''>('')
 
-watch(
-  () => props.modelValue,
-  (open) => {
-    if (open) {
-      folder.value = props.initialFolder || ''
-      color.value = props.initialColor || ''
-    }
-  },
-)
+watch(model, (open) => {
+  if (open) {
+    folder.value = props.initialFolder || ''
+    color.value = props.initialColor || ''
+  }
+})
 
 const save = (): void => {
   emit('save', { folder: folder.value.trim().slice(0, 60), color: color.value })
-  emit('update:modelValue', false)
+  model.value = false
 }
 </script>
 
 <template>
-  <QDialog :model-value="modelValue" @update:model-value="(v) => emit('update:modelValue', Boolean(v))">
+  <QDialog v-model="model">
     <QCard style="width: min(94vw, 420px); border-radius: 16px" data-testid="chat-room-prefs-dialog">
       <QCardSection class="row items-center q-pb-xs">
         <div class="col" style="min-width: 0">
@@ -67,7 +64,7 @@ const save = (): void => {
           icon="mdi-close"
           aria-label="Zamknij"
           style="min-width: 44px; min-height: 44px"
-          @click="emit('update:modelValue', false)"
+          @click="model = false"
         />
       </QCardSection>
       <QSeparator />
@@ -136,7 +133,7 @@ const save = (): void => {
           label="Anuluj"
           data-testid="room-prefs-cancel"
           style="min-height: 44px"
-          @click="emit('update:modelValue', false)"
+          @click="model = false"
         />
         <QBtn
           color="primary"

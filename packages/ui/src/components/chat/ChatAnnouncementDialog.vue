@@ -6,7 +6,6 @@ import { useChatText } from './useChatText.js'
 
 const props = withDefaults(
   defineProps<{
-    modelValue: boolean
     mapPoints?: Array<{ id: string; name: string }>
     initialKind?: ChatPinKind
     initialMessageId?: string
@@ -22,8 +21,9 @@ const props = withDefaults(
   },
 )
 
+const model = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void
   (
     e: 'submit',
     payload: {
@@ -66,27 +66,24 @@ const toLocalDatetimeInput = (iso?: string): string => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-watch(
-  () => props.modelValue,
-  (open) => {
-    if (!open) return
-    if (props.editPin) {
-      kind.value = props.editPin.kind
-      title.value = props.editPin.title || ''
-      body.value = props.editPin.body || ''
-      expiresPreset.value = props.editPin.expiresAt ? '7d' : 'never'
-      eventAt.value = toLocalDatetimeInput(props.editPin.eventAt)
-      mapPoint.value = props.editPin.mapPoint || ''
-      return
-    }
-    kind.value = props.initialKind
-    title.value = ''
-    body.value = props.initialBody || ''
-    expiresPreset.value = '7d'
-    eventAt.value = ''
-    mapPoint.value = ''
-  },
-)
+watch(model, (open) => {
+  if (!open) return
+  if (props.editPin) {
+    kind.value = props.editPin.kind
+    title.value = props.editPin.title || ''
+    body.value = props.editPin.body || ''
+    expiresPreset.value = props.editPin.expiresAt ? '7d' : 'never'
+    eventAt.value = toLocalDatetimeInput(props.editPin.eventAt)
+    mapPoint.value = props.editPin.mapPoint || ''
+    return
+  }
+  kind.value = props.initialKind
+  title.value = ''
+  body.value = props.initialBody || ''
+  expiresPreset.value = '7d'
+  eventAt.value = ''
+  mapPoint.value = ''
+})
 
 const kindOptions: Array<{ value: ChatPinKind; label: string }> = [
   { value: 'announcement', label: t('chat.pin.kindAnnouncement', 'Ogłoszenie') },
@@ -132,12 +129,12 @@ const submit = () => {
       message: props.initialMessageId || undefined,
     })
   }
-  emit('update:modelValue', false)
+  model.value = false
 }
 </script>
 
 <template>
-  <QDialog :model-value="modelValue" @update:model-value="(v) => emit('update:modelValue', Boolean(v))">
+  <QDialog v-model="model">
     <QCard style="min-width: 320px; max-width: 94vw; width: 440px; border-radius: 16px">
       <QCardSection class="text-subtitle1 text-weight-bold q-pb-xs">
         {{
@@ -225,7 +222,7 @@ const submit = () => {
           no-caps
           :label="t('common.cancel', 'Anuluj')"
           style="min-height: 44px"
-          @click="emit('update:modelValue', false)"
+          @click="model = false"
         />
         <QBtn
           color="primary"

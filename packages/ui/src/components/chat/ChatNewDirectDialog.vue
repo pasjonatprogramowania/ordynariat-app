@@ -20,7 +20,6 @@ import { useChatText } from './useChatText.js'
 
 const props = withDefaults(
   defineProps<{
-    modelValue: boolean
     items: ChatDirectoryEntry[]
     currentUserId: string
     loading?: boolean
@@ -28,8 +27,9 @@ const props = withDefaults(
   { loading: false },
 )
 
+const model = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void
   (e: 'select', userId: string): void
 }>()
 
@@ -48,12 +48,12 @@ const filtered = computed(() => {
 
 const pick = (userId: string) => {
   emit('select', userId)
-  emit('update:modelValue', false)
+  model.value = false
 }
 </script>
 
 <template>
-  <QDialog :model-value="modelValue" @update:model-value="(v) => emit('update:modelValue', Boolean(v))">
+  <QDialog v-model="model">
     <QCard style="min-width: 320px; max-width: 94vw; width: 420px; border-radius: 16px">
       <QCardSection class="row items-center q-pb-xs">
         <div class="text-subtitle1 text-weight-bold col">
@@ -65,7 +65,7 @@ const pick = (userId: string) => {
           icon="mdi-close"
           :aria-label="t('common.close', 'Zamknij')"
           style="min-width: 44px; min-height: 44px"
-          @click="emit('update:modelValue', false)"
+          @click="model = false"
         />
       </QCardSection>
 
@@ -124,7 +124,7 @@ const pick = (userId: string) => {
       </QCardSection>
 
       <QCardActions align="right">
-        <QBtn flat no-caps :label="t('common.cancel', 'Anuluj')" @click="emit('update:modelValue', false)" />
+        <QBtn flat no-caps :label="t('common.cancel', 'Anuluj')" @click="model = false" />
       </QCardActions>
     </QCard>
   </QDialog>
