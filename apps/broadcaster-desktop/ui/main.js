@@ -13,7 +13,15 @@ const toggleBroadcast = document.querySelector('#toggle-broadcast')
 const tunnelBox = document.querySelector('#tunnel-box')
 const tunnelUrl = document.querySelector('#tunnel-url')
 const copyTunnel = document.querySelector('#copy-tunnel')
-const tunnelQr = document.querySelector('#tunnel-qr')
+const appUrl = document.querySelector('#app-url')
+const pairingQr = document.querySelector('#pairing-qr')
+const pairingQrLarge = document.querySelector('#pairing-qr-large')
+const pairingHint = document.querySelector('#pairing-hint')
+const pairingUrl = document.querySelector('#pairing-url')
+const pairingDialog = document.querySelector('#pairing-dialog')
+const enlargePairing = document.querySelector('#enlarge-pairing')
+const copyPairing = document.querySelector('#copy-pairing')
+const refreshPairingButton = document.querySelector('#refresh-pairing')
 const previewMachine = document.querySelector('#preview-machine')
 const previewVoice = document.querySelector('#preview-voice')
 const previewSource = document.querySelector('#preview-source')
@@ -80,10 +88,55 @@ function currentDistribution() {
   return form.querySelector('input[name="distribution"]:checked')?.value ?? 'server'
 }
 
-function renderQr(svg) {
+function renderQr(target, svg) {
   const doc = new DOMParser().parseFromString(svg, 'image/svg+xml')
   if (doc.documentElement.nodeName !== 'svg') return
-  tunnelQr.replaceChildren(doc.documentElement)
+  target.replaceChildren(doc.documentElement)
+}
+
+function pairingHintText(pairing) {
+  const tunnel = currentDistribution() === 'tunnel'
+  const app = appUrl.value.trim()
+  if (app && !app.startsWith('https://')) {
+    return 'Adres aplikacji pielgrzyma musi zaczynać się od https:// — bez niego kod nie otworzy strony „Msza na żywo”.'
+  }
+  if (!pairing.url) {
+    return tunnel
+      ? 'Kod pojawi się po rozpoczęciu transmisji w trybie Tunel.'
+      : 'Wpisz adres aplikacji pielgrzyma (https://…), aby wygenerować kod trybu Serwer.'
+  }
+  if (tunnel && !pairing.url.includes('/msza?')) {
+    return 'Kod zawiera sam adres strumienia — zeskanuje go aplikacja. Wpisz adres aplikacji pielgrzyma, aby działał też aparat telefonu.'
+  }
+  return 'Pielgrzym skanuje kod w aplikacji („Skanuj kod QR”) albo aparatem telefonu.'
+}
+
+// Kod parowania (ADR-0114): link /msza?adres=… (Tunel) albo /msza?zrodlo=serwer (Serwer).
+function applyPairing(pairing) {
+  const ready = Boolean(pairing.url && pairing.qr_svg)
+  pairingUrl.value = pairing.url ?? ''
+  if (ready) {
+    renderQr(pairingQr, pairing.qr_svg)
+    renderQr(pairingQrLarge, pairing.qr_svg)
+  } else {
+    pairingQr.replaceChildren()
+    pairingQrLarge.replaceChildren()
+    if (pairingDialog.open) pairingDialog.close()
+  }
+  enlargePairing.disabled = !ready
+  copyPairing.disabled = !ready
+  pairingHint.textContent = pairingHintText(pairing)
+}
+
+async function refreshPairing() {
+  if (!invoke) return
+  try {
+    applyPairing(
+      await invoke('get_pairing', { mode: currentDistribution(), appUrl: appUrl.value.trim() || null }),
+    )
+  } catch (error) {
+    setStatus(String(error))
+  }
 }
 
 function currentTranslation() {
@@ -153,14 +206,13 @@ function applyStatus(result) {
   if (result.tunnel_url) {
     tunnelBox.hidden = false
     tunnelUrl.value = result.tunnel_url
-    if (result.tunnel_qr_svg) renderQr(result.tunnel_qr_svg)
   } else {
     tunnelBox.hidden = true
     tunnelUrl.value = ''
-    tunnelQr.replaceChildren()
   }
 
   if (result.error) setStatus(result.error)
+  refreshPairing()
 }
 
 async function saveSettings() {
@@ -172,6 +224,7 @@ async function saveSettings() {
     distribution: data.get('distribution') ?? 'server',
     selected_device_id: audioDevice.disabled ? null : audioDevice.value || null,
     online_provider: onlineProvider.value || 'soniox',
+    app_url: appUrl.value.trim() || null,
   }
   try {
     await invoke('save_settings', { settings })
@@ -198,11 +251,13 @@ async function loadSettings() {
   }
   try {
     currentSettings = await invoke('load_settings')
-    for (const [key, value] of Object.entries(currentSettings)) {
-      const input = form.querySelector(`input[name="${key}"][value="${value}"]`)
+    // Tylko pola radio: wartości tekstowe (np. app_url) nie mogą trafić do selektora CSS.
+    for (const key of ['audio_source', 'translation', 'distribution']) {
+      const input = form.querySelector(`input[name="${key}"][value="${currentSettings[key]}"]`)
       if (input) input.checked = true
     }
     if (currentSettings.online_provider) onlineProvider.value = currentSettings.online_provider
+    appUrl.value = currentSettings.app_url ?? ''
     previousDistribution = currentDistribution()
     syncTranslationSections()
     setStatus('Ustawienia zapisane na tym komputerze.')
@@ -426,6 +481,7 @@ form.addEventListener('change', async (event) => {
   }
   previousDistribution = currentDistribution()
   await saveSettings()
+  if (event.target.name === 'distribution' || event.target.name === 'app_url') await refreshPairing()
 })
 
 audioDevice.addEventListener('change', async () => {
@@ -585,6 +641,22 @@ copyTunnel.addEventListener('click', async () => {
     setStatus('Nie udało się skopiować adresu.')
   }
 })
+
+enlargePairing.addEventListener('click', () => {
+  if (pairingUrl.value) pairingDialog.showModal()
+})
+
+copyPairing.addEventListener('click', async () => {
+  if (!pairingUrl.value) return
+  try {
+    await navigator.clipboard.writeText(pairingUrl.value)
+    setStatus('Skopiowano link parowania.')
+  } catch {
+    setStatus('Nie udało się skopiować linku.')
+  }
+})
+
+refreshPairingButton.addEventListener('click', () => refreshPairing())
 
 if (invoke) {
   invoke('version')

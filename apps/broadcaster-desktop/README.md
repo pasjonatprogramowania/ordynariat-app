@@ -6,6 +6,7 @@ Okno Tauri 2 do ustawiania transmisji tłumaczenia mszy (ADR-0109, część E za
 
 - okno z ustawieniami: źródło dźwięku (mikrofon / USB / jack), tłumaczenie (głos tłumacza / maszynowe lokalne / maszynowe online), dystrybucja (serwer / tunel Cloudflare),
 - ustawienia zapisywane w katalogu konfiguracji systemu (`settings.json`), walidowane enumami w Rust,
+- kod QR parowania odbiornika (ADR-0114, #652): po wpisaniu „Adresu aplikacji pielgrzyma” (`app_url`, tylko `https://`) kod prowadzi do `<app_url>/msza?adres=<adres tunelu>` w trybie Tunel albo `<app_url>/msza?zrodlo=serwer` w trybie Serwer; bez `app_url` tryb Tunel koduje sam adres strumienia, a tryb Serwer nie ma kodu. Kod można powiększyć (skanowanie z odległości), skopiować link i odświeżyć (polecenie Tauri `get_pairing`),
 - instalatory dla Windows, Linux i macOS budowane po każdym merge do `master` (workflow `broadcaster-desktop-release.yml`, macOS bez podpisu).
 
 Potok (przechwytywanie dźwięku, silniki, strumień) jest w budowie — kolejne issues części E.

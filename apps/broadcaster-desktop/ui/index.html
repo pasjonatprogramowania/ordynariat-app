@@ -211,9 +211,24 @@
             <input type="radio" name="distribution" value="tunnel" />
             <span>
               <strong>Tunel Cloudflare</strong>
-              <small>Własny adres HTTPS z tego komputera; pielgrzym wpisuje go w aplikacji.</small>
+              <small
+                >Własny adres HTTPS z tego komputera; pielgrzym skanuje kod QR albo wpisuje adres w
+                aplikacji.</small
+              >
             </span>
           </label>
+          <label class="field" for="app-url">
+            <span>Adres aplikacji pielgrzyma (do kodu QR)</span>
+            <input
+              id="app-url"
+              name="app_url"
+              type="url"
+              inputmode="url"
+              autocomplete="off"
+              placeholder="https://…"
+            />
+          </label>
+          <p class="hint field-hint">Z tym adresem aparat telefonu otworzy od razu stronę „Msza na żywo”.</p>
         </fieldset>
 
         <fieldset>
@@ -245,7 +260,21 @@
           <div class="actions">
             <button id="copy-tunnel" type="button" class="secondary">Kopiuj adres</button>
           </div>
-          <div id="tunnel-qr" class="qr" aria-label="Kod QR adresu tunelu"></div>
+        </section>
+
+        <section id="pairing-box" class="tunnel" aria-labelledby="pairing-title">
+          <h2 id="pairing-title">Kod QR dla pielgrzymów</h2>
+          <div id="pairing-qr" class="qr" role="img" aria-label="Kod QR parowania odbiornika"></div>
+          <p id="pairing-hint" class="hint" aria-live="polite"></p>
+          <label class="field" for="pairing-url">
+            <span>Link parowania</span>
+            <input id="pairing-url" type="text" readonly />
+          </label>
+          <div class="actions">
+            <button id="enlarge-pairing" type="button" disabled>Powiększ kod</button>
+            <button id="copy-pairing" type="button" class="secondary" disabled>Kopiuj link</button>
+            <button id="refresh-pairing" type="button" class="secondary">Odśwież kod</button>
+          </div>
         </section>
 
         <section id="preview-box" class="preview" aria-labelledby="preview-title">
@@ -286,6 +315,20 @@
           </div>
         </section>
       </section>
+
+      <dialog id="pairing-dialog" class="pairing-dialog" aria-labelledby="pairing-dialog-title">
+        <h2 id="pairing-dialog-title">Zeskanuj telefonem</h2>
+        <div
+          id="pairing-qr-large"
+          class="qr qr-large"
+          role="img"
+          aria-label="Powiększony kod QR parowania"
+        ></div>
+        <p class="hint">W aplikacji: „Msza na żywo” → „Skanuj kod QR”. Działa też zwykły aparat telefonu.</p>
+        <form method="dialog">
+          <button type="submit">Zamknij</button>
+        </form>
+      </dialog>
 
       <footer>
         <p id="status" role="status" aria-live="polite">Wczytywanie ustawień…</p>

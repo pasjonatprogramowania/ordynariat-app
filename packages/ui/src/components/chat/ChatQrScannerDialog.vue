@@ -8,6 +8,8 @@ import { QBtn, QDialog, QIcon, useFilePicker } from 'quasar'
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
 const model = defineModel<boolean>({ required: true })
+/** Podpowiedź przy włączonej kamerze; domyślnie o potwierdzeniu obecności. */
+const props = defineProps<{ hint?: string }>()
 const emit = defineEmits<{
   (e: 'scanned', value: string): void
 }>()
@@ -206,7 +208,8 @@ onBeforeUnmount(stop)
       <div v-else class="text-body2 q-mt-sm">
         {{
           live
-            ? 'Skieruj kamerę na kod QR (z symbolem „.” w autobusie), aby potwierdzić obecność.'
+            ? (props.hint ??
+              'Skieruj kamerę na kod QR (z symbolem „.” w autobusie), aby potwierdzić obecność.')
             : 'Zdjęcie kodu zrobi wbudowany aparat telefonu.'
         }}
       </div>
