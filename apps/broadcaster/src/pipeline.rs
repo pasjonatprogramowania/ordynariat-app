@@ -5,6 +5,7 @@
 
 use crate::chunking::{FRAME_SAMPLES, Vad};
 use crate::clock::{Clock, SystemClock};
+use crate::pacer::Pacer;
 use crate::preprocess::Preprocessor;
 use crate::queue::DropOldestQueue;
 use crate::session::{AlreadyLive, BroadcastGuard, BroadcastSlot};
@@ -152,6 +153,7 @@ pub struct Pipeline<S: Sink> {
     clock: Box<dyn Clock>,
     preprocessor: Option<Box<dyn Preprocessor + Send>>,
     paused: Arc<AtomicBool>,
+    pacer: Option<Pacer>,
 }
 
 impl<S: Sink> Pipeline<S> {
@@ -175,6 +177,7 @@ impl<S: Sink> Pipeline<S> {
             clock: Box::new(SystemClock::new()),
             preprocessor: None,
             paused: Arc::new(AtomicBool::new(false)),
+            pacer: None,
         }
     }
 
@@ -217,6 +220,30 @@ impl<S: Sink> Pipeline<S> {
     pub fn with_pause_flag(mut self, flag: Arc<AtomicBool>) -> Self {
         self.paused = flag;
         self
+    }
+
+    /// Włącza pacing wyjścia i ciszę keep-alive (tryb maszynowy). Domyślnie brak.
+    pub fn with_pacer(mut self, pacer: Pacer) -> Self {
+        self.pacer = Some(pacer);
+        self
+    }
+
+    /// Wypuszcza porcje wyjścia należne do bieżącego czasu zegara: bufor TTS
+    /// w tempie 1× real-time, a gdy go brak — ciszę keep-alive.
+    ///
+    /// Zwraca liczbę wysłanych porcji; bez pacera nic nie robi.
+    pub fn tick(&mut self) -> usize {
+        let frames = match self.pacer.as_mut() {
+            Some(pacer) => pacer.tick(self.clock.now()),
+            None => return 0,
+        };
+        let count = frames.len();
+        for frame in frames {
+            if self.sink.send(&frame).is_err() {
+                self.stats.sink_errors += 1;
+            }
+        }
+        count
     }
 
     /// Przyjmuje dowolnie długi fragment wejścia (16 kHz mono) i tnie go na ramki VAD.
@@ -333,7 +360,14 @@ impl<S: Sink> Pipeline<S> {
                 return Step::Skipped(error);
             }
         };
-        if let Err(error) = self.sink.send(&audio) {
+        if self.pacer.is_some() {
+            // Najpierw zaległe porcje zegara (cisza za czas pracy silników),
+            // dopiero potem nowy klip — inaczej przestój zjadłby początek TTS burstem.
+            self.tick();
+            if let Some(pacer) = self.pacer.as_mut() {
+                pacer.feed(&audio);
+            }
+        } else if let Err(error) = self.sink.send(&audio) {
             self.stats.sink_errors += 1;
             return Step::SinkFailed(error);
         }

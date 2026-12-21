@@ -22,6 +22,8 @@ vi.mock('@/stores/session', () => ({
 }))
 
 const play = vi.fn<() => Promise<void>>()
+/** Każdy test może zamontować kilka Pinii - wszystkie odtwarzacze zdejmują listenery `document`. */
+const mountedStores: Array<ReturnType<typeof useLiveMassStore>> = []
 const pause = vi.fn()
 
 async function mountView(path = '/msza') {
@@ -44,7 +46,9 @@ async function mountView(path = '/msza') {
     attachTo: document.body,
   })
   await flushPromises()
-  return { wrapper, router, store: useLiveMassStore() }
+  const store = useLiveMassStore()
+  mountedStores.push(store)
+  return { wrapper, router, store }
 }
 
 const audio = (): HTMLAudioElement =>
@@ -67,11 +71,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  try {
-    useLiveMassStore().dispose()
-  } catch {
-    // brak aktywnej Pinii w danym teście
-  }
+  for (const store of mountedStores.splice(0)) store.dispose()
   vi.useRealTimers()
   vi.restoreAllMocks()
   document.body.innerHTML = ''
@@ -410,6 +410,94 @@ describe('LiveMassView - odbiornik transmisji (ADR-0105)', () => {
     await flushPromises()
     expect(store.keepAwake).toBe(true)
     expect(toggle.attributes('aria-checked')).toBe('true')
+    wrapper.unmount()
+  })
+})
+
+describe('LiveMassView - status przy źródle Adres / Tunel (#664)', () => {
+  const STREAM = 'https://tunel.example.org/s/tok/stream.mp3'
+  const OFFLINE_HINT = 'Transmisja jeszcze się nie zaczęła'
+  const connection = (wrapper: Awaited<ReturnType<typeof mountView>>['wrapper']) =>
+    wrapper.get('[data-testid="live-mass-connection"]')
+
+  beforeEach(() => {
+    harness.repos.liveMass.status.mockResolvedValue(ok({ live: false, mode: 'machine' }))
+  })
+
+  it('Serwer: chip Icecasta „Brak transmisji” i podpowiedź bez zmian, bez chipu połączenia', async () => {
+    const { wrapper } = await mountView()
+    expect(wrapper.get('[data-testid="live-mass-status"]').text()).toContain('Brak transmisji')
+    expect(wrapper.text()).toContain(OFFLINE_HINT)
+    expect(wrapper.find('[data-testid="live-mass-connection"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('Adres: zamiast „Brak transmisji” pokazuje stan połączenia odtwarzacza', async () => {
+    const { wrapper } = await mountView()
+    await wrapper.get('[data-testid="live-mass-source-address"]').trigger('click')
+    await wrapper.get('[data-testid="live-mass-address"] input').setValue(STREAM)
+    expect(wrapper.find('[data-testid="live-mass-status"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Brak transmisji')
+    expect(wrapper.text()).not.toContain(OFFLINE_HINT)
+    expect(connection(wrapper).text()).toContain('Gotowe do połączenia')
+    expect(connection(wrapper).attributes('aria-live')).toBe('polite')
+
+    await wrapper.get('[data-testid="live-mass-listen"]').trigger('click')
+    await flushPromises()
+    expect(connection(wrapper).text()).toContain('Łączenie')
+    audio().dispatchEvent(new Event('playing'))
+    await flushPromises()
+    expect(connection(wrapper).text()).toContain('Połączono')
+    wrapper.unmount()
+  })
+
+  it('Adres: błąd odtwarzania pokazuje „Błąd połączenia”', async () => {
+    play.mockRejectedValue(new Error('network'))
+    const { wrapper } = await mountView()
+    await wrapper.get('[data-testid="live-mass-source-address"]').trigger('click')
+    await wrapper.get('[data-testid="live-mass-address"] input').setValue(STREAM)
+    await wrapper.get('[data-testid="live-mass-listen"]').trigger('click')
+    await flushPromises()
+    expect(connection(wrapper).text()).toContain('Błąd połączenia')
+    wrapper.unmount()
+  })
+
+  it('Adres po zeskanowaniu kodu QR: brak serwerowego „Brak transmisji”', async () => {
+    const { wrapper } = await mountView()
+    wrapper.findComponent({ name: 'ChatQrScannerDialog' }).vm.$emit('scanned', STREAM)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="live-mass-status"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain(OFFLINE_HINT)
+    expect(connection(wrapper).text()).toContain('Gotowe do połączenia')
+    wrapper.unmount()
+  })
+
+  it('wejście z linku ?adres=… nie odpytuje statusu Icecasta', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const { wrapper } = await mountView(`/msza?adres=${encodeURIComponent(STREAM)}`)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(harness.repos.liveMass.status).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('Adres zatrzymuje polling statusu (także po powrocie karty), Serwer go wznawia', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const { wrapper } = await mountView()
+    expect(harness.repos.liveMass.status).toHaveBeenCalledTimes(1)
+
+    await wrapper.get('[data-testid="live-mass-source-address"]').trigger('click')
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(30_000)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(harness.repos.liveMass.status).toHaveBeenCalledTimes(1)
+
+    await wrapper.get('[data-testid="live-mass-source-server"]').trigger('click')
+    await flushPromises()
+    expect(harness.repos.liveMass.status).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(harness.repos.liveMass.status).toHaveBeenCalledTimes(3)
+    expect(wrapper.get('[data-testid="live-mass-status"]').text()).toContain('Brak transmisji')
     wrapper.unmount()
   })
 })
