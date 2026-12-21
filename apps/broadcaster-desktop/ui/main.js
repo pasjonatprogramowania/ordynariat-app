@@ -46,7 +46,6 @@ const modelsProgressFill = modelsProgress.querySelector('.meter-fill')
 const modelsProgressText = document.querySelector('#models-progress-text')
 
 const TOKEN_KEY = 'broadcaster_token'
-const THEME_KEY = 'ordynariat.broadcaster.theme'
 const SECRET_KEYS = [
   'soniox_api_key',
   'openrouter_api_key',
@@ -588,21 +587,13 @@ copyTunnel.addEventListener('click', async () => {
   }
 })
 
-// Motyw jak w aplikacji webowej: start z ustawienia systemu (theme.js), wybór zapamiętany lokalnie.
+// Motyw jak w aplikacji webowej: start i zapis wyboru w theme.js.
 function syncThemeButton() {
-  const dark = document.documentElement.dataset.theme === 'dark'
-  toggleTheme.textContent = dark ? 'Motyw: ciemny' : 'Motyw: jasny'
-  toggleTheme.setAttribute('aria-pressed', String(dark))
+  toggleTheme.setAttribute('aria-pressed', String(document.documentElement.dataset.theme === 'dark'))
 }
 
 toggleTheme.addEventListener('click', () => {
-  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
-  document.documentElement.dataset.theme = next
-  try {
-    localStorage.setItem(THEME_KEY, next)
-  } catch {
-    // Brak zapisu nie blokuje zmiany motywu w tej sesji.
-  }
+  window.toggleBroadcasterTheme()
   syncThemeButton()
 })
 
