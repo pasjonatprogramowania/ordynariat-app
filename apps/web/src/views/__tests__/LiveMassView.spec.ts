@@ -364,6 +364,28 @@ describe('LiveMassView - odbiornik transmisji (ADR-0105)', () => {
       wrapper.unmount()
     })
 
+    it('komunikat parowania znika po Słuchaj, zmianie źródła lub edycji adresu', async () => {
+      const { wrapper } = await mountView()
+      const paired = () => wrapper.find('[data-testid="live-mass-paired"]').exists()
+      scanner(wrapper).vm.$emit('scanned', STREAM)
+      await flushPromises()
+      expect(paired()).toBe(true)
+      await wrapper.get('[data-testid="live-mass-listen"]').trigger('click')
+      expect(paired()).toBe(false)
+
+      scanner(wrapper).vm.$emit('scanned', STREAM)
+      await flushPromises()
+      await wrapper.get('[data-testid="live-mass-address"] input').setValue(PREVIOUS)
+      expect(paired()).toBe(false)
+
+      scanner(wrapper).vm.$emit('scanned', 'https://app.example.org/msza?adres=x')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="live-mass-scan-error"]').exists()).toBe(true)
+      await wrapper.get('[data-testid="live-mass-source-server"]').trigger('click')
+      expect(wrapper.find('[data-testid="live-mass-scan-error"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
     it('zwykłe wejście na /msza nie pokazuje komunikatów parowania', async () => {
       const { wrapper } = await mountView()
       expect(wrapper.find('[data-testid="live-mass-paired"]').exists()).toBe(false)

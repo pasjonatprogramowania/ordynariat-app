@@ -96,6 +96,10 @@ function renderQr(target, svg) {
 
 function pairingHintText(pairing) {
   const tunnel = currentDistribution() === 'tunnel'
+  const app = appUrl.value.trim()
+  if (app && !app.startsWith('https://')) {
+    return 'Adres aplikacji pielgrzyma musi zaczynać się od https:// — bez niego kod nie otworzy strony „Msza na żywo”.'
+  }
   if (!pairing.url) {
     return tunnel
       ? 'Kod pojawi się po rozpoczęciu transmisji w trybie Tunel.'
@@ -247,8 +251,9 @@ async function loadSettings() {
   }
   try {
     currentSettings = await invoke('load_settings')
-    for (const [key, value] of Object.entries(currentSettings)) {
-      const input = form.querySelector(`input[name="${key}"][value="${value}"]`)
+    // Tylko pola radio: wartości tekstowe (np. app_url) nie mogą trafić do selektora CSS.
+    for (const key of ['audio_source', 'translation', 'distribution']) {
+      const input = form.querySelector(`input[name="${key}"][value="${currentSettings[key]}"]`)
       if (input) input.checked = true
     }
     if (currentSettings.online_provider) onlineProvider.value = currentSettings.online_provider

@@ -27,9 +27,16 @@ const volume = computed({
   set: (value: number) => props.player.setVolume(value),
 })
 
+const scannerOpen = ref(false)
+/** Wynik ostatniego parowania: komunikat sukcesu albo błędu (bez nadpisywania adresu). */
+const pairing = ref<LiveMassPairing | 'invalid' | null>(null)
+
 const address = computed({
   get: () => props.player.address,
-  set: (value: string) => props.player.setAddress(value),
+  set: (value: string) => {
+    pairing.value = null
+    props.player.setAddress(value)
+  },
 })
 
 const listenLabel = computed(() =>
@@ -52,10 +59,6 @@ const listenDisabled = computed(
     props.player.state !== 'paused',
 )
 
-const scannerOpen = ref(false)
-/** Wynik ostatniego parowania: komunikat sukcesu albo błędu (bez nadpisywania adresu). */
-const pairing = ref<LiveMassPairing | 'invalid' | null>(null)
-
 function applyPairing(next: LiveMassPairing | null): void {
   if (next) props.player.pair(next)
   pairing.value = next ?? 'invalid'
@@ -63,6 +66,12 @@ function applyPairing(next: LiveMassPairing | null): void {
 
 function onScanned(raw: string): void {
   applyPairing(parseLiveMassPairing(raw))
+}
+
+/** Każda dalsza akcja użytkownika zamyka komunikat parowania, żeby nie wisiał nieaktualny. */
+function act(action: () => void): void {
+  pairing.value = null
+  action()
 }
 
 onMounted(() => {
@@ -119,7 +128,7 @@ onBeforeUnmount(() => {
             :label="t('liveMass.sourceServer')"
             :aria-pressed="player.source === 'server'"
             data-testid="live-mass-source-server"
-            @click="player.setSource('server')"
+            @click="act(() => player.setSource('server'))"
           />
           <q-btn
             class="col utd-live-toggle"
@@ -130,7 +139,7 @@ onBeforeUnmount(() => {
             :label="t('liveMass.sourceAddress')"
             :aria-pressed="player.source === 'address'"
             data-testid="live-mass-source-address"
-            @click="player.setSource('address')"
+            @click="act(() => player.setSource('address'))"
           />
         </div>
         <q-btn
@@ -182,7 +191,7 @@ onBeforeUnmount(() => {
             class="utd-live-toggle"
             :label="t('liveMass.clearAddress')"
             data-testid="live-mass-clear-address"
-            @click="player.clearAddress"
+            @click="act(player.clearAddress)"
           />
         </template>
       </q-card-section>
@@ -211,7 +220,7 @@ onBeforeUnmount(() => {
             :disable="listenDisabled"
             :loading="player.state === 'connecting'"
             data-testid="live-mass-listen"
-            @click="player.toggle"
+            @click="act(player.toggle)"
           />
           <p v-if="player.state === 'connecting'" class="text-caption q-mt-sm q-mb-none" aria-live="polite">
             {{ t('liveMass.connecting') }}
