@@ -109,6 +109,9 @@ pub struct Settings {
     /// Provider usług chmurowych dla trybu online.
     #[serde(default)]
     pub online_provider: OnlineProvider,
+    /// Adres aplikacji pielgrzyma (`https://…`) dla linku parowania (ADR-0114).
+    #[serde(default)]
+    pub app_url: Option<String>,
 }
 
 impl Default for Settings {
@@ -119,6 +122,7 @@ impl Default for Settings {
             distribution: Distribution::Server,
             selected_device_id: None,
             online_provider: OnlineProvider::Soniox,
+            app_url: None,
         }
     }
 }
@@ -166,7 +170,6 @@ pub struct BroadcastStatus {
     pub state: String,
     pub mode: Distribution,
     pub tunnel_url: Option<String>,
-    pub tunnel_qr_svg: Option<String>,
     pub listeners: usize,
     pub error: Option<String>,
 }
@@ -492,7 +495,49 @@ fn state_label(state: &BroadcastState) -> (&'static str, Option<String>) {
     }
 }
 
-/// Kod QR adresu tunelu jako SVG.
+/// Link parowania odbiornika i jego kod QR (ADR-0114); `None`, gdy nie ma czego zakodować.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PairingDto {
+    pub url: Option<String>,
+    pub qr_svg: Option<String>,
+}
+
+/// Kodowanie procentowe wartości parametru zapytania (RFC 3986, znaki niezarezerwowane bez zmian).
+pub fn percent_encode(value: &str) -> String {
+    value
+        .bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (byte as char).to_string()
+            }
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
+}
+
+/// Treść kodu QR parowania (ADR-0114): link `/msza?adres=…` w trybie Tunel
+/// (bez adresu aplikacji - sam adres strumienia) albo `/msza?zrodlo=serwer` w trybie Serwer.
+pub fn pairing_payload(
+    mode: Distribution,
+    tunnel_url: Option<&str>,
+    app_url: Option<&str>,
+) -> Option<String> {
+    let app = app_url
+        .map(|url| url.trim().trim_end_matches('/'))
+        .filter(|url| url.starts_with("https://") && url.len() > "https://".len());
+    match mode {
+        Distribution::Tunnel => {
+            let stream = tunnel_url?;
+            Some(match app {
+                Some(app) => format!("{app}/msza?adres={}", percent_encode(stream)),
+                None => stream.to_string(),
+            })
+        }
+        Distribution::Server => app.map(|app| format!("{app}/msza?zrodlo=serwer")),
+    }
+}
+
+/// Kod QR jako SVG (wysoki kontrast do skanowania telefonem).
 pub fn render_qr_svg(url: &str) -> Result<String, String> {
     let code = QrCode::new(url.as_bytes()).map_err(|error| error.to_string())?;
     Ok(code
@@ -625,9 +670,6 @@ impl BroadcastController {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .clone();
-        let tunnel_qr_svg = tunnel_url
-            .as_deref()
-            .and_then(|url| render_qr_svg(url).ok());
         let listeners = self
             .tunnel_server
             .lock()
@@ -639,10 +681,22 @@ impl BroadcastController {
             state: label.to_string(),
             mode: from_core_mode(self.distribution.mode()),
             tunnel_url,
-            tunnel_qr_svg,
             listeners,
             error,
         }
+    }
+
+    /// Link i kod QR parowania odbiornika dla trybu wybranego w oknie (ADR-0114).
+    /// Adres tunelu istnieje tylko w trakcie transmisji w trybie Tunel.
+    pub fn pairing(&self, mode: Distribution, app_url: Option<&str>) -> PairingDto {
+        let tunnel_url = self
+            .tunnel_url
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        let url = pairing_payload(mode, tunnel_url.as_deref(), app_url);
+        let qr_svg = url.as_deref().and_then(|url| render_qr_svg(url).ok());
+        PairingDto { url, qr_svg }
     }
 
     /// Zapisuje sekret; wartość nie jest nigdzie zwracana.
@@ -1170,6 +1224,15 @@ fn get_status(controller: tauri::State<BroadcastController>) -> BroadcastStatus 
 }
 
 #[tauri::command]
+fn get_pairing(
+    controller: tauri::State<BroadcastController>,
+    mode: Distribution,
+    app_url: Option<String>,
+) -> PairingDto {
+    controller.pairing(mode, app_url.as_deref())
+}
+
+#[tauri::command]
 fn get_preview(controller: tauri::State<BroadcastController>) -> BroadcastPreview {
     controller.preview()
 }
@@ -1362,6 +1425,7 @@ pub fn run() {
             has_secret,
             clear_secret,
             get_status,
+            get_pairing,
             get_preview,
             start_broadcast,
             stop_broadcast,
@@ -1475,12 +1539,10 @@ mod tests {
         let started = controller.start(Distribution::Tunnel, None).expect("start");
         assert_eq!(started.state, "live");
         assert!(started.tunnel_url.is_some());
-        assert!(started.tunnel_qr_svg.is_some());
 
         let stopped = controller.stop();
         assert_eq!(stopped.state, "stopped");
         assert_eq!(stopped.tunnel_url, None);
-        assert_eq!(stopped.tunnel_qr_svg, None);
         assert_eq!(stopped.listeners, 0);
 
         let again = controller
@@ -1524,6 +1586,130 @@ mod tests {
         assert!(svg.contains("<svg"));
         assert!(svg.contains("</svg>"));
         assert!(svg.contains("#171A1B"));
+    }
+
+    const STREAM: &str = "https://abc.trycloudflare.com/s/t0k/stream.mp3";
+
+    #[test]
+    fn pairing_tunnel_with_app_url_is_deep_link_with_encoded_stream() {
+        assert_eq!(
+            pairing_payload(
+                Distribution::Tunnel,
+                Some(STREAM),
+                Some(" https://app.example.org/ ")
+            )
+            .as_deref(),
+            Some(
+                "https://app.example.org/msza?adres=https%3A%2F%2Fabc.trycloudflare.com%2Fs%2Ft0k%2Fstream.mp3"
+            )
+        );
+    }
+
+    #[test]
+    fn pairing_tunnel_without_valid_app_url_is_raw_stream() {
+        for app_url in [
+            None,
+            Some(""),
+            Some("http://app.example.org"),
+            Some("https://"),
+        ] {
+            assert_eq!(
+                pairing_payload(Distribution::Tunnel, Some(STREAM), app_url).as_deref(),
+                Some(STREAM),
+                "{app_url:?}"
+            );
+        }
+        assert_eq!(
+            pairing_payload(Distribution::Tunnel, None, Some("https://app.example.org")),
+            None
+        );
+    }
+
+    #[test]
+    fn pairing_server_needs_app_url() {
+        assert_eq!(
+            pairing_payload(Distribution::Server, None, Some("https://app.example.org")).as_deref(),
+            Some("https://app.example.org/msza?zrodlo=serwer")
+        );
+        assert_eq!(pairing_payload(Distribution::Server, None, None), None);
+        assert_eq!(
+            pairing_payload(Distribution::Server, None, Some("javascript:alert(1)")),
+            None
+        );
+    }
+
+    #[test]
+    fn percent_encode_escapes_reserved_and_non_ascii() {
+        assert_eq!(percent_encode("a-b_c.d~e"), "a-b_c.d~e");
+        assert_eq!(percent_encode("?a=1&b=ż /"), "%3Fa%3D1%26b%3D%C5%BC%20%2F");
+    }
+
+    #[test]
+    fn controller_pairing_follows_tunnel_lifecycle() {
+        let controller = BroadcastController::new();
+        assert_eq!(
+            controller.pairing(Distribution::Tunnel, Some("https://app.example.org")),
+            PairingDto {
+                url: None,
+                qr_svg: None
+            }
+        );
+
+        let started = controller.start(Distribution::Tunnel, None).expect("start");
+        let tunnel = started.tunnel_url.expect("adres tunelu");
+        let live = controller.pairing(Distribution::Tunnel, Some("https://app.example.org"));
+        assert_eq!(
+            live.url,
+            Some(format!(
+                "https://app.example.org/msza?adres={}",
+                percent_encode(&tunnel)
+            ))
+        );
+        assert!(live.qr_svg.expect("QR").contains("<svg"));
+
+        controller.stop();
+        assert_eq!(
+            controller
+                .pairing(Distribution::Tunnel, Some("https://app.example.org"))
+                .url,
+            None
+        );
+    }
+
+    #[test]
+    fn controller_pairing_in_server_mode_works_without_live_broadcast() {
+        let controller = BroadcastController::new();
+        controller
+            .switch_distribution(Distribution::Tunnel)
+            .expect("tryb kontrolera nie wpływa na kod");
+        let pairing = controller.pairing(Distribution::Server, Some("https://app.example.org"));
+        assert_eq!(
+            pairing.url.as_deref(),
+            Some("https://app.example.org/msza?zrodlo=serwer")
+        );
+        assert!(pairing.qr_svg.is_some());
+        assert_eq!(controller.pairing(Distribution::Server, None).qr_svg, None);
+    }
+
+    #[test]
+    fn settings_keep_app_url_and_load_legacy_file_without_it() {
+        let store = temp_store("app-url");
+        let settings = Settings {
+            app_url: Some("https://app.example.org".to_string()),
+            ..Settings::default()
+        };
+        store.save(&settings).unwrap();
+        assert_eq!(store.load(), settings);
+
+        fs::write(
+            &store.path,
+            r#"{"audio_source":"usb","translation":"voice","distribution":"tunnel"}"#,
+        )
+        .unwrap();
+        let legacy = store.load();
+        assert_eq!(legacy.audio_source, AudioSource::Usb);
+        assert_eq!(legacy.app_url, None);
+        cleanup(&store);
     }
 
     fn sample_utterance() -> broadcaster::pipeline::Utterance {
