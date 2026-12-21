@@ -302,8 +302,9 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     }
   }
 
+  /** Status Icecasta dotyczy tylko źródła Serwer; Adres (Tunel) nie odpytuje API (#664). */
   function ensureStatusPolling(): void {
-    if (pollTimer || document.hidden) return
+    if (pollTimer || document.hidden || source.value !== 'server') return
     pollTimer = setInterval(() => void refreshStatus(), STATUS_POLL_MS)
   }
 
@@ -348,8 +349,10 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
       releaseStatusPolling()
       return
     }
-    ensureStatusPolling()
-    void refreshStatus()
+    if (source.value === 'server') {
+      ensureStatusPolling()
+      void refreshStatus()
+    }
     if (keepAwake.value && shouldPlay) void requestWakeLock()
     if (shouldPlay && audioEl?.paused && state.value === 'reconnecting') {
       clearReconnect()
