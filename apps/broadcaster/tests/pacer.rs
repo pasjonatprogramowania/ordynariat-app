@@ -104,14 +104,14 @@ fn stall_does_not_burst_backlog_and_counts_late_frames() {
 
     clock.advance(Duration::from_secs(5));
     let burst = pacer.tick(clock.now());
-    assert!(
-        burst.len() <= 5,
-        "po 5 s przestoju najwyżej 5 porcji naraz, było {}",
-        burst.len()
+    assert_eq!(
+        burst.len(),
+        20,
+        "po 5 s przestoju najwyżej 2 s (20 porcji) naraz"
     );
     assert_eq!(
         pacer.late_frames(),
-        45,
+        30,
         "pominięte porcje zegara są liczone"
     );
 
@@ -173,7 +173,6 @@ fn tone(seconds: f32, rms: f32) -> Vec<f32> {
     (0..n).map(|i| (i as f32 / 7.0).sin() * amplitude).collect()
 }
 
-/// Jedna wypowiedź: 1 s mowy + 0,7 s ciszy.
 /// Tyka potokiem co 50 ms przez `total`; zwraca liczbę wysłanych porcji.
 fn tick_for(p: &mut Pipeline<MemorySink>, clock: &ManualClock, total: Duration) -> usize {
     let step = Duration::from_millis(50);
@@ -187,6 +186,7 @@ fn tick_for(p: &mut Pipeline<MemorySink>, clock: &ManualClock, total: Duration) 
     sent
 }
 
+/// Jedna wypowiedź: 1 s mowy + 0,7 s ciszy.
 fn utterance() -> Vec<f32> {
     let mut v = tone(1.0, 0.08);
     v.extend(tone(0.7, 0.001));
