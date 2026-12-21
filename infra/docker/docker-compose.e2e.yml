@@ -31,6 +31,14 @@ services:
       - e2e_pb_data:/pb/pb_data
     environment:
       LIVE_MASS_SECRET: '${LIVE_MASS_SECRET:-e2e-live-mass-secret-0123456789abcdef}'
+    # Wykrywa start docelowego PocketBase na 8090 (po zakończeniu seeda i importu
+    # na 127.0.0.1:8091) bez przedwczesnego statusu unhealthy na wolnym runnerze.
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8090/api/health']
+      interval: 5s
+      timeout: 3s
+      retries: 96
+      start_period: 120s
 
   web:
     image: 'ordynariat-web:e2e'

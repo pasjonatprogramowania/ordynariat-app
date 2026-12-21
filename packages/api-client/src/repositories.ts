@@ -251,9 +251,10 @@ abstract class BaseRepository {
     collection: string,
     decode: Decoder<T>,
     query: Record<string, string | number | boolean | undefined>,
+    requestOptions: Pick<RequestOptions, 'timeout' | 'retries'> = {},
   ): Promise<Result<Paginated<T>>> {
     try {
-      const response = await this.client.list<unknown>(collection, { query })
+      const response = await this.client.list<unknown>(collection, { ...requestOptions, query })
       const decoded = decodeList(decode, response.items)
       if (!decoded.ok) return decoded
       return ok({
@@ -651,7 +652,10 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
     const query = { page, perPage, filter, ...(sort ? { sort } : {}) }
     const filterScope = options.filter ? `:f${options.filter}` : ''
     if (search) {
-      const live = await this.listPageRecords(this.collection, this.decoder, query)
+      const live = await this.listPageRecords(this.collection, this.decoder, query, {
+        timeout: 10_000,
+        retries: 0,
+      })
       if (live.ok || !live.error.retryable) return live
       const matched = this.readCachedSearchMatches(
         pilgrimageId,
@@ -725,16 +729,19 @@ abstract class PilgrimageContentRepository<T, TInput extends object> extends Bas
           }
           const fetchPage = (page: number) =>
             this.client.list<{ category?: string }>(this.collection, {
+              timeout: 10_000,
+              retries: 0,
               query: {
                 page,
-                perPage: 500,
+                perPage: 1000,
                 fields: 'category',
+                ...(page > 1 ? { skipTotal: 1 } : {}),
                 ...(pilgrimageId ? { filter: escapedPilgrimageFilter(pilgrimageId) } : {}),
               },
             })
           const first = await fetchPage(1)
           collect(first.items)
-          const concurrency = 4
+          const concurrency = 2
           for (let start = 2; start <= first.totalPages; start += concurrency) {
             const pages: Promise<{ items: { category?: string }[] }>[] = []
             for (let p = start; p < start + concurrency && p <= first.totalPages; p++) {

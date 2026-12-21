@@ -7,6 +7,9 @@ const baseUrl = process.env.PB_URL || 'http://127.0.0.1:8090'
 const email = process.env.PB_MEDIA_WORKER_EMAIL || ''
 const password = process.env.PB_MEDIA_WORKER_PASSWORD || ''
 const pollMs = Number(process.env.MEDIA_POLL_MS || 5000)
+// Okresowa weryfikacja sesji (`auth-refresh`): PocketBase na `recordings`
+// z unieważnionym tokenem zwraca 200 { items: [] } zamiast 401.
+const authCheckMs = Number(process.env.MEDIA_AUTH_CHECK_MS || 15_000)
 // Zawieszony odczyt strumienia nie może zablokować pętli na zawsze (zaobserwowane
 // na żywym stosie: brak cykli przez godzinę po restarcie API w trakcie pobierania).
 const cycleMs = Number(process.env.MEDIA_CYCLE_TIMEOUT_MS || 15 * 60_000)
@@ -50,19 +53,26 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 process.on('SIGTERM', () => process.exit(0))
 process.on('SIGINT', () => process.exit(0))
 
+let lastAuthCheckAt = Date.now()
+
 for (;;) {
   try {
+    if (authCheckMs > 0 && Date.now() - lastAuthCheckAt >= authCheckMs) {
+      await withTimeout(client.refreshAuth(), cycleMs)
+      lastAuthCheckAt = Date.now()
+    }
     const summary = await withTimeout(runOnce(client), cycleMs)
     consecutiveFailures = 0
     if (summary.processed + summary.failed > 0) {
       logInfo(`[media-worker] cykl: gotowe=${summary.processed} błędy=${summary.failed}`)
     }
   } catch (error) {
-    // Token konta wygasa (PB: 14 dni) - bez ponownego logowania worker
-    // przestałby cokolwiek robić do restartu kontenera.
+    // Token konta wygasa (PB: 14 dni) albo zostaje odwołany po rotacji hasła -
+    // bez ponownego logowania worker przestałby widzieć nagrania `pending`.
     if (isAuthError(error)) {
       try {
         await client.login(email, password)
+        lastAuthCheckAt = Date.now()
         consecutiveFailures = 0
         logInfo('[media-worker] ponowne logowanie po wygaśnięciu tokenu.')
         const reset = await recoverStuck(client)

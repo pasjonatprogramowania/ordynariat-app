@@ -54,6 +54,18 @@ async function adminToken() {
   }
 }
 
+async function canAuthenticate({ collection, email, password }) {
+  try {
+    await request(`/api/collections/${collection}/auth-with-password`, 'POST', null, {
+      identity: email,
+      password,
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
 /**
  * Zakłada lub rotuje hasło konta workera w jego kolekcji auth.
  * @param {string} token Token superusera.
@@ -70,6 +82,10 @@ async function ensureAccount(token, { collection, email, password }) {
     token,
   )
   const existing = found.items?.[0]
+  if (existing && existing.verified === true && (await canAuthenticate({ collection, email, password }))) {
+    console.log(`[worker] konto ${collection} aktualne — bez rotacji hasła.`)
+    return
+  }
   const body = { email, password, passwordConfirm: password, verified: true }
   if (existing) {
     await request(`/api/collections/${collection}/records/${existing.id}`, 'PATCH', token, body)

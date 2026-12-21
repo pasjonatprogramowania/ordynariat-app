@@ -58,6 +58,15 @@ jej realizacji w repozytorium. Aktualizacja: 2026-10-25 (pakiet Z-18).
   `sleep` / `waitForTimeout`.
 - Migracje przechodzą na czystej bazie; snapshot porównuje `scripts/check-migrations.mjs`.
 
+## Testy obciążeniowe (k6)
+
+Scenariusze `steady` i `burst` w [`tests/load/`](../../tests/load/README.md) mierzą
+stos pod obciążeniem wielu pielgrzymów; progi SLA (percentyle, odsetek błędów, zero
+5xx) siedzą w `common.js`. k6 jest zewnętrznym obrazem `grafana/k6` / binarką, **nie**
+zależnością `npm`. Workflow [`.github/workflows/load-test.yml`](../../.github/workflows/load-test.yml)
+uruchamia się wyłącznie ręcznie (`workflow_dispatch`), nigdy na PR ani push.
+Decyzja: [ADR-0111](../adr/0111-testy-obciazeniowe-k6-i-bramki-sla.md).
+
 ## Ograniczenia i dług techniczny
 
 | Obszar | Stan | Następny krok |

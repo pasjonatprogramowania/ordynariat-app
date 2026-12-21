@@ -587,6 +587,34 @@ Aktualizacja to **zmiana backendu**, nie rutynowy bump:
 5. Workflow nie tworzy issue automatycznie — treść przygotowaną w podsumowaniu
    zgłasza człowiek (AGENTS.md §3).
 
+### 5.4 SQLite WAL i blokady zapisu (#559)
+
+PocketBase trzyma bazę w jednym pliku SQLite w trybie WAL: zapisy trafiają do
+`data.db-wal`, a czytelnicy nie blokują pisarza. Rosnący WAL albo powtarzające
+się `database is locked` / `SQLITE_BUSY` w logach kontenera `api` znaczą, że
+zapis czeka na zwolnienie blokady (długa transakcja, wolne I/O, równoległy backup).
+
+```bash
+# Rozmiar bazy i WAL-a w wolumenie pb_data
+docker compose exec api ls -lh /pb/pb_data/data.db /pb/pb_data/data.db-wal
+
+# Ile razy zapis czekał na blokadę (tylko licznik - bez treści rekordów)
+docker compose logs api | grep -c -E 'database is locked|SQLITE_BUSY'
+```
+
+- WAL rośnie przy intensywnych zapisach i maleje po checkpoincie. **Nie kasuj**
+  `data.db-wal` / `data.db-shm` ręcznie.
+- Powtarzające się blokady → sprawdź wolne miejsce na dysku (§ 5.2 B), długie
+  transakcje i czas backupu; do zgłoszenia dołącz fragment logu bez danych
+  osobowych (ADR-0010). #559 dodaje indeksy pod API Rules i przenosi sprzątanie
+  czatu do transakcji, żeby skrócić czas trzymania blokady zapisu.
+- Logi API nie zawierają treści rekordów ani pełnych adresów e-mail; przy
+  diagnozie też ich nie wklejaj.
+
+**Batch API (`/api/batch`) dla workerów** to osobna decyzja, jeszcze nie
+wdrożona: najpierw pomiar k6 z #558, potem decyzja, czy workery mają łączyć
+operacje w jedno żądanie, czy wystarczą krótsze transakcje i indeksy z #559.
+
 
 ## 6. Migracje bazy
 

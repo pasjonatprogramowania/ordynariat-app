@@ -113,6 +113,82 @@ impl SecretStore for MemorySecretStore {
     }
 }
 
+/// Domyślna nazwa usługi systemowego magazynu sekretów.
+pub const DEFAULT_KEYRING_SERVICE: &str = "pl.ordynariat.broadcaster";
+
+/// Magazyn sekretów w systemowym pęku kluczy (Windows Credential Manager,
+/// macOS Keychain, Secret Service na Linuksie).
+///
+/// Wartości sekretów nigdy nie trafiają do błędów ani do `Debug`.
+#[derive(Clone, PartialEq, Eq)]
+pub struct OsSecretStore {
+    service: String,
+}
+
+impl OsSecretStore {
+    /// Tworzy magazyn dla nazwy usługi (przedrostek wpisów w pęku kluczy).
+    pub fn new(service: impl Into<String>) -> Self {
+        Self {
+            service: service.into(),
+        }
+    }
+}
+
+impl Default for OsSecretStore {
+    fn default() -> Self {
+        Self::new(DEFAULT_KEYRING_SERVICE)
+    }
+}
+
+impl fmt::Debug for OsSecretStore {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OsSecretStore")
+            .field("service", &self.service)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Mapuje błąd pęku kluczy na [`SecretError`] bez treści sekretu.
+///
+/// `NoEntry` przy odczycie/usunięciu nie jest błędem — obsługują go `get`/`delete`.
+fn map_keyring_error(error: keyring::Error, action: &str) -> SecretError {
+    if matches!(error, keyring::Error::NoEntry) {
+        return SecretError(format!("brak wpisu w magazynie systemowym ({action})"));
+    }
+    SecretError(format!(
+        "nie udało się {action} sekretu w magazynie systemowym"
+    ))
+}
+
+impl SecretStore for OsSecretStore {
+    fn get(&self, key: &str) -> Result<Option<SecretString>, SecretError> {
+        let entry = keyring::Entry::new(&self.service, key)
+            .map_err(|error| map_keyring_error(error, "odczytać"))?;
+        match entry.get_password() {
+            Ok(value) => Ok(Some(SecretString::new(value))),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(error) => Err(map_keyring_error(error, "odczytać")),
+        }
+    }
+
+    fn set(&self, key: &str, value: &SecretString) -> Result<(), SecretError> {
+        let entry = keyring::Entry::new(&self.service, key)
+            .map_err(|error| map_keyring_error(error, "zapisać"))?;
+        entry
+            .set_password(value.expose())
+            .map_err(|error| map_keyring_error(error, "zapisać"))
+    }
+
+    fn delete(&self, key: &str) -> Result<(), SecretError> {
+        let entry = keyring::Entry::new(&self.service, key)
+            .map_err(|error| map_keyring_error(error, "usunąć"))?;
+        match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(error) => Err(map_keyring_error(error, "usunąć")),
+        }
+    }
+}
+
 /// Stan wyjścia na serwer transmisji.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ServerState {
@@ -336,5 +412,45 @@ mod tests {
         assert_eq!(format!("{secret}"), "[REDACTED]");
         assert_eq!(secret, SecretString::new("super-tajne"));
         assert_ne!(secret, SecretString::new("inne"));
+    }
+
+    #[test]
+    fn os_secret_store_maps_no_entry() {
+        // Brak wpisu to nie błąd, ale komunikat nadal nie zawiera sekretu.
+        let missing = map_keyring_error(keyring::Error::NoEntry, "odczytać");
+        assert!(missing.0.contains("brak wpisu"), "{missing}");
+
+        let failed = map_keyring_error(keyring::Error::BadEncoding(vec![1, 2, 3]), "zapisać");
+        assert!(failed.0.contains("nie udało się zapisać"), "{failed}");
+        assert!(
+            !failed.0.contains("1, 2, 3"),
+            "błąd nie może zdradzać danych"
+        );
+
+        // Debug magazynu pokazuje tylko nazwę usługi.
+        let store = OsSecretStore::new("test-service");
+        let debug = format!("{store:?}");
+        assert!(debug.contains("OsSecretStore"));
+        assert!(debug.contains("test-service"));
+        assert_eq!(
+            OsSecretStore::default(),
+            OsSecretStore::new(DEFAULT_KEYRING_SERVICE)
+        );
+    }
+
+    #[test]
+    #[ignore = "wymaga działającego systemowego pęku kluczy (Credential Manager / Secret Service / Keychain)"]
+    fn os_secret_store_roundtrip_with_system_keyring() {
+        let store = OsSecretStore::new(format!(
+            "{DEFAULT_KEYRING_SERVICE}.test-{}",
+            std::process::id()
+        ));
+        let secret = SecretString::new("wartość-testowa");
+        store.set("probe", &secret).expect("zapis do pęku kluczy");
+        assert_eq!(store.get("probe").expect("odczyt"), Some(secret));
+        store.delete("probe").expect("usunięcie");
+        assert_eq!(store.get("probe").expect("odczyt po usunięciu"), None);
+        // Usunięcie nieistniejącego wpisu nie jest błędem.
+        store.delete("probe").expect("ponowne usunięcie");
     }
 }

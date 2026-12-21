@@ -81,12 +81,15 @@ zmiany pliku **i** nowego ADR-a.
 | Performance score | ≥ 0,9 | Lighthouse CI |
 | Precache zawiera JS, CSS i `woff2` | wymagane | `scripts/check-pwa-build.mjs`; krok CI `build` (#398) |
 
-**Stan egzekwowania (2026-12-15):** wszystkie wiersze powyżej mają asercję
-w Lighthouse albo `check-bundle-size`. Pomiar Lighthouse obejmuje tylko `/plan`
-(#393), a mierzona strona to statyczny ekran startowy bez API (akapit niżej) -
-budżety fontów i obrazów odnoszą się do tego ekranu, nie do pełnego planu
-z danymi. Wartości progów fontów i obrazów pochodzą z pomiaru w CI
-(mediana z 5 przebiegów): 30 548 B fontów, 0 B obrazów.
+**Stan egzekwowania (2026-12-20):** wszystkie wiersze powyżej mają asercję
+w Lighthouse albo `check-bundle-size`. Pomiar Lighthouse obejmuje 4 trasy
+krytyczne - `/plan`, `/logowanie`, `/spiewnik`, `/mapa` (#393) - jako medianę
+z 3 przebiegów plus 1 rozgrzewkę poza medianą. Mierzona strona to statyczny
+build bez API (akapit niżej), więc budżety fontów i obrazów odnoszą się do
+statycznego shella, nie do pełnego planu z danymi. Pomiar zalogowanego `/plan`
+z seedowanym API zostaje osobnym punktem w #393, a akceptacja ADR-0100 należy
+do właściciela. Wartości progów fontów i obrazów pochodzą z pomiaru w CI
+(mediana przebiegów): 30 548 B fontów, 0 B obrazów.
 
 Panel admina (`apps/admin`) nie ma budżetu JS (ADR-0100): to narzędzie
 organizatora na desktopie, a ADR-0094 dotyczy aplikacji pielgrzyma.
@@ -100,15 +103,16 @@ sesji i danych - nie pełny plan z API. To świadome ograniczenie: pełny,
 zalogowany `/plan` z seedowanym API przekracza twarde limity
 `resource-summary:script:size` (507,6 kB > 307,2 kB) i `interactive`
 (5,38 s > 3,5 s); poprawa wymaga osobnego zadania wydajnościowego.
-Pomiar to **mediana z 5 przebiegów** (`aggregationMethod: "median"`) - pojedynczy
-przebieg na zajętej maszynie potrafi wahać się o ±50 ms TBT. Regresja LCP > 15%
+Pomiar to **mediana z 3 przebiegów** na trasę (`aggregationMethod: "median"`) -
+4 trasy × 3 = 12 przebiegów plus rozgrzewka mieszczą się w `timeout-minutes: 20`;
+pojedynczy przebieg na zajętej maszynie potrafi wahać się o ±50 ms TBT. Regresja LCP > 15%
 względem [`baseline.json`](../../tests/lighthouse/baseline.json) też blokuje merge.
 
 ### Baseline regresji
 
 [`baseline.json`](../../tests/lighthouse/baseline.json) trzyma pomiary **per
 trasa** (`routes["/plan"]`): LCP, CLS, TBT, start JS i datę pomiaru. To mediana
-z 5 przebiegów w CI w tym samym środowisku co bramka (statyczny shell `/plan`,
+przebiegów w CI w tym samym środowisku co bramka (statyczny shell `/plan`,
 mobile 4G), nie budżet - budżety są w `lighthouserc.json`. Baseline starszy niż
 **90 dni** kończy `report.mjs` kodem 1, żeby bramka nie porównywała do
 nieaktualnego pomiaru. Baseline z pomiarem 2026-12-15 traci ważność 2027-03-15
@@ -146,7 +150,7 @@ wątku są krótsze (TBT), a zmiana kodu aplikacji nie unieważnia vendorów.
 | Font ikon MDI | 403 kB fontu + 417 kB CSS | **0** (SVG w JS) | usunięty z precache |
 | Precache Workbox | 39 wpisów / 1 973 KiB | **72 wpisy / 1 191 KiB** | −782 KiB |
 
-Lighthouse mobile 4G dla `/plan` (mediana z 5 przebiegów): **performance 0,97–0,99**,
+Lighthouse mobile 4G dla `/plan` (mediana przebiegów): **performance 0,97–0,99**,
 **LCP ≈ 1 090 ms**, **TBT 120–196 ms**, **TTI 2,44–2,59 s**, **CLS 0,0**.
 Pojedyncze przebiegi na nieobciążonej maszynie: LCP 1 089–1 094 ms, TBT 120–196 ms.
 
@@ -165,6 +169,23 @@ Pojedyncze przebiegi na nieobciążonej maszynie: LCP 1 089–1 094 ms, TBT 120�
 `/plan` nie pobiera Leaflet ani `svguitar` - pilnuje tego test
 `apps/web/src/app/__tests__/chunks.spec.ts` (analiza `dist/.vite/manifest.json`).
 
+## Audyt wydajności (#368)
+
+- **Strażnik chunków startowych:** `scripts/check-bundle-size.mjs` eksportuje
+  `FORBIDDEN_START_MODULES = ['leaflet', 'svguitar', 'pdf', 'html5-qrcode']` i
+  `findForbiddenStartChunks(files)`. `main()` sprawdza nim start JS - wyciek
+  któregokolwiek z tych modułów do startu kończy się komunikatem
+  `PRZEKROCZONO strażnik chunków startowych: ...` i kodem wyjścia 1.
+  Test: `tests/unit/ci/bundle-guard.test.mjs`.
+- **Inwentaryzacja skryptów firm trzecich:** brak zewnętrznej telemetrii
+  (AGENTS.md § 5), więc Partytown nie jest potrzebny - nie dodajemy go.
+- **Audyt `URL.createObjectURL`:** wszystkie wywołania w `apps/web`, `apps/admin`
+  i `packages/ui` mają sparowane `URL.revokeObjectURL` (przy błędzie, po użyciu
+  albo w sprzątaniu), więc bloby nie wyciekają.
+- **Wynik `check-bundle-size.mjs` (CI, `npm ci`, PR #637):** initial JS `1,7 kB` gzip,
+  start JS `229,1 kB / 275,0 kB` gzip (`vendor-vue` `190,8 kB`), 0 wycieków z
+  `FORBIDDEN_START_MODULES` (zapas `45,9 kB` względem limitu ADR-0094).
+
 ## Jak zmierzyć samemu
 
 ```bash
@@ -175,7 +196,7 @@ node scripts/check-bundle-size.mjs apps/web/dist
 # 2. Bramka PWA (precache i manifest)
 node scripts/check-pwa-build.mjs
 
-# 3. Lighthouse na zbudowanej aplikacji (mobile 4G, 5 przebiegów)
+# 3. Lighthouse na zbudowanej aplikacji (mobile 4G, 4 trasy × 3 przebiegi)
 npx lhci autorun --config tests/lighthouse/lighthouserc.json
 
 # 4. Porównanie z bazą (LCP > +15% = kod wyjścia 1)
@@ -192,6 +213,17 @@ zapisuje w `localStorage` pod kluczem `ordynariat:perf` maksymalnie 50 próbek:
 `ttfBMs`, `domContentLoadedMs`, `firstContentfulPaintMs`, `loadEventEndMs`, `recordedAt`.
 Zero danych osobowych i zero wysyłki na zewnątrz - zgodnie z AGENTS.md § 5.
 Mediana jest widoczna w `/ustawienia` → „Stan aplikacji".
+
+## Testy obciążeniowe (k6)
+
+Obciążenie stosu mierzą scenariusze k6 z [`tests/load/`](../../tests/load/README.md)
+(`steady` i `burst`, progi SLA w `common.js`), uruchamiane ręcznie workflow
+[`.github/workflows/load-test.yml`](../../.github/workflows/load-test.yml)
+(`workflow_dispatch`, nigdy na PR ani push). Decyzja:
+[ADR-0111](../adr/0111-testy-obciazeniowe-k6-i-bramki-sla.md).
+
+Wynik bazowy maksymalnej liczby VU na docelowym hoście jest `[PLANOWANE]` w
+[#558](https://github.com/pasjonatprogramowania/ordynariat-app/issues/558).
 
 ## Testy
 

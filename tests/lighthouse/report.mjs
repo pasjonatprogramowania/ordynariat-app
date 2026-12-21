@@ -16,7 +16,7 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 const DEFAULT_BASELINE = join(HERE, 'baseline.json')
 const REPORT_DIR = join(HERE, 'reports')
 export const LCP_REGRESSION_LIMIT = 0.15
-/** Budżet TBT z asercji w lighthouserc.json (mediana z 5 przebiegów). */
+/** Budżet TBT z asercji w lighthouserc.json (mediana z 3 przebiegów). */
 export const TBT_BUDGET_MS = 300
 export const BASELINE_MAX_AGE_DAYS = 90
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -90,24 +90,60 @@ const readLcpMs = (path) => {
   }
 }
 
+/** Wpisuje trasę z URL-a raportu, bez końcowego ukośnika (`/plan/` -> `/plan`). */
+const routeFromUrl = (url) => {
+  if (typeof url !== 'string' || !url) return null
+  try {
+    const path = decodeURIComponent(new URL(url).pathname).replace(/\/+$/, '')
+    return path || '/'
+  } catch {
+    return null
+  }
+}
+
+const readManifest = (dir) => {
+  const manifestPath = join(dir, 'manifest.json')
+  if (!existsSync(manifestPath)) return null
+  try {
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    return Array.isArray(manifest) ? manifest : null
+  } catch {
+    return null // uszkodzony manifest -> wybór po medianie LCP
+  }
+}
+
+/**
+ * Reprezentatywne raporty wszystkich tras z manifestu LHCI, po jednym na trasę.
+ * @returns {Array<{ route: string, path: string }>}
+ */
+export const findRepresentativeReports = (dir = REPORT_DIR) => {
+  const manifest = readManifest(dir)
+  if (!manifest) return []
+  const reports = []
+  const seen = new Set()
+  for (const entry of manifest) {
+    if (entry?.isRepresentativeRun !== true) continue
+    const route = routeFromUrl(entry.url)
+    const path = resolveManifestReportPath(dir, entry.jsonPath)
+    if (!route || !path || seen.has(route)) continue
+    seen.add(route)
+    reports.push({ route, path })
+  }
+  return reports
+}
+
 /**
  * Wybiera reprezentatywny raport JSON z katalogu artefaktów LHCI: z manifestu
- * (`isRepresentativeRun`), a bez manifestu przebieg z medianą LCP.
+ * (`isRepresentativeRun`, preferując `/plan`), a bez manifestu przebieg z medianą LCP.
  */
 export const findLatestReport = (dir = REPORT_DIR) => {
   if (!existsSync(dir)) return null
-  const manifestPath = join(dir, 'manifest.json')
-  if (existsSync(manifestPath)) {
-    try {
-      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
-      if (Array.isArray(manifest)) {
-        const representative = manifest.find((entry) => entry?.isRepresentativeRun === true)
-        const representativePath = representative && resolveManifestReportPath(dir, representative.jsonPath)
-        if (representativePath) return representativePath
-      }
-    } catch {
-      // uszkodzony manifest -> wybór po medianie LCP
-    }
+  const manifest = readManifest(dir)
+  if (manifest) {
+    const representatives = manifest.filter((entry) => entry?.isRepresentativeRun === true)
+    const chosen = representatives.find((entry) => routeFromUrl(entry.url) === '/plan') ?? representatives[0]
+    const chosenPath = chosen && resolveManifestReportPath(dir, chosen.jsonPath)
+    if (chosenPath) return chosenPath
   }
   const runs = readdirSync(dir)
     .filter((name) => name.endsWith('.json') && name !== 'manifest.json')
@@ -122,7 +158,29 @@ export const findLatestReport = (dir = REPORT_DIR) => {
   return runs[Math.floor((runs.length - 1) / 2)].path
 }
 
+const summaryRow = (path) => {
+  try {
+    const { lcpMs, cls, tbtMs } = metricsFromLighthouse(JSON.parse(readFileSync(path, 'utf8')))
+    return `${lcpMs.toFixed(1).padStart(10)}${cls.toFixed(3).padStart(9)}${tbtMs.toFixed(1).padStart(11)}`
+  } catch {
+    return `${'—'.padStart(10)}${'—'.padStart(9)}${'—'.padStart(11)}`
+  }
+}
+
+/** Zwięzła tabela wszystkich tras; porównanie z bazą zostaje na `/plan`. */
+const printRouteSummary = () => {
+  const reports = findRepresentativeReports()
+  if (!reports.length) return
+  console.log('Podsumowanie tras (mediana z 3 przebiegów):')
+  console.log(`${'Trasa'.padEnd(12)}${'LCP (ms)'.padStart(10)}${'CLS'.padStart(9)}${'TBT (ms)'.padStart(11)}`)
+  for (const { route, path } of reports) {
+    console.log(`${route.padEnd(12)}${summaryRow(path)}`)
+  }
+  console.log('')
+}
+
 const main = () => {
+  if (!process.argv[2]) printRouteSummary()
   const reportPath = process.argv[2] ?? findLatestReport()
   if (!reportPath || !existsSync(reportPath)) {
     console.error('Brak raportu Lighthouse. Uruchom `npx lhci autorun` albo podaj ścieżkę.')
@@ -155,7 +213,7 @@ const main = () => {
     )
   }
   console.log(
-    `TBT: budżet ${TBT_BUDGET_MS} ms (mediana z 5 przebiegów, egzekwowany przez lighthouserc.json).`,
+    `TBT: budżet ${TBT_BUDGET_MS} ms (mediana z 3 przebiegów, egzekwowany przez lighthouserc.json).`,
   )
   if (!isBaselineFresh(baseline)) {
     console.error(

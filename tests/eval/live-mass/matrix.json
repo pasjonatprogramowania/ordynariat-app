@@ -137,9 +137,8 @@
         { "id": "rms-agc", "kind": "builtin", "label": "RMS AGC (wolno wygładzane wzmocnienie)" },
         {
           "id": "compressor",
-          "kind": "external",
-          "label": "[PLANOWANE] Kompresor dynamiki (issue #602)",
-          "env": "BENCH_COMPRESSOR_BIN"
+          "kind": "builtin",
+          "label": "Kompresor dynamiki (próg, atak/zwolnienie, make-up)"
         }
       ]
     },
@@ -197,6 +196,20 @@
           "provider": "cloudflare",
           "model": "@cf/openai/whisper-large-v3-turbo",
           "keyEnv": "BENCH_CLOUDFLARE_API_TOKEN"
+        },
+        {
+          "id": "google-cloud-stt",
+          "kind": "online",
+          "provider": "google-cloud",
+          "model": "speech-v1",
+          "keyEnv": "BENCH_GOOGLE_API_KEY"
+        },
+        {
+          "id": "gemini-stt",
+          "kind": "online",
+          "provider": "gemini",
+          "model": "gemini-2.5-flash",
+          "keyEnv": "BENCH_GEMINI_API_KEY"
         }
       ]
     },
@@ -245,6 +258,13 @@
           "provider": "openrouter",
           "model": "openrouter",
           "keyEnv": "BENCH_OPENROUTER_API_KEY"
+        },
+        {
+          "id": "gemini-mt",
+          "kind": "online",
+          "provider": "gemini",
+          "model": "gemini-2.5-flash",
+          "keyEnv": "BENCH_GEMINI_API_KEY"
         }
       ]
     },
@@ -290,6 +310,20 @@
           "provider": "inworld",
           "model": "inworld-tts-2",
           "keyEnv": "BENCH_INWORLD_API_KEY"
+        },
+        {
+          "id": "google-cloud-tts-chirp3",
+          "kind": "online",
+          "provider": "google-cloud",
+          "model": "pl-PL-Chirp3-HD-Aoede",
+          "keyEnv": "BENCH_GOOGLE_API_KEY"
+        },
+        {
+          "id": "gemini-tts",
+          "kind": "online",
+          "provider": "gemini",
+          "model": "gemini-2.5-flash-preview-tts",
+          "keyEnv": "BENCH_GEMINI_API_KEY"
         }
       ]
     }

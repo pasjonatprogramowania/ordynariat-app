@@ -33,15 +33,14 @@ function staffAllowed(auth, room) {
   // albo grupa, ktora sam zalozyl z czatu (ADR-0053, `groups.created_by`).
   if (role === 'opiekun') {
     if (pg !== String(auth.getString('assigned_pilgrimage') || '')) return false
-    var g = ''
-    try {
-      g = String(room.getString('group') || '')
-    } catch (_e) {
-      g = ''
+    var gids = helpers.roomGroupIds(room)
+    if (gids.length === 0) return true
+    var guardianGroup = String(auth.getString('guardian_group') || '')
+    for (var i = 0; i < gids.length; i++) {
+      if (guardianGroup && guardianGroup === gids[i]) return true
+      if (helpers.groupCreatedBy($app, gids[i]) === String(auth.id || '')) return true
     }
-    if (g === '') return true
-    if (g === String(auth.getString('guardian_group') || '')) return true
-    return helpers.groupCreatedBy($app, g) === String(auth.id || '')
+    return false
   }
   return false
 }

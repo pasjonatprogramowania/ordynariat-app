@@ -500,7 +500,7 @@ body.body--dark .admin-dialog-actions {
   }
 
   .q-card__section {
-    padding: 18px;
+    padding: 16px;
   }
 
   .q-dialog .q-card:not(.admin-dialog-card) {
@@ -552,7 +552,7 @@ body.body--dark .admin-dialog-actions {
   .q-page .q-btn:not(.q-btn--round),
   .q-dialog .q-btn:not(.q-btn--round) {
     min-height: 44px;
-    padding: 8px 18px;
+    padding: 8px 16px;
   }
 
   /* Ikony akcji (round) też muszą mieć pełny obszar dotyku 44x44 px. */
@@ -770,7 +770,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 }
 
 .chat-msg-wrap--has-reactions {
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
 .chat-msg-bubble-tap {
@@ -852,7 +852,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   align-items: center;
   gap: 4px;
   min-height: 28px;
-  padding: 2px 9px;
+  padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid var(--q-border);
   background: var(--q-chat-bar);
@@ -879,7 +879,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   align-items: center;
   gap: 2px;
   max-width: calc(100vw - 16px);
-  padding: 3px 5px;
+  padding: 3px 4px;
   margin-bottom: 4px;
   border-radius: 18px;
   right: 0;
@@ -1440,7 +1440,7 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 
 .chat-mention-pill {
   display: inline-block;
-  padding: 0 5px;
+  padding: 0 4px;
   border-radius: 6px;
   font-weight: 700;
   background: var(--q-chat-chip-active-bg);

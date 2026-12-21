@@ -100,46 +100,55 @@ routerAdd('POST', '/api/ordynariat/chat/messages/{id}/delete', (e) => {
   }
 
   // Przypięcia wiadomości niosą jej kopię (tekst) — znikają razem z nią.
+  // #559: sprzątanie w transakcji - bez wywołań sieciowych w środku.
   try {
-    var pins = $app.findRecordsByFilter('chat_pins', 'message = {:id}', '', 100, 0, { id: msgId })
-    for (var p = 0; p < pins.length; p++) $app.delete(pins[p])
+    $app.runInTransaction((txApp) => {
+      var pins = txApp.findRecordsByFilter('chat_pins', 'message = {:id}', '', 100, 0, { id: msgId })
+      for (var p = 0; p < pins.length; p++) txApp.delete(pins[p])
+    })
   } catch (_e) {
     console.log('chat_pin_cleanup_failed')
   }
 
   // Ankieta usuniętej wiadomości: pytanie i opcje są jawne w chat_polls, więc je czyścimy,
   // głosy kasujemy, a ankietę zamykamy (rekord zostaje, bo wiadomość ma na niego relację).
+  // #559: głosy i zamknięcie ankiety atomowo, w jednej transakcji.
   try {
     var pollId = String(msg.get('poll') || '')
     if (pollId) {
-      var votes = $app.findRecordsByFilter('chat_poll_votes', 'poll = {:id}', '', 0, 0, { id: pollId })
-      for (var v = 0; v < votes.length; v++) $app.delete(votes[v])
-      var poll = $app.findRecordById('chat_polls', pollId)
-      poll.set('question', '')
-      poll.set('options', [])
-      poll.set('closes_at', new Date().toISOString())
-      $app.saveNoValidate(poll)
+      $app.runInTransaction((txApp) => {
+        var votes = txApp.findRecordsByFilter('chat_poll_votes', 'poll = {:id}', '', 0, 0, { id: pollId })
+        for (var v = 0; v < votes.length; v++) txApp.delete(votes[v])
+        var poll = txApp.findRecordById('chat_polls', pollId)
+        poll.set('question', '')
+        poll.set('options', [])
+        poll.set('closes_at', new Date().toISOString())
+        txApp.saveNoValidate(poll)
+      })
     }
   } catch (_e) {
     console.log('chat_poll_close_failed')
   }
 
   // Dawne odpowiedzi jawne trzymają kopię cytatu rodzica na serwerze — też znika.
+  // #559: czyszczenie podglądu odpowiedzi w transakcji.
   try {
-    var replies = $app.findRecordsByFilter(
-      'chat_messages',
-      'reply_to = {:id} && reply_preview != ""',
-      '',
-      500,
-      0,
-      {
-        id: msgId,
-      },
-    )
-    for (var i = 0; i < replies.length; i++) {
-      replies[i].set('reply_preview', '')
-      $app.save(replies[i])
-    }
+    $app.runInTransaction((txApp) => {
+      var replies = txApp.findRecordsByFilter(
+        'chat_messages',
+        'reply_to = {:id} && reply_preview != ""',
+        '',
+        500,
+        0,
+        {
+          id: msgId,
+        },
+      )
+      for (var i = 0; i < replies.length; i++) {
+        replies[i].set('reply_preview', '')
+        txApp.save(replies[i])
+      }
+    })
   } catch (_e) {
     console.log('chat_reply_preview_clear_failed')
   }

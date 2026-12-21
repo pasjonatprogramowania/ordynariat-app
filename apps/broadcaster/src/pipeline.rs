@@ -7,6 +7,7 @@ use crate::chunking::{FRAME_SAMPLES, Vad};
 use crate::clock::{Clock, SystemClock};
 use crate::preprocess::Preprocessor;
 use crate::queue::DropOldestQueue;
+use crate::session::{AlreadyLive, BroadcastGuard, BroadcastSlot};
 use crate::sink::{Sink, SinkError};
 use std::time::Duration;
 
@@ -134,6 +135,8 @@ pub struct Stats {
 
 /// Potok jednej transmisji.
 pub struct Pipeline<S: Sink> {
+    /// Zajęte gniazdo transmisji; `None` dla potoku utworzonego przez [`Pipeline::new`].
+    _guard: Option<BroadcastGuard>,
     vad: Vad,
     queue: DropOldestQueue<Vec<f32>>,
     engines: Engines,
@@ -155,6 +158,7 @@ impl<S: Sink> Pipeline<S> {
         queue_capacity: usize,
     ) -> Self {
         Self {
+            _guard: None,
             vad,
             queue: DropOldestQueue::new(queue_capacity),
             engines,
@@ -165,6 +169,21 @@ impl<S: Sink> Pipeline<S> {
             clock: Box::new(SystemClock::new()),
             preprocessor: None,
         }
+    }
+
+    /// Zajmuje `slot` (druga transmisja → [`AlreadyLive`]) i tworzy potok maszynowy.
+    pub fn start(
+        slot: &BroadcastSlot,
+        engines: Engines,
+        sink: S,
+        languages: Languages,
+        vad: Vad,
+        queue_capacity: usize,
+    ) -> Result<Self, AlreadyLive> {
+        let guard = slot.try_start()?;
+        let mut pipeline = Self::new(engines, sink, languages, vad, queue_capacity);
+        pipeline._guard = Some(guard);
+        Ok(pipeline)
     }
 
     /// Podmienia zegar pomiaru czasu (testy deterministyczne).
@@ -233,6 +252,11 @@ impl<S: Sink> Pipeline<S> {
 
     /// Liczniki do UI.
     pub fn stats(&self) -> Stats {
+        self.stats
+    }
+
+    /// Kończy transmisję, zwalnia `BroadcastSlot` i zwraca liczniki statystyk.
+    pub fn stop(self) -> Stats {
         self.stats
     }
 

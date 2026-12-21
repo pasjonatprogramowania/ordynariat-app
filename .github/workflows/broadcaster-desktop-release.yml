@@ -8,6 +8,7 @@ on:
     branches: [master]
     paths:
       - 'apps/broadcaster-desktop/**'
+      - 'scripts/fetch-broadcaster-sidecars.mjs'
       - '.github/workflows/broadcaster-desktop-release.yml'
   workflow_dispatch:
 
@@ -36,10 +37,21 @@ jobs:
         include:
           - os: windows-latest
             name: windows
+            target: x86_64-pc-windows-msvc
+            tauri_config: src-tauri/tauri.release.conf.json
+            sidecar_args: ''
           - os: ubuntu-22.04
             name: linux
+            target: x86_64-unknown-linux-gnu
+            tauri_config: src-tauri/tauri.release.conf.json
+            sidecar_args: ''
           - os: macos-latest
             name: macos
+            # macOS: pakujemy cloudflared (FFmpeg-Builds nie ma oficjalnego archiwum macOS);
+            # ffmpeg instaluje się z Homebrew albo dołączy po wyborze źródła podpisanych binarek.
+            target: aarch64-apple-darwin
+            tauri_config: src-tauri/tauri.release.local.conf.json
+            sidecar_args: --write-tauri-config apps/broadcaster-desktop/src-tauri/tauri.release.local.conf.json
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -75,13 +87,17 @@ jobs:
         run: |
           echo "version=$(node -p "require('./apps/broadcaster-desktop/src-tauri/tauri.conf.json').version")" >> "$GITHUB_OUTPUT"
 
+      - name: Sidecary (cloudflared, ffmpeg)
+        run: node scripts/fetch-broadcaster-sidecars.mjs --target ${{ matrix.target }} ${{ matrix.sidecar_args }}
+
       - name: Budowa i wydanie
-        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: apps/broadcaster-desktop
           tauriScript: tauri
+          args: --config ${{ matrix.tauri_config }}
           tagName: broadcaster-desktop-v${{ steps.version.outputs.version }}-build.${{ github.run_number }}
           releaseName: Nadawca ${{ steps.version.outputs.version }} (build ${{ github.run_number }})
           releaseBody: |

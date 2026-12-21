@@ -48,4 +48,6 @@ regexes = [
   '''sekret-testowy-transmisji-mszy-0123456789''',
   # Historyczne fikcyjne hasło w seed.mjs przed #290 (zastąpione losowym).
   '''DemoChat!12345''',
+  # Nazwa kontenera Docker (fałszywy alarm generic-api-key dla API_CONTAINER, #558).
+  '''ordynariat-e2e-api-1''',
 ]

@@ -3,24 +3,56 @@
 //! Ustawienia są walidowane enumami i zapisywane w katalogu konfiguracji systemu;
 //! potok transmisji jest w bibliotece `apps/broadcaster`.
 
-use broadcaster::capture::{AudioDeviceKind, list_input_devices};
+use broadcaster::capture::{
+    AudioDeviceKind, CpalCapture, TEST_RECORDING_SAMPLES, TestRecorder, list_input_devices,
+    rms_level,
+};
 use broadcaster::cloudflared::Cloudflared;
 use broadcaster::distribution::{Distribution as CoreDistribution, DistributionMode};
+use broadcaster::local_adapters::GpuStatus;
+use broadcaster::models::{DownloadError, MODELS, Progress, Sources, download_model};
 use broadcaster::mp3_sidecar::generate_session_token;
-use broadcaster::server_sink::{MemorySecretStore, SecretStore, SecretString};
+use broadcaster::pipeline::{Stats, Step};
+use broadcaster::server_sink::{
+    DEFAULT_KEYRING_SERVICE, MemorySecretStore, OsSecretStore, SecretStore, SecretString,
+};
 use broadcaster::session::BroadcastGuard;
 use broadcaster::tunnel::TunnelServer;
+use broadcaster::voice::{Level, VoiceStats};
 use qrcode::QrCode;
 use qrcode::render::svg;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 /// Klucz tokenu nadawcy w magazynie sekretów.
 const BROADCASTER_TOKEN: &str = "broadcaster_token";
+
+/// Klucze sekretów, które wolno zapisywać w magazynie.
+///
+/// Wartości nigdy nie trafiają do UI, `settings.json` ani logów.
+pub const ALLOWED_SECRET_KEYS: &[&str] = &[
+    "broadcaster_token",
+    "soniox_api_key",
+    "openrouter_api_key",
+    "workers_ai_api_key",
+    "inworld_api_key",
+    "google_cloud_api_key",
+    "gemini_api_key",
+];
+
+/// Czas testu mikrofonu w sekundach.
+pub const AUDIO_TEST_DURATION_S: f32 = 10.0;
+
+/// Czy klucz sekretu jest dozwolony.
+pub fn is_allowed_secret_key(key: &str) -> bool {
+    ALLOWED_SECRET_KEYS.contains(&key)
+}
 
 /// Wejście dźwięku wybierane w GUI.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,12 +80,35 @@ pub enum Distribution {
     Tunnel,
 }
 
+/// Provider usług chmurowych dla trybu maszynowego online (ADR-0110).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnlineProvider {
+    /// Soniox (STT, domyślny).
+    #[default]
+    Soniox,
+    /// Google Cloud (STT/TTS).
+    GoogleCloud,
+    /// Gemini (tłumaczenie).
+    Gemini,
+    /// OpenRouter (tłumaczenie online).
+    OpenRouter,
+    /// Cloudflare Workers AI.
+    WorkersAi,
+}
+
 /// Ustawienia aplikacji zapisywane między uruchomieniami.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
     pub audio_source: AudioSource,
     pub translation: TranslationMode,
     pub distribution: Distribution,
+    /// Identyfikator wybranego urządzenia wejściowego (nazwa systemowa).
+    #[serde(default)]
+    pub selected_device_id: Option<String>,
+    /// Provider usług chmurowych dla trybu online.
+    #[serde(default)]
+    pub online_provider: OnlineProvider,
 }
 
 impl Default for Settings {
@@ -62,6 +117,8 @@ impl Default for Settings {
             audio_source: AudioSource::Microphone,
             translation: TranslationMode::MachineOnline,
             distribution: Distribution::Server,
+            selected_device_id: None,
+            online_provider: OnlineProvider::Soniox,
         }
     }
 }
@@ -114,6 +171,101 @@ pub struct BroadcastStatus {
     pub error: Option<String>,
 }
 
+/// Podgląd transmisji dla UI: ostatnia wypowiedź i liczniki od startu (bez sekretów).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct BroadcastPreview {
+    pub mode: TranslationMode,
+    pub seq: u64,
+    pub source_text: String,
+    pub translated_text: String,
+    pub latency_ms: u64,
+    pub stt_ms: u64,
+    pub mt_ms: u64,
+    pub tts_ms: u64,
+    pub sent: u64,
+    pub dropped: u64,
+    pub failed: u64,
+    pub sink_errors: u64,
+    pub queued: usize,
+    pub rms_dbfs: Option<f32>,
+    pub peak_dbfs: Option<f32>,
+    pub level_ratio: f32,
+}
+
+impl BroadcastPreview {
+    /// Pusty podgląd w danym trybie tłumaczenia.
+    pub fn empty(mode: TranslationMode) -> Self {
+        Self {
+            mode,
+            seq: 0,
+            source_text: String::new(),
+            translated_text: String::new(),
+            latency_ms: 0,
+            stt_ms: 0,
+            mt_ms: 0,
+            tts_ms: 0,
+            sent: 0,
+            dropped: 0,
+            failed: 0,
+            sink_errors: 0,
+            queued: 0,
+            rms_dbfs: None,
+            peak_dbfs: None,
+            level_ratio: 0.0,
+        }
+    }
+}
+
+/// dBFS na wskaźnik 0–1; cisza i wartości nieliczbowe dają 0.
+pub fn level_to_ratio(dbfs: f32) -> f32 {
+    if dbfs.is_nan() || dbfs == f32::NEG_INFINITY {
+        return 0.0;
+    }
+    ((dbfs + 60.0) / 60.0).clamp(0.0, 1.0)
+}
+
+/// Podgląd po obsłudze jednej pozycji kolejki.
+pub fn preview_from_step(
+    mode: TranslationMode,
+    step: &Step,
+    stats: Stats,
+    queued: usize,
+    current: &BroadcastPreview,
+) -> BroadcastPreview {
+    let mut next = current.clone();
+    next.mode = mode;
+    next.sent = stats.sent;
+    next.dropped = stats.dropped;
+    next.failed = stats.failed;
+    next.sink_errors = stats.sink_errors;
+    next.queued = queued;
+    if let Step::Sent(utterance) = step {
+        next.seq = utterance.seq;
+        next.source_text = utterance.source_text.clone();
+        next.translated_text = utterance.translated_text.clone();
+        next.latency_ms = utterance.latency.as_millis() as u64;
+        next.stt_ms = utterance.stt_time.as_millis() as u64;
+        next.mt_ms = utterance.mt_time.as_millis() as u64;
+        next.tts_ms = utterance.tts_time.as_millis() as u64;
+    }
+    next
+}
+
+/// Podgląd poziomu wejścia w trybie głosu tłumacza.
+pub fn preview_from_voice_level(
+    level: Level,
+    stats: VoiceStats,
+    current: &BroadcastPreview,
+) -> BroadcastPreview {
+    let mut next = current.clone();
+    next.mode = TranslationMode::Voice;
+    next.rms_dbfs = level.rms_dbfs.is_finite().then_some(level.rms_dbfs);
+    next.peak_dbfs = level.peak_dbfs.is_finite().then_some(level.peak_dbfs);
+    next.level_ratio = level_to_ratio(level.rms_dbfs);
+    next.sink_errors = stats.sink_errors;
+    next
+}
+
 /// Wejściowe urządzenie audio dla listy w UI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AudioDeviceDto {
@@ -121,6 +273,200 @@ pub struct AudioDeviceDto {
     pub name: String,
     pub kind: String,
     pub is_default: bool,
+}
+
+/// Stan 10-sekundowego testu mikrofonu dla UI (bez próbek audio).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AudioTestStatusDto {
+    pub active: bool,
+    pub device_id: Option<String>,
+    pub elapsed_s: f32,
+    pub duration_s: f32,
+    pub progress_ratio: f32,
+    pub level_ratio: f32,
+    pub rms_dbfs: Option<f32>,
+    pub complete: bool,
+    pub error: Option<String>,
+}
+
+impl Default for AudioTestStatusDto {
+    fn default() -> Self {
+        Self {
+            active: false,
+            device_id: None,
+            elapsed_s: 0.0,
+            duration_s: AUDIO_TEST_DURATION_S,
+            progress_ratio: 0.0,
+            level_ratio: 0.0,
+            rms_dbfs: None,
+            complete: false,
+            error: None,
+        }
+    }
+}
+
+/// Opis magazynu sekretów dla UI (bez wartości sekretów).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SecretStoreInfo {
+    pub backend: String,
+    pub keyring_available: bool,
+    pub allowed_keys: Vec<String>,
+}
+
+/// Jeden model lokalny na dysku.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LocalModelDto {
+    pub key: String,
+    pub file: String,
+    pub expected_bytes: u64,
+    pub disk_bytes: u64,
+    pub downloaded: bool,
+}
+
+/// Stan wszystkich modeli lokalnych.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LocalModelsStatusDto {
+    pub models_dir: String,
+    pub models: Vec<LocalModelDto>,
+    pub total_expected_bytes: u64,
+    pub total_disk_bytes: u64,
+    pub downloading: bool,
+}
+
+/// Postęp pobierania jednego modelu (event `broadcast://model-progress`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ModelProgressDto {
+    pub key: String,
+    pub source: String,
+    pub downloaded: u64,
+    pub total: u64,
+    pub percent: u8,
+    pub done: bool,
+    pub error: Option<String>,
+}
+
+/// Stan karty graficznej dla UI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct GpuStatusDto {
+    pub available: bool,
+    pub name: Option<String>,
+    pub reason: String,
+}
+
+impl From<GpuStatus> for GpuStatusDto {
+    fn from(status: GpuStatus) -> Self {
+        Self {
+            available: status.available,
+            name: status.name,
+            reason: status.reason,
+        }
+    }
+}
+
+/// Procent pobrania 0–100 (bez dzielenia przez zero).
+pub fn progress_percent(downloaded: u64, total: u64) -> u8 {
+    if total == 0 {
+        return 0;
+    }
+    ((downloaded.min(total) * 100) / total).min(100) as u8
+}
+
+/// Spis modeli w katalogu: rozmiar na dysku (także plików `.part`) i obecność pliku końcowego.
+///
+/// Plik końcowy powstaje dopiero po weryfikacji SHA-256, więc jego istnienie
+/// oznacza pobrany model.
+pub fn inspect_local_models(models_dir: &Path, downloading: bool) -> LocalModelsStatusDto {
+    let models: Vec<LocalModelDto> = MODELS
+        .iter()
+        .map(|spec| {
+            let target = models_dir.join(spec.file);
+            let part = models_dir.join(format!("{}.part", spec.file));
+            let disk_bytes = fs::metadata(&target)
+                .or_else(|_| fs::metadata(&part))
+                .map(|meta| meta.len())
+                .unwrap_or(0);
+            LocalModelDto {
+                key: spec.key.to_string(),
+                file: spec.file.to_string(),
+                expected_bytes: spec.size,
+                disk_bytes,
+                downloaded: target.is_file(),
+            }
+        })
+        .collect();
+    LocalModelsStatusDto {
+        models_dir: models_dir.display().to_string(),
+        total_expected_bytes: models.iter().map(|model| model.expected_bytes).sum(),
+        total_disk_bytes: models.iter().map(|model| model.disk_bytes).sum(),
+        models,
+        downloading,
+    }
+}
+
+/// Wykrywa kartę graficzną: Apple Silicon (Metal) albo NVIDIA przez `nvidia-smi`.
+///
+/// Brak narzędzia lub jego błąd to zwykły stan „brak GPU” z powodem, bez paniki.
+pub fn detect_gpu_status() -> GpuStatus {
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        return GpuStatus {
+            available: true,
+            name: Some("Apple Silicon (Metal)".to_string()),
+            reason: "wykryto Apple Silicon".to_string(),
+        };
+    }
+    #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+    match Command::new("nvidia-smi")
+        .args(["--query-gpu=name", "--format=csv,noheader"])
+        .output()
+    {
+        Ok(output) if output.status.success() => {
+            let name = String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .trim()
+                .to_string();
+            if name.is_empty() {
+                GpuStatus {
+                    available: false,
+                    name: None,
+                    reason: "nvidia-smi nie zwrócił nazwy karty".to_string(),
+                }
+            } else {
+                GpuStatus {
+                    available: true,
+                    name: Some(name),
+                    reason: "wykryto kartę NVIDIA".to_string(),
+                }
+            }
+        }
+        Ok(_) => GpuStatus {
+            available: false,
+            name: None,
+            reason: "nvidia-smi zgłosił błąd".to_string(),
+        },
+        Err(_) => GpuStatus {
+            available: false,
+            name: None,
+            reason: "brak karty NVIDIA (nvidia-smi nie jest dostępny)".to_string(),
+        },
+    }
+}
+
+/// Zapisuje wybrane urządzenie w ustawieniach; nieznane urządzenie to czytelny błąd.
+pub fn apply_selected_device(
+    settings: &mut Settings,
+    available: &[String],
+    device_id: &str,
+) -> Result<(), String> {
+    if !available.iter().any(|id| id == device_id) {
+        return Err(format!(
+            "Nie znaleziono urządzenia wejściowego: {device_id}. Odśwież listę urządzeń."
+        ));
+    }
+    settings.selected_device_id = Some(device_id.to_string());
+    Ok(())
 }
 
 fn to_core_mode(mode: Distribution) -> DistributionMode {
@@ -157,9 +503,34 @@ pub fn render_qr_svg(url: &str) -> Result<String, String> {
         .build())
 }
 
+/// Wspólny stan testu mikrofonu: wątek testu aktualizuje go, UI tylko czyta.
+#[derive(Debug)]
+struct AudioTestState {
+    status: AudioTestStatusDto,
+    stop: Arc<AtomicBool>,
+    running: bool,
+}
+
+impl Default for AudioTestState {
+    fn default() -> Self {
+        Self {
+            status: AudioTestStatusDto::default(),
+            stop: Arc::new(AtomicBool::new(false)),
+            running: false,
+        }
+    }
+}
+
+/// Stan pobierania modeli lokalnych.
+#[derive(Debug, Default)]
+struct ModelDownloadState {
+    cancel: Arc<AtomicBool>,
+    running: bool,
+}
+
 /// Jedna transmisja: gniazdo, serwer tunelu, proces cloudflared i stan.
 ///
-/// Tokeny są trzymane wyłącznie w [`MemorySecretStore`] w pamięci procesu:
+/// Sekrety są trzymane w [`SecretStore`] (systemowy pęk kluczy albo pamięć):
 /// nigdy nie trafiają do `settings.json`, logów ani odpowiedzi dla UI.
 pub struct BroadcastController {
     distribution: CoreDistribution,
@@ -168,7 +539,12 @@ pub struct BroadcastController {
     cloudflared: Mutex<Option<Cloudflared>>,
     tunnel_url: Mutex<Option<String>>,
     state: Mutex<BroadcastState>,
-    secrets: MemorySecretStore,
+    preview: Mutex<BroadcastPreview>,
+    preview_tx: Mutex<Option<std::sync::mpsc::SyncSender<BroadcastPreview>>>,
+    secrets: Box<dyn SecretStore>,
+    keyring_available: bool,
+    audio_test: Arc<Mutex<AudioTestState>>,
+    model_download: Arc<Mutex<ModelDownloadState>>,
 }
 
 impl Default for BroadcastController {
@@ -180,7 +556,12 @@ impl Default for BroadcastController {
             cloudflared: Mutex::new(None),
             tunnel_url: Mutex::new(None),
             state: Mutex::new(BroadcastState::Stopped),
-            secrets: MemorySecretStore::default(),
+            preview: Mutex::new(BroadcastPreview::empty(TranslationMode::MachineOnline)),
+            preview_tx: Mutex::new(None),
+            secrets: Box::new(MemorySecretStore::default()),
+            keyring_available: false,
+            audio_test: Arc::new(Mutex::new(AudioTestState::default())),
+            model_download: Arc::new(Mutex::new(ModelDownloadState::default())),
         }
     }
 }
@@ -188,6 +569,42 @@ impl Default for BroadcastController {
 impl BroadcastController {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Kontroler z systemowym magazynem sekretów, jeśli pęk kluczy odpowiada.
+    ///
+    /// Używany wyłącznie przy starcie aplikacji (w `run()`); testy jednostkowe
+    /// zostają przy magazynie w pamięci, żeby nie dotykać prawdziwego pęku kluczy.
+    pub fn with_os_keyring() -> Self {
+        let mut controller = Self::default();
+        let store = OsSecretStore::new(DEFAULT_KEYRING_SERVICE);
+        // Odczyt nieistniejącego wpisu nie zapisuje niczego w systemie.
+        if store.get("__ordynariat_probe__").is_ok() {
+            controller.secrets = Box::new(store);
+            controller.keyring_available = true;
+        }
+        controller
+    }
+
+    /// Czy systemowy pęk kluczy jest dostępny (sekrety przetrwają restart).
+    pub fn keyring_available(&self) -> bool {
+        self.keyring_available
+    }
+
+    /// Opis magazynu sekretów dla UI (bez wartości sekretów).
+    pub fn secret_store_info(&self) -> SecretStoreInfo {
+        SecretStoreInfo {
+            backend: if self.keyring_available {
+                "system_keyring".to_string()
+            } else {
+                "memory".to_string()
+            },
+            keyring_available: self.keyring_available,
+            allowed_keys: ALLOWED_SECRET_KEYS
+                .iter()
+                .map(|key| (*key).to_string())
+                .collect(),
+        }
     }
 
     /// Czy transmisja trwa.
@@ -228,15 +645,21 @@ impl BroadcastController {
         }
     }
 
-    /// Zapisuje sekret w pamięci; wartość nie jest nigdzie zwracana.
+    /// Zapisuje sekret; wartość nie jest nigdzie zwracana.
     pub fn set_secret(&self, key: &str, value: &str) -> Result<(), String> {
+        if !is_allowed_secret_key(key) {
+            return Err(format!("Nieznany klucz sekretu: {key}."));
+        }
         self.secrets
             .set(key, &SecretString::new(value))
             .map_err(|error| error.to_string())
     }
 
-    /// Czy sekret istnieje i nie jest pusty.
+    /// Czy sekret istnieje i nie jest pusty (nieznany klucz → `false`).
     pub fn has_secret(&self, key: &str) -> bool {
+        if !is_allowed_secret_key(key) {
+            return false;
+        }
         matches!(
             self.secrets.get(key),
             Ok(Some(secret)) if !secret.is_empty()
@@ -245,7 +668,204 @@ impl BroadcastController {
 
     /// Usuwa sekret; brak klucza nie jest błędem.
     pub fn clear_secret(&self, key: &str) -> Result<(), String> {
+        if !is_allowed_secret_key(key) {
+            return Err(format!("Nieznany klucz sekretu: {key}."));
+        }
         self.secrets.delete(key).map_err(|error| error.to_string())
+    }
+
+    /// Bieżący stan testu mikrofonu (bez próbek audio).
+    pub fn audio_test_status(&self) -> AudioTestStatusDto {
+        self.audio_test
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .status
+            .clone()
+    }
+
+    /// Uruchamia 10-sekundowy test mikrofonu; próbki nie są zapisywane.
+    pub fn start_audio_test(
+        &self,
+        device_id: Option<String>,
+    ) -> Result<AudioTestStatusDto, String> {
+        if let Some(id) = &device_id {
+            let devices = list_input_devices().unwrap_or_default();
+            if !devices.iter().any(|device| &device.id == id) {
+                let message = format!("Nie znaleziono urządzenia wejściowego: {id}");
+                let mut state = self
+                    .audio_test
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                state.status = AudioTestStatusDto {
+                    device_id,
+                    error: Some(message.clone()),
+                    ..AudioTestStatusDto::default()
+                };
+                return Err(message);
+            }
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        {
+            let mut state = self
+                .audio_test
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if state.running {
+                return Err("Test mikrofonu już trwa.".to_string());
+            }
+            state.running = true;
+            state.stop = Arc::clone(&stop);
+            state.status = AudioTestStatusDto {
+                active: true,
+                device_id: device_id.clone(),
+                ..AudioTestStatusDto::default()
+            };
+        }
+        let shared = Arc::clone(&self.audio_test);
+        let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+        let spawned = std::thread::Builder::new()
+            .name("audio-test".to_string())
+            .spawn(move || run_audio_test(shared, stop, device_id, ready_tx));
+        if let Err(error) = spawned {
+            let mut state = self
+                .audio_test
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            state.running = false;
+            state.status.active = false;
+            state.status.error = Some(format!(
+                "Nie udało się uruchomić wątku testu mikrofonu: {error}"
+            ));
+            return Err(state.status.error.clone().unwrap_or_default());
+        }
+        match ready_rx.recv_timeout(Duration::from_secs(5)) {
+            Ok(Ok(())) => Ok(self.audio_test_status()),
+            Ok(Err(message)) => Err(message),
+            Err(_) => Err("Test mikrofonu nie wystartował na czas.".to_string()),
+        }
+    }
+
+    /// Zatrzymuje test mikrofonu; wątek zwalnia strumień w tle.
+    pub fn stop_audio_test(&self) -> AudioTestStatusDto {
+        let mut state = self
+            .audio_test
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        state.stop.store(true, Ordering::Relaxed);
+        state.status.active = false;
+        state.status.clone()
+    }
+
+    /// Rozpoczyna śledzenie pobierania modeli; `Err`, gdy już trwa.
+    pub fn begin_model_download(&self) -> Result<Arc<AtomicBool>, String> {
+        let mut state = self
+            .model_download
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if state.running {
+            return Err("Pobieranie modeli już trwa.".to_string());
+        }
+        state.running = true;
+        state.cancel = Arc::new(AtomicBool::new(false));
+        Ok(Arc::clone(&state.cancel))
+    }
+
+    /// Czy pobieranie modeli trwa.
+    pub fn is_downloading_models(&self) -> bool {
+        self.model_download
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .running
+    }
+
+    /// Prosi wątek pobierania o zatrzymanie (po bieżącej porcji danych).
+    pub fn cancel_model_download(&self) {
+        self.model_download
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .cancel
+            .store(true, Ordering::SeqCst);
+    }
+
+    /// Ostatni podgląd transmisji (ostatnia wypowiedź + liczniki).
+    pub fn preview(&self) -> BroadcastPreview {
+        self.preview
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
+    /// Ustawia tryb tłumaczenia widoczny w podglądzie; w trakcie transmisji
+    /// tryb pochodzi z potoku, więc zmiana jest ignorowana.
+    pub fn set_translation_mode(&self, mode: TranslationMode) {
+        if self.is_live() {
+            return;
+        }
+        self.preview
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .mode = mode;
+    }
+
+    /// Podłącza kanał podglądu; wysyłka nigdy nie blokuje wątku audio.
+    pub fn attach_preview_sender(&self, tx: std::sync::mpsc::SyncSender<BroadcastPreview>) {
+        *self
+            .preview_tx
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(tx);
+    }
+
+    fn reset_preview(&self) {
+        let mut preview = self
+            .preview
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let mode = preview.mode;
+        *preview = BroadcastPreview::empty(mode);
+    }
+
+    fn emit_preview(&self, preview: &BroadcastPreview) {
+        let sender = self
+            .preview_tx
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        if let Some(tx) = sender {
+            // Pełny kanał odrzuca podgląd: wątek audio nigdy nie czeka na GUI.
+            let _ = tx.try_send(preview.clone());
+        }
+    }
+
+    /// Zapisuje wynik obsługi kolejki i wysyła podgląd bez blokowania.
+    pub fn record_step(&self, step: &Step, stats: Stats, queued: usize) -> BroadcastPreview {
+        let next = {
+            let mut preview = self
+                .preview
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let current = preview.clone();
+            let next = preview_from_step(current.mode, step, stats, queued, &current);
+            *preview = next.clone();
+            next
+        };
+        self.emit_preview(&next);
+        next
+    }
+
+    /// Zapisuje poziom wejścia w trybie głosu tłumacza.
+    pub fn record_voice_level(&self, level: Level, stats: VoiceStats) -> BroadcastPreview {
+        let next = {
+            let mut preview = self
+                .preview
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let current = preview.clone();
+            let next = preview_from_voice_level(level, stats, &current);
+            *preview = next.clone();
+            next
+        };
+        self.emit_preview(&next);
+        next
     }
 
     /// Uruchamia transmisję w wybranym trybie.
@@ -268,6 +888,7 @@ impl BroadcastController {
             .start()
             .map_err(|_| "Transmisja już trwa.".to_string())?;
         *self.state.lock().unwrap_or_else(|error| error.into_inner()) = BroadcastState::Connecting;
+        self.reset_preview();
         match mode {
             Distribution::Server => {
                 if !self.has_secret(BROADCASTER_TOKEN) {
@@ -361,6 +982,7 @@ impl BroadcastController {
                 .take(),
         );
         *self.state.lock().unwrap_or_else(|error| error.into_inner()) = BroadcastState::Stopped;
+        self.reset_preview();
         self.status()
     }
 
@@ -375,14 +997,101 @@ impl BroadcastController {
 
 impl Drop for BroadcastController {
     fn drop(&mut self) {
+        self.cancel_model_download();
         let _ = self.stop();
     }
+}
+
+/// Wątek testu mikrofonu: startuje przechwytywanie, mierzy 10 s i zwalnia strumień.
+///
+/// Wynik startu sprzętu idzie kanałem `ready` do komendy `start_audio_test`.
+fn run_audio_test(
+    shared: Arc<Mutex<AudioTestState>>,
+    stop: Arc<AtomicBool>,
+    device_id: Option<String>,
+    ready: std::sync::mpsc::Sender<Result<(), String>>,
+) {
+    let mut capture = match CpalCapture::start(device_id.as_deref(), TEST_RECORDING_SAMPLES) {
+        Ok(capture) => {
+            let _ = ready.send(Ok(()));
+            capture
+        }
+        Err(error) => {
+            let message = format!("Nie udało się uruchomić testu mikrofonu: {error}");
+            {
+                let mut state = shared.lock().unwrap_or_else(|error| error.into_inner());
+                state.running = false;
+                state.status.active = false;
+                state.status.error = Some(message.clone());
+            }
+            let _ = ready.send(Err(message));
+            return;
+        }
+    };
+    let buffer = capture.buffer();
+    let mut recorder = TestRecorder::default();
+    let started = std::time::Instant::now();
+    let duration = Duration::from_secs_f32(AUDIO_TEST_DURATION_S);
+    loop {
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
+        let disconnected = capture.is_disconnected();
+        let capture_error = capture.error().map(|error| error.to_string());
+        let chunk = buffer.drain_chunk(1_600);
+        recorder.push(&chunk);
+        let level = rms_level(&chunk);
+        let elapsed = started.elapsed().min(duration);
+        let complete = recorder.is_complete() || elapsed >= duration;
+        {
+            let mut state = shared.lock().unwrap_or_else(|error| error.into_inner());
+            state.status.elapsed_s = elapsed.as_secs_f32();
+            state.status.progress_ratio = recorder.progress_ratio();
+            state.status.level_ratio = level;
+            state.status.rms_dbfs = (level > 0.0).then(|| 20.0 * level.log10());
+            state.status.complete = complete;
+            state.status.active = !complete && !disconnected;
+            if let Some(error) = capture_error {
+                state.status.error = Some(error);
+            } else if disconnected {
+                state.status.error = Some("Urządzenie audio zostało odłączone.".to_string());
+            }
+            if disconnected {
+                state.running = false;
+            }
+        }
+        if complete || disconnected {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    // Strumień zatrzymywany i zwalniany zawsze, także po anulowaniu.
+    capture.stop();
+    drop(capture);
+    let mut state = shared.lock().unwrap_or_else(|error| error.into_inner());
+    state.running = false;
+    state.status.active = false;
+    if state.status.complete {
+        state.status.progress_ratio = 1.0;
+    }
+}
+
+/// Emituje postęp pobierania modeli do GUI.
+fn emit_model_progress(handle: &tauri::AppHandle, progress: ModelProgressDto) {
+    let _ = handle.emit("broadcast://model-progress", &progress);
 }
 
 fn settings_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     app.path()
         .app_config_dir()
         .map(|dir| dir.join("settings.json"))
+        .map_err(|error| error.to_string())
+}
+
+fn models_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join("models"))
         .map_err(|error| error.to_string())
 }
 
@@ -461,6 +1170,11 @@ fn get_status(controller: tauri::State<BroadcastController>) -> BroadcastStatus 
 }
 
 #[tauri::command]
+fn get_preview(controller: tauri::State<BroadcastController>) -> BroadcastPreview {
+    controller.preview()
+}
+
+#[tauri::command]
 fn start_broadcast(
     controller: tauri::State<BroadcastController>,
     mode: Distribution,
@@ -482,10 +1196,163 @@ fn switch_distribution(
     controller.switch_distribution(mode)
 }
 
+#[tauri::command]
+fn get_secret_store_info(controller: tauri::State<BroadcastController>) -> SecretStoreInfo {
+    controller.secret_store_info()
+}
+
+#[tauri::command]
+fn switch_audio_device(
+    app: tauri::AppHandle,
+    controller: tauri::State<BroadcastController>,
+    device_id: String,
+) -> Result<Settings, String> {
+    if controller.is_live() {
+        return Err("Zatrzymaj transmisję, aby zmienić urządzenie wejściowe.".to_string());
+    }
+    let store = SettingsStore::new(settings_path(&app)?);
+    let mut settings = store.load();
+    let available: Vec<String> = list_input_devices()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|device| device.id)
+        .collect();
+    apply_selected_device(&mut settings, &available, &device_id)?;
+    store.save(&settings).map_err(|error| error.to_string())?;
+    Ok(settings)
+}
+
+#[tauri::command]
+fn start_audio_test(
+    controller: tauri::State<BroadcastController>,
+    device_id: Option<String>,
+) -> Result<AudioTestStatusDto, String> {
+    controller.start_audio_test(device_id)
+}
+
+#[tauri::command]
+fn get_audio_test_status(controller: tauri::State<BroadcastController>) -> AudioTestStatusDto {
+    controller.audio_test_status()
+}
+
+#[tauri::command]
+fn stop_audio_test(controller: tauri::State<BroadcastController>) -> AudioTestStatusDto {
+    controller.stop_audio_test()
+}
+
+#[tauri::command]
+fn list_local_models(
+    app: tauri::AppHandle,
+    controller: tauri::State<BroadcastController>,
+) -> Result<LocalModelsStatusDto, String> {
+    Ok(inspect_local_models(
+        &models_dir(&app)?,
+        controller.is_downloading_models(),
+    ))
+}
+
+#[tauri::command]
+fn check_gpu_status() -> GpuStatusDto {
+    detect_gpu_status().into()
+}
+
+#[tauri::command]
+fn cancel_model_download(controller: tauri::State<BroadcastController>) {
+    controller.cancel_model_download();
+}
+
+#[tauri::command]
+fn download_local_models(
+    app: tauri::AppHandle,
+    controller: tauri::State<BroadcastController>,
+    mirror_url: Option<String>,
+) -> Result<(), String> {
+    let dir = models_dir(&app)?;
+    let cancel = controller.begin_model_download()?;
+    let shared = Arc::clone(&controller.model_download);
+    let thread_shared = Arc::clone(&shared);
+    let handle = app.clone();
+    let spawned = std::thread::Builder::new()
+        .name("model-download".to_string())
+        .spawn(move || {
+            let mut sources = Sources::from_env();
+            if let Some(mirror) = mirror_url
+                .map(|url| url.trim().trim_end_matches('/').to_string())
+                .filter(|url| !url.is_empty())
+            {
+                sources.mirror = Some(mirror);
+            }
+            for spec in MODELS.iter() {
+                if cancel.load(Ordering::SeqCst) {
+                    break;
+                }
+                let mut on_progress = |progress: &Progress| {
+                    emit_model_progress(
+                        &handle,
+                        ModelProgressDto {
+                            key: progress.key.to_string(),
+                            source: progress.source.to_string(),
+                            downloaded: progress.downloaded,
+                            total: progress.total,
+                            percent: progress_percent(progress.downloaded, progress.total),
+                            done: false,
+                            error: None,
+                        },
+                    );
+                };
+                let outcome = download_model(spec, &dir, &sources, &cancel, &mut on_progress);
+                let error = match outcome {
+                    Ok(_) => None,
+                    Err(DownloadError::Cancelled) => Some("Pobieranie anulowane.".to_string()),
+                    Err(error) => Some(error.to_string()),
+                };
+                emit_model_progress(
+                    &handle,
+                    ModelProgressDto {
+                        key: spec.key.to_string(),
+                        source: String::new(),
+                        downloaded: if error.is_none() { spec.size } else { 0 },
+                        total: spec.size,
+                        percent: if error.is_none() { 100 } else { 0 },
+                        done: true,
+                        error: error.clone(),
+                    },
+                );
+                if error.is_some() {
+                    break;
+                }
+            }
+            let mut state = thread_shared
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            state.running = false;
+        });
+    if let Err(error) = spawned {
+        let mut state = shared.lock().unwrap_or_else(|error| error.into_inner());
+        state.running = false;
+        return Err(format!(
+            "Nie udało się uruchomić pobierania modeli: {error}"
+        ));
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .manage(BroadcastController::new())
+        .manage(BroadcastController::with_os_keyring())
+        .setup(|app| {
+            let (tx, rx) = std::sync::mpsc::sync_channel::<BroadcastPreview>(16);
+            app.state::<BroadcastController>().attach_preview_sender(tx);
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                while let Ok(snapshot) = rx.recv() {
+                    // Błąd emit (np. zamknięte okno) nie zatrzymuje potoku.
+                    let _ = handle.emit("broadcast://preview", &snapshot);
+                }
+            });
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             load_settings,
             save_settings,
@@ -495,9 +1362,19 @@ pub fn run() {
             has_secret,
             clear_secret,
             get_status,
+            get_preview,
             start_broadcast,
             stop_broadcast,
-            switch_distribution
+            switch_distribution,
+            get_secret_store_info,
+            switch_audio_device,
+            start_audio_test,
+            get_audio_test_status,
+            stop_audio_test,
+            list_local_models,
+            check_gpu_status,
+            download_local_models,
+            cancel_model_download
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { .. } = event {
@@ -512,12 +1389,16 @@ pub fn run() {
 mod tests {
     use super::*;
 
-    fn temp_store(name: &str) -> SettingsStore {
+    fn temp_dir(name: &str) -> PathBuf {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("target")
             .join(format!("test-tmp-{}-{}", std::process::id(), name));
         let _ = fs::remove_dir_all(&dir);
-        SettingsStore::new(dir.join("settings.json"))
+        dir
+    }
+
+    fn temp_store(name: &str) -> SettingsStore {
+        SettingsStore::new(temp_dir(name).join("settings.json"))
     }
 
     fn cleanup(store: &SettingsStore) {
@@ -533,6 +1414,7 @@ mod tests {
             audio_source: AudioSource::Usb,
             translation: TranslationMode::Voice,
             distribution: Distribution::Tunnel,
+            ..Settings::default()
         };
         store
             .save(&settings)
@@ -642,5 +1524,335 @@ mod tests {
         assert!(svg.contains("<svg"));
         assert!(svg.contains("</svg>"));
         assert!(svg.contains("#171A1B"));
+    }
+
+    fn sample_utterance() -> broadcaster::pipeline::Utterance {
+        broadcaster::pipeline::Utterance {
+            seq: 7,
+            mode: broadcaster::pipeline::Mode::Online,
+            source_text: "Dzień dobry".to_string(),
+            translated_text: "Good morning".to_string(),
+            samples: 480,
+            stt_time: Duration::from_millis(120),
+            mt_time: Duration::from_millis(80),
+            tts_time: Duration::from_millis(60),
+            latency: Duration::from_millis(300),
+        }
+    }
+
+    #[test]
+    fn preview_from_sent_step_updates_text_times_and_counters() {
+        let current = BroadcastPreview::empty(TranslationMode::MachineOnline);
+        let stats = Stats {
+            sent: 3,
+            dropped: 1,
+            failed: 2,
+            sink_errors: 4,
+        };
+        let preview = preview_from_step(
+            TranslationMode::MachineOnline,
+            &Step::Sent(sample_utterance()),
+            stats,
+            5,
+            &current,
+        );
+        assert_eq!(preview.mode, TranslationMode::MachineOnline);
+        assert_eq!(preview.seq, 7);
+        assert_eq!(preview.source_text, "Dzień dobry");
+        assert_eq!(preview.translated_text, "Good morning");
+        assert_eq!(preview.latency_ms, 300);
+        assert_eq!(preview.stt_ms, 120);
+        assert_eq!(preview.mt_ms, 80);
+        assert_eq!(preview.tts_ms, 60);
+        assert_eq!(preview.sent, 3);
+        assert_eq!(preview.dropped, 1);
+        assert_eq!(preview.failed, 2);
+        assert_eq!(preview.sink_errors, 4);
+        assert_eq!(preview.queued, 5);
+    }
+
+    #[test]
+    fn preview_from_skipped_and_idle_keeps_last_utterance() {
+        let mode = TranslationMode::MachineLocal;
+        let last = preview_from_step(
+            mode,
+            &Step::Sent(sample_utterance()),
+            Stats {
+                sent: 1,
+                ..Stats::default()
+            },
+            0,
+            &BroadcastPreview::empty(mode),
+        );
+        let skipped = preview_from_step(
+            mode,
+            &Step::Skipped(broadcaster::pipeline::EngineError::Timeout),
+            Stats {
+                sent: 1,
+                failed: 1,
+                ..Stats::default()
+            },
+            2,
+            &last,
+        );
+        assert_eq!(skipped.source_text, last.source_text);
+        assert_eq!(skipped.translated_text, last.translated_text);
+        assert_eq!(skipped.latency_ms, last.latency_ms);
+        assert_eq!(skipped.failed, 1);
+        assert_eq!(skipped.queued, 2);
+
+        let idle = preview_from_step(
+            mode,
+            &Step::Idle,
+            Stats {
+                sent: 1,
+                failed: 1,
+                dropped: 3,
+                ..Stats::default()
+            },
+            0,
+            &skipped,
+        );
+        assert_eq!(idle.source_text, last.source_text);
+        assert_eq!(idle.seq, last.seq);
+        assert_eq!(idle.dropped, 3);
+    }
+
+    #[test]
+    fn full_preview_channel_does_not_block_record_step() {
+        let controller = BroadcastController::new();
+        let (tx, rx) = std::sync::mpsc::sync_channel::<BroadcastPreview>(1);
+        controller.attach_preview_sender(tx);
+
+        let first = controller.record_step(&Step::Idle, Stats::default(), 0);
+        // Kanał pojemności 1 jest pełny i nikt go nie czyta; drugi zapis nie może czekać.
+        let second = controller.record_step(
+            &Step::Idle,
+            Stats {
+                dropped: 9,
+                ..Stats::default()
+            },
+            3,
+        );
+
+        assert_eq!(second.dropped, 9);
+        assert_eq!(controller.preview().dropped, 9);
+        assert_eq!(rx.try_recv(), Ok(first));
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[test]
+    fn preview_from_voice_level_normalizes_meter() {
+        let current = BroadcastPreview {
+            sent: 5,
+            dropped: 3,
+            failed: 1,
+            ..BroadcastPreview::empty(TranslationMode::Voice)
+        };
+        let stats = VoiceStats {
+            sent_samples: 10,
+            broadcast_ms: 20,
+            sink_errors: 2,
+        };
+
+        let silence = preview_from_voice_level(
+            Level {
+                rms_dbfs: f32::NEG_INFINITY,
+                peak_dbfs: f32::NEG_INFINITY,
+            },
+            stats,
+            &current,
+        );
+        assert_eq!(silence.mode, TranslationMode::Voice);
+        assert_eq!(silence.rms_dbfs, None);
+        assert_eq!(silence.peak_dbfs, None);
+        assert_eq!(silence.level_ratio, 0.0);
+        assert_eq!(silence.sink_errors, 2);
+        assert_eq!(silence.sent, 5);
+        assert_eq!(silence.dropped, 3);
+        assert_eq!(silence.failed, 1);
+
+        let six = preview_from_voice_level(
+            Level {
+                rms_dbfs: -6.0,
+                peak_dbfs: -3.0,
+            },
+            stats,
+            &current,
+        );
+        assert_eq!(six.rms_dbfs, Some(-6.0));
+        assert!((six.level_ratio - 0.9).abs() < 1e-6);
+
+        let loud = preview_from_voice_level(
+            Level {
+                rms_dbfs: 3.0,
+                peak_dbfs: 4.0,
+            },
+            stats,
+            &current,
+        );
+        assert_eq!(loud.level_ratio, 1.0);
+
+        let nan = preview_from_voice_level(
+            Level {
+                rms_dbfs: f32::NAN,
+                peak_dbfs: f32::NAN,
+            },
+            stats,
+            &current,
+        );
+        assert_eq!(nan.rms_dbfs, None);
+        assert_eq!(nan.level_ratio, 0.0);
+    }
+
+    #[test]
+    fn stop_resets_preview_counters_and_text() {
+        let controller = BroadcastController::new();
+        controller
+            .set_secret(BROADCASTER_TOKEN, "token-testowy")
+            .unwrap();
+        controller.start(Distribution::Server, None).expect("start");
+        let recorded = controller.record_step(
+            &Step::Sent(sample_utterance()),
+            Stats {
+                sent: 4,
+                dropped: 2,
+                failed: 1,
+                sink_errors: 3,
+            },
+            1,
+        );
+        assert_eq!(recorded.sent, 4);
+        assert_eq!(recorded.source_text, "Dzień dobry");
+
+        controller.stop();
+        assert_eq!(
+            controller.preview(),
+            BroadcastPreview::empty(TranslationMode::MachineOnline)
+        );
+    }
+
+    #[test]
+    fn old_settings_json_without_new_fields_uses_defaults() {
+        let old = r#"{"audio_source":"usb","translation":"voice","distribution":"tunnel"}"#;
+        let settings: Settings = serde_json::from_str(old).expect("stary JSON ustawień");
+        assert_eq!(settings.audio_source, AudioSource::Usb);
+        assert_eq!(settings.translation, TranslationMode::Voice);
+        assert_eq!(settings.distribution, Distribution::Tunnel);
+        assert_eq!(settings.selected_device_id, None);
+        assert_eq!(settings.online_provider, OnlineProvider::Soniox);
+    }
+
+    #[test]
+    fn secret_keys_are_validated_stored_and_never_leak() {
+        assert!(ALLOWED_SECRET_KEYS.contains(&"soniox_api_key"));
+        assert!(is_allowed_secret_key("openrouter_api_key"));
+        assert!(!is_allowed_secret_key("nieznany_klucz"));
+
+        let controller = BroadcastController::new();
+        for key in ALLOWED_SECRET_KEYS {
+            assert!(!controller.has_secret(key));
+            controller
+                .set_secret(key, &format!("wartość-{key}"))
+                .expect("zapis dozwolonego klucza");
+            assert!(controller.has_secret(key));
+        }
+        assert!(controller.set_secret("nieznany_klucz", "x").is_err());
+        assert!(!controller.has_secret("nieznany_klucz"));
+        assert!(controller.clear_secret("nieznany_klucz").is_err());
+
+        let secret = SecretString::new("tajna-wartosc");
+        assert_eq!(format!("{secret:?}"), "[REDACTED]");
+        assert!(!format!("{secret:?}").contains("tajna-wartosc"));
+        let memory = MemorySecretStore::default();
+        memory
+            .set("soniox_api_key", &SecretString::new("tajna-wartosc"))
+            .unwrap();
+        assert!(!format!("{memory:?}").contains("tajna-wartosc"));
+
+        let status_json = serde_json::to_string(&controller.status()).unwrap();
+        assert!(!status_json.contains("wartość-soniox_api_key"));
+        let settings_json = serde_json::to_string(&Settings::default()).unwrap();
+        for key in ALLOWED_SECRET_KEYS {
+            assert!(!settings_json.contains(key));
+        }
+
+        for key in ALLOWED_SECRET_KEYS {
+            controller.clear_secret(key).expect("usunięcie klucza");
+            assert!(!controller.has_secret(key));
+        }
+    }
+
+    #[test]
+    fn inspect_local_models_reports_disk_usage() {
+        let dir = temp_dir("models");
+        let empty = inspect_local_models(&dir, false);
+        assert_eq!(empty.models.len(), MODELS.len());
+        assert_eq!(empty.total_disk_bytes, 0);
+        assert_eq!(
+            empty.total_expected_bytes,
+            MODELS.iter().map(|spec| spec.size).sum::<u64>()
+        );
+        assert!(empty.models.iter().all(|model| !model.downloaded));
+        assert!(!empty.downloading);
+
+        fs::create_dir_all(&dir).unwrap();
+        let first = &MODELS[0];
+        fs::write(dir.join(first.file), vec![0u8; 10]).unwrap();
+        let second = &MODELS[1];
+        fs::write(dir.join(format!("{}.part", second.file)), vec![0u8; 5]).unwrap();
+
+        let filled = inspect_local_models(&dir, true);
+        let first_dto = filled
+            .models
+            .iter()
+            .find(|model| model.key == first.key)
+            .unwrap();
+        assert!(first_dto.downloaded);
+        assert_eq!(first_dto.disk_bytes, 10);
+        let second_dto = filled
+            .models
+            .iter()
+            .find(|model| model.key == second.key)
+            .unwrap();
+        assert!(!second_dto.downloaded);
+        assert_eq!(second_dto.disk_bytes, 5);
+        assert_eq!(filled.total_disk_bytes, 15);
+        assert!(filled.downloading);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unknown_audio_device_is_a_clear_error_without_panic() {
+        let mut settings = Settings::default();
+        let available = vec!["mic-1".to_string()];
+        let error = apply_selected_device(&mut settings, &available, "brak-takiego").unwrap_err();
+        assert!(error.contains("Nie znaleziono urządzenia wejściowego"));
+        assert!(error.contains("brak-takiego"));
+        assert_eq!(settings.selected_device_id, None);
+        apply_selected_device(&mut settings, &available, "mic-1").expect("znane urządzenie");
+        assert_eq!(settings.selected_device_id.as_deref(), Some("mic-1"));
+
+        let controller = BroadcastController::new();
+        let error = controller
+            .start_audio_test(Some("brak-takiego".to_string()))
+            .unwrap_err();
+        assert!(error.contains("brak-takiego"));
+        let status = controller.audio_test_status();
+        assert!(!status.active);
+        assert!(status.error.is_some());
+    }
+
+    #[test]
+    fn gpu_detection_returns_a_status_without_panic() {
+        let status = detect_gpu_status();
+        assert!(!status.reason.is_empty());
+        if status.available {
+            assert!(status.name.as_deref().is_some_and(|name| !name.is_empty()));
+        }
+        let dto: GpuStatusDto = status.into();
+        assert!(!dto.reason.is_empty());
+        assert_eq!(dto.available, dto.name.is_some());
     }
 }
