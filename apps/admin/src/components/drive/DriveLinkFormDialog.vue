@@ -9,8 +9,8 @@ import { useI18n } from 'vue-i18n'
 import { driveLinkFormSchema, type DriveLink, type Group } from '@ordynariat/shared'
 import { adminRepos } from '@/stores/adminSession'
 
+const model = defineModel<boolean>({ required: true })
 const props = defineProps<{
-  modelValue: boolean
   pilgrimageId: string
   /** `null` = nowy link. */
   target: DriveLink | null
@@ -19,7 +19,6 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  'update:modelValue': [value: boolean]
   saved: []
 }>()
 
@@ -44,18 +43,17 @@ const reset = (): void => {
   delete fieldErrors.url
 }
 
-watch(
-  () => props.modelValue,
-  (open) => {
-    if (open) reset()
-  },
-)
+watch(model, (open) => {
+  if (open) reset()
+})
 
 const toggleGroup = (id: string, on: boolean): void => {
   groupIds.value = on ? [...new Set([...groupIds.value, id])] : groupIds.value.filter((g) => g !== id)
 }
 
-const close = (): void => emit('update:modelValue', false)
+const close = (): void => {
+  model.value = false
+}
 
 const save = async (): Promise<void> => {
   const parsed = driveLinkFormSchema.safeParse({
@@ -106,7 +104,7 @@ const save = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-dialog :model-value="modelValue" @update:model-value="emit('update:modelValue', $event)">
+  <q-dialog v-model="model">
     <q-card class="drive-form" data-testid="drive-form">
       <q-card-section>
         <div class="text-subtitle1 text-weight-bold">

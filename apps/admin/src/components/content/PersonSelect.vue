@@ -2,7 +2,7 @@
 /**
  * Wybór osoby z książki kontaktów aktywnej pielgrzymki.
  *
- * Emituje wybrany identyfikator (`update:modelValue`) oraz pełny rekord
+ * Aktualizuje `v-model` wybranym identyfikatorem oraz emituje pełny rekord
  * (`picked`), żeby formularz mógł wypełnić pola autora bez drugiego żądania.
  * Lista osób jest danymi osobowymi - repozytorium nie korzysta z cache.
  */
@@ -12,14 +12,13 @@ import type { Person } from '@ordynariat/shared'
 import { adminRepos } from '@/stores/adminSession'
 import PersonFormDialog from './PersonFormDialog.vue'
 
+const model = defineModel<string | null>({ required: true })
 const props = defineProps<{
-  modelValue: string | null
   pilgrimageId: string
   label?: string
 }>()
 
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: string | null): void
   (e: 'picked', person: Person | null): void
 }>()
 
@@ -60,7 +59,6 @@ const load = async (): Promise<void> => {
 watch(() => props.pilgrimageId, load, { immediate: true })
 
 const onChange = (value: string | null): void => {
-  emit('update:modelValue', value)
   emit('picked', people.value.find((person) => person.id === value) ?? null)
 }
 
@@ -72,7 +70,7 @@ const onPersonSaved = async (): Promise<void> => {
 
 <template>
   <q-select
-    :model-value="modelValue"
+    v-model="model"
     :options="options"
     :label="label ?? t('people.title')"
     :loading="loading"

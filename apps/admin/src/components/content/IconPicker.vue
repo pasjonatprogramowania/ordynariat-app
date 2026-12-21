@@ -50,8 +50,7 @@ export const MAP_EMOJIS: Readonly<string[]> = [
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-const props = defineProps<{ modelValue: string }>()
-const emit = defineEmits<{ (e: 'update:modelValue', value: string): void }>()
+const model = defineModel<string>({ required: true })
 
 const { t } = useI18n()
 const search = ref('')
@@ -64,20 +63,20 @@ const filteredIcons = computed(() => {
 
 const pick = (value: string): void => {
   search.value = ''
-  emit('update:modelValue', value)
+  model.value = value
 }
 </script>
 
 <template>
   <q-input
-    :model-value="props.modelValue"
+    :model-value="model"
     :label="t('mapPoints.icon')"
     :hint="t('mapPoints.iconHint')"
     outlined
     stack-label
     clearable
     data-testid="admin-icon-picker"
-    @update:model-value="emit('update:modelValue', String($event ?? ''))"
+    @update:model-value="model = String($event ?? '')"
   >
     <template #append>
       <q-btn flat round icon="mdi-emoticon-outline" :aria-label="t('mapPoints.icon')">
@@ -98,7 +97,7 @@ const pick = (value: string): void => {
                 :key="name"
                 flat
                 :icon="name"
-                :color="props.modelValue === name ? 'primary' : undefined"
+                :color="model === name ? 'primary' : undefined"
                 class="utd-touch"
                 :aria-label="name"
                 @click="pick(name)"
@@ -111,7 +110,7 @@ const pick = (value: string): void => {
                 :key="emoji"
                 flat
                 :label="emoji"
-                :color="props.modelValue === emoji ? 'primary' : undefined"
+                :color="model === emoji ? 'primary' : undefined"
                 class="utd-touch"
                 :aria-label="emoji"
                 @click="pick(emoji)"

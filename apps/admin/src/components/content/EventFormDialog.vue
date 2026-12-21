@@ -19,8 +19,8 @@ const EVENT_TYPES: EventType[] = ['departure', 'mass', 'meal', 'rest', 'prayer',
 
 const { t } = useI18n()
 
+const model = defineModel<boolean>({ required: true })
 const props = defineProps<{
-  modelValue: boolean
   pilgrimageId: string
   dayId: string
   dayDate: string
@@ -29,7 +29,7 @@ const props = defineProps<{
   /** Grupy nowego wydarzenia, gdy panel jest filtrowany po grupie (ADR-0104). */
   defaultGroups?: string[]
 }>()
-const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
+const emit = defineEmits<{ (e: 'saved'): void }>()
 
 const typeOptions = computed(() =>
   EVENT_TYPES.map((value) => ({ label: t(`plan.eventTypes.${value}`), value })),
@@ -194,47 +194,44 @@ const onPersonPicked = (person: Person | null): void => {
 }
 
 // Edycja wypełnia pola z ISO przez localTimeFromIso; tworzenie startuje puste.
-watch(
-  () => props.modelValue,
-  (open) => {
-    if (!open) return
-    errors.value = {}
-    mapOpen.value = false
-    contactPersonId.value = null
-    imageFile.value = null
-    imageError.value = ''
-    removeImage.value = false
-    fileToken.value = ''
-    setPreviewObjectUrl(null)
-    const e = props.event
-    form.value = {
-      type: e?.type ?? 'other',
-      title: e?.title ?? '',
-      startTime: localTimeFromIso(e?.startsAt),
-      endTime: localTimeFromIso(e?.endsAt),
-      placeName: e?.placeName ?? '',
-      address: e?.address ?? '',
-      lat: e?.lat ?? null,
-      lng: e?.lng ?? null,
-      description: e?.description ?? '',
-      tips: (e?.tips ?? []).join('\n'),
-      groups: [...(e?.groups ?? props.defaultGroups ?? [])],
-      contactName: e?.contactName ?? '',
-      contactRole: e?.contactRole ?? '',
-      contactPhone: e?.contactPhone ?? '',
-    }
-    if (e?.image) {
-      void adminClient
-        .ensureFileToken()
-        .then((token) => {
-          fileToken.value = token
-        })
-        .catch(() => '')
-    }
-    void loadSavedPoints()
-    void loadGroups()
-  },
-)
+watch(model, (open) => {
+  if (!open) return
+  errors.value = {}
+  mapOpen.value = false
+  contactPersonId.value = null
+  imageFile.value = null
+  imageError.value = ''
+  removeImage.value = false
+  fileToken.value = ''
+  setPreviewObjectUrl(null)
+  const e = props.event
+  form.value = {
+    type: e?.type ?? 'other',
+    title: e?.title ?? '',
+    startTime: localTimeFromIso(e?.startsAt),
+    endTime: localTimeFromIso(e?.endsAt),
+    placeName: e?.placeName ?? '',
+    address: e?.address ?? '',
+    lat: e?.lat ?? null,
+    lng: e?.lng ?? null,
+    description: e?.description ?? '',
+    tips: (e?.tips ?? []).join('\n'),
+    groups: [...(e?.groups ?? props.defaultGroups ?? [])],
+    contactName: e?.contactName ?? '',
+    contactRole: e?.contactRole ?? '',
+    contactPhone: e?.contactPhone ?? '',
+  }
+  if (e?.image) {
+    void adminClient
+      .ensureFileToken()
+      .then((token) => {
+        fileToken.value = token
+      })
+      .catch(() => '')
+  }
+  void loadSavedPoints()
+  void loadGroups()
+})
 
 /** Slug z tytułu + znacznik czasu - unikalny bez pytania użytkownika. */
 const slugify = (title: string): string =>
@@ -333,17 +330,19 @@ const save = async (): Promise<void> => {
     }
     Notify.create({ type: 'positive', message: t('common.saved') })
     emit('saved')
-    emit('update:modelValue', false)
+    model.value = false
   } finally {
     busy.value = false
   }
 }
 
-const close = (): void => emit('update:modelValue', false)
+const close = (): void => {
+  model.value = false
+}
 </script>
 
 <template>
-  <q-dialog :model-value="props.modelValue" persistent @update:model-value="close">
+  <q-dialog v-model="model" persistent>
     <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">{{ props.event ? t('plan.editEvent') : t('plan.addEvent') }}</div>

@@ -7,9 +7,8 @@
 import { QBtn, QDialog, QIcon, useFilePicker } from 'quasar'
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
-const props = defineProps<{ modelValue: boolean }>()
+const model = defineModel<boolean>({ required: true })
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void
   (e: 'scanned', value: string): void
 }>()
 
@@ -38,7 +37,7 @@ const accept = (value: string): void => {
   if (!code) return
   stop()
   emit('scanned', code)
-  emit('update:modelValue', false)
+  model.value = false
 }
 
 const decodePhoto = async (file: File): Promise<void> => {
@@ -153,7 +152,7 @@ const start = async (): Promise<void> => {
 }
 
 watch(
-  () => props.modelValue,
+  model,
   (open) => {
     if (open) void start()
     else stop()
@@ -165,7 +164,7 @@ onBeforeUnmount(stop)
 </script>
 
 <template>
-  <QDialog :model-value="modelValue" @update:model-value="(v) => emit('update:modelValue', v)">
+  <QDialog v-model="model">
     <div class="bg-dark text-white q-pa-md" style="width: min(92vw, 380px); border-radius: 16px">
       <div class="row items-center justify-between q-mb-sm">
         <div class="row items-center q-gutter-x-xs">
@@ -178,7 +177,7 @@ onBeforeUnmount(stop)
           icon="mdi-close"
           aria-label="Zamknij"
           style="min-width: 44px; min-height: 44px"
-          @click="emit('update:modelValue', false)"
+          @click="model = false"
         />
       </div>
       <video

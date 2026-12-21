@@ -20,13 +20,13 @@ const isEdit = computed(() => Boolean(props.point))
 const targetOptions = computed(() => context.available.map((p) => ({ label: p.name, value: p.id })))
 const targets = ref<string[]>([])
 
+const model = defineModel<boolean>({ required: true })
 const props = defineProps<{
-  modelValue: boolean
   pilgrimageId: string
   point?: MapPoint | null
   existingCategories?: string[]
 }>()
-const emit = defineEmits<{ (e: 'update:modelValue', value: boolean): void; (e: 'saved'): void }>()
+const emit = defineEmits<{ (e: 'saved'): void }>()
 
 /** Predefiniowane kategorie + kategorie już użyte w tej pielgrzymce. */
 const categoryOptions = computed(() => {
@@ -63,15 +63,12 @@ const resetFromPoint = (): void => {
 }
 
 // Otwarcie dialogu zawsze startuje ze świeżych danych edytowanego punktu.
-watch(
-  () => props.modelValue,
-  (open) => {
-    if (open) {
-      resetFromPoint()
-      targets.value = [props.pilgrimageId]
-    }
-  },
-)
+watch(model, (open) => {
+  if (open) {
+    resetFromPoint()
+    targets.value = [props.pilgrimageId]
+  }
+})
 
 const coords = computed({
   get: () => ({ lat: form.value.lat, lng: form.value.lng }),
@@ -81,7 +78,9 @@ const coords = computed({
   },
 })
 
-const close = (): void => emit('update:modelValue', false)
+const close = (): void => {
+  model.value = false
+}
 
 const save = async (): Promise<void> => {
   const coordKey = coordinatesError(form.value.lat, form.value.lng)
@@ -146,7 +145,7 @@ const save = async (): Promise<void> => {
 </script>
 
 <template>
-  <q-dialog :model-value="props.modelValue" persistent @update:model-value="close">
+  <q-dialog v-model="model" persistent>
     <q-card class="admin-dialog-card">
       <q-card-section>
         <div class="text-h6">{{ props.point ? t('mapPoints.edit') : t('mapPoints.create') }}</div>

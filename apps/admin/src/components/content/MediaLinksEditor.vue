@@ -146,9 +146,9 @@ import RichLink from './RichLink.vue'
 
 const { t } = useI18n()
 
+const model = defineModel<MediaLinks>({ required: true })
 const props = withDefaults(
   defineProps<{
-    modelValue: MediaLinks
     existingImage?: string | null
     existingFile?: string | null
     /** Ukryj inputy URL (zostają pickery z dysku) - np. formularz ogłoszeń. */
@@ -158,7 +158,6 @@ const props = withDefaults(
   }>(),
   { scope: 'news', existingImage: null, existingFile: null },
 )
-const emit = defineEmits<{ 'update:modelValue': [value: MediaLinks] }>()
 
 const imageFile = defineModel<File | File[] | null>('imageFile', { default: null })
 const attachmentFile = defineModel<File | File[] | null>('attachmentFile', { default: null })
@@ -182,9 +181,9 @@ const validHttpUrl = (value?: string): string => {
   }
 }
 
-const imageUrl = computed(() => validHttpUrl(props.modelValue.imageUrl))
-const fileUrl = computed(() => validHttpUrl(props.modelValue.fileUrl))
-const linkUrl = computed(() => validHttpUrl(props.modelValue.linkUrl))
+const imageUrl = computed(() => validHttpUrl(model.value.imageUrl))
+const fileUrl = computed(() => validHttpUrl(model.value.fileUrl))
+const linkUrl = computed(() => validHttpUrl(model.value.linkUrl))
 
 /** Nazwa i rozmiar wybranego pliku - czytelne dla osoby nietechnicznej. */
 const fileLabel = (file: File | File[] | null): string => {
@@ -194,13 +193,13 @@ const fileLabel = (file: File | File[] | null): string => {
 }
 
 const patch = (field: MediaField, value: string | number | null): void => {
-  const next: MediaLinks = { ...props.modelValue }
+  const next: MediaLinks = { ...model.value }
   if (value === null) {
     delete next[field]
   } else {
     next[field] = String(value)
   }
-  emit('update:modelValue', next)
+  model.value = next
 }
 
 const onImagePicked = (value: File | File[] | null): void => {
@@ -221,7 +220,7 @@ const onFilePicked = (value: File | File[] | null): void => {
     <div class="admin-form">
       <q-input
         v-if="!hideUrls"
-        :model-value="modelValue.imageUrl"
+        :model-value="model.imageUrl"
         label="Zdjęcie (URL)"
         outlined
         stack-label
@@ -255,7 +254,7 @@ const onFilePicked = (value: File | File[] | null): void => {
       </p>
       <q-input
         v-if="!hideUrls"
-        :model-value="modelValue.fileUrl"
+        :model-value="model.fileUrl"
         label="Plik (URL)"
         outlined
         stack-label
@@ -293,7 +292,7 @@ const onFilePicked = (value: File | File[] | null): void => {
       </p>
       <q-input
         v-if="!hideUrls"
-        :model-value="modelValue.linkUrl"
+        :model-value="model.linkUrl"
         label="Link (URL)"
         outlined
         stack-label
@@ -305,7 +304,7 @@ const onFilePicked = (value: File | File[] | null): void => {
       />
       <q-input
         v-if="!hideUrls"
-        :model-value="modelValue.linkTitle"
+        :model-value="model.linkTitle"
         label="Tytuł linku"
         outlined
         stack-label
@@ -320,7 +319,7 @@ const onFilePicked = (value: File | File[] | null): void => {
     </div>
 
     <div v-if="!hideUrls && linkUrl" class="q-mt-md">
-      <RichLink :url="linkUrl" :title="modelValue.linkTitle" />
+      <RichLink :url="linkUrl" :title="model.linkTitle" />
     </div>
 
     <div v-if="!hideUrls && fileUrl" class="q-mt-md">

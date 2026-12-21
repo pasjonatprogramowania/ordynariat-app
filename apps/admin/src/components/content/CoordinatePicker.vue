@@ -17,8 +17,8 @@ type Coords = { lat: number | null; lng: number | null }
 
 const { t } = useI18n()
 
-const props = defineProps<{ modelValue: Coords; icon?: string; category?: string }>()
-const emit = defineEmits<{ (e: 'update:modelValue', value: Coords): void }>()
+const model = defineModel<Coords>({ required: true })
+const props = defineProps<{ icon?: string; category?: string }>()
 
 /** Ta sama ikonka co na mapie panelu (nie domyślny niebieski marker Leafleta). */
 const pickIcon = (): DivIcon =>
@@ -37,8 +37,8 @@ let map: LeafletMap | null = null
 let marker: Marker | null = null
 let resizeTimer: number | undefined
 
-const latText = ref(props.modelValue.lat === null ? '' : String(props.modelValue.lat))
-const lngText = ref(props.modelValue.lng === null ? '' : String(props.modelValue.lng))
+const latText = ref(model.value.lat === null ? '' : String(model.value.lat))
+const lngText = ref(model.value.lng === null ? '' : String(model.value.lng))
 const geoError = ref('')
 
 const hasCoords = (lat: number | null, lng: number | null): boolean =>
@@ -62,7 +62,7 @@ const syncMarker = (lat: number | null, lng: number | null): void => {
     marker = L.marker([lat, lng], { draggable: true, icon: pickIcon() })
     marker.on('dragend', () => {
       const pos = marker?.getLatLng()
-      if (pos) emit('update:modelValue', { lat: pos.lat, lng: pos.lng })
+      if (pos) model.value = { lat: pos.lat, lng: pos.lng }
     })
     marker.addTo(map)
   }
@@ -71,18 +71,18 @@ const syncMarker = (lat: number | null, lng: number | null): void => {
 
 onMounted(() => {
   if (!mapEl.value) return
-  const withCoords = hasCoords(props.modelValue.lat, props.modelValue.lng)
+  const withCoords = hasCoords(model.value.lat, model.value.lng)
   map = L.map(mapEl.value).setView(
-    withCoords ? [props.modelValue.lat as number, props.modelValue.lng as number] : FALLBACK_CENTER,
+    withCoords ? [model.value.lat as number, model.value.lng as number] : FALLBACK_CENTER,
     withCoords ? 13 : 6,
   )
   L.tileLayer(OSM_TILE_URL, {
     attribution: OSM_ATTRIBUTION,
   }).addTo(map)
-  syncMarker(props.modelValue.lat, props.modelValue.lng)
+  syncMarker(model.value.lat, model.value.lng)
   // Kliknięcie na mapie przestawia marker i formularz.
   map.on('click', (e: { latlng: { lat: number; lng: number } }) => {
-    emit('update:modelValue', { lat: e.latlng.lat, lng: e.latlng.lng })
+    model.value = { lat: e.latlng.lat, lng: e.latlng.lng }
   })
   // Dialog i rozwijana sekcja animują wysokość - po animacji mapa musi przeliczyć rozmiar.
   resizeTimer = window.setTimeout(() => map?.invalidateSize(), 300)
@@ -96,14 +96,11 @@ onBeforeUnmount(() => {
 })
 
 // Zmiana z zewnątrz (formularz, geolokalizacja) przesuwa marker.
-watch(
-  () => props.modelValue,
-  (value) => {
-    latText.value = value.lat === null ? '' : String(value.lat)
-    lngText.value = value.lng === null ? '' : String(value.lng)
-    syncMarker(value.lat, value.lng)
-  },
-)
+watch(model, (value) => {
+  latText.value = value.lat === null ? '' : String(value.lat)
+  lngText.value = value.lng === null ? '' : String(value.lng)
+  syncMarker(value.lat, value.lng)
+})
 
 // Zmiana ikonki w formularzu odświeża marker na podglądzie.
 watch(
@@ -121,7 +118,7 @@ const parseCoord = (text: string): number | null => {
 }
 
 const applyInputs = (): void => {
-  emit('update:modelValue', { lat: parseCoord(latText.value), lng: parseCoord(lngText.value) })
+  model.value = { lat: parseCoord(latText.value), lng: parseCoord(lngText.value) }
 }
 
 /** Geolokalizacja tylko do podglądu - odmowa pokazuje komunikat, nie błąd. */
@@ -132,7 +129,9 @@ const useMyLocation = (): void => {
     return
   }
   navigator.geolocation.getCurrentPosition(
-    (pos) => emit('update:modelValue', { lat: pos.coords.latitude, lng: pos.coords.longitude }),
+    (pos) => {
+      model.value = { lat: pos.coords.latitude, lng: pos.coords.longitude }
+    },
     () => {
       geoError.value = t('mapPoints.locationDenied')
     },

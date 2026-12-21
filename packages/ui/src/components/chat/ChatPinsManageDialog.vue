@@ -11,7 +11,6 @@ import { isPinActive, parseChatDate } from '../../utils/chat.js'
 
 const props = withDefaults(
   defineProps<{
-    modelValue: boolean
     pins: ChatPin[]
     canManage?: (pin: ChatPin) => boolean
     canCreate?: boolean
@@ -19,8 +18,9 @@ const props = withDefaults(
   { canManage: () => false, canCreate: false },
 )
 
+const model = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void
   (e: 'create'): void
   (e: 'edit', pin: ChatPin): void
   (e: 'delete', pinId: string): void
@@ -55,7 +55,7 @@ const confirmDelete = (): void => {
 </script>
 
 <template>
-  <QDialog :model-value="modelValue" @update:model-value="(v) => emit('update:modelValue', Boolean(v))">
+  <QDialog v-model="model">
     <QCard
       style="width: min(94vw, 520px); max-height: 88vh; border-radius: 16px"
       data-testid="chat-pins-manage-dialog"
@@ -71,7 +71,7 @@ const confirmDelete = (): void => {
           icon="mdi-close"
           aria-label="Zamknij"
           style="min-width: 44px; min-height: 44px"
-          @click="emit('update:modelValue', false)"
+          @click="model = false"
         />
       </QCardSection>
       <QSeparator />
@@ -111,7 +111,7 @@ const confirmDelete = (): void => {
               @click="
                 () => {
                   emit('jumpToMessage', pin.message!)
-                  emit('update:modelValue', false)
+                  model = false
                 }
               "
             />
@@ -160,7 +160,7 @@ const confirmDelete = (): void => {
           label="Zamknij"
           class="q-ml-auto"
           style="min-height: 44px"
-          @click="emit('update:modelValue', false)"
+          @click="model = false"
         />
       </QCardActions>
     </QCard>

@@ -27,7 +27,6 @@ import { useChatText } from './useChatText.js'
 
 const props = withDefaults(
   defineProps<{
-    modelValue: boolean
     room?: ChatRoom | null
     currentUserId: string
     muted?: boolean
@@ -51,8 +50,9 @@ const props = withDefaults(
   },
 )
 
+const model = defineModel<boolean>({ required: true })
+
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void
   (e: 'toggleMute', muted: boolean): void
   (e: 'unpin', pinId: string): void
   (e: 'jumpToMessage', messageId: string): void
@@ -134,17 +134,17 @@ const canUnpin = (pin: ChatPin) => props.isStaff || pin.author === props.current
 
 const pickMemberForDirect = (userId: string) => {
   emit('startDirect', userId)
-  emit('update:modelValue', false)
+  model.value = false
 }
 
 const manageGroup = () => {
   emit('manageGroup')
-  emit('update:modelValue', false)
+  model.value = false
 }
 </script>
 
 <template>
-  <QDialog :model-value="modelValue" @update:model-value="(v) => emit('update:modelValue', Boolean(v))">
+  <QDialog v-model="model">
     <QCard style="min-width: 320px; max-width: 94vw; width: 440px; border-radius: 16px">
       <QCardSection class="row items-center q-gutter-x-sm q-pb-sm">
         <UserAvatar
@@ -168,7 +168,7 @@ const manageGroup = () => {
           icon="mdi-close"
           :aria-label="t('common.close', 'Zamknij')"
           style="min-width: 44px; min-height: 44px"
-          @click="emit('update:modelValue', false)"
+          @click="model = false"
         />
       </QCardSection>
 
@@ -204,7 +204,7 @@ const manageGroup = () => {
             @click="
               () => {
                 emit('openPrefs')
-                emit('update:modelValue', false)
+                model = false
               }
             "
           />
@@ -219,7 +219,7 @@ const manageGroup = () => {
             @click="
               () => {
                 emit('managePins')
-                emit('update:modelValue', false)
+                model = false
               }
             "
           />
@@ -255,7 +255,7 @@ const manageGroup = () => {
                 @click="
                   () => {
                     emit('jumpToMessage', pin.message!)
-                    emit('update:modelValue', false)
+                    model = false
                   }
                 "
               />
@@ -270,7 +270,7 @@ const manageGroup = () => {
                 @click="
                   () => {
                     emit('openMapPoint', pin.mapPoint!)
-                    emit('update:modelValue', false)
+                    model = false
                   }
                 "
               />
@@ -344,7 +344,7 @@ const manageGroup = () => {
           no-caps
           :label="t('common.close', 'Zamknij')"
           style="min-height: 44px"
-          @click="emit('update:modelValue', false)"
+          @click="model = false"
         />
       </QCardActions>
     </QCard>
