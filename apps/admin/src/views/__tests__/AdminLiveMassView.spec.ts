@@ -3,9 +3,9 @@
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { Quasar } from 'quasar'
+import { QInput, Quasar } from 'quasar'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '@/i18n'
 import AdminLiveMassView from '../AdminLiveMassView.vue'
 import { useLiveMassStore } from '@/stores/liveMass'
@@ -14,9 +14,12 @@ const { mockLiveMass, sessionState } = vi.hoisted(() => ({
   mockLiveMass: {
     status: vi.fn(),
     ticket: vi.fn(),
+    broadcasterToken: vi.fn(),
   },
   sessionState: {
     isAuthenticated: true,
+    isAdmin: false,
+    isSuperadmin: false,
   },
 }))
 
@@ -25,6 +28,13 @@ vi.mock('@/stores/adminSession', () => ({
   adminRepos: { liveMass: mockLiveMass },
   useAdminSessionStore: () => sessionState,
 }))
+
+// Token nadawcy (#663): toast kopiowania idzie przez `Notify.create` (useClipboard, ADR-0068).
+const { notifyCreateMock } = vi.hoisted(() => ({ notifyCreateMock: vi.fn() }))
+vi.mock('quasar', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('quasar')>()
+  return { ...actual, Notify: { create: notifyCreateMock } }
+})
 
 async function mountView(path = '/funkcje/msza') {
   const pinia = createPinia()
@@ -39,7 +49,9 @@ async function mountView(path = '/funkcje/msza') {
   await router.push(path)
   await router.isReady()
   const wrapper = mount(AdminLiveMassView, {
-    global: { plugins: [pinia, Quasar, i18n, router] },
+    // QInput rejestrowany jawnie, żeby pole tokenu nadawcy renderowało <input>
+    // (bez tego Quasar renderuje nieznany element i nie da się odczytać wartości).
+    global: { plugins: [pinia, Quasar, i18n, router], components: { QInput } },
   })
   await flushPromises()
   return { wrapper, router, store: useLiveMassStore() }
@@ -102,5 +114,147 @@ describe('AdminLiveMassView (#650)', () => {
     store.dispose()
     wrapper.unmount()
     localStorage.clear()
+  })
+})
+
+describe('AdminLiveMassView — token nadawcy (#663)', () => {
+  const TOKEN = 'src.1767000000.podpis-testowy'
+  const writeText = vi.fn()
+
+  beforeEach(() => {
+    sessionState.isAdmin = true
+    sessionState.isSuperadmin = false
+    writeText.mockReset()
+    writeText.mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    mockLiveMass.broadcasterToken.mockResolvedValue({
+      ok: true,
+      data: { token: TOKEN, expiresAt: '2026-12-21T22:00:00.000Z', mount: '/msza.mp3' },
+    })
+  })
+
+  afterEach(() => {
+    sessionState.isAdmin = false
+    sessionState.isSuperadmin = false
+    vi.restoreAllMocks()
+  })
+
+  it('admin generuje token, widzi go raz z godziną wygaśnięcia i nie pobiera go bez kliknięcia', async () => {
+    const { wrapper, store } = await mountView()
+
+    expect(wrapper.find('[data-testid="broadcaster-token-section"]').exists()).toBe(true)
+    expect(mockLiveMass.broadcasterToken).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="broadcaster-token-value"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="broadcaster-token-generate"]').trigger('click')
+    await flushPromises()
+
+    expect(mockLiveMass.broadcasterToken).toHaveBeenCalledTimes(1)
+    const field = wrapper.get('[data-testid="broadcaster-token-value"]')
+    expect((field.element as HTMLInputElement).value).toBe(TOKEN)
+    expect(wrapper.get('[data-testid="broadcaster-token-expiry"]').text()).toContain('2026')
+
+    store.dispose()
+    wrapper.unmount()
+  })
+
+  it('kopiuje token do schowka jednym kliknięciem', async () => {
+    const { wrapper, store } = await mountView()
+    await wrapper.get('[data-testid="broadcaster-token-generate"]').trigger('click')
+    await flushPromises()
+
+    await wrapper.get('[data-testid="broadcaster-token-copy"]').trigger('click')
+    await flushPromises()
+
+    expect(writeText).toHaveBeenCalledWith(TOKEN)
+    expect(notifyCreateMock).toHaveBeenCalledWith(expect.objectContaining({ type: 'positive' }))
+
+    store.dispose()
+    wrapper.unmount()
+  })
+
+  it('superadmin bez roli admin też widzi sekcję', async () => {
+    sessionState.isAdmin = false
+    sessionState.isSuperadmin = true
+    const { wrapper, store } = await mountView()
+    expect(wrapper.find('[data-testid="broadcaster-token-section"]').exists()).toBe(true)
+    store.dispose()
+    wrapper.unmount()
+  })
+
+  it('opiekun ani pielgrzym nie widzą sekcji i nie wołają API', async () => {
+    sessionState.isAdmin = false
+    sessionState.isSuperadmin = false
+    const { wrapper, store } = await mountView()
+    expect(wrapper.find('[data-testid="broadcaster-token-section"]').exists()).toBe(false)
+    expect(mockLiveMass.broadcasterToken).not.toHaveBeenCalled()
+    store.dispose()
+    wrapper.unmount()
+  })
+
+  it('503 pokazuje komunikat o braku konfiguracji transmisji na serwerze', async () => {
+    mockLiveMass.broadcasterToken.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'server', message: 'Błąd serwera', status: 503, retryable: true },
+    })
+    const { wrapper, store } = await mountView()
+    await wrapper.get('[data-testid="broadcaster-token-generate"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="broadcaster-token-error"]').text()).toContain(
+      'Transmisja nie jest skonfigurowana na serwerze',
+    )
+    expect(wrapper.find('[data-testid="broadcaster-token-value"]').exists()).toBe(false)
+
+    store.dispose()
+    wrapper.unmount()
+  })
+
+  it('403 pokazuje komunikat o braku uprawnień', async () => {
+    mockLiveMass.broadcasterToken.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'forbidden', message: 'Brak dostępu', status: 403, retryable: false },
+    })
+    const { wrapper, store } = await mountView()
+    await wrapper.get('[data-testid="broadcaster-token-generate"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="broadcaster-token-error"]').text()).toContain(
+      'Token nadawcy może wygenerować tylko administrator',
+    )
+
+    store.dispose()
+    wrapper.unmount()
+  })
+
+  it('token nie trafia do localStorage, sessionStorage, adresu URL ani konsoli', async () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem')
+    const consoleSpies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((method) =>
+      vi.spyOn(console, method).mockImplementation(() => undefined),
+    )
+    const { wrapper, router, store } = await mountView()
+    await wrapper.get('[data-testid="broadcaster-token-generate"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="broadcaster-token-copy"]').trigger('click')
+    await flushPromises()
+
+    for (const call of setItem.mock.calls) expect(String(call[1])).not.toContain(TOKEN)
+    for (let i = 0; i < localStorage.length; i += 1) {
+      expect(localStorage.getItem(localStorage.key(i) ?? '')).not.toContain(TOKEN)
+    }
+    for (let i = 0; i < sessionStorage.length; i += 1) {
+      expect(sessionStorage.getItem(sessionStorage.key(i) ?? '')).not.toContain(TOKEN)
+    }
+    expect(router.currentRoute.value.fullPath).not.toContain(TOKEN)
+    expect(window.location.href).not.toContain(TOKEN)
+    // Ostrzeżenia Vue o niezarejestrowanych komponentach Quasara w teście
+    // cytują propsy rodzica, więc mogą zawierać token - to szum środowiska
+    // testowego, nie log aplikacji. Sprawdzamy każdy inny komunikat.
+    const logged = (calls: unknown[][]): string =>
+      JSON.stringify(calls.filter((call) => !String(call[0]).startsWith('[Vue warn]')))
+    for (const spy of consoleSpies) expect(logged(spy.mock.calls)).not.toContain(TOKEN)
+
+    store.dispose()
+    wrapper.unmount()
   })
 })

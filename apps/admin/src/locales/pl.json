@@ -1111,7 +1111,16 @@
     "scanInvalid": "To nie jest kod transmisji mszy. Zeskanuj kod QR z aplikacji nadawcy (adres HTTPS).",
     "paired": "Sparowano z nadajnikiem. Naciśnij „Słuchaj”.",
     "pairedServer": "Sparowano: źródło Serwer.",
-    "clearAddress": "Wyczyść"
+    "clearAddress": "Wyczyść",
+    "broadcasterTitle": "Token nadawcy",
+    "broadcasterHint": "Jednorazowy token do aplikacji nadawcy. Nie zapisuj go i nie wysyłaj dalej.",
+    "broadcasterGenerate": "Wygeneruj token",
+    "broadcasterTokenLabel": "Token nadawcy",
+    "broadcasterCopy": "Kopiuj token",
+    "broadcasterExpires": "Ważny do: {time}",
+    "broadcasterForbidden": "Brak uprawnień. Token nadawcy może wygenerować tylko administrator.",
+    "broadcasterNotConfigured": "Transmisja nie jest skonfigurowana na serwerze. Skontaktuj się z administratorem.",
+    "broadcasterError": "Nie udało się wygenerować tokenu. Spróbuj ponownie."
   },
   "reorder": {
     "button": "Zmień kolejność",
