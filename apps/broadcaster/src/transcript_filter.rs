@@ -54,8 +54,13 @@ pub fn is_meaningful_transcript(text: &str) -> bool {
         return false;
     }
 
-    let core = lower.trim_matches(|c: char| !c.is_alphanumeric());
-    if HALLUCINATIONS.contains(&core)
+    // Cały transkrypt to jedna fraza halucynacji, także powtórzona kilka razy.
+    let only_hallucination = lower
+        .split(['.', '!', '?', '…'])
+        .map(|part| part.trim_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|part| !part.is_empty())
+        .all(|part| HALLUCINATIONS.contains(&part));
+    if only_hallucination
         || HALLUCINATION_PREFIXES
             .iter()
             .any(|phrase| lower.starts_with(phrase))
