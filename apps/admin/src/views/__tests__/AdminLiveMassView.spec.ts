@@ -120,6 +120,7 @@ describe('AdminLiveMassView (#650)', () => {
 describe('AdminLiveMassView — token nadawcy (#663)', () => {
   const TOKEN = 'src.1767000000.podpis-testowy'
   const writeText = vi.fn()
+  const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
 
   beforeEach(() => {
     sessionState.isAdmin = true
@@ -137,6 +138,9 @@ describe('AdminLiveMassView — token nadawcy (#663)', () => {
     sessionState.isAdmin = false
     sessionState.isSuperadmin = false
     vi.restoreAllMocks()
+    // `defineProperty` nie cofa się przez restoreAllMocks — przywracamy oryginał.
+    if (originalClipboard) Object.defineProperty(navigator, 'clipboard', originalClipboard)
+    else Reflect.deleteProperty(navigator, 'clipboard')
   })
 
   it('admin generuje token, widzi go raz z godziną wygaśnięcia i nie pobiera go bez kliknięcia', async () => {
@@ -160,6 +164,9 @@ describe('AdminLiveMassView — token nadawcy (#663)', () => {
 
   it('kopiuje token do schowka jednym kliknięciem', async () => {
     const { wrapper, store } = await mountView()
+    // Panel ma globalny plugin Notify: toast idzie przez `$q.notify` aplikacji (#663).
+    const appNotify = vi.fn()
+    Reflect.set(wrapper.vm.$.appContext.app.config.globalProperties.$q, 'notify', appNotify)
     await wrapper.get('[data-testid="broadcaster-token-generate"]').trigger('click')
     await flushPromises()
 
@@ -167,7 +174,8 @@ describe('AdminLiveMassView — token nadawcy (#663)', () => {
     await flushPromises()
 
     expect(writeText).toHaveBeenCalledWith(TOKEN)
-    expect(notifyCreateMock).toHaveBeenCalledWith(expect.objectContaining({ type: 'positive' }))
+    expect(appNotify).toHaveBeenCalledWith(expect.objectContaining({ type: 'positive' }))
+    expect(notifyCreateMock).not.toHaveBeenCalled()
 
     store.dispose()
     wrapper.unmount()
