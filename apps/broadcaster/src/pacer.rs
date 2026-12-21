@@ -12,7 +12,10 @@ use std::time::Duration;
 const DEFAULT_MAX_QUEUE_SECONDS: usize = 10;
 
 /// Najwięcej porcji wypuszczanych w jednym `tick` po przestoju; starsze terminy przepadają.
-const MAX_CATCH_UP_FRAMES: u32 = 5;
+///
+/// 20 porcji (2 s) pokrywa zwykły czas pracy silników online bez dziury w strumieniu,
+/// a mieści się w kanale słuchacza tunelu (32 porcje, `tunnel.rs`).
+const MAX_CATCH_UP_FRAMES: u32 = 20;
 
 /// Wypuszcza PCM w tempie zegara: najpierw bufor TTS, potem cisza.
 #[derive(Debug)]
