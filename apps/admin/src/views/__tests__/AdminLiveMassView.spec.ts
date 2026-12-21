@@ -29,7 +29,8 @@ vi.mock('@/stores/adminSession', () => ({
   useAdminSessionStore: () => sessionState,
 }))
 
-// Token nadawcy (#663): toast kopiowania idzie przez `Notify.create` (useClipboard, ADR-0068).
+// Token nadawcy (#663): w panelu toast idzie przez `$q.notify` aplikacji; atrapa `Notify.create`
+// pilnuje, że zapasowa ścieżka useClipboard (ADR-0068) nie jest używana.
 const { notifyCreateMock } = vi.hoisted(() => ({ notifyCreateMock: vi.fn() }))
 vi.mock('quasar', async (importOriginal) => {
   const actual = await importOriginal<typeof import('quasar')>()
