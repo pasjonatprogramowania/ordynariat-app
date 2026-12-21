@@ -50,6 +50,7 @@ const time = (value?: string): string => {
           fit="contain"
           height="220px"
           loading="lazy"
+          decoding="async"
           data-testid="event-image"
         />
       </q-card>
