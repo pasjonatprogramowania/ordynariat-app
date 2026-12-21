@@ -53,6 +53,8 @@ const cancelModels = document.querySelector('#cancel-models')
 const modelsProgress = document.querySelector('#models-progress')
 const modelsProgressFill = modelsProgress.querySelector('.meter-fill')
 const modelsProgressText = document.querySelector('#models-progress-text')
+const translationPauseBox = document.querySelector('#translation-pause')
+const toggleTranslationPause = document.querySelector('#toggle-translation-pause')
 
 const TOKEN_KEY = 'broadcaster_token'
 const SECRET_KEYS = [
@@ -81,6 +83,7 @@ let currentSettings = null
 let audioDevices = []
 let audioTestTimer = null
 let modelsRefreshTimer = null
+let translationPaused = false
 
 function setStatus(text) {
   status.textContent = text
@@ -157,11 +160,43 @@ function syncTranslationSections() {
   const local = mode === 'machine_local'
   onlineKeysSection.hidden = !online
   localModelsSection.hidden = !local
+  syncTranslationPause()
   if (online) refreshSecretStatuses()
   if (local) {
     refreshGpuStatus()
     refreshLocalModels()
   }
+}
+
+// Pauza tłumaczenia („Wycisz tłumaczenie (pieśń/cisza)”) widoczna tylko w trybie
+// maszynowym podczas transmisji; strumień dla słuchaczy działa dalej.
+function syncTranslationPause() {
+  const machine = currentTranslation() !== 'voice'
+  translationPauseBox.hidden = !(machine && broadcastState.dataset.state === 'live')
+}
+
+function renderTranslationPause() {
+  toggleTranslationPause.setAttribute('aria-pressed', String(translationPaused))
+  toggleTranslationPause.textContent = translationPaused
+    ? 'Wznów tłumaczenie'
+    : 'Wycisz tłumaczenie (pieśń/cisza)'
+}
+
+async function setTranslationPaused(paused) {
+  translationPaused = paused
+  renderTranslationPause()
+  if (!invoke) return
+  try {
+    translationPaused = await invoke('set_translation_paused', { paused })
+  } catch (error) {
+    setStatus(String(error))
+  }
+  renderTranslationPause()
+}
+
+function isTextField(target) {
+  if (!(target instanceof HTMLElement)) return false
+  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
 }
 
 function applyPreview(preview) {
@@ -214,6 +249,12 @@ function applyStatus(result) {
   }
 
   if (result.error) setStatus(result.error)
+  if (result.state !== 'live' && translationPaused) {
+    // Zatrzymanie transmisji zdejmuje pauzę także w kontrolerze (Rust).
+    translationPaused = false
+    renderTranslationPause()
+  }
+  syncTranslationPause()
   refreshPairing()
 }
 
@@ -636,6 +677,19 @@ toggleBroadcast.addEventListener('click', async () => {
   }
 })
 
+toggleTranslationPause.addEventListener('click', () => setTranslationPaused(!translationPaused))
+
+// Skrót P działa tylko poza polami tekstowymi, bez Ctrl/Cmd/Alt (Ctrl+P = drukuj),
+// przy zamkniętych oknach dialogowych i gdy przełącznik jest widoczny.
+document.addEventListener('keydown', (event) => {
+  if (event.repeat || event.key.toLowerCase() !== 'p' || isTextField(event.target)) return
+  if (event.ctrlKey || event.metaKey || event.altKey) return
+  if (document.querySelector('dialog[open]')) return
+  if (translationPauseBox.hidden) return
+  event.preventDefault()
+  setTranslationPaused(!translationPaused)
+})
+
 copyTunnel.addEventListener('click', async () => {
   if (!tunnelUrl.value) return
   try {
@@ -657,6 +711,7 @@ toggleTheme.addEventListener('click', () => {
 })
 
 syncThemeButton()
+renderTranslationPause()
 
 enlargePairing.addEventListener('click', () => {
   if (pairingUrl.value) pairingDialog.showModal()
