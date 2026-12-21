@@ -1315,6 +1315,27 @@ mod tests {
     }
 
     #[test]
+    fn mirror_manifest_lists_exactly_the_models_of_the_app() {
+        let manifest = fs::read_to_string(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../infra/models/manifest.txt"),
+        )
+        .unwrap();
+        let mut listed: Vec<&str> = manifest
+            .lines()
+            .filter(|line| line.contains("GGUF") || line.contains("whisper.cpp"))
+            .filter(|line| !line.starts_with('#'))
+            .collect();
+        let expected: Vec<String> = MODELS
+            .iter()
+            .map(|spec| format!("{} {} {}", spec.repo, spec.file, spec.revision))
+            .collect();
+        let mut expected: Vec<&str> = expected.iter().map(String::as_str).collect();
+        listed.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(listed, expected);
+    }
+
+    #[test]
     fn failed_extraction_never_yields_runnable_engine() {
         // Archiwum urwane po binarce: tar wypakuje ją, ale zgłosi błąd.
         let root = temp_dir();

@@ -14,11 +14,19 @@ impl Mp3Encoder for FakeEncoder {
 }
 
 fn request(addr: SocketAddr, path: &str) -> TcpStream {
+    request_with(addr, "GET", path)
+}
+
+fn request_with(addr: SocketAddr, method: &str, path: &str) -> TcpStream {
     let mut stream = TcpStream::connect(addr).expect("połączenie");
     stream
         .set_read_timeout(Some(Duration::from_secs(3)))
         .unwrap();
-    write!(stream, "GET {path} HTTP/1.1\r\nHost: localhost\r\n\r\n").unwrap();
+    write!(
+        stream,
+        "{method} {path} HTTP/1.1\r\nHost: localhost\r\n\r\n"
+    )
+    .unwrap();
     stream.flush().unwrap();
     stream
 }
@@ -32,6 +40,30 @@ fn read_headers(stream: &mut TcpStream) -> String {
         buf.push(byte[0]);
     }
     String::from_utf8(buf).expect("UTF-8")
+}
+
+/// Czyta jedną porcję `Transfer-Encoding: chunked` (rozmiar hex + dane + CRLF).
+fn read_chunk(stream: &mut TcpStream) -> Vec<u8> {
+    let mut line = Vec::new();
+    let mut byte = [0u8; 1];
+    loop {
+        let n = stream.read(&mut byte).expect("rozmiar porcji");
+        assert!(n > 0, "połączenie zamknięte przed porcją");
+        if byte[0] == b'\n' {
+            assert!(line.ends_with(b"\r"), "porcja bez CRLF");
+            line.pop();
+            break;
+        }
+        line.push(byte[0]);
+    }
+    let text = String::from_utf8(line).expect("hex UTF-8");
+    let size = usize::from_str_radix(text.trim(), 16).expect("rozmiar hex");
+    let mut data = vec![0u8; size];
+    stream.read_exact(&mut data).expect("dane porcji");
+    let mut crlf = [0u8; 2];
+    stream.read_exact(&mut crlf).expect("koniec porcji");
+    assert_eq!(&crlf, b"\r\n");
+    data
 }
 
 fn wait_listeners(server: &TunnelServer, expected: usize) {
@@ -59,18 +91,13 @@ fn two_clients_receive_the_same_bytes() {
 
     let mut sink = TunnelSink::new(server, FakeEncoder);
     sink.send(&[0.1, 0.2]).unwrap();
-    let expected = b"mp3:2;";
-    let mut buf_first = [0u8; 6];
-    let mut buf_second = [0u8; 6];
-    first.read_exact(&mut buf_first).unwrap();
-    second.read_exact(&mut buf_second).unwrap();
-    assert_eq!(&buf_first, expected);
-    assert_eq!(&buf_second, expected);
+    assert_eq!(read_chunk(&mut first), b"mp3:2;");
+    assert_eq!(read_chunk(&mut second), b"mp3:2;");
     assert_eq!(sink.server().listener_count(), 2);
 }
 
 #[test]
-fn headers_are_streaming_and_not_cached() {
+fn headers_are_streaming_chunked_and_not_cached() {
     let server = TunnelServer::start("tok-headers", 2).unwrap();
     let path = server.path().to_string();
     let mut client = request(server.addr(), &path);
@@ -79,6 +106,26 @@ fn headers_are_streaming_and_not_cached() {
     assert!(headers.contains("Content-Type: audio/mpeg"));
     assert!(headers.contains("Cache-Control: no-store"));
     assert!(headers.contains("Icy-MetaData: 0"));
+    assert!(headers.contains("Transfer-Encoding: chunked"));
+    assert!(headers.contains("Access-Control-Allow-Origin: *"));
+}
+
+#[test]
+fn head_returns_headers_without_body_or_listener_slot() {
+    let server = TunnelServer::start("tok-head", 2).unwrap();
+    let path = server.path().to_string();
+    let mut client = request_with(server.addr(), "HEAD", &path);
+    let headers = read_headers(&mut client);
+    assert!(headers.starts_with("HTTP/1.1 200"), "{headers}");
+    assert!(headers.contains("Content-Type: audio/mpeg"), "{headers}");
+    assert!(
+        headers.contains("Access-Control-Allow-Origin: *"),
+        "{headers}"
+    );
+    assert_eq!(server.listener_count(), 0, "HEAD nie zajmuje miejsca");
+
+    let mut buf = [0u8; 1];
+    assert!(matches!(client.read(&mut buf), Ok(0) | Err(_)), "bez ciała");
 }
 
 #[test]
@@ -114,7 +161,70 @@ fn stop_closes_listener_and_clients() {
     assert!(read_headers(&mut client).starts_with("HTTP/1.1 200"));
     wait_listeners(&server, 1);
     drop(server);
-    let mut buf = [0u8; 1];
-    assert!(matches!(client.read(&mut buf), Ok(0) | Err(_)));
+    let mut buf = [0u8; 1024];
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        match client.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(_) if Instant::now() < deadline => continue,
+            Ok(_) => panic!("klient nie został zamknięty"),
+        }
+    }
     assert!(TcpStream::connect_timeout(&addr, Duration::from_millis(200)).is_err());
+}
+
+#[test]
+fn slow_client_does_not_delay_fast_client_and_is_dropped() {
+    let server = TunnelServer::start("tok-slow", 4).unwrap();
+    let path = server.path().to_string();
+    let mut fast = request(server.addr(), &path);
+    // Wolny klient czyta tylko nagłówki i potem nic nie odbiera.
+    let mut slow = request(server.addr(), &path);
+    assert!(read_headers(&mut fast).starts_with("HTTP/1.1 200"));
+    assert!(read_headers(&mut slow).starts_with("HTTP/1.1 200"));
+    wait_listeners(&server, 2);
+
+    // Bufory gniazd bywają duże (na Linuksie po kilka MB), więc test wysyła porcje
+    // aż do rozłączenia wolnego klienta, z limitem 64 MB. Szybki klient potwierdza
+    // każdą porcję, zanim pójdzie następna - inaczej sam mógłby zostać w tyle.
+    const CHUNK: usize = 64 * 1024;
+    const MAX_SENDS: usize = 1024;
+    let (received, confirmations) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        let mut pending = 0;
+        loop {
+            let len = read_chunk(&mut fast).len();
+            if len == 0 {
+                return;
+            }
+            pending += len;
+            while pending >= CHUNK {
+                pending -= CHUNK;
+                if received.send(()).is_err() {
+                    return;
+                }
+            }
+        }
+    });
+
+    let chunk = vec![7u8; CHUNK];
+    let mut sends = 0;
+    while server.listener_count() > 1 {
+        assert!(
+            sends < MAX_SENDS,
+            "wolny klient nie został rozłączony po przepełnieniu bufora"
+        );
+        let started = Instant::now();
+        server.broadcast(&chunk);
+        assert!(
+            started.elapsed() < Duration::from_millis(100),
+            "broadcast czekał na wolnego klienta: {:?}",
+            started.elapsed()
+        );
+        confirmations
+            .recv_timeout(Duration::from_secs(2))
+            .expect("szybki klient nie dostał porcji");
+        sends += 1;
+    }
+    assert_eq!(server.listener_count(), 1, "został tylko szybki klient");
 }

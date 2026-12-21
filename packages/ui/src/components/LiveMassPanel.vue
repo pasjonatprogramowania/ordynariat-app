@@ -4,7 +4,7 @@
  * i panelu organizatora. Odtwarzacz wchodzi z zewnątrz - komponent nie zna
  * Pinii ani źródła transmisji. Wyjście z widoku nie przerywa dźwięku.
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, type WatchStopHandle } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { LiveMassPlayer } from '../composables/useLiveMassPlayer'
 import { pairingFromParams, parseLiveMassPairing, type LiveMassPairing } from '../composables/liveMassPairing'
@@ -59,6 +59,38 @@ const listenDisabled = computed(
     props.player.state !== 'paused',
 )
 
+/**
+ * Stan połączenia odtwarzacza dla źródła Adres (#664): serwerowy status Icecasta
+ * („Brak transmisji”) nie dotyczy strumienia z tunelu nadawcy.
+ */
+const connection = computed(() => {
+  switch (props.player.state) {
+    case 'playing':
+      return { label: t('liveMass.connected'), color: 'positive', icon: 'mdi-lan-connect' }
+    case 'connecting':
+    case 'reconnecting':
+      return { label: t('liveMass.connectionConnecting'), color: 'primary', icon: 'mdi-lan-pending' }
+    case 'paused':
+      return { label: t('liveMass.connectionPaused'), color: 'grey-7', icon: 'mdi-pause' }
+    case 'error':
+      return { label: t('liveMass.connectionError'), color: 'warning', icon: 'mdi-lan-disconnect' }
+    default:
+      return { label: t('liveMass.connectionReady'), color: 'grey-7', icon: 'mdi-lan' }
+  }
+})
+
+/** Polling statusu Icecasta tylko dla źródła Serwer - Adres oszczędza sieć i baterię (#664). */
+function syncStatusPolling(): void {
+  if (props.player.source === 'server') {
+    void props.player.refreshStatus()
+    props.player.ensureStatusPolling()
+  } else {
+    props.player.releaseStatusPolling()
+  }
+}
+
+let stopSourceWatch: WatchStopHandle | null = null
+
 function applyPairing(next: LiveMassPairing | null): void {
   if (next) props.player.pair(next)
   pairing.value = next ?? 'invalid'
@@ -82,11 +114,12 @@ onMounted(() => {
       emit('linkConsumed')
     }
   }
-  void props.player.refreshStatus()
-  props.player.ensureStatusPolling()
+  syncStatusPolling()
+  stopSourceWatch = watch(() => props.player.source, syncStatusPolling)
 })
 
 onBeforeUnmount(() => {
+  stopSourceWatch?.()
   // Tylko polling - odtwarzanie ma żyć dalej po zmianie zakładki (ADR-0112).
   props.player.releaseStatusPolling()
 })
@@ -99,6 +132,7 @@ onBeforeUnmount(() => {
         <div class="row items-center justify-between q-gutter-sm">
           <div class="text-h6">{{ t('liveMass.title') }}</div>
           <q-chip
+            v-if="player.source === 'server'"
             :color="player.live ? 'negative' : 'grey-7'"
             text-color="white"
             :icon="player.live ? 'mdi-broadcast' : 'mdi-broadcast-off'"
@@ -106,12 +140,26 @@ onBeforeUnmount(() => {
           >
             {{ player.live ? t('liveMass.live') : t('liveMass.offline') }}
           </q-chip>
+          <q-chip
+            v-else
+            :color="connection.color"
+            text-color="white"
+            :icon="connection.icon"
+            aria-live="polite"
+            data-testid="live-mass-connection"
+          >
+            {{ connection.label }}
+          </q-chip>
         </div>
         <p class="q-mt-sm q-mb-none">{{ t('liveMass.intro') }}</p>
-        <div v-if="player.live" class="text-subtitle1 q-mt-sm" data-testid="live-mass-mode">
+        <div
+          v-if="player.source === 'server' && player.live"
+          class="text-subtitle1 q-mt-sm"
+          data-testid="live-mass-mode"
+        >
           {{ player.mode === 'voice' ? t('liveMass.modeVoice') : t('liveMass.modeMachine') }}
         </div>
-        <p v-if="!player.live" class="text-caption q-mt-sm q-mb-none">
+        <p v-if="player.source === 'server' && !player.live" class="text-caption q-mt-sm q-mb-none">
           {{ t('liveMass.offlineHint') }}
         </p>
       </q-card-section>

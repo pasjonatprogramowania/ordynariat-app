@@ -251,6 +251,7 @@ name = "broadcaster"
 version = "0.1.0"
 dependencies = [
  "cpal",
+ "getrandom 0.4.4",
  "keyring",
  "serde",
  "serde_json",
