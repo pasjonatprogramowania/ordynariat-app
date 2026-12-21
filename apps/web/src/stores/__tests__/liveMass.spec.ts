@@ -377,4 +377,22 @@ describe('liveMass store - trwały odtwarzacz (#617)', () => {
     expect(liveMass.address).toBe('')
     expect(localStorage.getItem(ADDRESS_KEY)).toBeNull()
   })
+
+  it('pair (ADR-0114): adres z kodu QR zatrzymuje stary strumień, ustawia źródło Adres i zapamiętuje adres', async () => {
+    const liveMass = createStore()
+    liveMass.listen()
+    await flushPromises()
+    expect(liveMass.listening).toBe(true)
+
+    liveMass.pair({ source: 'address', address: 'https://tunel.example.org/s/qr/stream.mp3' })
+    expect(liveMass.state).toBe('idle')
+    expect(liveMass.source).toBe('address')
+    expect(liveMass.address).toBe('https://tunel.example.org/s/qr/stream.mp3')
+    expect(liveMass.addressError).toBe(false)
+    expect(localStorage.getItem(ADDRESS_KEY)).toBe('https://tunel.example.org/s/qr/stream.mp3')
+
+    liveMass.pair({ source: 'server' })
+    expect(liveMass.source).toBe('server')
+    expect(localStorage.getItem(ADDRESS_KEY)).toBe('https://tunel.example.org/s/qr/stream.mp3')
+  })
 })

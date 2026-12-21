@@ -26,7 +26,7 @@ vi.mock('@/stores/adminSession', () => ({
   useAdminSessionStore: () => sessionState,
 }))
 
-async function mountView() {
+async function mountView(path = '/funkcje/msza') {
   const pinia = createPinia()
   setActivePinia(pinia)
   const router = createRouter({
@@ -36,13 +36,13 @@ async function mountView() {
       { path: '/logowanie', name: 'admin-login', component: { template: '<div />' } },
     ],
   })
-  await router.push('/funkcje/msza')
+  await router.push(path)
   await router.isReady()
   const wrapper = mount(AdminLiveMassView, {
     global: { plugins: [pinia, Quasar, i18n, router] },
   })
   await flushPromises()
-  return { wrapper, store: useLiveMassStore() }
+  return { wrapper, router, store: useLiveMassStore() }
 }
 
 beforeEach(() => {
@@ -74,5 +74,33 @@ describe('AdminLiveMassView (#650)', () => {
 
     store.dispose()
     wrapper.unmount()
+  })
+
+  it('ma przycisk „Skanuj kod QR” i paruje zeskanowany adres strumienia (#652)', async () => {
+    const { wrapper, store } = await mountView()
+    expect(wrapper.get('[data-testid="live-mass-scan-qr"]').attributes('label')).toBe('Skanuj kod QR')
+
+    wrapper
+      .findComponent({ name: 'ChatQrScannerDialog' })
+      .vm.$emit('scanned', 'https://tunel.example.org/s/qr/stream.mp3')
+    await flushPromises()
+    expect(store.source).toBe('address')
+    expect(store.address).toBe('https://tunel.example.org/s/qr/stream.mp3')
+
+    store.dispose()
+    wrapper.unmount()
+  })
+
+  it('link ?zrodlo=serwer ustawia źródło Serwer i czyści parametry (#652)', async () => {
+    localStorage.setItem('ordynariat.liveMass.address', 'https://tunel.example.org/s/a/stream.mp3')
+    const { wrapper, router, store } = await mountView('/funkcje/msza?zrodlo=serwer')
+    await flushPromises()
+    expect(store.source).toBe('server')
+    expect(wrapper.find('[data-testid="live-mass-paired"]').exists()).toBe(true)
+    expect(router.currentRoute.value.fullPath).toBe('/funkcje/msza')
+
+    store.dispose()
+    wrapper.unmount()
+    localStorage.clear()
   })
 })

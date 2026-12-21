@@ -4,17 +4,21 @@
  * i panelu organizatora. Odtwarzacz wchodzi z zewnątrz - komponent nie zna
  * Pinii ani źródła transmisji. Wyjście z widoku nie przerywa dźwięku.
  */
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { LiveMassPlayer } from '../composables/useLiveMassPlayer'
+import { pairingFromParams, parseLiveMassPairing, type LiveMassPairing } from '../composables/liveMassPairing'
+import ChatQrScannerDialog from './chat/ChatQrScannerDialog.vue'
 
 const props = defineProps<{
   player: LiveMassPlayer
   isAuthenticated: boolean
   loginLabel: string
+  /** Ścieżka wejścia (`route.fullPath`): `?adres=` / `?zrodlo=serwer` paruje odbiornik (ADR-0114). */
+  pairingLink?: string
 }>()
 
-const emit = defineEmits<{ login: [] }>()
+const emit = defineEmits<{ login: []; linkConsumed: [] }>()
 
 const { t } = useI18n()
 
@@ -23,9 +27,16 @@ const volume = computed({
   set: (value: number) => props.player.setVolume(value),
 })
 
+const scannerOpen = ref(false)
+/** Wynik ostatniego parowania: komunikat sukcesu albo błędu (bez nadpisywania adresu). */
+const pairing = ref<LiveMassPairing | 'invalid' | null>(null)
+
 const address = computed({
   get: () => props.player.address,
-  set: (value: string) => props.player.setAddress(value),
+  set: (value: string) => {
+    pairing.value = null
+    props.player.setAddress(value)
+  },
 })
 
 const listenLabel = computed(() =>
@@ -48,7 +59,29 @@ const listenDisabled = computed(
     props.player.state !== 'paused',
 )
 
+function applyPairing(next: LiveMassPairing | null): void {
+  if (next) props.player.pair(next)
+  pairing.value = next ?? 'invalid'
+}
+
+function onScanned(raw: string): void {
+  applyPairing(parseLiveMassPairing(raw))
+}
+
+/** Każda dalsza akcja użytkownika zamyka komunikat parowania, żeby nie wisiał nieaktualny. */
+function act(action: () => void): void {
+  pairing.value = null
+  action()
+}
+
 onMounted(() => {
+  if (props.pairingLink) {
+    const fromLink = pairingFromParams(new URL(props.pairingLink, 'https://localhost').searchParams)
+    if (fromLink) {
+      applyPairing(fromLink === 'invalid' ? null : fromLink)
+      emit('linkConsumed')
+    }
+  }
   void props.player.refreshStatus()
   props.player.ensureStatusPolling()
 })
@@ -95,7 +128,7 @@ onBeforeUnmount(() => {
             :label="t('liveMass.sourceServer')"
             :aria-pressed="player.source === 'server'"
             data-testid="live-mass-source-server"
-            @click="player.setSource('server')"
+            @click="act(() => player.setSource('server'))"
           />
           <q-btn
             class="col utd-live-toggle"
@@ -106,9 +139,37 @@ onBeforeUnmount(() => {
             :label="t('liveMass.sourceAddress')"
             :aria-pressed="player.source === 'address'"
             data-testid="live-mass-source-address"
-            @click="player.setSource('address')"
+            @click="act(() => player.setSource('address'))"
           />
         </div>
+        <q-btn
+          outline
+          no-caps
+          color="primary"
+          icon="mdi-qrcode-scan"
+          class="full-width utd-live-toggle q-mt-sm"
+          :label="t('liveMass.scanQr')"
+          data-testid="live-mass-scan-qr"
+          @click="scannerOpen = true"
+        />
+        <q-banner
+          v-if="pairing === 'invalid'"
+          class="bg-warning text-white q-mt-sm"
+          rounded
+          role="alert"
+          data-testid="live-mass-scan-error"
+        >
+          {{ t('liveMass.scanInvalid') }}
+        </q-banner>
+        <q-banner
+          v-else-if="pairing"
+          class="bg-positive text-white q-mt-sm"
+          rounded
+          role="status"
+          data-testid="live-mass-paired"
+        >
+          {{ pairing.source === 'server' ? t('liveMass.pairedServer') : t('liveMass.paired') }}
+        </q-banner>
         <template v-if="player.source === 'address'">
           <div class="q-mt-md" data-testid="live-mass-address">
             <q-input
@@ -130,7 +191,7 @@ onBeforeUnmount(() => {
             class="utd-live-toggle"
             :label="t('liveMass.clearAddress')"
             data-testid="live-mass-clear-address"
-            @click="player.clearAddress"
+            @click="act(player.clearAddress)"
           />
         </template>
       </q-card-section>
@@ -159,7 +220,7 @@ onBeforeUnmount(() => {
             :disable="listenDisabled"
             :loading="player.state === 'connecting'"
             data-testid="live-mass-listen"
-            @click="player.toggle"
+            @click="act(player.toggle)"
           />
           <p v-if="player.state === 'connecting'" class="text-caption q-mt-sm q-mb-none" aria-live="polite">
             {{ t('liveMass.connecting') }}
@@ -200,6 +261,8 @@ onBeforeUnmount(() => {
         </q-card-section>
       </template>
     </q-card>
+
+    <ChatQrScannerDialog v-model="scannerOpen" :hint="t('liveMass.scanHint')" @scanned="onScanned" />
 
     <q-banner v-if="player.state === 'error'" class="bg-warning text-white q-mt-md" role="alert">
       {{ player.addressError ? t('liveMass.addressInvalid') : t('liveMass.error') }}
