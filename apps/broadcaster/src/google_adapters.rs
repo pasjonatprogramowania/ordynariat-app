@@ -137,7 +137,15 @@ pub fn map_bcp47(lang: &str) -> String {
 
 /// Agent HTTP z limitami czasu i statusami HTTP jako zwykłą odpowiedzią.
 fn agent(timeout: Duration) -> ureq::Agent {
+    // ureq domyślnie wybiera Rustls, a crate ma tylko `native-tls-no-default`:
+    // bez jawnego dostawcy każde `https://` kończy się panic (#666).
+    // Certyfikaty z magazynu systemu (SChannel / Security.framework / OpenSSL).
+    let tls = ureq::tls::TlsConfig::builder()
+        .provider(ureq::tls::TlsProvider::NativeTls)
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+        .build();
     ureq::Agent::config_builder()
+        .tls_config(tls)
         .http_status_as_error(false)
         .timeout_connect(Some(timeout))
         .timeout_recv_response(Some(timeout))

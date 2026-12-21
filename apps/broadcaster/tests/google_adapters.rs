@@ -810,3 +810,30 @@ fn live_gemini_mt_and_tts() {
     let samples = tts.synthesize("Witaj", "pl").expect("TTS Gemini");
     assert!(!samples.is_empty());
 }
+
+/// Regresja: `https://` (prawdziwe API Gemini) nie może panikować przy braku
+/// dostawcy TLS — nieudany handshake to zwykły błąd silnika.
+#[test]
+fn gemini_https_request_fails_cleanly_instead_of_panicking() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    thread::spawn(move || {
+        for stream in listener.incoming().take(4) {
+            drop(stream);
+        }
+    });
+    let mut translator = GeminiTranslator::new(GeminiConfig {
+        base_url: format!("https://{addr}"),
+        api_key: ApiKey::new("test-key"),
+        model: "gemini-test".into(),
+        voice_name: String::new(),
+        glossary: None,
+        timeout: Duration::from_secs(2),
+        max_retries: 0,
+    });
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        translator.translate("Pan z wami", "pl", "en")
+    }));
+    let result = result.expect("żądanie https nie może panikować");
+    assert!(result.is_err(), "oczekiwany błąd sieci, jest {result:?}");
+}
