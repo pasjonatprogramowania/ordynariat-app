@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * Pełny rekord uczestnika (E3-05): dane kontaktowe, minimalna informacja
- * o zgodach (data albo brak - ADR-0101), dane szczególnej kategorii i edycja w dialogu.
+ * Pełny rekord uczestnika (E3-05): dane kontaktowe, dane szczególnej kategorii
+ * i edycja w dialogu.
  *
  * Pełny e-mail jest widoczny wyłącznie tutaj, nigdy na liście (RODO).
  * Otwarcie rekordu przez `getById` tworzy wpis `view_participant` w API.
@@ -9,7 +9,6 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { Notify } from 'quasar'
 import { formatPhonePl } from '@ordynariat/shared'
 import type { Group, Participant, Pilgrimage } from '@ordynariat/shared'
 import ParticipantEditDialog from '@/components/ParticipantEditDialog.vue'
@@ -17,7 +16,7 @@ import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { participantStatusColor, participantStatusKey, showsPesel } from '@/utils/participants'
-import { formatDateTime, formatDayMonthYear } from '@/utils/dates'
+import { formatDayMonthYear } from '@/utils/dates'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -45,14 +44,6 @@ const groupName = computed(() => {
 
 const showPesel = computed(() => showsPesel(pilgrimage.value?.collectPesel, participant.value?.pesel))
 
-/** Jedna informacja o zgodach: data przyjęcia albo brak (ADR-0101). */
-const consentStatus = computed(() => {
-  const acceptedAt = participant.value?.consentAt
-  return acceptedAt
-    ? t('participants.consentsAccepted', { date: formatDateTime(acceptedAt) })
-    : t('participants.consentsMissing')
-})
-
 const load = async (): Promise<void> => {
   error.value = ''
   loading.value = true
@@ -78,34 +69,6 @@ const load = async (): Promise<void> => {
 
 const onSaved = (updated: Participant): void => {
   participant.value = updated
-}
-
-/* ------------------------- wniosek o usunięcie (E3-14) ------------------------- */
-
-const deletionNote = ref('')
-const requestingDeletion = ref(false)
-
-const requestDeletion = async (): Promise<void> => {
-  const current = participant.value
-  if (!current) return
-  requestingDeletion.value = true
-  try {
-    const result = await adminRepos.participants.requestDeletion(current.id, deletionNote.value.trim())
-    if (!result.ok) {
-      Notify.create({ type: 'negative', message: result.error.message })
-      return
-    }
-    participant.value = result.data
-    deletionNote.value = ''
-    await adminRepos.accessLogs.logClientEvent({
-      action: 'request_deletion',
-      pilgrimageId: current.pilgrimage,
-      count: 1,
-    })
-    Notify.create({ type: 'positive', message: t('participants.requestDeletionDone') })
-  } finally {
-    requestingDeletion.value = false
-  }
 }
 
 onMounted(() => {
@@ -159,7 +122,7 @@ useRefreshOnResume(() => {
       </div>
 
       <div class="row q-col-gutter-md">
-        <div class="col-12 col-md-6">
+        <div class="col-12">
           <q-card flat bordered>
             <q-card-section>
               <div class="text-subtitle1 q-mb-sm">{{ t('participants.contactData') }}</div>
@@ -226,48 +189,6 @@ useRefreshOnResume(() => {
               </q-list>
             </q-card-section>
           </q-card>
-        </div>
-
-        <div class="col-12 col-md-6">
-          <q-card flat bordered class="q-mb-md">
-            <q-card-section data-testid="admin-participant-consents">
-              <div class="text-subtitle1 q-mb-sm">{{ t('participants.consents') }}</div>
-              <div class="text-body2" data-testid="participant-consent-status">{{ consentStatus }}</div>
-            </q-card-section>
-          </q-card>
-
-          <q-card
-            v-if="canEdit"
-            flat
-            bordered
-            class="q-mb-md"
-            data-testid="admin-participant-request-deletion"
-          >
-            <q-card-section>
-              <div class="text-subtitle1 q-mb-sm">{{ t('participants.requestDeletion') }}</div>
-              <q-banner v-if="participant.deletionRequestedAt" dense class="bg-warning text-black q-mb-sm">
-                {{ t('participants.deletionRequested') }}:
-                {{ formatDateTime(participant.deletionRequestedAt) }}
-              </q-banner>
-              <q-input
-                v-model="deletionNote"
-                :label="t('participants.requestDeletionNote')"
-                type="textarea"
-                outlined
-                dense
-                class="q-mb-sm"
-              />
-              <q-btn
-                color="negative"
-                outline
-                no-caps
-                :loading="requestingDeletion"
-                :disable="Boolean(participant.deletionRequestedAt)"
-                :label="t('participants.requestDeletion')"
-                @click="requestDeletion"
-              />
-            </q-card-section>
-          </q-card>
 
           <q-card v-if="participant.healthNotes" flat bordered class="q-mb-md">
             <q-card-section>
@@ -276,18 +197,6 @@ useRefreshOnResume(() => {
                 {{ t('participants.healthWarning') }}
               </q-banner>
               <p class="white-space-pre-wrap q-mb-none">{{ participant.healthNotes }}</p>
-            </q-card-section>
-          </q-card>
-
-          <q-card flat bordered>
-            <q-card-section>
-              <div class="text-subtitle1 q-mb-sm">{{ t('participants.metadata') }}</div>
-              <div class="text-caption text-grey-7">
-                {{ t('participants.createdAt') }}: {{ formatDateTime(participant.createdAt) || '—' }}
-              </div>
-              <div class="text-caption text-grey-7">
-                {{ t('participants.updatedAt') }}: {{ formatDateTime(participant.updatedAt) || '—' }}
-              </div>
             </q-card-section>
           </q-card>
         </div>

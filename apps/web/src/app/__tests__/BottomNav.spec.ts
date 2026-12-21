@@ -165,11 +165,11 @@ describe('BottomNav', () => {
   it('siedem przypiętych zakładek: wszystkie są na pasku w kolejności zapisu (limit 7, ADR-0075)', async () => {
     localStorage.setItem(
       'ordynariat:pinned-tabs:v1',
-      JSON.stringify(['zapis', 'dokumenty', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'plan']),
+      JSON.stringify(['msza', 'dokumenty', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'plan']),
     )
     const wrapper = await mountNav()
     expect(labelsOf(wrapper)).toEqual([
-      pl.nav.signup,
+      pl.nav.liveMass,
       pl.nav.documents,
       pl.nav.prayers,
       pl.nav.songbook,

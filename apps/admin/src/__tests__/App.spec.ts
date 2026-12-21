@@ -177,6 +177,14 @@ describe('Admin App.vue', () => {
     wrapper.unmount()
   })
 
+  it('nie pokazuje pozycji menu Zapisy i Status (#650)', () => {
+    const wrapper = mount(App, { global: { plugins: [i18n], stubs: globalStubs } })
+
+    expect(wrapper.find('[data-testid="admin-nav-zapisy"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="admin-nav-status"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('instaluje synchronizację storage przy montowaniu i sprząta przy odmontowaniu', () => {
     const wrapper = mount(App, { global: { plugins: [i18n], stubs: globalStubs } })
 
@@ -185,16 +193,16 @@ describe('Admin App.vue', () => {
     expect(disposeStorageSync).toHaveBeenCalledTimes(1)
   })
 
-  it('usuwa Zapisane offline i uruchamia funkcje aplikacji 1 kliknięciem z przekazaniem sesji (ADR-0090)', async () => {
+  it('usuwa Zapisane offline i prowadzi do wbudowanej Mszy na żywo bez przekierowania do web (issue #650)', () => {
     const assign = vi.fn()
     vi.stubGlobal('location', { assign } as unknown as Location)
     const wrapper = mount(App, { global: { plugins: [i18n], stubs: globalStubs } })
 
     expect(wrapper.find('[data-testid="admin-nav-funkcje-offline"]').exists()).toBe(false)
-    await wrapper.get('[data-testid="admin-nav-funkcje-msza"]').trigger('click')
-
-    expect(handoffToWeb).toHaveBeenCalledWith('p1')
-    expect(assign).toHaveBeenCalledWith('/msza')
+    const mszaItem = wrapper.get('[data-testid="admin-nav-funkcje-msza"]')
+    expect(mszaItem.attributes('to')).toBeDefined()
+    expect(handoffToWeb).not.toHaveBeenCalled()
+    expect(assign).not.toHaveBeenCalled()
     wrapper.unmount()
     vi.unstubAllGlobals()
   })

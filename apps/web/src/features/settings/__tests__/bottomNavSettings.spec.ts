@@ -73,7 +73,7 @@ describe('BottomNavSettings - sekcja Dolny pasek', () => {
       pl.nav.map,
       pl.nav.chat,
     ])
-    expect(labels[5]).toBe(pl.nav.signup)
+    expect(labels[5]).toBe(pl.nav.news)
     expect(wrapper.get('[data-testid="settings-bottom-nav-group-pinned"]').text()).toBe(
       pl.settings.bottomNavPinnedGroup,
     )
@@ -96,7 +96,7 @@ describe('BottomNavSettings - sekcja Dolny pasek', () => {
   it('przy siedmiu przypiętych wyłącza przełączniki nieprzypiętych i wyjaśnia dlaczego (ADR-0075)', async () => {
     localStorage.setItem(
       'ordynariat:pinned-tabs:v1',
-      JSON.stringify(['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'zapis', 'kontakt']),
+      JSON.stringify(['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'nagrania', 'kontakt']),
     )
     const wrapper = await mountSettings()
     expect(wrapper.get('[data-testid="settings-bottom-nav-count"]').text()).toBe('Na pasku: 7 z 7')

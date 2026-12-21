@@ -54,8 +54,6 @@ describe('MenuTabsSettings - sekcja Menu (ADR-0074)', () => {
   it('pokazuje wszystkie pozycje menu dostępne w sesji w dwóch sekcjach, w kolejności rejestru', async () => {
     const wrapper = await mountSettings()
     expect(groupIds(wrapper, 'general')).toEqual([
-      'zapis',
-      'moje-konto',
       'aktualnosci',
       'dokumenty',
       'nagrania',
@@ -76,8 +74,6 @@ describe('MenuTabsSettings - sekcja Menu (ADR-0074)', () => {
 
   it('przy jednej widocznej zakładce jej przełącznik jest wyłączony i wyjaśnia dlaczego', async () => {
     const hidden = [
-      'moje-konto',
-      'aktualnosci',
       'dokumenty',
       'nagrania',
       'dysk',
@@ -92,7 +88,7 @@ describe('MenuTabsSettings - sekcja Menu (ADR-0074)', () => {
     localStorage.setItem(GUEST_KEY, JSON.stringify({ order: [], hidden }))
     session.isAuthenticated = false
     const wrapper = await mountSettings()
-    expect(isDisabled(wrapper, 'zapis')).toBe(true)
+    expect(isDisabled(wrapper, 'aktualnosci')).toBe(true)
     // Ukrytą zakładkę zawsze można pokazać.
     expect(isDisabled(wrapper, 'modlitwy')).toBe(false)
     expect(wrapper.text()).toContain(pl.settings.menuLastHint)
@@ -100,26 +96,26 @@ describe('MenuTabsSettings - sekcja Menu (ADR-0074)', () => {
 
   it('strzałka w dół przesuwa wiersz w obrębie sekcji', async () => {
     const wrapper = await mountSettings()
-    await wrapper.get('[data-testid="reorder-down-zapis"]').trigger('click')
+    await wrapper.get('[data-testid="reorder-down-aktualnosci"]').trigger('click')
     await flushPromises()
-    expect(groupIds(wrapper, 'general').slice(0, 3)).toEqual(['moje-konto', 'zapis', 'aktualnosci'])
+    expect(groupIds(wrapper, 'general').slice(0, 3)).toEqual(['dokumenty', 'aktualnosci', 'nagrania'])
     expect(groupIds(wrapper, 'pilgrimage')).toEqual(['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat'])
   })
 
   it('pierwsza pozycja sekcji ma wyłączoną strzałkę w górę', async () => {
     const wrapper = await mountSettings()
-    expect(wrapper.get('[data-testid="reorder-up-zapis"]').attributes('aria-disabled')).toBe('true')
+    expect(wrapper.get('[data-testid="reorder-up-aktualnosci"]').attributes('aria-disabled')).toBe('true')
     expect(wrapper.get('[data-testid="reorder-up-plan"]').attributes('aria-disabled')).toBe('true')
   })
 
   it('przycisk Przywróć domyślne menu wraca do kolejności i widoczności z rejestru', async () => {
     const wrapper = await mountSettings()
     await toggle(wrapper, 'dokumenty').trigger('click')
-    await wrapper.get('[data-testid="reorder-down-zapis"]').trigger('click')
+    await wrapper.get('[data-testid="reorder-down-aktualnosci"]').trigger('click')
     await flushPromises()
     await wrapper.get('[data-testid="settings-menu-reset"]').trigger('click')
     await flushPromises()
     expect(isChecked(wrapper, 'dokumenty')).toBe(true)
-    expect(groupIds(wrapper, 'general').slice(0, 2)).toEqual(['zapis', 'moje-konto'])
+    expect(groupIds(wrapper, 'general').slice(0, 2)).toEqual(['aktualnosci', 'dokumenty'])
   })
 })

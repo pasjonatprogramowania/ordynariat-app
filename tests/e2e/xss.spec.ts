@@ -122,32 +122,8 @@ test.describe('ochrona przed XSS (R-07)', () => {
     })
 
     try {
-      // Profil: zapis imienia i nazwiska przez formularz, potem podgląd w Moim koncie.
+      // Zalogowanie sesji do sprawdzenia mapy (widoki /zapis i /moje-konto usunięte w #650).
       await loginAs(page, userEmail)
-      await page.goto(`${BASE}/zapis?pielgrzymka=${pilgrimageId}`)
-      await expect(page.getByTestId('registration-form')).toBeVisible({ timeout: 15_000 })
-      await page.getByTestId('signup-first-name').fill(namePayload)
-      await page.getByTestId('signup-last-name').fill(pointPayload)
-      await page.getByTestId('signup-email').fill(userEmail)
-      await page.locator('input[name="phone"]').fill('600100200')
-      await page.getByTestId('signup-military-unit').fill('1 Batalion Łączności')
-      await page.getByTestId('signup-rank').fill('porucznik')
-      await page.getByTestId('signup-position').fill('dowódca plutonu')
-      await page.getByTestId('consent-processing').locator('.q-checkbox').click()
-      await page.getByTestId('consent-image').locator('.q-checkbox').click()
-      await page.getByTestId('registration-submit').click()
-      await expect(page.getByTestId('signup-done')).toBeVisible({ timeout: 15_000 })
-      await page.getByTestId('signup-account-link').click()
-      await expect(page).toHaveURL(/moje-konto/)
-
-      const contactCard = page.getByTestId('account-contact-card')
-      await expect(contactCard).toContainText(namePayload)
-      await expect(contactCard).toContainText(pointPayload)
-      await expect(page.locator('img[src="x"]')).toHaveCount(0)
-      await page.reload()
-      await expect(contactCard).toContainText(namePayload)
-      await expect(contactCard).toContainText(pointPayload)
-      await expect(page.locator('img[src="x"]')).toHaveCount(0)
 
       // Mapa: lista punktów, marker i popup z nazwą punktu jako tekst.
       await page.goto(`${BASE}/mapa`)

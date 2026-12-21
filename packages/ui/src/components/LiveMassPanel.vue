@@ -1,0 +1,227 @@
+<script setup lang="ts">
+/**
+ * Panel mszy na żywo (ADR-0105, ADR-0112): wspólny UI aplikacji pielgrzyma
+ * i panelu organizatora. Odtwarzacz wchodzi z zewnątrz - komponent nie zna
+ * Pinii ani źródła transmisji. Wyjście z widoku nie przerywa dźwięku.
+ */
+import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { useI18n } from 'vue-i18n'
+import type { LiveMassPlayer } from '../composables/useLiveMassPlayer'
+
+const props = defineProps<{
+  player: LiveMassPlayer
+  isAuthenticated: boolean
+  loginLabel: string
+}>()
+
+const emit = defineEmits<{ login: [] }>()
+
+const { t } = useI18n()
+
+const volume = computed({
+  get: () => props.player.volume,
+  set: (value: number) => props.player.setVolume(value),
+})
+
+const address = computed({
+  get: () => props.player.address,
+  set: (value: string) => props.player.setAddress(value),
+})
+
+const listenLabel = computed(() =>
+  props.player.listening
+    ? t('liveMass.stop')
+    : props.player.state === 'paused'
+      ? t('liveMass.resume')
+      : t('liveMass.listen'),
+)
+
+const listenIcon = computed(() =>
+  props.player.listening ? 'mdi-stop' : props.player.state === 'paused' ? 'mdi-play' : 'mdi-headphones',
+)
+
+const listenDisabled = computed(
+  () =>
+    props.player.source === 'server' &&
+    !props.player.live &&
+    !props.player.listening &&
+    props.player.state !== 'paused',
+)
+
+onMounted(() => {
+  void props.player.refreshStatus()
+  props.player.ensureStatusPolling()
+})
+
+onBeforeUnmount(() => {
+  // Tylko polling - odtwarzanie ma żyć dalej po zmianie zakładki (ADR-0112).
+  props.player.releaseStatusPolling()
+})
+</script>
+
+<template>
+  <div class="q-layout-padding utd-live">
+    <q-card bordered flat>
+      <q-card-section>
+        <div class="row items-center justify-between q-gutter-sm">
+          <div class="text-h6">{{ t('liveMass.title') }}</div>
+          <q-chip
+            :color="player.live ? 'negative' : 'grey-7'"
+            text-color="white"
+            :icon="player.live ? 'mdi-broadcast' : 'mdi-broadcast-off'"
+            data-testid="live-mass-status"
+          >
+            {{ player.live ? t('liveMass.live') : t('liveMass.offline') }}
+          </q-chip>
+        </div>
+        <p class="q-mt-sm q-mb-none">{{ t('liveMass.intro') }}</p>
+        <div v-if="player.live" class="text-subtitle1 q-mt-sm" data-testid="live-mass-mode">
+          {{ player.mode === 'voice' ? t('liveMass.modeVoice') : t('liveMass.modeMachine') }}
+        </div>
+        <p v-if="!player.live" class="text-caption q-mt-sm q-mb-none">
+          {{ t('liveMass.offlineHint') }}
+        </p>
+      </q-card-section>
+
+      <q-card-section>
+        <div class="text-subtitle2 q-mb-sm">{{ t('liveMass.source') }}</div>
+        <div class="row q-gutter-sm">
+          <q-btn
+            class="col utd-live-toggle"
+            no-caps
+            color="primary"
+            :unelevated="player.source === 'server'"
+            :outline="player.source !== 'server'"
+            :label="t('liveMass.sourceServer')"
+            :aria-pressed="player.source === 'server'"
+            data-testid="live-mass-source-server"
+            @click="player.setSource('server')"
+          />
+          <q-btn
+            class="col utd-live-toggle"
+            no-caps
+            color="primary"
+            :unelevated="player.source === 'address'"
+            :outline="player.source !== 'address'"
+            :label="t('liveMass.sourceAddress')"
+            :aria-pressed="player.source === 'address'"
+            data-testid="live-mass-source-address"
+            @click="player.setSource('address')"
+          />
+        </div>
+        <template v-if="player.source === 'address'">
+          <div class="q-mt-md" data-testid="live-mass-address">
+            <q-input
+              v-model="address"
+              outlined
+              type="url"
+              inputmode="url"
+              autocomplete="url"
+              :label="t('liveMass.address')"
+              :hint="t('liveMass.addressHint')"
+              :error="player.addressError"
+              :error-message="t('liveMass.addressInvalid')"
+            />
+          </div>
+          <q-btn
+            flat
+            no-caps
+            color="primary"
+            class="utd-live-toggle"
+            :label="t('liveMass.clearAddress')"
+            data-testid="live-mass-clear-address"
+            @click="player.clearAddress"
+          />
+        </template>
+      </q-card-section>
+
+      <q-card-section v-if="player.source === 'server' && !isAuthenticated">
+        <q-btn
+          unelevated
+          no-caps
+          color="primary"
+          class="full-width utd-live-btn"
+          :label="loginLabel"
+          data-testid="live-mass-login"
+          @click="emit('login')"
+        />
+      </q-card-section>
+
+      <template v-else>
+        <q-card-section>
+          <q-btn
+            unelevated
+            no-caps
+            color="primary"
+            class="full-width utd-live-btn"
+            :icon="listenIcon"
+            :label="listenLabel"
+            :disable="listenDisabled"
+            :loading="player.state === 'connecting'"
+            data-testid="live-mass-listen"
+            @click="player.toggle"
+          />
+          <p v-if="player.state === 'connecting'" class="text-caption q-mt-sm q-mb-none" aria-live="polite">
+            {{ t('liveMass.connecting') }}
+          </p>
+          <p v-if="player.state === 'reconnecting'" class="text-caption q-mt-sm q-mb-none" aria-live="polite">
+            {{ t('liveMass.reconnecting') }}
+          </p>
+          <p v-if="player.state === 'paused'" class="text-caption q-mt-sm q-mb-none" aria-live="polite">
+            {{ t('liveMass.paused') }}
+          </p>
+          <p v-if="player.state === 'playing'" class="text-caption q-mt-sm q-mb-none">
+            {{ t('liveMass.lockScreenHint') }}
+          </p>
+        </q-card-section>
+
+        <q-card-section>
+          <div class="row items-center no-wrap q-gutter-sm">
+            <q-icon name="mdi-volume-high" size="sm" />
+            <q-slider v-model="volume" :min="0" :max="100" :aria-label="t('liveMass.volume')" class="col" />
+          </div>
+          <q-btn
+            v-if="player.wakeLockSupported"
+            class="full-width utd-live-toggle q-mt-sm"
+            no-caps
+            color="primary"
+            :unelevated="player.keepAwake"
+            :outline="!player.keepAwake"
+            :icon="player.keepAwake ? 'mdi-eye-outline' : 'mdi-eye-off-outline'"
+            :label="t('liveMass.keepAwake')"
+            role="switch"
+            :aria-checked="player.keepAwake"
+            data-testid="live-mass-keep-awake"
+            @click="player.setKeepAwake(!player.keepAwake)"
+          />
+          <p v-if="player.wakeLockSupported" class="text-caption q-mt-xs q-mb-none">
+            {{ t('liveMass.keepAwakeHint') }}
+          </p>
+        </q-card-section>
+      </template>
+    </q-card>
+
+    <q-banner v-if="player.state === 'error'" class="bg-warning text-white q-mt-md" role="alert">
+      {{ player.addressError ? t('liveMass.addressInvalid') : t('liveMass.error') }}
+      <template #action>
+        <q-btn flat no-caps class="utd-live-btn" :label="t('liveMass.retry')" @click="player.listen" />
+      </template>
+    </q-banner>
+  </div>
+</template>
+
+<style scoped>
+.utd-live-btn {
+  min-height: 56px;
+  font-size: var(--fs-lg);
+}
+
+.utd-live-toggle {
+  min-height: 44px;
+}
+
+/* Cel dotykowy 44 px (AGENTS § 14): domyślny tor suwaka ma 28 px wysokości. */
+.utd-live :deep(.q-slider__track-container--h) {
+  padding: 20px 0;
+}
+</style>

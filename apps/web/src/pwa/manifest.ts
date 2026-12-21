@@ -46,12 +46,6 @@ export const manifestOptions: Partial<ManifestOptions> = {
       url: '/spiewnik',
       icons: [{ src: '/icons/icon-96.png', sizes: '96x96', type: 'image/png' }],
     },
-    {
-      name: 'Moje konto',
-      short_name: 'Konto',
-      url: '/moje-konto',
-      icons: [{ src: '/icons/icon-96.png', sizes: '96x96', type: 'image/png' }],
-    },
   ],
   screenshots: [
     {

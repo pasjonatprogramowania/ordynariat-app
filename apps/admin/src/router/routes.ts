@@ -134,12 +134,6 @@ export const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'users.title', requiresAdmin: true },
   },
   {
-    path: '/statystyki',
-    name: 'admin-statistics',
-    component: () => import('@/views/SystemStatusView.vue'),
-    meta: { titleKey: 'status.title', requiresAdmin: true },
-  },
-  {
     path: '/ustawienia',
     name: 'admin-settings',
     component: () => import('@/views/SettingsView.vue'),
@@ -165,12 +159,6 @@ export const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'contacts.title', requiresAdmin: true, requiresAdminContext: true },
   },
   {
-    path: '/zapis',
-    name: 'admin-signup',
-    component: () => import('@/views/SignupAdminView.vue'),
-    meta: { titleKey: 'signupAdmin.title', requiresAdmin: true, requiresAdminContext: true },
-  },
-  {
     path: '/opinie',
     name: 'admin-feedback',
     component: () => import('@/views/FeedbackAdminView.vue'),
@@ -182,13 +170,12 @@ export const routes: RouteRecordRaw[] = [
     component: () => import('@/views/AccountAdminView.vue'),
     meta: { titleKey: 'accountAdmin.title' },
   },
-  // Funkcje urządzenia pielgrzyma: tylko podgląd opisu, bo działają na telefonie.
+  // Msza na żywo: ten sam panel odbiornika co w aplikacji pielgrzyma (#650).
   {
     path: '/funkcje/msza',
     name: 'admin-feature-msza',
-    component: () => import('@/views/DeviceFeatureView.vue'),
-    props: () => ({ feature: 'msza' }),
-    meta: { titleKey: 'features.msza.title' },
+    component: () => import('@/views/AdminLiveMassView.vue'),
+    meta: { titleKey: 'liveMass.title' },
   },
   // Nieznana trasa ma własny widok - bez cichego przekierowania (ADR-0007 § 9).
   {

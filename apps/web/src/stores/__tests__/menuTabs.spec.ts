@@ -14,8 +14,6 @@ import { usePinnedTabsStore } from '../pinnedTabs'
 const KEY = 'ordynariat:menu-tabs:v1'
 const GUEST_KEY = 'ordynariat:menu-tabs:guest:v1'
 const ORDER = [
-  'zapis',
-  'moje-konto',
   'aktualnosci',
   'dokumenty',
   'nagrania',
@@ -29,7 +27,7 @@ const ORDER = [
   'mapa',
   'chat',
 ]
-const GENERAL = ORDER.slice(0, 9).filter((id) => id !== 'opinia-anonimowa')
+const GENERAL = ['aktualnosci', 'dokumenty', 'nagrania', 'dysk', 'msza', 'kontakt']
 const PILGRIMAGE = ['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat']
 
 const drawerIds = (store: ReturnType<typeof useMenuTabsStore>, key: 'general' | 'pilgrimage'): string[] =>
@@ -74,10 +72,9 @@ describe('menuTabs store - szuflada (ADR-0074)', () => {
   it('odmawia ukrycia ostatniej widocznej zakładki i nie zapisuje zmiany', () => {
     session.isAuthenticated = false
     const store = useMenuTabsStore()
-    for (const id of [...GENERAL, ...PILGRIMAGE].filter((id) => id !== 'zapis' && id !== 'modlitwy')) {
+    for (const id of [...GENERAL, ...PILGRIMAGE].filter((id) => id !== 'modlitwy')) {
       expect(store.setHidden(id, true).ok).toBe(true)
     }
-    expect(store.setHidden('zapis', true)).toEqual({ ok: true })
     expect(store.setHidden('modlitwy', true)).toEqual({ ok: false, reason: 'last' })
     expect(store.isHidden('modlitwy')).toBe(false)
   })
@@ -91,7 +88,7 @@ describe('menuTabs store - szuflada (ADR-0074)', () => {
 
   it('moveTo nie przenosi zakładki do drugiej sekcji', () => {
     const store = useMenuTabsStore()
-    store.moveTo('general', 'zapis', 99)
+    store.moveTo('general', 'aktualnosci', 99)
     expect(drawerIds(store, 'pilgrimage')).toEqual(PILGRIMAGE)
   })
 
@@ -145,9 +142,9 @@ describe('menuTabs store - szuflada (ADR-0074)', () => {
       JSON.stringify({ order: ORDER, hidden: ORDER.filter((id) => id !== 'opinia-anonimowa') }),
     )
     const store = useMenuTabsStore()
-    expect(store.canHide('zapis')).toBe(true)
-    expect(store.setHidden('zapis', true)).toEqual({ ok: true })
-    expect(drawerIds(store, 'general')).not.toContain('zapis')
+    expect(store.canHide('aktualnosci')).toBe(true)
+    expect(store.setHidden('aktualnosci', true)).toEqual({ ok: true })
+    expect(drawerIds(store, 'general')).not.toContain('aktualnosci')
     expect(drawerIds(store, 'general')).toHaveLength(GENERAL.length - 1)
     expect(drawerIds(store, 'pilgrimage')).toEqual(PILGRIMAGE)
   })

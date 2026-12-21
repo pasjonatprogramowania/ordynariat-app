@@ -29,7 +29,7 @@ async function mountOtp(redirect?: string) {
       { path: '/logowanie', name: 'logowanie', component: { template: '<div />' } },
       { path: '/logowanie/kod', name: 'logowanie-kod', component: OtpCodeView },
       { path: '/mapa', name: 'mapa', component: { template: '<div />' } },
-      { path: '/moje-konto', name: 'moje-konto', component: { template: '<div />' } },
+      { path: '/plan', name: 'plan', component: { template: '<div />' } },
     ],
   })
   await router.push({
@@ -65,13 +65,13 @@ describe('OtpCodeView - powrót po logowaniu', () => {
     expect(router.currentRoute.value.path).toBe('/mapa')
   })
 
-  it('bez celu logowania trafia na konto', async () => {
+  it('bez celu logowania trafia na plan', async () => {
     const { wrapper, router } = await mountOtp()
 
     await wrapper.get('input[data-testid="otp-code-input"]').setValue('123456')
     await wrapper.get('[data-testid="otp-verify"]').trigger('click')
     await flushPromises()
 
-    expect(router.currentRoute.value.name).toBe('moje-konto')
+    expect(router.currentRoute.value.name).toBe('plan')
   })
 })

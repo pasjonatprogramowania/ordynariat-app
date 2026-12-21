@@ -133,8 +133,8 @@ describe('parsePinnedIds - migracja zapisu', () => {
 
   it('przycina zapis do limitu 7, gdyby był dłuższy', () => {
     expect(
-      parsePinnedIds(['zapis', 'dokumenty', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'plan', 'msza']),
-    ).toEqual(['zapis', 'dokumenty', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'plan'])
+      parsePinnedIds(['nagrania', 'dokumenty', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'plan', 'msza']),
+    ).toEqual(['nagrania', 'dokumenty', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'plan'])
   })
 
   it('zachowuje kolejność zapisu (kolejność paska)', () => {
@@ -151,7 +151,7 @@ describe('nextPinnedIds - limit, minimum i uprawnienia', () => {
   })
 
   it('przypina siódmą zakładkę (limit 7)', () => {
-    const almostFull = ['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'zapis']
+    const almostFull = ['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'msza']
     expect(nextPinnedIds(almostFull, 'dokumenty', member)).toEqual({
       ok: true,
       ids: [...almostFull, 'dokumenty'],
@@ -159,8 +159,8 @@ describe('nextPinnedIds - limit, minimum i uprawnienia', () => {
   })
 
   it('odmawia przypięcia ósmej zakładki', () => {
-    const full = ['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'zapis', 'dokumenty']
-    expect(nextPinnedIds(full, 'msza', member)).toEqual({ ok: false, reason: 'max' })
+    const full = ['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat', 'msza', 'dokumenty']
+    expect(nextPinnedIds(full, 'kontakt', member)).toEqual({ ok: false, reason: 'max' })
   })
 
   it('odpina zakładkę, gdy zostaje co najmniej jedna', () => {

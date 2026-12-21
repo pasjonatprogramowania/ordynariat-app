@@ -16,9 +16,7 @@ const ROUTES = [
   '/modlitwy',
   '/spiewnik',
   '/mapa',
-  '/zapis',
   '/dokumenty',
-  '/moje-konto',
   '/ustawienia',
   '/msza',
 ] as const

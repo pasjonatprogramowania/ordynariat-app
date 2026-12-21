@@ -62,12 +62,12 @@ describe('menu szuflady - ukrywanie (ADR-0074)', () => {
 
   it('odrzuca ukrycie ostatniej widocznej zakładki w sesji', () => {
     let current = prefs()
-    for (const id of candidateIds(guest).filter((id) => id !== 'zapis')) {
+    for (const id of candidateIds(guest).filter((id) => id !== 'modlitwy')) {
       const change = setHiddenChange(current, id, true, guest)
       if (!change.ok) throw new Error(`nieoczekiwana odmowa dla ${id}: ${change.reason}`)
       current = change.prefs
     }
-    expect(setHiddenChange(current, 'zapis', true, guest)).toEqual({ ok: false, reason: 'last' })
+    expect(setHiddenChange(current, 'modlitwy', true, guest)).toEqual({ ok: false, reason: 'last' })
   })
 
   it('ukrycia pozycji spoza sesji zostają w zapisie, gdy zmienia się inna pozycja', () => {
@@ -128,26 +128,31 @@ describe('menu szuflady - kolejność (ADR-0074)', () => {
   })
 
   it('przesuwa zakładkę w obrębie widocznych, nie ruszając pozycji innych zakładek', () => {
-    const next = reorderVisible(DEFAULT_MENU_ORDER, ['zapis', 'plan'], 'plan', 0)
+    const next = reorderVisible(DEFAULT_MENU_ORDER, ['aktualnosci', 'plan'], 'plan', 0)
     expect(next[0]).toBe('plan')
-    expect(next[DEFAULT_MENU_ORDER.indexOf('plan')]).toBe('zapis')
-    expect(next.filter((id) => id !== 'plan' && id !== 'zapis')).toEqual(
-      DEFAULT_MENU_ORDER.filter((id) => id !== 'plan' && id !== 'zapis'),
+    expect(next[DEFAULT_MENU_ORDER.indexOf('plan')]).toBe('aktualnosci')
+    expect(next.filter((id) => id !== 'plan' && id !== 'aktualnosci')).toEqual(
+      DEFAULT_MENU_ORDER.filter((id) => id !== 'plan' && id !== 'aktualnosci'),
     )
   })
 
   it('zachowuje kolejność, gdy identyfikator nie jest na liście widocznych', () => {
-    expect(reorderVisible(DEFAULT_MENU_ORDER, ['zapis'], 'plan', 0)).toEqual(DEFAULT_MENU_ORDER)
+    expect(reorderVisible(DEFAULT_MENU_ORDER, ['aktualnosci'], 'plan', 0)).toEqual(DEFAULT_MENU_ORDER)
   })
 
   it('ogranicza indeks docelowy do zakresu listy widocznych', () => {
-    const next = reorderVisible(DEFAULT_MENU_ORDER, ['zapis', 'moje-konto'], 'zapis', 99)
-    expect(next[0]).toBe('moje-konto')
-    expect(next[1]).toBe('zapis')
+    const next = reorderVisible(DEFAULT_MENU_ORDER, ['aktualnosci', 'dokumenty'], 'aktualnosci', 99)
+    expect(next[0]).toBe('dokumenty')
+    expect(next[1]).toBe('aktualnosci')
   })
 
   it('sekcje zachowują podział: kolejność w pielgrzymce nie zmienia się przy zmianie ogólnych', () => {
-    const order = reorderVisible(DEFAULT_MENU_ORDER, ['zapis', 'moje-konto', 'aktualnosci'], 'aktualnosci', 0)
+    const order = reorderVisible(
+      DEFAULT_MENU_ORDER,
+      ['dokumenty', 'nagrania', 'aktualnosci'],
+      'aktualnosci',
+      0,
+    )
     const sections = drawerSections(prefs({ order }), member)
     expect(sectionIds(sections, 'pilgrimage')).toEqual(['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat'])
     expect(sectionIds(sections, 'general')[0]).toBe('aktualnosci')

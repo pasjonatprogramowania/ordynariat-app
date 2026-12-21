@@ -57,7 +57,7 @@ export const loginAs = async (page: Page, email: string): Promise<void> => {
   await expect(codeInput).toBeVisible()
   await codeInput.fill(code)
   await page.getByTestId('otp-verify').click()
-  await expect(page).toHaveURL(/plan|moje-konto/)
+  await expect(page).toHaveURL(/plan/)
 }
 
 /** Kod z ostatniej wiadomości atrapy mailera (tylko środowiska testowe). */

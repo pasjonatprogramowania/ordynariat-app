@@ -115,17 +115,6 @@ const routes = [
     component: () => import('@/views/OtpCodeView.vue'),
     meta: { guestOnly: true, knowledge: false },
   },
-  {
-    path: '/zapis',
-    name: 'zapis',
-    component: () => import('@/views/SignupView.vue'),
-  },
-  {
-    path: '/moje-konto',
-    name: 'moje-konto',
-    component: () => import('@/views/AccountView.vue'),
-    meta: { requiresAuth: true },
-  },
   // Nieznana trasa ma własny widok - nie cicha zmiana adresu na `/` (ADR-0007 § 9).
   {
     path: '/:pathMatch(.*)*',

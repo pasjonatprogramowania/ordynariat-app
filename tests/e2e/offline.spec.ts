@@ -5,7 +5,7 @@
  * NIGDY nie trafiają do Cache Storage (NetworkOnly, P-03/ADR-0010).
  */
 import { expect, test } from '@playwright/test'
-import { findPilgrimageId, loginAs, uniqueEmail } from './helpers/auth'
+import { loginAs, uniqueEmail } from './helpers/auth'
 import { goOffline, goOnline, waitForServiceWorker } from './helpers/offline'
 
 // WebKit ma ograniczone wsparcie `setOffline` (T-11 § 8) — scenariusze
@@ -47,49 +47,6 @@ test.describe('offline', () => {
     await expect(page).toHaveURL(/\/spiewnik\/.+/)
     await expect(page.getByRole('heading', { name: songTitle })).toBeVisible({ timeout: 10_000 })
     await goOnline(page)
-  })
-
-  // Wolny test z natury: login OTP + offline + flush z 30 s oknem na zniknięcie
-  // bannera. test.slow() potraja budżet (30 s → 90 s) zamiast spać.
-  test('zapis offline trafia do kolejki i wysyła się po powrocie sieci', async ({ page, request }) => {
-    test.slow()
-    // Kolejka opróżnia się tylko na zalogowanej sesji (appData.retryPendingWrites
-    // i OfflineQueueBanner.flush wymagają auth) — zapis gościa czekałby w kolejce
-    // bez wysyłki, więc scenariusz idzie na koncie (patch gościa: patrz raport).
-    const email = uniqueEmail('e2e-offline-signup')
-    await loginAs(page, email)
-    // Formularz renderuje się tylko dla otwartej pielgrzymki (jak w registration.spec.ts).
-    const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
-    await page.addInitScript((id) => {
-      localStorage.setItem('ordynariat:pilgrimage', id)
-    }, pilgrimageId)
-
-    await page.goto('/zapis')
-    // Konwencja z registration.spec.ts: start aplikacji bywa dłuższy niż 5 s.
-    await page.getByTestId('registration-form').waitFor({ state: 'visible' })
-    await waitForServiceWorker(page)
-
-    await goOffline(page)
-    await page.getByTestId('signup-first-name').fill('Jan')
-    await page.getByTestId('signup-last-name').fill('Przykładowy')
-    await page.getByTestId('signup-email').fill(email)
-    await page.locator('input[name="phone"]').fill('600100200')
-    await page.getByTestId('signup-military-unit').fill('1 Batalion Łączności')
-    await page.getByTestId('signup-rank').fill('porucznik')
-    await page.getByTestId('signup-position').fill('dowódca plutonu')
-    await page.getByTestId('consent-processing').locator('.q-checkbox').click()
-    await page.getByTestId('consent-image').locator('.q-checkbox').click()
-    await page.getByTestId('registration-submit').click()
-    await expect(page.getByTestId('signup-queued')).toBeVisible()
-
-    // Dowód wysyłki: po powrocie sieci kolejka robi POST, a banner znika.
-    const flushed = page.waitForResponse(
-      (response) =>
-        response.url().includes('/api/collections/participants') && response.request().method() === 'POST',
-    )
-    await goOnline(page)
-    expect((await flushed).ok()).toBe(true)
-    await expect(page.getByTestId('offline-queue-banner')).toBeHidden({ timeout: 30000 })
   })
 
   test('pieśń i modlitwa otwarte online są czytelne offline w tych samych miejscach, bez panelu', async ({

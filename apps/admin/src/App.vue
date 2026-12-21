@@ -20,7 +20,6 @@ import { useAdminContextStore } from '@/stores/adminContext'
 import { useAdminSessionStore } from '@/stores/adminSession'
 import { useAdminChatStore } from '@/stores/chat'
 import { useAdminViewModeStore } from '@/stores/viewMode'
-import { type AppFeaturePath, userAppFeatureHref } from '@/utils/userAppHref'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -62,12 +61,6 @@ const logout = () => {
   chat.stopRealtime()
   chat.resetState()
   void router.replace({ name: 'admin-login' })
-}
-
-const openAppFeature = (feature: AppFeaturePath) => {
-  drawerOpen.value = false
-  session.handoffToWeb(context.activeId)
-  window.location.assign(userAppFeatureHref(feature))
 }
 
 const verifySessionIfExpired = () => {
@@ -189,17 +182,6 @@ onUnmounted(() => {
           <q-item-section>{{ t('nav.contacts') }}</q-item-section>
           <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
         </q-item>
-        <q-item
-          clickable
-          :to="{ name: 'admin-signup' }"
-          :disable="!context.hasContext"
-          data-testid="admin-nav-zapisy"
-        >
-          <q-item-section avatar><q-icon name="mdi-account-plus-outline" /></q-item-section>
-          <q-item-section>{{ t('nav.signup') }}</q-item-section>
-          <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
-        </q-item>
-
         <q-separator class="q-my-sm" />
         <q-item-label header>{{ t('nav.content') }}</q-item-label>
 
@@ -286,7 +268,7 @@ onUnmounted(() => {
 
         <q-separator class="q-my-sm" />
         <q-item-label header>{{ t('nav.features') }}</q-item-label>
-        <q-item clickable data-testid="admin-nav-funkcje-msza" @click="openAppFeature('msza')">
+        <q-item clickable :to="{ name: 'admin-feature-msza' }" data-testid="admin-nav-funkcje-msza">
           <q-item-section avatar><q-icon name="mdi-microphone-outline" /></q-item-section>
           <q-item-section>{{ t('nav.featMsza') }}</q-item-section>
         </q-item>
@@ -313,10 +295,6 @@ onUnmounted(() => {
           >
             <q-item-section avatar><q-icon name="mdi-comment-text-outline" /></q-item-section>
             <q-item-section>{{ t('nav.feedback') }}</q-item-section>
-          </q-item>
-          <q-item clickable :to="{ name: 'admin-statistics' }" data-testid="admin-nav-status">
-            <q-item-section avatar><q-icon name="mdi-server-network" /></q-item-section>
-            <q-item-section>{{ t('nav.status') }}</q-item-section>
           </q-item>
         </template>
 
