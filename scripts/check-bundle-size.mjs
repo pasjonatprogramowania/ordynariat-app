@@ -16,6 +16,19 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 export const INITIAL_JS_LIMIT_BYTES = 275 * 1024 // ADR-0094
 
+/** Ciężkie moduły trzecie, które nigdy nie mogą trafić do start JS. */
+export const FORBIDDEN_START_MODULES = ['leaflet', 'svguitar', 'pdf', 'html5-qrcode']
+
+/**
+ * Nazwy chunków startowych pochodzących z zabronionych modułów (bez rozróżniania wielkości liter).
+ * @param {Array<{ file: string, bytes: number } | string>} files
+ * @returns {string[]}
+ */
+export const findForbiddenStartChunks = (files) =>
+  files
+    .map((item) => (typeof item === 'string' ? item : item.file))
+    .filter((file) => FORBIDDEN_START_MODULES.some((module) => file.toLowerCase().includes(module)))
+
 const collectFiles = (manifest, key, seen, files) => {
   if (seen.has(key)) return
   seen.add(key)
@@ -88,6 +101,11 @@ const main = () => {
     console.error(
       `PRZEKROCZONO budżet initial JS: ${kb(start.totalBytes)} kB > ${kb(INITIAL_JS_LIMIT_BYTES)} kB`,
     )
+    process.exitCode = 1
+  }
+  const forbidden = findForbiddenStartChunks(start.files)
+  if (forbidden.length) {
+    console.error(`PRZEKROCZONO strażnik chunków startowych: ${forbidden.join(', ')}`)
     process.exitCode = 1
   }
 }

@@ -188,7 +188,15 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
           :aria-label="`Powiększ zdjęcie: ${item.title}`"
           @click="openImage(imageSrc(item))"
         >
-          <q-img :src="imageSrc(item)" :alt="item.title" height="240px" fit="cover" class="news-image" />
+          <q-img
+            :src="imageSrc(item)"
+            :alt="item.title"
+            height="240px"
+            fit="cover"
+            loading="lazy"
+            decoding="async"
+            class="news-image"
+          />
         </button>
 
         <div v-if="visibleAuthorName(item)" class="row items-center q-gutter-x-sm q-mt-md text-body2">
@@ -272,7 +280,13 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
           :aria-label="t('common.close')"
           @click="lightboxOpen = false"
         />
-        <q-img :src="lightboxUrl" fit="contain" class="news-lightbox__image" />
+        <q-img
+          :src="lightboxUrl"
+          fit="contain"
+          loading="lazy"
+          decoding="async"
+          class="news-lightbox__image"
+        />
       </q-card>
     </q-dialog>
 
@@ -301,6 +315,8 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
             :src="imageSrc(detailItem)"
             :alt="detailItem.title"
             fit="contain"
+            loading="lazy"
+            decoding="async"
             class="q-mb-md"
             style="max-height: 320px"
           />
