@@ -169,6 +169,23 @@ Pojedyncze przebiegi na nieobciążonej maszynie: LCP 1 089–1 094 ms, TBT 120�
 `/plan` nie pobiera Leaflet ani `svguitar` - pilnuje tego test
 `apps/web/src/app/__tests__/chunks.spec.ts` (analiza `dist/.vite/manifest.json`).
 
+## Audyt wydajności (#368)
+
+- **Strażnik chunków startowych:** `scripts/check-bundle-size.mjs` eksportuje
+  `FORBIDDEN_START_MODULES = ['leaflet', 'svguitar', 'pdf', 'html5-qrcode']` i
+  `findForbiddenStartChunks(files)`. `main()` sprawdza nim start JS - wyciek
+  któregokolwiek z tych modułów do startu kończy się komunikatem
+  `PRZEKROCZONO strażnik chunków startowych: ...` i kodem wyjścia 1.
+  Test: `tests/unit/ci/bundle-guard.test.mjs`.
+- **Inwentaryzacja skryptów firm trzecich:** brak zewnętrznej telemetrii
+  (AGENTS.md § 5), więc Partytown nie jest potrzebny - nie dodajemy go.
+- **Audyt `URL.createObjectURL`:** wszystkie wywołania w `apps/web`, `apps/admin`
+  i `packages/ui` mają sparowane `URL.revokeObjectURL` (przy błędzie, po użyciu
+  albo w sprzątaniu), więc bloby nie wyciekają.
+- **Wynik `check-bundle-size.mjs` (CI, `npm ci`, PR #637):** initial JS `1,7 kB` gzip,
+  start JS `229,1 kB / 275,0 kB` gzip (`vendor-vue` `190,8 kB`), 0 wycieków z
+  `FORBIDDEN_START_MODULES` (zapas `45,9 kB` względem limitu ADR-0094).
+
 ## Jak zmierzyć samemu
 
 ```bash

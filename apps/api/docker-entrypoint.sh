@@ -115,12 +115,18 @@ echo "[entrypoint] migracje: plików w obrazie: $COUNT - stosowanie..."
 "$PB_BIN" migrate up --dir="$DATA_DIR" --migrationsDir="$MIGRATIONS_DIR" --encryptionEnv=PB_ENCRYPTION_KEY
 echo "[entrypoint] migracje zastosowane."
 
-SERVE_ARGS="serve --http=0.0.0.0:8090 --dir=$DATA_DIR --migrationsDir=$MIGRATIONS_DIR --hooksDir=$HOOKS_DIR --encryptionEnv=PB_ENCRYPTION_KEY $CORS_FLAG"
+TEMP_PORT=8091
+TEMP_URL="http://127.0.0.1:$TEMP_PORT"
+SERVE_COMMON="--dir=$DATA_DIR --migrationsDir=$MIGRATIONS_DIR --hooksDir=$HOOKS_DIR --encryptionEnv=PB_ENCRYPTION_KEY $CORS_FLAG"
+# Tymczasowy serwer działa wyłącznie na loopback:8091, żeby Caddy, media-worker
+# i healthcheck nie widziały portu 8090 przed końcem seeda i importu treści.
+TEMP_SERVE_ARGS="serve --http=127.0.0.1:$TEMP_PORT $SERVE_COMMON"
+SERVE_ARGS="serve --http=0.0.0.0:8090 $SERVE_COMMON"
 
 # (c) Tymczasowe API dla seeda i importu treści.
 start_temp_server() {
     # shellcheck disable=SC2086
-    $PB_BIN $SERVE_ARGS &
+    $PB_BIN $TEMP_SERVE_ARGS &
     TEMP_PID=$!
     trap 'stop_temp_server' TERM INT
 }
@@ -128,7 +134,7 @@ start_temp_server() {
 wait_for_health() {
     i=0
     while [ "$i" -lt 60 ]; do
-        if wget -qO- http://127.0.0.1:8090/api/health >/dev/null 2>&1; then
+        if wget -qO- "$TEMP_URL/api/health" >/dev/null 2>&1; then
             return 0
         fi
         sleep 1
@@ -159,7 +165,7 @@ fi
 # Zmiana hasła w .env + restart API rotuje poświadczenie. Brak zmiennych = funkcja wyłączona.
 if [ -n "${PB_WORKER_EMAIL:-}" ] || [ -n "${PB_WORKER_PASSWORD:-}" ] || [ -n "${PB_MEDIA_WORKER_EMAIL:-}" ] || [ -n "${PB_MEDIA_WORKER_PASSWORD:-}" ]; then
     echo "[entrypoint] konta techniczne workerów..."
-    if node /app/apps/api/seed/worker.mjs; then
+    if PB_URL="$TEMP_URL" node /app/apps/api/seed/worker.mjs; then
         echo "[entrypoint] konto workera gotowe."
     else
         STATUS=$?
@@ -174,7 +180,7 @@ fi
 # importer dokłada pieśni i modlitwy przy pierwszym starcie.
 if [ "${SEED_ON_START:-false}" = "true" ]; then
     echo "[entrypoint] seed: node /app/apps/api/seed/seed.mjs"
-    if node /app/apps/api/seed/seed.mjs; then
+    if PB_URL="$TEMP_URL" node /app/apps/api/seed/seed.mjs; then
         echo "[entrypoint] seed zakończony."
     else
         STATUS=$?
@@ -183,7 +189,7 @@ if [ "${SEED_ON_START:-false}" = "true" ]; then
         exit 1
     fi
     echo "[entrypoint] seed pielgrzymek: node /app/apps/api/seed/seed-pilgrimages.mjs"
-    if node /app/apps/api/seed/seed-pilgrimages.mjs; then
+    if PB_URL="$TEMP_URL" node /app/apps/api/seed/seed-pilgrimages.mjs; then
         echo "[entrypoint] seed pielgrzymek zakończony."
     else
         STATUS=$?
@@ -197,7 +203,7 @@ fi
 # Bez PB_ADMIN_EMAIL/PASSWORD importer kończy się ostrzeżeniem i kodem 0 -
 # kontener produkcyjny wymaga tych zmiennych, więc nie dublujemy tu strażnika.
 echo "[entrypoint] import treści: node /app/apps/api/content/import.mjs"
-if node /app/apps/api/content/import.mjs; then
+if PB_URL="$TEMP_URL" node /app/apps/api/content/import.mjs; then
     echo "[entrypoint] import treści zakończony."
 else
     STATUS=$?

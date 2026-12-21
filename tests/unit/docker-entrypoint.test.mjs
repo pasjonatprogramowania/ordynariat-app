@@ -5,6 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -114,4 +115,22 @@ test('poza produkcją nie dokłada --origins (zachowanie dev bez zmian)', () => 
   const wynik = uruchom(produkcja({ APP_ENV: 'development', DEPLOY_PROFILE: 'local' }))
   assert.doesNotMatch(wynik.stdout, /--origins=/)
   assert.doesNotMatch(wynik.stderr, /BŁĄD/)
+})
+
+test('tymczasowy serwer startowy słucha na 127.0.0.1:8091 i przekazuje PB_URL do seeda/importu', () => {
+  const tresc = readFileSync(SKRYPT, 'utf8')
+  assert.match(tresc, /TEMP_PORT=8091/)
+  assert.match(tresc, /TEMP_URL="http:\/\/127\.0\.0\.1:\$TEMP_PORT"/)
+  assert.match(tresc, /TEMP_SERVE_ARGS="serve --http=127\.0\.0\.1:\$TEMP_PORT \$SERVE_COMMON"/)
+  assert.match(tresc, /SERVE_ARGS="serve --http=0\.0\.0\.0:8090 \$SERVE_COMMON"/)
+  assert.match(tresc, /\$PB_BIN \$TEMP_SERVE_ARGS &/)
+  assert.match(tresc, /wget -qO- "\$TEMP_URL\/api\/health"/)
+  for (const sciezka of [
+    '/app/apps/api/seed/worker.mjs',
+    '/app/apps/api/seed/seed.mjs',
+    '/app/apps/api/seed/seed-pilgrimages.mjs',
+    '/app/apps/api/content/import.mjs',
+  ]) {
+    assert.ok(tresc.includes(`PB_URL="$TEMP_URL" node ${sciezka}`), `brak PB_URL="$TEMP_URL" dla ${sciezka}`)
+  }
 })

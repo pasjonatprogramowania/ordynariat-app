@@ -196,7 +196,7 @@ Nowa zależność — odpowiedz w PR: (1) czy da się bez niej (własny kod < 50
 
 ### 8.3 Niezmienniki designu
 
-Paleta: `primary #34474D`, `secondary #1A1A00`, `background #D2D1CB`, `surface #D9D8D2`, `text #171A1B` + tokeny (sidebar/list/hover/border/input/badge) w `packages/ui/src/styles/quasar-surfaces.css`; źródło `docs/reference/design-ordynariat-portal.md`. Font **Poppins**. `border-radius` 12–16 px. Akcje dodawania/ukrywania na dole (sticky), nie tylko w prawym górnym rogu. Klasy pomocnicze z prefiksem `utd-`. Zero heksów w komponentach — tylko tokeny.
+Paleta: `primary #34474D`, `secondary #1A1A00`, `background #D2D1CB`, `surface #D9D8D2`, `text #171A1B` + tokeny (sidebar/list/hover/border/input/badge) w `packages/ui/src/styles/quasar-surfaces.css`; źródło `docs/reference/design-ordynariat-portal.md`. Font **Poppins**. `border-radius` 12–16 px. Akcje dodawania/ukrywania na dole (sticky), nie tylko w prawym górnym rogu. Klasy pomocnicze z prefiksem `utd-`. Zero heksów w komponentach — tylko tokeny. Wyjątek marki (#414, decyzja 2): para tło `#D2D1CB` / karta `#D9D8D2` (ΔL 2,7) to świadomy kontrast marki i wyjątek od reguły szarości ΔL ≥ 15.
 
 ### 8.4 Wydajność
 
