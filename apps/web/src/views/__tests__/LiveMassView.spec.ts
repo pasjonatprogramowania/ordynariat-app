@@ -1,11 +1,13 @@
 // ADR-0105: /msza to odbiornik transmisji tłumaczenia mszy (strumień audio z Icecasta).
 // Telefon nie pobiera modeli; słuchać może zalogowany użytkownik z biletem z API.
 import { flushPromises, mount } from '@vue/test-utils'
-import { QBanner, QBtn, QCard, QCardSection, QChip, QIcon, QInput, QSlider, Quasar } from 'quasar'
+import { QBanner, QBtn, QCard, QCardSection, QChip, QIcon, QInput, QSlider, QToggle, Quasar } from 'quasar'
+import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fail, ok } from '@ordynariat/shared'
 import i18n from '@/i18n'
+import { useLiveMassStore } from '@/stores/liveMass'
 import LiveMassView from '../LiveMassView.vue'
 
 const harness = vi.hoisted(() => {
@@ -23,6 +25,8 @@ const play = vi.fn<() => Promise<void>>()
 const pause = vi.fn()
 
 async function mountView() {
+  const pinia = createPinia()
+  setActivePinia(pinia)
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -34,13 +38,13 @@ async function mountView() {
   await router.isReady()
   const wrapper = mount(LiveMassView, {
     global: {
-      plugins: [Quasar, i18n, router],
-      components: { QBanner, QBtn, QCard, QCardSection, QChip, QIcon, QInput, QSlider },
+      plugins: [pinia, Quasar, i18n, router],
+      components: { QBanner, QBtn, QCard, QCardSection, QChip, QIcon, QInput, QSlider, QToggle },
     },
     attachTo: document.body,
   })
   await flushPromises()
-  return { wrapper, router }
+  return { wrapper, router, store: useLiveMassStore() }
 }
 
 const audio = (): HTMLAudioElement =>
@@ -63,6 +67,11 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  try {
+    useLiveMassStore().dispose()
+  } catch {
+    // brak aktywnej Pinii w danym teście
+  }
   vi.useRealTimers()
   vi.restoreAllMocks()
   document.body.innerHTML = ''
@@ -256,5 +265,21 @@ describe('LiveMassView - odbiornik transmisji (ADR-0105)', () => {
     expect(harness.repos.liveMass.ticket).not.toHaveBeenCalled()
     expect(play).toHaveBeenCalledTimes(2)
     wrapper.unmount()
+  })
+
+  it('odmontowanie widoku nie przerywa odtwarzania w tle (#617, ADR-0112)', async () => {
+    const { wrapper, store } = await mountView()
+    await wrapper.get('[data-testid="live-mass-listen"]').trigger('click')
+    await flushPromises()
+    audio().dispatchEvent(new Event('playing'))
+    await flushPromises()
+    expect(store.state).toBe('playing')
+    pause.mockClear()
+
+    wrapper.unmount()
+    await flushPromises()
+    expect(pause).not.toHaveBeenCalled()
+    expect(store.state).toBe('playing')
+    expect(audio().src).toBe('https://app.example.org/live/msza.mp3?ticket=t1')
   })
 })

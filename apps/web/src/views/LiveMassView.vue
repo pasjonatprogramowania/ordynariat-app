@@ -1,189 +1,49 @@
 <script setup lang="ts">
 /**
- * Msza na żywo (ADR-0105): odbiornik transmisji tłumaczenia mszy nadawanego przez organizatora.
- * Widok pokazuje stan transmisji i odtwarza strumień audio z biletem z API;
- * telefon nie pobiera żadnych modeli.
+ * Msza na żywo (ADR-0105, ADR-0112): odbiornik transmisji tłumaczenia mszy
+ * nadawanego przez organizatora. Odtwarzacz żyje w `useLiveMassStore`, więc
+ * wyjście z widoku nie przerywa dźwięku; tutaj tylko UI i sterowanie.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import type { LiveMassMode } from '@ordynariat/api-client'
-import { sessionClient, useSessionStore } from '@/stores/session'
-
-type PlayerState = 'idle' | 'connecting' | 'playing' | 'reconnecting' | 'error'
-type Source = 'server' | 'address'
-
-const STATUS_POLL_MS = 10_000
-const RECONNECT_DELAY_MS = 3_000
-const MAX_RECONNECTS = 5
-const ADDRESS_KEY = 'ordynariat.liveMass.address'
+import { useSessionStore } from '@/stores/session'
+import { useLiveMassStore } from '@/stores/liveMass'
 
 const { t } = useI18n()
 const router = useRouter()
 const session = useSessionStore()
+const liveMass = useLiveMassStore()
 
-const live = ref(false)
-const mode = ref<LiveMassMode>('machine')
-const state = ref<PlayerState>('idle')
-const source = ref<Source>('server')
-const address = ref(localStorage.getItem(ADDRESS_KEY) ?? '')
-const addressError = ref(false)
-const volume = ref(100)
-const audio = ref<HTMLAudioElement | null>(null)
-let pollTimer: ReturnType<typeof setInterval> | null = null
-let reconnectTimer: ReturnType<typeof setTimeout> | null = null
-let reconnects = 0
-/** Każde Słuchaj/Zatrzymaj unieważnia lotne żądanie biletu. */
-let attempt = 0
-
-const listening = computed(() => state.value !== 'idle' && state.value !== 'error')
-
-const refreshStatus = async (): Promise<void> => {
-  const repos = await session.loadRepos().catch(() => null)
-  const res = repos ? await repos.liveMass.status() : null
-  if (res?.ok) {
-    live.value = res.data.live
-    mode.value = res.data.mode
-  }
-}
-
-const clearReconnect = (): void => {
-  if (reconnectTimer) clearTimeout(reconnectTimer)
-  reconnectTimer = null
-}
-
-const normalizedAddress = (): string | null => {
-  const value = address.value.trim()
-  return value.startsWith('https://') && value.length > 'https://'.length ? value : null
-}
-
-const connect = async (): Promise<void> => {
-  const current = ++attempt
-  const el = audio.value
-  if (!el) {
-    state.value = 'error'
-    return
-  }
-  let url: string
-  if (source.value === 'address') {
-    const value = normalizedAddress()
-    if (!value) {
-      addressError.value = true
-      state.value = 'error'
-      return
-    }
-    url = value
-  } else {
-    const repos = await session.loadRepos().catch(() => null)
-    const res = repos ? await repos.liveMass.ticket() : null
-    if (current !== attempt) return
-    if (!res?.ok) {
-      state.value = 'error'
-      return
-    }
-    url = new URL(res.data.streamUrl, sessionClient.url).href
-  }
-  el.src = url
-  el.volume = volume.value / 100
-  try {
-    await el.play()
-  } catch {
-    if (current === attempt) state.value = 'error'
-  }
-}
-
-const listen = (): void => {
-  clearReconnect()
-  reconnects = 0
-  if (source.value === 'address') {
-    const value = normalizedAddress()
-    if (!value) {
-      addressError.value = true
-      state.value = 'error'
-      return
-    }
-    addressError.value = false
-    localStorage.setItem(ADDRESS_KEY, value)
-  }
-  state.value = 'connecting'
-  void connect()
-}
-
-const setSource = (next: Source): void => {
-  if (source.value === next) return
-  stop()
-  source.value = next
-  addressError.value = false
-}
-
-const clearAddress = (): void => {
-  address.value = ''
-  addressError.value = false
-  localStorage.removeItem(ADDRESS_KEY)
-}
-
-const stop = (): void => {
-  attempt++
-  clearReconnect()
-  const el = audio.value
-  if (el) {
-    el.pause()
-    el.removeAttribute('src')
-    el.load()
-  }
-  state.value = 'idle'
-}
-
-const toggle = (): void => (listening.value ? stop() : listen())
-
-const onPlaying = (): void => {
-  reconnects = 0
-  state.value = 'playing'
-}
-
-/** Zerwany strumień (słaby zasięg, koniec transmisji): nowy bilet po chwili, z limitem prób. */
-const onDropped = (): void => {
-  if (state.value !== 'playing' && state.value !== 'connecting') return
-  if (reconnects >= MAX_RECONNECTS) {
-    stop()
-    state.value = 'error'
-    return
-  }
-  reconnects++
-  state.value = 'reconnecting'
-  clearReconnect()
-  reconnectTimer = setTimeout(() => {
-    reconnectTimer = null
-    void connect()
-  }, RECONNECT_DELAY_MS)
-}
-
-watch(volume, (value) => {
-  if (audio.value) audio.value.volume = value / 100
+const volume = computed({
+  get: () => liveMass.volume,
+  set: (value: number) => liveMass.setVolume(value),
 })
 
-/** Przyciski odtwarzacza na ekranie blokady (Android, iOS). */
-const setupMediaSession = (): void => {
-  if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
-  try {
-    navigator.mediaSession.metadata = new MediaMetadata({ title: t('liveMass.title'), artist: 'Ordynariat' })
-    navigator.mediaSession.setActionHandler('play', listen)
-    navigator.mediaSession.setActionHandler('pause', stop)
-    navigator.mediaSession.setActionHandler('stop', stop)
-  } catch {
-    // Przeglądarka bez pełnego Media Session API - odtwarzanie działa bez przycisków na ekranie blokady.
-  }
-}
+const listenLabel = computed(() =>
+  liveMass.listening
+    ? t('liveMass.stop')
+    : liveMass.state === 'paused'
+      ? t('liveMass.resume')
+      : t('liveMass.listen'),
+)
+
+const listenIcon = computed(() =>
+  liveMass.listening ? 'mdi-stop' : liveMass.state === 'paused' ? 'mdi-play' : 'mdi-headphones',
+)
+
+const listenDisabled = computed(
+  () => liveMass.source === 'server' && !liveMass.live && !liveMass.listening && liveMass.state !== 'paused',
+)
 
 onMounted(() => {
-  void refreshStatus()
-  pollTimer = setInterval(() => void refreshStatus(), STATUS_POLL_MS)
-  setupMediaSession()
+  void liveMass.refreshStatus()
+  liveMass.ensureStatusPolling()
 })
 
 onBeforeUnmount(() => {
-  if (pollTimer) clearInterval(pollTimer)
-  stop()
+  // Tylko polling - odtwarzanie ma żyć dalej po zmianie zakładki (ADR-0112).
+  liveMass.releaseStatusPolling()
 })
 </script>
 
@@ -194,19 +54,21 @@ onBeforeUnmount(() => {
         <div class="row items-center justify-between q-gutter-sm">
           <div class="text-h6">{{ t('liveMass.title') }}</div>
           <q-chip
-            :color="live ? 'negative' : 'grey-7'"
+            :color="liveMass.live ? 'negative' : 'grey-7'"
             text-color="white"
-            :icon="live ? 'mdi-broadcast' : 'mdi-broadcast-off'"
+            :icon="liveMass.live ? 'mdi-broadcast' : 'mdi-broadcast-off'"
             data-testid="live-mass-status"
           >
-            {{ live ? t('liveMass.live') : t('liveMass.offline') }}
+            {{ liveMass.live ? t('liveMass.live') : t('liveMass.offline') }}
           </q-chip>
         </div>
         <p class="q-mt-sm q-mb-none">{{ t('liveMass.intro') }}</p>
-        <div v-if="live" class="text-subtitle1 q-mt-sm" data-testid="live-mass-mode">
-          {{ mode === 'voice' ? t('liveMass.modeVoice') : t('liveMass.modeMachine') }}
+        <div v-if="liveMass.live" class="text-subtitle1 q-mt-sm" data-testid="live-mass-mode">
+          {{ liveMass.mode === 'voice' ? t('liveMass.modeVoice') : t('liveMass.modeMachine') }}
         </div>
-        <p v-if="!live" class="text-caption q-mt-sm q-mb-none">{{ t('liveMass.offlineHint') }}</p>
+        <p v-if="!liveMass.live" class="text-caption q-mt-sm q-mb-none">
+          {{ t('liveMass.offlineHint') }}
+        </p>
       </q-card-section>
 
       <q-card-section>
@@ -216,36 +78,36 @@ onBeforeUnmount(() => {
             class="col utd-live-toggle"
             no-caps
             color="primary"
-            :unelevated="source === 'server'"
-            :outline="source !== 'server'"
+            :unelevated="liveMass.source === 'server'"
+            :outline="liveMass.source !== 'server'"
             :label="t('liveMass.sourceServer')"
-            :aria-pressed="source === 'server'"
+            :aria-pressed="liveMass.source === 'server'"
             data-testid="live-mass-source-server"
-            @click="setSource('server')"
+            @click="liveMass.setSource('server')"
           />
           <q-btn
             class="col utd-live-toggle"
             no-caps
             color="primary"
-            :unelevated="source === 'address'"
-            :outline="source !== 'address'"
+            :unelevated="liveMass.source === 'address'"
+            :outline="liveMass.source !== 'address'"
             :label="t('liveMass.sourceAddress')"
-            :aria-pressed="source === 'address'"
+            :aria-pressed="liveMass.source === 'address'"
             data-testid="live-mass-source-address"
-            @click="setSource('address')"
+            @click="liveMass.setSource('address')"
           />
         </div>
-        <template v-if="source === 'address'">
+        <template v-if="liveMass.source === 'address'">
           <div class="q-mt-md" data-testid="live-mass-address">
             <q-input
-              v-model="address"
+              v-model="liveMass.address"
               outlined
               type="url"
               inputmode="url"
               autocomplete="url"
               :label="t('liveMass.address')"
               :hint="t('liveMass.addressHint')"
-              :error="addressError"
+              :error="liveMass.addressError"
               :error-message="t('liveMass.addressInvalid')"
             />
           </div>
@@ -256,12 +118,12 @@ onBeforeUnmount(() => {
             class="utd-live-toggle"
             :label="t('liveMass.clearAddress')"
             data-testid="live-mass-clear-address"
-            @click="clearAddress"
+            @click="liveMass.clearAddress"
           />
         </template>
       </q-card-section>
 
-      <q-card-section v-if="source === 'server' && !session.isAuthenticated">
+      <q-card-section v-if="liveMass.source === 'server' && !session.isAuthenticated">
         <q-btn
           unelevated
           no-caps
@@ -280,20 +142,27 @@ onBeforeUnmount(() => {
             no-caps
             color="primary"
             class="full-width utd-live-btn"
-            :icon="listening ? 'mdi-stop' : 'mdi-headphones'"
-            :label="listening ? t('liveMass.stop') : t('liveMass.listen')"
-            :disable="source === 'server' && !live && !listening"
-            :loading="state === 'connecting'"
+            :icon="listenIcon"
+            :label="listenLabel"
+            :disable="listenDisabled"
+            :loading="liveMass.state === 'connecting'"
             data-testid="live-mass-listen"
-            @click="toggle"
+            @click="liveMass.toggle"
           />
-          <p v-if="state === 'connecting'" class="text-caption q-mt-sm q-mb-none" aria-live="polite">
+          <p v-if="liveMass.state === 'connecting'" class="text-caption q-mt-sm q-mb-none" aria-live="polite">
             {{ t('liveMass.connecting') }}
           </p>
-          <p v-if="state === 'reconnecting'" class="text-caption q-mt-sm q-mb-none" aria-live="polite">
+          <p
+            v-if="liveMass.state === 'reconnecting'"
+            class="text-caption q-mt-sm q-mb-none"
+            aria-live="polite"
+          >
             {{ t('liveMass.reconnecting') }}
           </p>
-          <p v-if="state === 'playing'" class="text-caption q-mt-sm q-mb-none">
+          <p v-if="liveMass.state === 'paused'" class="text-caption q-mt-sm q-mb-none" aria-live="polite">
+            {{ t('liveMass.paused') }}
+          </p>
+          <p v-if="liveMass.state === 'playing'" class="text-caption q-mt-sm q-mb-none">
             {{ t('liveMass.lockScreenHint') }}
           </p>
         </q-card-section>
@@ -303,26 +172,26 @@ onBeforeUnmount(() => {
             <q-icon name="mdi-volume-high" size="sm" />
             <q-slider v-model="volume" :min="0" :max="100" :aria-label="t('liveMass.volume')" class="col" />
           </div>
+          <q-toggle
+            v-if="liveMass.wakeLockSupported"
+            :model-value="liveMass.keepAwake"
+            :label="t('liveMass.keepAwake')"
+            data-testid="live-mass-keep-awake"
+            @update:model-value="liveMass.setKeepAwake"
+          />
+          <p v-if="liveMass.wakeLockSupported" class="text-caption q-mt-xs q-mb-none">
+            {{ t('liveMass.keepAwakeHint') }}
+          </p>
         </q-card-section>
       </template>
     </q-card>
 
-    <q-banner v-if="state === 'error'" class="bg-warning text-white q-mt-md" role="alert">
-      {{ addressError ? t('liveMass.addressInvalid') : t('liveMass.error') }}
+    <q-banner v-if="liveMass.state === 'error'" class="bg-warning text-white q-mt-md" role="alert">
+      {{ liveMass.addressError ? t('liveMass.addressInvalid') : t('liveMass.error') }}
       <template #action>
-        <q-btn flat no-caps class="utd-live-btn" :label="t('liveMass.retry')" @click="listen" />
+        <q-btn flat no-caps class="utd-live-btn" :label="t('liveMass.retry')" @click="liveMass.listen" />
       </template>
     </q-banner>
-
-    <audio
-      ref="audio"
-      preload="none"
-      data-testid="live-mass-audio"
-      @playing="onPlaying"
-      @error="onDropped"
-      @ended="onDropped"
-      @stalled="onDropped"
-    />
   </div>
 </template>
 
