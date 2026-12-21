@@ -45,3 +45,42 @@ test('downloadSource: zapisuje strumień odpowiedzi do pliku', async () => {
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test('refreshAuth: podmienia token przy 200 i rzuca błąd autoryzacji przy 401', async () => {
+  const originalFetch = globalThis.fetch
+  const seenAuth = []
+  let mode = 'ok'
+  globalThis.fetch = async (url, init) => {
+    seenAuth.push(init?.headers?.Authorization ?? '')
+    const path = new URL(String(url)).pathname
+    if (path.endsWith('/auth-with-password')) {
+      return new Response(JSON.stringify({ token: 'tok-1' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
+    if (path.endsWith('/auth-refresh')) {
+      if (mode === 'revoked') return new Response('unauthorized', { status: 401 })
+      return new Response(JSON.stringify({ token: 'tok-2' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
+    return new Response(JSON.stringify({ items: [] }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+  }
+  try {
+    const client = createPbClient({ baseUrl: 'http://test' })
+    await client.login('w@example.com', 'pass')
+    await client.refreshAuth()
+    await client.listByStatus('pending')
+    assert.deepEqual(seenAuth, ['', 'tok-1', 'tok-2'])
+
+    mode = 'revoked'
+    await assert.rejects(client.refreshAuth(), (error) => isAuthError(error))
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
