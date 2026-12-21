@@ -46,22 +46,6 @@ export const DEFAULT_PINNED_TAB_IDS: readonly string[] = ['plan', 'modlitwy', 's
 
 export const NAV_TABS: readonly NavTab[] = [
   {
-    id: 'zapis',
-    titleKey: 'nav.signup',
-    icon: 'mdi-account-outline',
-    access: 'public',
-    section: 'general',
-    testId: 'nav-signup',
-  },
-  {
-    id: 'moje-konto',
-    titleKey: 'nav.profile',
-    icon: 'mdi-account-circle',
-    access: 'auth',
-    section: 'general',
-    testId: 'nav-moje-konto',
-  },
-  {
     id: 'aktualnosci',
     titleKey: 'nav.news',
     icon: 'mdi-bullhorn',

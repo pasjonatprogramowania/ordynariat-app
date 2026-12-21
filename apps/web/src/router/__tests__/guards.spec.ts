@@ -42,7 +42,7 @@ describe('decideAuthGuard', () => {
   it('zalogowany nie zostaje na logowaniu bez celu', () => {
     expect(
       decideAuthGuard({ authenticated: true, requiresAuth: false, guestOnly: true }, '/logowanie'),
-    ).toEqual({ name: 'moje-konto' })
+    ).toEqual({ name: 'plan' })
   })
 
   it('odrzuca cel logowania, żeby nie zapętlić przekierowania', () => {
@@ -56,7 +56,7 @@ describe('decideAuthGuard', () => {
         },
         '/logowanie?redirect=/logowanie/kod',
       ),
-    ).toEqual({ name: 'moje-konto' })
+    ).toEqual({ name: 'plan' })
   })
 
   it('zalogowany na chronionej trasie przechodzi', () => {

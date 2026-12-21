@@ -66,7 +66,7 @@ const verify = async (): Promise<void> => {
       return
     }
     const redirect = safeRedirectPath(route.query.redirect)
-    await router.push(redirect ? { path: redirect } : { name: 'moje-konto' })
+    await router.push(redirect ? { path: redirect } : { name: 'plan' })
   } finally {
     busy.value = false
   }

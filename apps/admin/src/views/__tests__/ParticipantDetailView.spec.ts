@@ -1,13 +1,14 @@
 /**
- * ParticipantDetailView: minimalna informacja o zgodach (ADR-0101).
+ * ParticipantDetailView: karta uczestnika w jednej kolumnie (#650).
  *
- * Jedna linia z `consent_at` albo „Brak zgód” - bez rozbicia na typy,
- * wersji i źródła.
+ * Karty zgód, wniosku o usunięcie i metadanych rekordu usunięto z widoku;
+ * zostają dane kontaktowe i opcjonalne dane o zdrowiu.
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import { Quasar } from 'quasar'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { formatPhonePl } from '@ordynariat/shared'
 import i18n from '@/i18n'
 import ParticipantDetailView from '../ParticipantDetailView.vue'
 
@@ -16,7 +17,6 @@ const { repos, contextState } = vi.hoisted(() => ({
     participants: { getById: vi.fn() },
     pilgrimages: { getById: vi.fn() },
     groups: { list: vi.fn() },
-    consents: { requestDeletion: vi.fn() },
   },
   contextState: {
     activeId: 'p1',
@@ -86,39 +86,28 @@ beforeEach(() => {
   repos.groups.list.mockResolvedValue({ ok: true, data: [] })
 })
 
-describe('ParticipantDetailView - zgody (ADR-0101)', () => {
-  it('pokazuje datę przyjęcia zgód, gdy consent_at istnieje', async () => {
-    repos.participants.getById.mockResolvedValue({
-      ok: true,
-      data: participant({ consentAt: '2026-01-02T10:00:00.000Z' }),
-    })
-
+describe('ParticipantDetailView - karta uczestnika (#650)', () => {
+  it('pokazuje dane kontaktowe uczestnika', async () => {
     const wrapper = await mountDetail()
     await flushPromises()
 
-    const status = wrapper.get('[data-testid="participant-consent-status"]')
-    expect(status.text()).toContain('Zgody przyjęte:')
-    expect(status.text()).toContain('2026')
-    wrapper.unmount()
-  })
-
-  it('pokazuje „Brak zgód” bez consent_at', async () => {
-    const wrapper = await mountDetail()
-    await flushPromises()
-
-    expect(wrapper.get('[data-testid="participant-consent-status"]').text()).toBe('Brak zgód')
-    wrapper.unmount()
-  })
-
-  it('nie pokazuje znaczników zgód per typ', async () => {
-    const wrapper = await mountDetail()
-    await flushPromises()
-
+    expect(wrapper.get('[data-testid="admin-participant-email"]').text()).toBe('jan@example.com')
+    expect(wrapper.get('[data-testid="admin-participant-status"]').text()).toBe(
+      i18n.global.t('participants.statusLabel.confirmed'),
+    )
     const text = wrapper.text()
-    expect(text).not.toContain('Przetwarzanie danych')
-    expect(text).not.toContain('Dane o zdrowiu')
-    expect(text).not.toContain('Wizerunek')
-    expect(text).not.toContain('Wersja treści')
+    expect(text).toContain('Jan Testowy')
+    expect(text).toContain(formatPhonePl('500100100'))
+    wrapper.unmount()
+  })
+
+  it('nie pokazuje kart zgód, wniosku o usunięcie ani metadanych rekordu', async () => {
+    const wrapper = await mountDetail()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="admin-participant-consents"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="admin-participant-request-deletion"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Metadane rekordu')
     wrapper.unmount()
   })
 })

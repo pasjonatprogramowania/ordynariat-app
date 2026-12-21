@@ -55,52 +55,52 @@ test.describe('menu szuflady - ukrywanie i kolejność (gość)', () => {
 
   test('strzałka w dół zmienia kolejność w szufladzie od razu', async ({ page }) => {
     await page.goto('/ustawienia')
-    await page.getByTestId('reorder-down-zapis').click()
+    await page.getByTestId('reorder-down-aktualnosci').click()
 
     await openMenu(page)
-    await expect(drawerFirstItem(page)).toContainText('Profil pielgrzyma')
+    await expect(drawerFirstItem(page)).toContainText('Dokumenty')
   })
 
   test('klawiatura: po przesunięciu strzałką fokus zostaje przy zakładce', async ({ page }) => {
     await page.goto('/ustawienia')
-    await page.getByTestId('reorder-up-moje-konto').focus()
+    await page.getByTestId('reorder-up-dokumenty').focus()
     await page.keyboard.press('Enter')
 
-    // „Profil pielgrzyma” jest teraz pierwszy, więc „w górę” się wyłącza i fokus przechodzi na „w dół”.
-    await expect(page.getByTestId('reorder-down-moje-konto')).toBeFocused()
+    // „Dokumenty” są teraz pierwsze, więc „w górę” się wyłącza i fokus przechodzi na „w dół”.
+    await expect(page.getByTestId('reorder-down-dokumenty')).toBeFocused()
   })
 
   test('przeciągnięcie uchwytem zmienia kolejność w szufladzie na żywo', async ({ page }) => {
     await page.goto('/ustawienia')
-    const zapisHandle = handle(page, 'zapis')
-    await zapisHandle.scrollIntoViewIfNeeded()
+    const newsHandle = handle(page, 'aktualnosci')
+    await newsHandle.scrollIntoViewIfNeeded()
 
-    const from = await zapisHandle.boundingBox()
-    const target = await page.getByTestId('reorder-row-aktualnosci').boundingBox()
+    const from = await newsHandle.boundingBox()
+    const target = await page.getByTestId('reorder-row-dokumenty').boundingBox()
     expect(from).not.toBeNull()
     expect(target).not.toBeNull()
 
-    // Upuszczenie tuż za środkiem wiersza „Aktualności” ustawia „Zapisz się” za nim.
+    // Upuszczenie tuż za środkiem wiersza „Dokumenty” ustawia „Aktualności” za nimi.
     await page.mouse.move(from!.x + from!.width / 2, from!.y + from!.height / 2)
     await page.mouse.down()
     await page.mouse.move(from!.x + from!.width / 2, target!.y + target!.height / 2 + 8, { steps: 12 })
     await page.mouse.up()
 
     await openMenu(page)
-    // Przeciągnięty „Zapisz się” ląduje na trzecim miejscu, za „Aktualnościami”.
-    await expect(drawer(page).locator('.q-item').nth(2)).toContainText('Zapisz się')
+    // Przeciągnięte „Aktualności” lądują na trzecim miejscu, za „Dokumentami”.
+    await expect(drawer(page).locator('.q-item').nth(2)).toContainText('Aktualności')
   })
 
   test('przywróć domyślne menu przywraca kolejność i widoczność', async ({ page }) => {
     await page.goto('/ustawienia')
     await menuToggle(page, 'msza').click()
-    await page.getByTestId('reorder-down-zapis').click()
+    await page.getByTestId('reorder-down-aktualnosci').click()
 
     await page.getByTestId('settings-menu-reset').click()
     await expect(menuToggle(page, 'msza')).toHaveAttribute('aria-checked', 'true')
 
     await openMenu(page)
-    await expect(drawerFirstItem(page)).toContainText('Zapisz się')
+    await expect(drawerFirstItem(page)).toContainText('Aktualności')
     await expect(drawer(page).getByTestId('nav-live-mass')).toHaveCount(1)
   })
 
@@ -109,7 +109,7 @@ test.describe('menu szuflady - ukrywanie i kolejność (gość)', () => {
     const row = page.locator('.q-item', { has: menuToggle(page, 'msza') })
     expect((await row.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
 
-    for (const testId of ['reorder-handle-zapis', 'reorder-up-msza', 'reorder-down-msza']) {
+    for (const testId of ['reorder-handle-aktualnosci', 'reorder-up-msza', 'reorder-down-msza']) {
       const box = await page.getByTestId(testId).boundingBox()
       expect(box?.width ?? 0, testId).toBeGreaterThanOrEqual(44)
       expect(box?.height ?? 0, testId).toBeGreaterThanOrEqual(44)

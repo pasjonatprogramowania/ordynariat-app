@@ -58,19 +58,18 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
     await expect(page).toHaveURL(/\/msza$/)
   })
 
-  // 360 px: najwęższy telefon z planu testów. 320 px: Z-22-03. Gość ma od ADR-0105 cztery
-  // zakładki publiczne (bez tłumacza), więc przypina wszystkie cztery.
+  // 360 px: najwęższy telefon z planu testów. 320 px: Z-22-03. Gość ma po usunięciu
+  // /zapis (#650) trzy zakładki publiczne, więc przypina wszystkie trzy.
   for (const width of [360, 320]) {
-    test(`cztery przypięte mieszczą się na ${width} px bez przewijania, a żadna zakładka nie wychodzi poza pasek`, async ({
+    test(`trzy przypięte mieszczą się na ${width} px bez przewijania, a żadna zakładka nie wychodzi poza pasek`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 640 })
       await page.goto('/ustawienia')
       await pinToggle(page, 'msza').click()
-      await pinToggle(page, 'zapis').click()
 
-      await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 4 z 7')
-      await expect(barTabs(page)).toHaveCount(4)
+      await expect(page.getByTestId(COUNT)).toHaveText('Na pasku: 3 z 7')
+      await expect(barTabs(page)).toHaveCount(3)
       await expect(page.getByTestId('bottom-nav')).toHaveClass(/q-tabs--not-scrollable/)
       // Z-22-03: scrollWidth <= clientWidth samego paska (nie tylko strony).
       expect(await page.getByTestId('bottom-nav').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
@@ -81,7 +80,7 @@ test.describe('dolny pasek - gość (zakładki publiczne)', () => {
       // Żadna zakładka nie wychodzi poza pasek (etykiety mogą się skracać ellipsis).
       const bar = await page.getByTestId('bottom-nav').boundingBox()
       expect(bar).not.toBeNull()
-      for (let i = 0; i < 4; i += 1) {
+      for (let i = 0; i < 3; i += 1) {
         const tab = await barTabs(page).nth(i).boundingBox()
         expect(tab, `zakładka ${i}`).not.toBeNull()
         expect(tab!.x).toBeGreaterThanOrEqual(bar!.x - 0.5)

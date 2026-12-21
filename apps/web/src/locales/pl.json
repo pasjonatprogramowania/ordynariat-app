@@ -38,7 +38,6 @@
     "map": "Mapa",
     "spirit": "Duch",
     "contact": "Kontakt",
-    "profile": "Profil pielgrzyma",
     "news": "Aktualności",
     "documents": "Dokumenty",
     "recordings": "Nagrania",
@@ -379,37 +378,6 @@
     "error": "Nie udało się zalogować. Spróbuj ponownie.",
     "continueWithoutLogin": "Kontynuuj bez logowania"
   },
-  "signup": {
-    "title": "Zapis na pielgrzymkę",
-    "firstName": "Imię",
-    "lastName": "Nazwisko",
-    "email": "E-mail",
-    "phone": "Telefon",
-    "birthDate": "Data urodzenia",
-    "militaryUnit": "Jednostka wojskowa",
-    "rank": "Stopień",
-    "position": "Stanowisko",
-    "consentProcessing": "Wyrażam zgodę na przetwarzanie moich danych osobowych w celu udziału w pielgrzymce",
-    "consentImage": "Wyrażam zgodę na wykorzystanie mojego wizerunku",
-    "submit": "Zapisz się na pielgrzymkę",
-    "done": "Dziękujemy! Zapis przyjęty.",
-    "queued": "Nie udało się wysłać zapisu teraz — zapis jest w kolejce i wyśle się automatycznie.",
-    "error": "Nie udało się zapisać. Spróbuj ponownie.",
-    "closed": "Zapisy na tę pielgrzymkę są zamknięte.",
-    "closedOption": "{name} (zapisy zamknięte)",
-    "choosePilgrimage": "Pielgrzymka",
-    "noPilgrimages": "Brak dostępnych pielgrzymek. Skontaktuj się z organizatorem.",
-    "goToAccount": "Przejdź do mojego konta",
-    "forbidden": "Zapisy na tę pielgrzymkę są zamknięte lub nie masz do niej dostępu.",
-    "conflict": "Masz już zapis na tę pielgrzymkę.",
-    "required": "To pole jest wymagane",
-    "status": {
-      "pending": "oczekujący",
-      "confirmed": "potwierdzony",
-      "waitlist": "lista rezerwowa",
-      "cancelled": "anulowany"
-    }
-  },
   "pwa": {
     "offlineReady": "Aplikacja gotowa do pracy offline.",
     "queuePending": "Zapisów czeka na wysłanie: {count}",
@@ -422,22 +390,7 @@
     "queueStorageUnavailable": "Pamięć urządzenia jest niedostępna lub pełna - nowe zapisy offline mogą przepaść po zamknięciu aplikacji."
   },
   "account": {
-    "title": "Moje konto",
-    "status": "Status zapisu",
-    "group": "Grupa",
-    "identifier": "Identyfikator",
-    "notLoggedIn": "Nie jesteś zalogowany",
-    "loginCta": "Zaloguj się kodem OTP",
-    "signupTitle": "Mój zapis",
-    "detailsTitle": "Moje dane",
-    "name": "Imię i nazwisko",
-    "email": "Adres e-mail",
-    "birthDate": "Data urodzenia",
-    "pilgrimage": "Pielgrzymka",
-    "consentProcessing": "Zgoda na przetwarzanie danych",
-    "consentImage": "Zgoda na wykorzystanie wizerunku",
-    "yes": "Tak",
-    "no": "Nie"
+    "loginCta": "Zaloguj się kodem OTP"
   },
   "notFound": {
     "title": "Nie znaleziono strony",

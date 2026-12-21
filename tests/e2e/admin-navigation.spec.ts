@@ -1,9 +1,9 @@
 /**
  * PR-02: nawigacja panelu organizatora.
  *
- * Pielgrzymki, Użytkownicy, RODO, Log dostępu i Status były wyłączone
- * w menu, mimo że trasy i widoki istnieją. Test sprawdza, że admin widzi
- * pozycje i otwiera każdy moduł. Sesję wystawiamy raz przez API - OTP ma
+ * Pielgrzymki, Użytkownicy i Log dostępu były wyłączone w menu, mimo że
+ * trasy i widoki istnieją. Test sprawdza, że admin widzi pozycje i otwiera
+ * każdy moduł. Sesję wystawiamy raz przez API - OTP ma
  * limit jednego kodu na 60 s dla adresu.
  */
 import { expect, test } from '@playwright/test'

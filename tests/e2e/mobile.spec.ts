@@ -51,7 +51,7 @@ test.describe('Widoki mobilne (Pixel 7)', () => {
         }
       })
 
-    await page.goto('/zapis')
+    await page.goto('/spiewnik')
     await expect(page.getByTestId('bottom-nav')).toBeVisible()
     expect(await measure()).toEqual({ count: 5, clipped: [] })
 

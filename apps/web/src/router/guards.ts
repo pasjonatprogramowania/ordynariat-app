@@ -21,7 +21,7 @@ export interface AuthGuardSessionLike {
 export type AuthSessionLike = AuthGuardSessionLike
 
 export type AuthGuardDecision =
-  { name: 'logowanie'; query: { redirect: string } } | { name: 'moje-konto' } | string | null
+  { name: 'logowanie'; query: { redirect: string } } | { name: 'plan' } | string | null
 
 /**
  * Tylko ścieżka lokalna - adres z `?redirect=` nie może wyprowadzić poza aplikację.
@@ -45,7 +45,7 @@ export const decideAuthGuard = (state: AuthGuardState, fullPath: string): AuthGu
   if (state.guestOnly && state.authenticated) {
     const target = safeRedirectPath(state.redirect)
     // Cel nie może być ekranem logowania - inaczej powstałaby pętla.
-    return target && !target.startsWith('/logowanie') ? target : { name: 'moje-konto' }
+    return target && !target.startsWith('/logowanie') ? target : { name: 'plan' }
   }
   return null
 }
@@ -61,7 +61,7 @@ export const installAuthGuard = (router: Router, getSession: () => AuthGuardSess
     // Jawne przełączenie konta linkiem z panelu (?switch=1): guard wykonuje
     // się podczas początkowej nawigacji, zanim App.onMounted zdąży wczytać
     // initAppData - sesja musi zniknąć tu, inaczej bramka gościa zobaczy
-    // żywą sesję i odbije na moje-konto, zapętlając link (issue #307).
+    // żywą sesję i odbije na plan, zapętlając link (issue #307).
     if (to.query.switch !== undefined && authenticated) {
       session.logout?.()
       // Prawdziwy store jest po logout już wylogowany (odczyt na świeżo);

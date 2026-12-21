@@ -22,7 +22,7 @@
 | A-03 | Odśwież stronę na ekranie kodu                          | E-mail, `otpId` i licznik przetrwały (localStorage)          |
 | A-04 | Wpisz kod zły, potem poprawny                           | Błąd bez wylogowania; poprawny kod loguje i czyści stan OTP  |
 | A-05 | Po zalogowaniu odśwież stronę                           | Sesja odtworzona; brak migotania ekranu logowania            |
-| A-06 | Wyloguj, wejdź na `/moje-konto`                         | EmptyState z CTA logowania, brak danych prywatnych           |
+| A-06 | Wyloguj, wejdź na `/moje-konto`                         | Widok 404 (zakładka usunięta w #650), brak danych prywatnych |
 | A-07 | 6 błędnych kodów pod rząd                               | Limit/cooldown działa; brak ujawnienia, czy konto istnieje   |
 | A-08 | Wyślij kod na nieistniejący e-mail                      | Ta sama odpowiedź co dla istniejącego (brak enumeracji kont) |
 

@@ -80,7 +80,6 @@ const RESERVE_WEB: Record<string, string> = {
   'auth.resend': 'F-07',
   'auth.resendHint': 'F-07',
   // E2 / P-04: konto, nawigacja, pasek offline, plan, śpiewnik, zapis.
-  'account.identifier': 'F-11',
   'common.close': 'wspólne etykiety',
   'common.loading': 'E2 (stany ładowania widoków)',
   'common.menu': 'E2',
@@ -92,7 +91,6 @@ const RESERVE_WEB: Record<string, string> = {
   'nav.spirit': 'E2',
   'offline.updated': 'P-04',
   'plan.groups': 'E2',
-  'signup.required': 'E2',
   'songbook.contents': 'E2',
   // T-13: klucz pluralizacyjny (pokryty w plural.spec.ts).
   'songbook.count': 'T-13',
@@ -222,11 +220,6 @@ describe('i18n — spójność kluczy (T-13)', () => {
 
   it('C2. pozostałe prefiksy dynamiczne mają komplet wariantów unii', () => {
     const pairs: Array<{ prefix: string; app: 'apps/web' | 'apps/admin'; values: string[] }> = [
-      {
-        prefix: 'signup.status.',
-        app: 'apps/web',
-        values: ['pending', 'confirmed', 'waitlist', 'cancelled'] as ParticipantStatus[],
-      },
       {
         prefix: 'participants.statusLabel.',
         app: 'apps/admin',

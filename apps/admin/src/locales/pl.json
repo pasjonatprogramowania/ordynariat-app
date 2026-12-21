@@ -92,7 +92,6 @@
     "users": "Użytkownicy",
     "accessLog": "Log dostępu",
     "loginCode": "Kod logowania",
-    "status": "Status",
     "logout": "Wyloguj",
     "login": "Logowanie",
     "settings": "Ustawienia",
@@ -100,7 +99,6 @@
     "recordings": "Nagrania",
     "chat": "Komunikacja",
     "contacts": "Kontakt",
-    "signup": "Zapisy",
     "feedback": "Opinie anonimowe",
     "account": "Moje konto",
     "features": "Funkcje aplikacji",
@@ -221,15 +219,9 @@
     "shirtSize": "Rozmiar koszulki",
     "pesel": "PESEL",
     "emergencyContact": "Kontakt w nagłym wypadku",
-    "consents": "Zgody",
-    "consentsAccepted": "Zgody przyjęte: {date}",
     "consentsAcceptedColumn": "Zgody przyjęte",
-    "consentsMissing": "Brak zgód",
     "healthData": "Dane o zdrowiu",
     "healthWarning": "Dane szczególnej kategorii - dostęp tylko dla organizatora.",
-    "metadata": "Metadane rekordu",
-    "createdAt": "Zapisano",
-    "updatedAt": "Ostatnia zmiana",
     "notes": "Notatka organizatora",
     "deleteTitle": "Usunięcie danych uczestnika",
     "deleteConfirm": "Usunąć dane uczestnika {name}? Operacja jest nieodwracalna i dotyczy danych osobowych (RODO).",
@@ -262,10 +254,6 @@
     "consentSourcePaper": "papierowa",
     "audit": "Ślad zmian",
     "auditEmpty": "Brak danych śladu zmian - historia jest zapisywana po stronie API.",
-    "requestDeletion": "Zgłoś wniosek o usunięcie",
-    "requestDeletionNote": "Notatka do wniosku",
-    "requestDeletionDone": "Wniosek o usunięcie zapisany.",
-    "deletionRequested": "Wniosek o usunięcie złożony",
     "function": "Funkcja",
     "functions": {
       "user": "uczestnik",
@@ -665,7 +653,6 @@
     "copyFailed": "Nie udało się skopiować kodu."
   },
   "status": {
-    "title": "Status systemu",
     "api": "API",
     "apiOk": "Działa",
     "apiError": "Brak odpowiedzi",
@@ -1073,15 +1060,6 @@
     "add": "Dodaj kontakt",
     "edit": "Edytuj kontakt"
   },
-  "signupAdmin": {
-    "title": "Zapisy",
-    "hint": "Okno zapisów na aktywną pielgrzymkę. Pielgrzym zapisuje się przez zakładkę Zapis.",
-    "noContext": "Wybierz pielgrzymkę, żeby zarządzać zapisami.",
-    "open": "Zapisy otwarte",
-    "opensAt": "Zapisy otwierają się",
-    "closesAt": "Zapisy zamykają się",
-    "saved": "Okno zapisów zapisane."
-  },
   "feedbackAdmin": {
     "title": "Opinie anonimowe",
     "note": "Opinie są anonimowe: rekord nie zawiera identyfikatora konta ani adresu IP.",
@@ -1102,13 +1080,33 @@
     "logoutAllConfirm": "Wszystkie aktywne sesje tego konta zostaną natychmiast zamknięte. Na tym urządzeniu także wylogujesz się od razu.",
     "logoutAllDone": "Wylogowano ze wszystkich urządzeń."
   },
-  "features": {
-    "deviceNote": "Ta funkcja otwiera się w aplikacji pielgrzyma z Twoją aktywną sesją i wybraną pielgrzymką (w menu bocznym wrócisz do panelu).",
-    "openAction": "Otwórz funkcję w aplikacji",
-    "msza": {
-      "title": "Msza na żywo",
-      "description": "Pielgrzym słucha w aplikacji tłumaczenia mszy na język polski, nadawanego na żywo przez organizatora. Telefon nie pobiera żadnych modeli."
-    }
+  "liveMass": {
+    "title": "Msza na żywo",
+    "intro": "Organizator nadaje tłumaczenie mszy na język polski. Włącz słuchanie, gdy trwa transmisja.",
+    "live": "Na żywo",
+    "modeVoice": "Tłumacz na żywo",
+    "modeMachine": "Tłumaczenie automatyczne",
+    "offline": "Brak transmisji",
+    "offlineHint": "Transmisja jeszcze się nie zaczęła albo już się skończyła. Sprawdzamy co kilka sekund.",
+    "listen": "Słuchaj",
+    "stop": "Zatrzymaj",
+    "paused": "Transmisja wstrzymana. Wznów, aby dalej słuchać.",
+    "resume": "Wznów",
+    "volume": "Głośność",
+    "connecting": "Łączę z transmisją…",
+    "reconnecting": "Słaby zasięg — łączę ponownie…",
+    "error": "Nie udało się połączyć z transmisją.",
+    "retry": "Spróbuj ponownie",
+    "lockScreenHint": "Dźwięk gra także przy wygaszonym ekranie — w PWA, w przeglądarce i po zmianie zakładki. Nie zamykaj aplikacji.",
+    "keepAwake": "Nie wygaszaj ekranu",
+    "keepAwakeHint": "Zapobiega usypianiu przez telefon, ale zwiększa zużycie baterii.",
+    "source": "Źródło transmisji",
+    "sourceServer": "Serwer",
+    "sourceAddress": "Adres",
+    "address": "Adres strumienia",
+    "addressHint": "Wklej adres HTTPS od organizatora (np. https://…/s/…/stream.mp3).",
+    "addressInvalid": "Adres musi zaczynać się od HTTPS (https://).",
+    "clearAddress": "Wyczyść"
   },
   "reorder": {
     "button": "Zmień kolejność",

@@ -28,13 +28,13 @@ describe('postLoginRedirect', () => {
   })
 
   it('demo@admin.pl w aplikacji pielgrzyma wraca do panelu, poza logowaniem i funkcjami aplikacji (ADR-0090)', () => {
-    expect(shouldRedirectDemoAdminToPanel('demo@admin.pl', 'moje-konto')).toBe(true)
-    expect(shouldRedirectDemoAdminToPanel(' Demo@Admin.PL ', 'plan')).toBe(true)
+    expect(shouldRedirectDemoAdminToPanel('demo@admin.pl', 'plan')).toBe(true)
+    expect(shouldRedirectDemoAdminToPanel(' Demo@Admin.PL ', 'aktualnosci')).toBe(true)
     expect(shouldRedirectDemoAdminToPanel('demo@admin.pl', 'logowanie')).toBe(false)
     expect(shouldRedirectDemoAdminToPanel('demo@admin.pl', 'logowanie-kod')).toBe(false)
     expect(shouldRedirectDemoAdminToPanel('demo@admin.pl', 'msza')).toBe(false)
-    expect(shouldRedirectDemoAdminToPanel('demo@user.pl', 'moje-konto')).toBe(false)
-    expect(shouldRedirectDemoAdminToPanel(undefined, 'moje-konto')).toBe(false)
+    expect(shouldRedirectDemoAdminToPanel('demo@user.pl', 'plan')).toBe(false)
+    expect(shouldRedirectDemoAdminToPanel(undefined, 'plan')).toBe(false)
   })
 
   it('isDemoAdminAllowedLocation rozpoznaje funkcje aplikacji na webie i w hash-routerze Cordovy', () => {

@@ -38,7 +38,7 @@ describe('router - bramki sesji', { timeout: 30_000 }, () => {
 
     await router.push('/logowanie')
 
-    expect(router.currentRoute.value.name).toBe('moje-konto')
+    expect(router.currentRoute.value.name).toBe('plan')
   })
 })
 
@@ -54,8 +54,8 @@ describe('router - jawne przełączenie konta (?switch=1)', () => {
           meta: { guestOnly: true },
         },
         {
-          path: '/moje-konto',
-          name: 'moje-konto',
+          path: '/plan',
+          name: 'plan',
           component: { template: '<div />' },
           meta: { requiresAuth: true },
         },
@@ -90,14 +90,14 @@ describe('router - jawne przełączenie konta (?switch=1)', () => {
     expect(testRouter.currentRoute.value.name).toBe('logowanie')
   })
 
-  it('brak ?switch + zalogowany gość zachowuje stare odbicie na moje-konto', async () => {
+  it('brak ?switch + zalogowany gość odbija się na plan', async () => {
     const session = { isAuthenticated: true, logout: vi.fn() }
     const testRouter = makeSwitchRouter(session)
 
     await testRouter.push('/logowanie')
 
     expect(session.logout).not.toHaveBeenCalled()
-    expect(testRouter.currentRoute.value.name).toBe('moje-konto')
+    expect(testRouter.currentRoute.value.name).toBe('plan')
   })
 })
 

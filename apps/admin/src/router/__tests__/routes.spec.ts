@@ -31,7 +31,6 @@ const REQUIRED_ROUTES = [
   'admin-not-found',
   // Parytet z zakładkami pielgrzyma: dane w edycji, funkcje urządzenia w podglądzie.
   'admin-contacts',
-  'admin-signup',
   'admin-feedback',
   'admin-account',
   'admin-feature-msza',
@@ -126,21 +125,26 @@ describe('tabela tras panelu', () => {
     expect(routes.find((route) => route.path === '/funkcje/zapisane-offline')).toBeUndefined()
   })
 
+  it('zakładki Zapisy i Status usunięte z panelu (#650)', () => {
+    expect(routes.find((route) => route.name === 'admin-signup')).toBeUndefined()
+    expect(routes.find((route) => route.path === '/zapis')).toBeUndefined()
+    expect(routes.find((route) => route.name === 'admin-statistics')).toBeUndefined()
+    expect(routes.find((route) => route.path === '/statystyki')).toBeUndefined()
+  })
+
   it('zakładka Rejestr zgód usunięta z panelu (ADR-0101)', () => {
     expect(routes.find((route) => route.name === 'admin-consents')).toBeUndefined()
     expect(routes.find((route) => route.path === '/zgody')).toBeUndefined()
   })
 
-  it('funkcja urządzenia (msza) przekazuje nazwę funkcji do widoku; tłumacz i asystent usunięte (ADR-0105)', () => {
+  it('msza na żywo renderuje wbudowany widok AdminLiveMassView; tłumacz i asystent usunięte (#650, ADR-0105)', () => {
     expect(routes.find((item) => item.name === 'admin-feature-tlumacz')).toBeUndefined()
     expect(routes.find((item) => item.name === 'admin-feature-asystent')).toBeUndefined()
-    for (const feature of ['msza']) {
-      const route = routes.find((item) => item.name === `admin-feature-${feature}`)
-      expect(route, `trasa ${feature}`).toBeDefined()
-      expect(typeof route?.props, feature).toBe('function')
-      const props = (route?.props as (r: unknown) => Record<string, unknown>)({ params: {} })
-      expect(props).toEqual({ feature })
-    }
+    const route = routes.find((item) => item.name === 'admin-feature-msza')
+    expect(route).toBeDefined()
+    expect(route?.path).toBe('/funkcje/msza')
+    expect(route?.meta?.titleKey).toBe('liveMass.title')
+    expect(typeof route?.component).toBe('function')
   })
 
   it('nieznana trasa ma własny widok, nie redirect na /', () => {
