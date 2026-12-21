@@ -76,13 +76,10 @@ pub fn is_meaningful_transcript(text: &str) -> bool {
         })
         .filter(|word| !word.is_empty())
         .collect();
-    if words.len() >= MIN_REPEATED_WORDS
+    let repeated_noise = words.len() >= MIN_REPEATED_WORDS
         && words.iter().all(|word| *word == words[0])
-        && !LITURGICAL_REPEATS.contains(&words[0].as_str())
-    {
-        return false;
-    }
-    true
+        && !LITURGICAL_REPEATS.contains(&words[0].as_str());
+    !repeated_noise
 }
 
 #[cfg(test)]
