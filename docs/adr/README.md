@@ -159,6 +159,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0110](0110-providerzy-google-cloud-i-gemini-api.md) | Providerzy Google Cloud (STT/TTS) i Gemini API (STT/MT/TTS) w nadawcy | Proponowany | 2026-12-20 |
 | [0111](0111-testy-obciazeniowe-k6-i-bramki-sla.md) | Testy obciążeniowe k6 i bramki SLA | Proponowany | 2026-12-20 |
 | [0112](0112-usuniecie-toru-cordova-i-odtwarzanie-mszy-w-tle-pwa.md) | Usunięcie toru Android/Cordova i odtwarzanie mszy w tle (PWA i przeglądarka) | Zatwierdzony | 2026-12-21 |
+| [0113](0113-animacje-motion-v-prefers-reduced-motion.md) | Animacje interfejsu z motion-v i respektowanie prefers-reduced-motion | Proponowany | 2026-12-21 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
