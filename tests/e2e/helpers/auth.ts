@@ -32,9 +32,9 @@ export interface TestSession {
  * (nowy adres za każdym razem omija też cooldown 60 s).
  */
 export const loginAs = async (page: Page, email: string): Promise<void> => {
-  // Kod OTP bywa spóźniony (#445): poll czeka do 30 s, fallback kolejne 30 s.
+  // Kod OTP bywa spóźniony (#445): poll czeka do 60 s, fallback kolejne 60 s.
   // Budżet ustawiamy tutaj, żeby objął każdego wołającego, a nie tylko specy.
-  test.setTimeout(120_000)
+  test.setTimeout(180_000)
   await page.goto('/logowanie')
   const emailInput = page.getByTestId('login-email-input')
   await expect(emailInput).toBeVisible()
@@ -77,7 +77,7 @@ const fetchLastOtp = async (request: APIRequestContext, email: string): Promise<
         body = (await response.json()) as { code?: unknown }
         return typeof body.code === 'string' ? 'ok' : 'brak kodu'
       },
-      { timeout: 30_000 },
+      { timeout: 60_000 },
     )
     .toBe('ok')
   return body.code as string
@@ -106,6 +106,9 @@ const readCachedSession = async (request: APIRequestContext, email: string): Pro
 }
 
 export const apiLogin = async (request: APIRequestContext, email: string): Promise<TestSession> => {
+  // Poll OTP ma budżet 60 s, a domyślny timeout testu to 30 s — podnieś go, żeby
+  // wolna dostawa kodu nie kończyła testu przed końcem pollu.
+  test.setTimeout(180_000)
   const cached = await readCachedSession(request, email)
   if (cached) return cached
 
