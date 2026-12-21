@@ -117,17 +117,19 @@ test.describe.serial('Funkcje aplikacji per grupa (ADR-0093)', () => {
     if (!first) throw new Error('stos E2E nie ma pielgrzymki (seed)')
     pilgrimage = { id: first.id, name: first.name }
 
+    // Ujemne sort_order: obie grupy muszą trafić na 1. stronę paginacji mobilnej (10 wierszy),
+    // nawet gdy równoległe specy dopiszą do pielgrzymki własne grupy.
     groupAId = await createRecord(request, headers, 'groups', {
       pilgrimage: pilgrimage.id,
       name: `E2E funkcje A ${SUFFIX}`,
       color: '#112233',
-      sort_order: 910,
+      sort_order: -2,
     })
     groupBId = await createRecord(request, headers, 'groups', {
       pilgrimage: pilgrimage.id,
       name: `E2E funkcje B ${SUFFIX}`,
       color: '#332211',
-      sort_order: 911,
+      sort_order: -1,
     })
 
     pilgrimA = await apiLogin(request, uniqueEmail('e2e-funkcje-a'))
