@@ -77,7 +77,10 @@ Szczegóły decyzji:
 6. **Cykl życia.** Start jest „wszystko albo nic”: najpierw porty, potem kolejno STT, MT,
    TTS; błąd któregokolwiek zatrzymuje już uruchomione procesy. `stop()` i `Drop`
    robią `kill` + `wait`, więc nie zostają sieroty. Uchwyt `LocalEngines` trzyma
-   kontroler transmisji i zwalnia go w `stop()` oraz przy zamykaniu okna.
+   kontroler transmisji i zwalnia go w `stop()` oraz przy zamykaniu okna. Zatrzymanie w
+   trakcie startu ustawia flagę anulowania (pobieranie, czekanie na `/health`, kolejne
+   silniki), a zamknięcie okna czeka do 5 s, aż start posprząta. Zabicie samej aplikacji
+   (awaria, Menedżer zadań) może zostawić silniki działające.
 
 7. **STT liczy na CPU.** Przypięty build `whisper-server` nie ma backendu GPU (wariant CUDA
    to osobne archiwum 735 MB i tylko NVIDIA). Uruchamiamy go z maks. 8 wątkami; MT i TTS
@@ -149,7 +152,9 @@ przy dotychczasowym trybie lokalnym (ADR-0010, ADR-0105).
 
 ## Sprzęt i GPU
 
-- Windows/Linux: karta NVIDIA (sterownik + Vulkan albo CUDA) lub AMD/Intel z Vulkanem.
+- Windows/Linux: karta NVIDIA ze sterownikiem i Vulkanem. Binarki Vulkan działają też na
+  AMD/Intel, ale `detect_gpu_status()` rozpoznaje dziś tylko `nvidia-smi`, więc te karty są
+  blokowane.
 - macOS: Apple Silicon (Metal).
 - Minimum: GPU z co najmniej 8 GB pamięci (MT 1,8B Q8_0 + TTS Q8_0 + STT small
   mieszczą się z zapasem), 16 GB RAM, ok. 8 GB wolnego dysku na modele i silniki.

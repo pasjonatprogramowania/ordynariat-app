@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use unicode_normalization::UnicodeNormalization;
 
@@ -38,6 +38,22 @@ pub fn require_gpu(status: &GpuStatus) -> Result<(), EngineError> {
     Ok(())
 }
 
+/// Uruchamia narzędzie konsolowe bez migającego okna konsoli (Windows).
+pub fn hide_console(command: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
+/// Błąd startu przerwanego przez użytkownika.
+fn start_cancelled() -> EngineError {
+    EngineError::Unavailable("start silników anulowany".to_string())
+}
+
 /// Proces serwera silnika; zabijany w `Drop`, więc nie zostaje osierocony.
 #[derive(Debug, Default)]
 pub struct SidecarProcess {
@@ -51,13 +67,7 @@ impl SidecarProcess {
     /// DLL/DYLIB, a na Linuksie szuka ich także `LD_LIBRARY_PATH`.
     pub fn spawn(binary: &Path, args: &[String]) -> Result<Self, EngineError> {
         let mut command = Command::new(binary);
-        command.args(args);
-        #[cfg(windows)]
-        {
-            // CREATE_NO_WINDOW: aplikacja okienkowa nie ma pokazywać trzech konsol.
-            use std::os::windows::process::CommandExt;
-            command.creation_flags(0x0800_0000);
-        }
+        hide_console(command.args(args));
         if let Some(dir) = binary.parent().filter(|dir| !dir.as_os_str().is_empty()) {
             command.current_dir(dir);
             #[cfg(target_os = "linux")]
@@ -91,10 +101,16 @@ impl SidecarProcess {
     }
 
     /// Czeka, aż serwer odpowie 2xx na `GET /health`, nie dłużej niż `policy.timeout`.
-    pub fn wait_ready(&mut self, base_url: &str, policy: WaitPolicy) -> Result<(), EngineError> {
+    /// Ustawienie `cancel` przerywa czekanie przy najbliższej próbie.
+    pub fn wait_ready(
+        &mut self,
+        base_url: &str,
+        policy: WaitPolicy,
+        cancel: &AtomicBool,
+    ) -> Result<(), EngineError> {
         let mut sleep = std::thread::sleep;
         let mut now = Instant::now;
-        self.wait_ready_with(base_url, policy, &mut sleep, &mut now)
+        self.wait_ready_with(base_url, policy, cancel, &mut sleep, &mut now)
     }
 
     /// `wait_ready` z wstrzykiwanym zegarem i usypiaczem (testy bez czekania).
@@ -102,6 +118,7 @@ impl SidecarProcess {
         &mut self,
         base_url: &str,
         policy: WaitPolicy,
+        cancel: &AtomicBool,
         sleep: &mut dyn FnMut(Duration),
         now: &mut dyn FnMut() -> Instant,
     ) -> Result<(), EngineError> {
@@ -110,6 +127,9 @@ impl SidecarProcess {
         let url = format!("{}/health", base_url.trim_end_matches('/'));
         let started = now();
         loop {
+            if cancel.load(Ordering::SeqCst) {
+                return Err(start_cancelled());
+            }
             if !self.is_running() {
                 return Err(EngineError::Unavailable(
                     "proces silnika zakończył się przed zgłoszeniem gotowości".to_string(),
@@ -234,18 +254,20 @@ pub struct LocalEngines {
 
 impl LocalEngines {
     /// Uruchamia STT, MT i TTS; brak GPU lub błąd któregokolwiek silnika zatrzymuje
-    /// już uruchomione procesy i zwraca błąd.
+    /// już uruchomione procesy i zwraca błąd. Tak samo działa ustawienie `cancel`.
     pub fn start(
         paths: &EnginePaths,
         models: &EngineModels,
         gpu: &GpuStatus,
+        cancel: &AtomicBool,
     ) -> Result<Self, EngineError> {
         require_gpu(gpu)?;
         let commands = engine_commands(paths, models)?;
         Self::launch(
             commands,
             WaitPolicy::default(),
-            &mut |process, config, policy| process.wait_ready(&config.base_url, policy),
+            cancel,
+            &mut |process, config, policy| process.wait_ready(&config.base_url, policy, cancel),
         )
     }
 
@@ -255,6 +277,7 @@ impl LocalEngines {
     pub fn launch(
         commands: Vec<EngineCommand>,
         policy: WaitPolicy,
+        cancel: &AtomicBool,
         wait: &mut dyn FnMut(
             &mut SidecarProcess,
             &LocalEndpointConfig,
@@ -266,6 +289,9 @@ impl LocalEngines {
             processes: Vec::new(),
         };
         for command in commands {
+            if cancel.load(Ordering::SeqCst) {
+                return Err(start_cancelled());
+            }
             let config = LocalEndpointConfig {
                 base_url: format!("http://127.0.0.1:{}", command.port),
                 timeout: Duration::from_secs(LOCAL_ENGINE_TIMEOUT_SECS),
@@ -291,6 +317,11 @@ impl LocalEngines {
             .map(|(_, config)| config)
     }
 
+    /// Czy wszystkie uruchomione silniki nadal działają (np. sterownik GPU ich nie ubił).
+    pub fn all_running(&mut self) -> bool {
+        self.processes.iter_mut().all(SidecarProcess::is_running)
+    }
+
     /// Zatrzymuje wszystkie procesy silników.
     pub fn stop(&mut self) {
         for process in &mut self.processes {
@@ -307,6 +338,33 @@ impl Drop for LocalEngines {
     }
 }
 
+/// Ścieżka modelu względem katalogu binarki, który jest katalogiem roboczym serwera.
+///
+/// `whisper-server` i `tts-server` na Windows dostają argumenty w stronie kodowej ANSI,
+/// a otwierają plik jak UTF-8, więc nie otworzą modelu z profilu `C:\\Users\\Paweł`.
+/// Ścieżka względna omija nazwę użytkownika. Bez wspólnego początku (inny dysk) albo
+/// gdy ścieżki nie są bezwzględne zostaje oryginał.
+fn model_argument(model: &Path, binary: &Path) -> PathBuf {
+    let Some(dir) = binary.parent().filter(|_| cfg!(windows)) else {
+        return model.to_path_buf();
+    };
+    if !model.is_absolute() || !dir.is_absolute() {
+        return model.to_path_buf();
+    }
+    let shared = model
+        .components()
+        .zip(dir.components())
+        .take_while(|(a, b)| a == b)
+        .count();
+    if shared == 0 {
+        return model.to_path_buf();
+    }
+    let up = dir.components().skip(shared).map(|_| "..");
+    let mut relative: PathBuf = up.collect();
+    relative.extend(model.components().skip(shared));
+    relative
+}
+
 /// Polecenia trzech serwerów, każdy na własnym wolnym porcie.
 fn engine_commands(
     paths: &EnginePaths,
@@ -319,19 +377,23 @@ fn engine_commands(
         EngineCommand {
             name: "stt",
             binary: paths.stt.clone(),
-            args: whisper_server_args(&models.stt, stt_port),
+            args: whisper_server_args(&model_argument(&models.stt, &paths.stt), stt_port),
             port: stt_port,
         },
         EngineCommand {
             name: "mt",
             binary: paths.mt.clone(),
-            args: llama_server_args(&models.mt, mt_port),
+            args: llama_server_args(&model_argument(&models.mt, &paths.mt), mt_port),
             port: mt_port,
         },
         EngineCommand {
             name: "tts",
             binary: paths.tts.clone(),
-            args: codec_tts_server_args(&models.tts, &models.tts_codec, tts_port),
+            args: codec_tts_server_args(
+                &model_argument(&models.tts, &paths.tts),
+                &model_argument(&models.tts_codec, &paths.tts),
+                tts_port,
+            ),
             port: tts_port,
         },
     ])
@@ -385,6 +447,8 @@ fn codec_tts_server_args(backbone: &Path, codec: &Path, port: u16) -> Vec<String
 
 fn agent(timeout: Duration) -> ureq::Agent {
     let config = ureq::Agent::config_builder()
+        // Silniki są na 127.0.0.1: proxy z środowiska przejęłoby audio i tekst mszy.
+        .proxy(None)
         .http_status_as_error(false)
         .timeout_connect(Some(timeout))
         .timeout_recv_response(Some(timeout))
@@ -720,6 +784,24 @@ mod tests {
         };
         assert_eq!(value("--ctx-size"), "4096");
         assert_eq!(value("--parallel"), "1");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn model_path_skips_the_user_profile_name() {
+        let app = Path::new(r"C:\Users\Paweł\AppData\Roaming\nadawca");
+        assert_eq!(
+            model_argument(
+                &app.join(r"models\ggml-small.bin"),
+                &app.join(r"engines\stt-b5907\Release\whisper-server.exe"),
+            ),
+            Path::new(r"..\..\..\models\ggml-small.bin")
+        );
+        let other_drive = Path::new(r"D:\models\mt.gguf");
+        assert_eq!(
+            model_argument(other_drive, &app.join("llama-server.exe")),
+            other_drive
+        );
     }
 
     #[test]

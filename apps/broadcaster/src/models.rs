@@ -457,7 +457,7 @@ pub fn ensure_engine(
             Err(error) => return Err(DownloadError::Local(error.to_string())),
         }
     }
-    if let Err(error) = extract_archive(&archive, &staging, spec.format) {
+    if let Err(error) = extract_archive(spec.archive, &staging, spec.format) {
         // Uszkodzone archiwum nie może blokować kolejnych prób.
         let _ = fs::remove_file(&archive);
         return Err(error);
@@ -472,10 +472,32 @@ pub fn ensure_engine(
     if dir.exists() {
         fs::remove_dir_all(&dir).map_err(local)?;
     }
-    fs::rename(&staging, &dir).map_err(local)?;
+    rename_dir(&staging, &dir).map_err(local)?;
     let _ = fs::remove_file(dir.join(spec.archive));
     find_file(&dir, spec.binary)
         .ok_or_else(|| DownloadError::Local(format!("brak binarki {}", spec.binary)))
+}
+
+/// Zmienia nazwę katalogu, czekając do 10 s na zwolnienie plików.
+///
+/// Windows odmawia, dopóki ktoś ma otwarty plik w środku, a antywirus skanuje świeżo
+/// rozpakowane binarki zwykle przez ułamek sekundy.
+fn rename_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    const ATTEMPTS: u32 = 100;
+    let mut attempt = 1;
+    loop {
+        match fs::rename(from, to) {
+            Err(error)
+                if cfg!(windows)
+                    && error.kind() == std::io::ErrorKind::PermissionDenied
+                    && attempt < ATTEMPTS =>
+            {
+                attempt += 1;
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            result => return result,
+        }
+    }
 }
 
 /// Systemowy `tar`. Na Windows zawsze ten z System32 (bsdtar, umie ZIP): w PATH bywa
@@ -490,29 +512,25 @@ fn system_tar() -> std::process::Command {
     std::process::Command::new("tar")
 }
 
-/// Rozpakowuje archiwum systemowym `tar` (bsdtar na Windows obsługuje ZIP).
-fn extract_archive(
-    archive: &Path,
-    dir: &Path,
-    _format: ArchiveFormat,
-) -> Result<(), DownloadError> {
+/// Rozpakowuje w `dir` leżące tam archiwum systemowym `tar` (bsdtar na Windows obsługuje ZIP).
+/// Bez ścieżek w argumentach: katalog użytkownika może mieć polskie litery.
+fn extract_archive(archive: &str, dir: &Path, _format: ArchiveFormat) -> Result<(), DownloadError> {
     #[cfg(not(windows))]
     if _format == ArchiveFormat::Zip {
         return Err(DownloadError::Local(
             "archiwum ZIP silnika jest obsługiwane tylko na Windows".to_string(),
         ));
     }
-    let status = system_tar()
+    let mut tar = system_tar();
+    let status = crate::local_adapters::hide_console(&mut tar)
         .arg("-xf")
         .arg(archive)
-        .arg("-C")
-        .arg(dir)
+        .current_dir(dir)
         .status()
         .map_err(|error| DownloadError::Local(format!("nie można uruchomić tar: {error}")))?;
     if !status.success() {
         return Err(DownloadError::Local(format!(
-            "rozpakowanie {} nie powiodło się",
-            archive.display()
+            "rozpakowanie {archive} nie powiodło się"
         )));
     }
     Ok(())
@@ -1333,6 +1351,25 @@ mod tests {
         listed.sort_unstable();
         expected.sort_unstable();
         assert_eq!(listed, expected);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn engine_install_waits_for_a_scanner_holding_a_fresh_file() {
+        let root = temp_dir();
+        let (from, to) = (root.join("engine.partial"), root.join("engine"));
+        fs::create_dir_all(&from).unwrap();
+        fs::write(from.join("server.exe"), b"x").unwrap();
+        let held = fs::File::open(from.join("server.exe")).unwrap();
+        assert!(fs::rename(&from, &to).is_err(), "warunek testu");
+        let scanner = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            drop(held);
+        });
+        rename_dir(&from, &to).unwrap();
+        scanner.join().unwrap();
+        assert!(to.join("server.exe").is_file());
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]

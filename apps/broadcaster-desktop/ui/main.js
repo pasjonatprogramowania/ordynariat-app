@@ -492,7 +492,11 @@ form.addEventListener('change', async (event) => {
 
   if (event.target.name === 'distribution' && broadcastState.dataset.state === 'live') {
     const next = currentDistribution()
-    if (!window.confirm('Zmiana trybu zatrzyma transmisję na 1–2 s i uruchomi ją ponownie. Kontynuować?')) {
+    // Zatrzymanie transmisji zatrzymuje też silniki lokalne; ich ponowny start trwa dłużej.
+    const pause = currentTranslation() === 'machine_local' ? 'kilkanaście sekund' : '1–2 s'
+    if (
+      !window.confirm(`Zmiana trybu zatrzyma transmisję na ${pause} i uruchomi ją ponownie. Kontynuować?`)
+    ) {
       const previous = form.querySelector(`input[name="distribution"][value="${previousDistribution}"]`)
       if (previous) previous.checked = true
       return

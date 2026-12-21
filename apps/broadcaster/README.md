@@ -40,12 +40,11 @@ Po wyczerpaniu darmowych pul (60 min STT i 1–4 mln znaków TTS miesięcznie w 
 ## Modele (ADR-0106, ADR-0116)
 
 Tryb lokalny potrzebuje czterech plików (ok. 3,25 GB): modelu STT whisper.cpp `ggml-small.bin`,
-modelu tłumaczenia `Hy-MT2-1.8B-Q8_0.gguf` oraz pary TTS Chatterbox (`chatterbox-mtl-q8_0.gguf`
-
-- `codec-q8_0.gguf`).
-  Nadawca pobiera je z **naszego lustra** (`/models` serwera albo Cloudflare R2), a przy błędzie
-  lub timeout z **Hugging Face**. Plik częściowy to `<plik>.part`; nazwę docelową dostaje dopiero po
-  weryfikacji SHA-256, więc silnik nigdy nie wczyta połowy.
+modelu tłumaczenia `Hy-MT2-1.8B-Q8_0.gguf` oraz pary TTS Chatterbox (`chatterbox-mtl-q8_0.gguf` i
+`codec-q8_0.gguf`).
+Nadawca pobiera je z **naszego lustra** (`/models` serwera albo Cloudflare R2), a przy błędzie
+lub timeout z **Hugging Face**. Plik częściowy to `<plik>.part`; nazwę docelową dostaje dopiero po
+weryfikacji SHA-256, więc silnik nigdy nie wczyta połowy.
 
 Silniki (STT `whisper-server`, MT `llama-server`, TTS `tts-server`) są pobierane z oficjalnych
 wydań GitHub tym samym mechanizmem: archiwum z SHA-256, rozpakowanie systemowym `tar` do

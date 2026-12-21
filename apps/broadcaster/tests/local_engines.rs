@@ -2,13 +2,18 @@
 
 use broadcaster::local_adapters::{
     EngineCommand, EngineModels, EnginePaths, GpuStatus, LocalEngines, SidecarProcess, WaitPolicy,
+    free_local_port,
 };
 use broadcaster::pipeline::EngineError;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+
+/// Start bez anulowania.
+static NEVER: AtomicBool = AtomicBool::new(false);
 
 /// Atrapa `/health`: odpowiedzi po kolei, potem zamknięcie serwera.
 fn serve_health(statuses: Vec<u16>) -> (String, JoinHandle<()>) {
@@ -58,7 +63,7 @@ fn wait_ready_polls_health_with_injected_clock() {
     };
 
     process
-        .wait_ready_with(&url, policy, &mut sleep, &mut now)
+        .wait_ready_with(&url, policy, &NEVER, &mut sleep, &mut now)
         .unwrap();
     assert_eq!(sleeps, 1, "jedna odpowiedź 503, potem gotowość");
 
@@ -90,7 +95,13 @@ fn wait_ready_times_out_when_health_never_ok() {
     };
 
     let error = process
-        .wait_ready_with(&format!("http://{address}"), policy, &mut sleep, &mut now)
+        .wait_ready_with(
+            &format!("http://{address}"),
+            policy,
+            &NEVER,
+            &mut sleep,
+            &mut now,
+        )
         .unwrap_err();
     assert_eq!(error, EngineError::Timeout);
 
@@ -114,7 +125,7 @@ fn wait_ready_reports_process_that_exited() {
         poll_interval: Duration::from_millis(10),
     };
     let error = process
-        .wait_ready("http://127.0.0.1:9", policy)
+        .wait_ready("http://127.0.0.1:9", policy, &NEVER)
         .unwrap_err();
     assert!(
         matches!(error, EngineError::Unavailable(ref why) if why.contains("zakończył")),
@@ -141,7 +152,7 @@ fn start_requires_gpu_before_spawning() {
         tts: PathBuf::from("tts.gguf"),
         tts_codec: PathBuf::from("codec.gguf"),
     };
-    let error = LocalEngines::start(&paths, &models, &missing).unwrap_err();
+    let error = LocalEngines::start(&paths, &models, &missing, &NEVER).unwrap_err();
     assert!(
         matches!(error, EngineError::Unavailable(ref why) if why.starts_with("brak GPU: brak karty NVIDIA")),
         "{error:?}"
@@ -170,15 +181,20 @@ fn launch_failure_stops_already_started_engines() {
     let mut calls = 0u32;
     let mut pids = Vec::new();
 
-    let error = LocalEngines::launch(commands, WaitPolicy::default(), &mut |process, _, _| {
-        calls += 1;
-        pids.push(process.id().expect("pid"));
-        if calls == 2 {
-            Err(EngineError::Unavailable("test".to_string()))
-        } else {
-            Ok(())
-        }
-    })
+    let error = LocalEngines::launch(
+        commands,
+        WaitPolicy::default(),
+        &NEVER,
+        &mut |process, _, _| {
+            calls += 1;
+            pids.push(process.id().expect("pid"));
+            if calls == 2 {
+                Err(EngineError::Unavailable("test".to_string()))
+            } else {
+                Ok(())
+            }
+        },
+    )
     .unwrap_err();
 
     assert!(
@@ -215,12 +231,16 @@ fn launch_exposes_distinct_endpoints_and_stop_or_drop_kills_processes() {
         },
     ];
     let mut pids = Vec::new();
-    let mut engines =
-        LocalEngines::launch(commands, WaitPolicy::default(), &mut |process, _, _| {
+    let mut engines = LocalEngines::launch(
+        commands,
+        WaitPolicy::default(),
+        &NEVER,
+        &mut |process, _, _| {
             pids.push(process.id().expect("pid"));
             Ok(())
-        })
-        .unwrap();
+        },
+    )
+    .unwrap();
 
     let stt = engines.endpoint("stt").expect("stt").base_url.clone();
     let mt = engines.endpoint("mt").expect("mt").base_url.clone();
@@ -245,13 +265,105 @@ fn launch_exposes_distinct_endpoints_and_stop_or_drop_kills_processes() {
         port: 41005,
     }];
     let mut second_pid = None;
-    let engines = LocalEngines::launch(commands, WaitPolicy::default(), &mut |process, _, _| {
-        second_pid = process.id();
-        Ok(())
-    })
+    let engines = LocalEngines::launch(
+        commands,
+        WaitPolicy::default(),
+        &NEVER,
+        &mut |process, _, _| {
+            second_pid = process.id();
+            Ok(())
+        },
+    )
     .unwrap();
     drop(engines);
     assert!(!process_exists(second_pid.expect("pid")));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cancel_during_wait_kills_the_starting_engine_and_skips_the_rest() {
+    let dir = temp_dir("launch-cancel");
+    let (binary, args) = fake_sidecar(&dir, &dir.join("a.pid"));
+    let command = |name, port| EngineCommand {
+        name,
+        binary: binary.clone(),
+        args: args.clone(),
+        port,
+    };
+    let cancel = AtomicBool::new(false);
+    let mut pids = Vec::new();
+    let started = Instant::now();
+    // Nikt nie odpowiada na /health: bez anulowania czekanie trwałoby 60 s.
+    let port = free_local_port().unwrap();
+    let error = LocalEngines::launch(
+        vec![command("stt", port), command("mt", port)],
+        WaitPolicy::default(),
+        &cancel,
+        &mut |process, config, policy| {
+            pids.push(process.id().expect("pid"));
+            cancel.store(true, Ordering::SeqCst);
+            process.wait_ready(&config.base_url, policy, &cancel)
+        },
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("anulowany"), "{error}");
+    assert!(started.elapsed() < Duration::from_secs(20));
+    assert_eq!(pids.len(), 1, "drugi silnik nie może wystartować");
+    assert!(!process_exists(pids[0]));
+
+    // Anulowanie po gotowości pierwszego silnika też zatrzymuje zestaw.
+    cancel.store(false, Ordering::SeqCst);
+    let mut pids = Vec::new();
+    LocalEngines::launch(
+        vec![command("stt", port), command("mt", port)],
+        WaitPolicy::default(),
+        &cancel,
+        &mut |process, _, _| {
+            pids.push(process.id().expect("pid"));
+            cancel.store(true, Ordering::SeqCst);
+            Ok(())
+        },
+    )
+    .unwrap_err();
+    assert_eq!(pids.len(), 1);
+    assert!(!process_exists(pids[0]));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn all_running_notices_an_engine_that_died() {
+    let dir = temp_dir("dead-engine");
+    let (alive, alive_args) = fake_sidecar(&dir, &dir.join("a.pid"));
+    let (dead, dead_args) = exiting_process();
+    let mut engines = LocalEngines::launch(
+        vec![
+            EngineCommand {
+                name: "stt",
+                binary: alive,
+                args: alive_args,
+                port: 41006,
+            },
+            EngineCommand {
+                name: "mt",
+                binary: dead,
+                args: dead_args,
+                port: 41007,
+            },
+        ],
+        WaitPolicy::default(),
+        &NEVER,
+        &mut |_, _, _| Ok(()),
+    )
+    .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while engines.all_running() {
+        assert!(
+            Instant::now() < deadline,
+            "martwy silnik uznany za działający"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+    engines.stop();
     let _ = std::fs::remove_dir_all(&dir);
 }
 
