@@ -484,12 +484,17 @@ pub fn ensure_engine(
 /// rozpakowane binarki zwykle przez ułamek sekundy.
 fn rename_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     const ATTEMPTS: u32 = 100;
+    const ACCESS_DENIED: i32 = 5;
+    const SHARING_VIOLATION: i32 = 32;
     let mut attempt = 1;
     loop {
         match fs::rename(from, to) {
             Err(error)
                 if cfg!(windows)
-                    && error.kind() == std::io::ErrorKind::PermissionDenied
+                    && matches!(
+                        error.raw_os_error(),
+                        Some(ACCESS_DENIED | SHARING_VIOLATION)
+                    )
                     && attempt < ATTEMPTS =>
             {
                 attempt += 1;
@@ -1356,20 +1361,31 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn engine_install_waits_for_a_scanner_holding_a_fresh_file() {
-        let root = temp_dir();
-        let (from, to) = (root.join("engine.partial"), root.join("engine"));
-        fs::create_dir_all(&from).unwrap();
-        fs::write(from.join("server.exe"), b"x").unwrap();
-        let held = fs::File::open(from.join("server.exe")).unwrap();
-        assert!(fs::rename(&from, &to).is_err(), "warunek testu");
-        let scanner = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(300));
-            drop(held);
-        });
-        rename_dir(&from, &to).unwrap();
-        scanner.join().unwrap();
-        assert!(to.join("server.exe").is_file());
-        let _ = fs::remove_dir_all(root);
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        const SHARE_READ_WRITE: u32 = 3;
+        // Otwarty plik daje kod 5 (brak dostępu), a otwarty katalog kod 32 (naruszenie udostępniania).
+        for held_path in ["server.exe", ""] {
+            let root = temp_dir();
+            let (from, to) = (root.join("engine.partial"), root.join("engine"));
+            fs::create_dir_all(&from).unwrap();
+            fs::write(from.join("server.exe"), b"x").unwrap();
+            let held = fs::OpenOptions::new()
+                .read(true)
+                .share_mode(SHARE_READ_WRITE)
+                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+                .open(from.join(held_path))
+                .unwrap();
+            assert!(fs::rename(&from, &to).is_err(), "warunek testu");
+            let scanner = std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(300));
+                drop(held);
+            });
+            rename_dir(&from, &to).unwrap();
+            scanner.join().unwrap();
+            assert!(to.join("server.exe").is_file());
+            let _ = fs::remove_dir_all(root);
+        }
     }
 
     #[test]
