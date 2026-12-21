@@ -29,6 +29,7 @@ Ograniczenia techniczne zmierzone na `master` (2026-12-21, worktree `feat/367-an
   - samo `AnimatePresence` — 5,7 kB raw / **2,5 kB gzip**,
   - `m + LazyMotion + domAnimation` — 35,9 kB gzip, `m + LazyMotion + domMax` — 53,4 kB gzip.
 - W realnym buildzie Vite 8 dodanie wyłącznie `<MotionConfig reduced-motion="user">` w `App.vue` podniosło Start JS z 229,4 kB do **229,8 kB gzip** (+0,4 kB), a `motion` zaimportowany w leniwym `BottomNav.vue` trafił wyłącznie do leniwego chunku.
+- Po pełnej implementacji (presety, `MotionConfig`, animacje w leniwych widokach) Start JS = **230,5 kB gzip** (+1,1 kB wobec 229,4 kB), nadal poniżej 250 kB z #367 i 275 kB z ADR-0094; `motion-v` nie wchodzi do Start JS.
 
 ## Decyzja
 
