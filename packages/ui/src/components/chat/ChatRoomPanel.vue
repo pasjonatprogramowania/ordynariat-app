@@ -38,8 +38,10 @@ import {
   QTab,
   QTabs,
 } from 'quasar'
+import { AnimatePresence, motion } from 'motion-v'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { isPreviewImage, type ChatFileDecryptor } from '../../composables/useChatFileDecryptor.js'
+import { fadeSlideDownVariants } from '../../motion.js'
 import {
   attachmentEntries,
   attachmentEntryKind,
@@ -1191,67 +1193,77 @@ const toggleSystemDetails = (id: string) => {
       </QTabs>
     </div>
 
-    <div v-if="showSearch" class="chat-search q-px-md q-py-sm" data-testid="chat-search">
-      <QInput
-        v-model="searchQuery"
-        outlined
-        autofocus
-        data-testid="chat-search-input"
-        :label="t('chat.search.placeholder', 'Szukaj w wiadomościach')"
-        :hint="t('chat.search.hint', 'Szukamy tylko w wiadomościach odszyfrowanych na tym urządzeniu.')"
-        @keyup.esc="showSearch = false"
+    <AnimatePresence>
+      <motion.div
+        v-if="showSearch"
+        class="chat-search q-px-md q-py-sm"
+        data-testid="chat-search"
+        :variants="fadeSlideDownVariants"
+        initial="hidden"
+        animate="visible"
+        exit="exit"
       >
-        <template #append>
-          <QBtn
-            flat
-            round
-            icon="mdi-close"
-            data-testid="chat-search-close"
-            :aria-label="t('chat.search.close', 'Zamknij wyszukiwanie')"
-            style="min-width: 44px; min-height: 44px"
-            @click="showSearch = false"
-          />
-        </template>
-      </QInput>
-      <QList
-        v-if="searchResults.length"
-        class="chat-search-results q-mt-sm"
-        style="max-height: 40vh; overflow-y: auto"
-      >
-        <QItem
-          v-for="m in searchResults"
-          :key="m.id"
-          clickable
-          :data-testid="`chat-search-result-${m.id}`"
-          style="min-height: 44px"
-          @click="openSearchResult(m.id)"
+        <QInput
+          v-model="searchQuery"
+          outlined
+          autofocus
+          data-testid="chat-search-input"
+          :label="t('chat.search.placeholder', 'Szukaj w wiadomościach')"
+          :hint="t('chat.search.hint', 'Szukamy tylko w wiadomościach odszyfrowanych na tym urządzeniu.')"
+          @keyup.esc="showSearch = false"
         >
-          <QItemSection>
-            <QItemLabel class="ellipsis-2-lines">{{ m.body }}</QItemLabel>
-            <QItemLabel caption>{{ m.authorName }} · {{ formatChatTime(m.created) }}</QItemLabel>
-          </QItemSection>
-        </QItem>
-      </QList>
-      <div
-        v-else-if="(searchQuery || '').trim().length >= 2"
-        class="text-caption chat-muted-text q-mt-sm"
-        data-testid="chat-search-empty"
-      >
-        {{ t('chat.search.empty', 'Brak wyników w pobranych wiadomościach.') }}
-      </div>
-      <QBtn
-        v-if="canLoadOlder"
-        flat
-        no-caps
-        icon="mdi-history"
-        class="q-mt-xs"
-        data-testid="chat-search-older"
-        :loading="loadingOlder"
-        :label="t('chat.search.older', 'Szukaj we wcześniejszych wiadomościach')"
-        style="min-height: 44px"
-        @click="emit('loadOlder')"
-      />
-    </div>
+          <template #append>
+            <QBtn
+              flat
+              round
+              icon="mdi-close"
+              data-testid="chat-search-close"
+              :aria-label="t('chat.search.close', 'Zamknij wyszukiwanie')"
+              style="min-width: 44px; min-height: 44px"
+              @click="showSearch = false"
+            />
+          </template>
+        </QInput>
+        <QList
+          v-if="searchResults.length"
+          class="chat-search-results q-mt-sm"
+          style="max-height: 40vh; overflow-y: auto"
+        >
+          <QItem
+            v-for="m in searchResults"
+            :key="m.id"
+            clickable
+            :data-testid="`chat-search-result-${m.id}`"
+            style="min-height: 44px"
+            @click="openSearchResult(m.id)"
+          >
+            <QItemSection>
+              <QItemLabel class="ellipsis-2-lines">{{ m.body }}</QItemLabel>
+              <QItemLabel caption>{{ m.authorName }} · {{ formatChatTime(m.created) }}</QItemLabel>
+            </QItemSection>
+          </QItem>
+        </QList>
+        <div
+          v-else-if="(searchQuery || '').trim().length >= 2"
+          class="text-caption chat-muted-text q-mt-sm"
+          data-testid="chat-search-empty"
+        >
+          {{ t('chat.search.empty', 'Brak wyników w pobranych wiadomościach.') }}
+        </div>
+        <QBtn
+          v-if="canLoadOlder"
+          flat
+          no-caps
+          icon="mdi-history"
+          class="q-mt-xs"
+          data-testid="chat-search-older"
+          :loading="loadingOlder"
+          :label="t('chat.search.older', 'Szukaj we wcześniejszych wiadomościach')"
+          style="min-height: 44px"
+          @click="emit('loadOlder')"
+        />
+      </motion.div>
+    </AnimatePresence>
 
     <ChatPinBanner
       v-if="tab === 'messages' && activePins.length"
@@ -1669,10 +1681,13 @@ const toggleSystemDetails = (id: string) => {
         </template>
       </QBanner>
 
-      <div
+      <motion.div
         v-if="mentionQuery !== null && mentionCandidates.length"
         class="chat-mention-menu"
         data-testid="chat-mention-menu"
+        :variants="fadeSlideDownVariants"
+        initial="hidden"
+        animate="visible"
       >
         <button
           v-for="cand in mentionCandidates"
@@ -1694,7 +1709,7 @@ const toggleSystemDetails = (id: string) => {
           </span>
           <span class="text-caption chat-muted-text" style="flex-shrink: 0">{{ cand.roleLabel }}</span>
         </button>
-      </div>
+      </motion.div>
 
       <div v-if="replyTarget" class="chat-reply-bar" data-testid="chat-reply-bar">
         <div class="col" style="min-width: 0">

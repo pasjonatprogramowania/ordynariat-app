@@ -1,5 +1,7 @@
 <script setup lang="ts">
 /** Aktualności pielgrzymki - opublikowane ogłoszenia organizatorów z API. */
+import { motion } from 'motion-v'
+import { listItemVariants, listVariants, motionPress } from '@ordynariat/ui/motion'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
@@ -161,114 +163,119 @@ watch(pilgrimageId, () => void fetchNews(), { immediate: true })
       :title="t('news.empty')"
     />
 
-    <div v-else class="news-list">
-      <q-card
+    <motion.div v-else class="news-list" :variants="listVariants" initial="hidden" animate="visible">
+      <motion.div
         v-for="item in items"
         :key="item.id"
-        flat
-        bordered
-        class="q-pa-md q-mb-md"
-        :class="{ 'news-card--highlight': item.id === highlightId }"
-        :data-news-id="item.id"
+        :variants="listItemVariants"
+        :while-press="motionPress"
       >
-        <div class="row items-baseline justify-between q-gutter-x-sm">
-          <h2 class="text-subtitle1 text-weight-bold q-my-none">{{ item.title }}</h2>
-          <span v-if="dateLabel(item)" class="text-caption text-grey-7">
-            {{ t('news.publishedAt') }}: {{ dateLabel(item) }}
-          </span>
-        </div>
-
-        <p v-if="item.excerpt" class="text-body2 q-mt-sm news-text">{{ item.excerpt }}</p>
-        <p class="text-body2 q-mt-sm news-text ellipsis-3">{{ item.body }}</p>
-
-        <button
-          v-if="imageSrc(item)"
-          type="button"
-          class="news-image-button q-mt-md"
-          :aria-label="`Powiększ zdjęcie: ${item.title}`"
-          @click="openImage(imageSrc(item))"
+        <q-card
+          flat
+          bordered
+          class="q-pa-md q-mb-md"
+          :class="{ 'news-card--highlight': item.id === highlightId }"
+          :data-news-id="item.id"
         >
-          <q-img
-            :src="imageSrc(item)"
-            :alt="item.title"
-            height="240px"
-            fit="cover"
-            loading="lazy"
-            decoding="async"
-            class="news-image"
-          />
-        </button>
+          <div class="row items-baseline justify-between q-gutter-x-sm">
+            <h2 class="text-subtitle1 text-weight-bold q-my-none">{{ item.title }}</h2>
+            <span v-if="dateLabel(item)" class="text-caption text-grey-7">
+              {{ t('news.publishedAt') }}: {{ dateLabel(item) }}
+            </span>
+          </div>
 
-        <div v-if="visibleAuthorName(item)" class="row items-center q-gutter-x-sm q-mt-md text-body2">
-          <q-icon name="mdi-account-outline" size="20px" />
-          <span>
-            {{ t('news.author') }}:
-            <strong>{{ visibleAuthorName(item) }}</strong>
-            <template v-if="item.authorRole && visibleAuthorName(item) !== item.authorRole">
-              — {{ item.authorRole }}
-            </template>
-          </span>
-          <a
-            v-if="item.authorPhone"
-            class="news-contact text-accent"
-            :href="`tel:${item.authorPhone.replace(/\s/g, '')}`"
+          <p v-if="item.excerpt" class="text-body2 q-mt-sm news-text">{{ item.excerpt }}</p>
+          <p class="text-body2 q-mt-sm news-text ellipsis-3">{{ item.body }}</p>
+
+          <button
+            v-if="imageSrc(item)"
+            type="button"
+            class="news-image-button q-mt-md"
+            :aria-label="`Powiększ zdjęcie: ${item.title}`"
+            @click="openImage(imageSrc(item))"
           >
-            {{ item.authorPhone }}
-          </a>
-        </div>
+            <q-img
+              :src="imageSrc(item)"
+              :alt="item.title"
+              height="240px"
+              fit="cover"
+              loading="lazy"
+              decoding="async"
+              class="news-image"
+            />
+          </button>
 
-        <a
-          v-if="item.linkUrl"
-          class="news-resource q-mt-md"
-          :href="item.linkUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <q-icon name="mdi-link-variant" size="20px" />
-          <span class="ellipsis">{{ item.linkTitle || t('news.link') }}</span>
-          <q-icon name="mdi-open-in-new" size="18px" />
-        </a>
+          <div v-if="visibleAuthorName(item)" class="row items-center q-gutter-x-sm q-mt-md text-body2">
+            <q-icon name="mdi-account-outline" size="20px" />
+            <span>
+              {{ t('news.author') }}:
+              <strong>{{ visibleAuthorName(item) }}</strong>
+              <template v-if="item.authorRole && visibleAuthorName(item) !== item.authorRole">
+                — {{ item.authorRole }}
+              </template>
+            </span>
+            <a
+              v-if="item.authorPhone"
+              class="news-contact text-accent"
+              :href="`tel:${item.authorPhone.replace(/\s/g, '')}`"
+            >
+              {{ item.authorPhone }}
+            </a>
+          </div>
 
-        <template v-if="fileHref(item)">
-          <q-btn
-            v-if="cordova"
-            flat
-            no-caps
-            color="primary"
-            icon="mdi-download"
-            class="news-resource q-mt-sm q-px-none"
-            data-testid="news-download-file"
-            :label="t('news.file')"
-            :loading="busyNewsId === item.id"
-            @click="downloadAttachment(item)"
-          />
           <a
-            v-else
-            class="news-resource q-mt-sm"
-            :href="fileHref(item)"
+            v-if="item.linkUrl"
+            class="news-resource q-mt-md"
+            :href="item.linkUrl"
             target="_blank"
             rel="noopener noreferrer"
-            download
           >
-            <q-icon name="mdi-download" size="20px" />
-            <span>{{ t('news.file') }}</span>
+            <q-icon name="mdi-link-variant" size="20px" />
+            <span class="ellipsis">{{ item.linkTitle || t('news.link') }}</span>
+            <q-icon name="mdi-open-in-new" size="18px" />
           </a>
-        </template>
 
-        <div class="row justify-end">
-          <q-btn
-            flat
-            round
-            color="primary"
-            icon="mdi-eye-outline"
-            style="min-width: 44px; min-height: 44px"
-            data-testid="news-open-detail"
-            :aria-label="t('news.openDetail', 'Zobacz w całości')"
-            @click="openDetail(item)"
-          />
-        </div>
-      </q-card>
-    </div>
+          <template v-if="fileHref(item)">
+            <q-btn
+              v-if="cordova"
+              flat
+              no-caps
+              color="primary"
+              icon="mdi-download"
+              class="news-resource q-mt-sm q-px-none"
+              data-testid="news-download-file"
+              :label="t('news.file')"
+              :loading="busyNewsId === item.id"
+              @click="downloadAttachment(item)"
+            />
+            <a
+              v-else
+              class="news-resource q-mt-sm"
+              :href="fileHref(item)"
+              target="_blank"
+              rel="noopener noreferrer"
+              download
+            >
+              <q-icon name="mdi-download" size="20px" />
+              <span>{{ t('news.file') }}</span>
+            </a>
+          </template>
+
+          <div class="row justify-end">
+            <q-btn
+              flat
+              round
+              color="primary"
+              icon="mdi-eye-outline"
+              style="min-width: 44px; min-height: 44px"
+              data-testid="news-open-detail"
+              :aria-label="t('news.openDetail', 'Zobacz w całości')"
+              @click="openDetail(item)"
+            />
+          </div>
+        </q-card>
+      </motion.div>
+    </motion.div>
 
     <q-dialog v-model="lightboxOpen">
       <q-card class="news-lightbox">

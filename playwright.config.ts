@@ -32,6 +32,8 @@ export default defineConfig({
     baseURL: process.env.E2E_BASE_URL ?? (devServer ? 'http://127.0.0.1:5173' : 'http://localhost:8080'),
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
+    // #367: E2E sprawdza interfejs bez ruchu - elementy nie uciekają spod kliknięcia.
+    reducedMotion: 'reduce',
   },
   webServer: devServer
     ? {

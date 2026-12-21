@@ -40,6 +40,7 @@
     "./utils/chat": "./src/utils/chat.ts",
     "./utils/prayerSections": "./src/utils/prayerSections.ts",
     "./utils/image": "./src/utils/image.ts",
+    "./motion": "./src/motion.ts",
     "./quasar-brand": "./src/quasar-brand.ts",
     "./quasar-variables.sass": "./src/quasar-variables.sass",
     "./styles/quasar-surfaces.css": "./src/styles/quasar-surfaces.css",
@@ -53,6 +54,7 @@
     "@zxing/library": "0.21.3",
     "chord-symbol": "^4.0.0",
     "dompurify": "^3.2.0",
+    "motion-v": "^2.15.0",
     "qrcode-generator": "^2.0.4"
   },
   "peerDependencies": {

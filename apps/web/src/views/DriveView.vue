@@ -4,6 +4,8 @@
  * Widoczność wyznacza API (reguły `drive_links`); widok renderuje to, co dostał,
  * i nie otwiera adresów innych niż http(s).
  */
+import { motion } from 'motion-v'
+import { listItemVariants, listVariants, motionHover, motionPress } from '@ordynariat/ui/motion'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -101,8 +103,23 @@ watch([pilgrimageId, () => session.isAuthenticated], () => void fetchLinks(), { 
         <EmptyState icon="mdi-folder-open-outline" :title="t('driveLinks.empty')" />
       </div>
 
-      <ul v-else class="drive-list" data-testid="drive-list">
-        <li v-for="item in openableLinks" :key="item.id" class="drive-card" data-testid="drive-card">
+      <motion.ul
+        v-else
+        class="drive-list"
+        data-testid="drive-list"
+        :variants="listVariants"
+        initial="hidden"
+        animate="visible"
+      >
+        <motion.li
+          v-for="item in openableLinks"
+          :key="item.id"
+          class="drive-card"
+          data-testid="drive-card"
+          :variants="listItemVariants"
+          :while-press="motionPress"
+          :while-hover="motionHover"
+        >
           <div>
             <div class="text-subtitle1 text-weight-bold">{{ item.description }}</div>
             <div class="text-caption text-grey-7">{{ hostOf(item.url) }}</div>
@@ -136,8 +153,8 @@ watch([pilgrimageId, () => session.isAuthenticated], () => void fetchLinks(), { 
           <p v-if="!isOnline" class="text-caption text-grey-7" data-testid="drive-offline-hint">
             {{ t('driveLinks.offlineHint') }}
           </p>
-        </li>
-      </ul>
+        </motion.li>
+      </motion.ul>
     </template>
   </div>
 </template>

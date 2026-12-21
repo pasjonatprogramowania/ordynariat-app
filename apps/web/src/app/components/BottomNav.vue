@@ -4,6 +4,8 @@
  * Zakładki pochodzą z przypięć w Ustawieniach (issue #365), a nie z listy na sztywno.
  * QTab/QRouteTab (z TouchPan) nie jest potrzebny do pierwszego malowania.
  */
+import { motion } from 'motion-v'
+import { motionTransition } from '@ordynariat/ui/motion'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
@@ -51,6 +53,14 @@ const ariaLabel = (id: string, label: string): string =>
       style="min-height: 48px"
       :data-testid="`bottom-nav-${tab.id}`"
     >
+      <motion.span
+        v-if="tab.id === activeTab"
+        layout
+        layout-id="bottom-nav-active-indicator"
+        class="bottom-nav__indicator"
+        :transition="motionTransition"
+        aria-hidden="true"
+      />
       <q-badge
         v-if="tab.id === 'chat' && unread > 0"
         color="negative"
@@ -73,9 +83,20 @@ const ariaLabel = (id: string, label: string): string =>
  * Domyślny padding Quasara ucinał "Czat".
  */
 .bottom-nav :deep(.q-tab) {
+  position: relative;
   flex: 1 1 0;
   min-width: 64px;
   padding-inline: 2px;
+}
+/* Wskaźnik aktywnej zakładki przesuwa się między zakładkami przez layoutId (ADR-0113). */
+.bottom-nav__indicator {
+  position: absolute;
+  right: 16px;
+  bottom: 0;
+  left: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
 }
 .bottom-nav :deep(.q-tab__content) {
   min-width: 0;

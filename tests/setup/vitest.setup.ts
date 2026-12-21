@@ -13,7 +13,13 @@
  * Bez `globals: true` — testy importują API jawnie z `vitest`.
  */
 import { enableAutoUnmount } from '@vue/test-utils'
+import { MotionGlobalConfig } from 'motion-utils'
 import { afterEach, beforeEach } from 'vitest'
+
+// Motion (ADR-0113) w testach jednostkowych nie animuje: happy-dom nie odtwarza WAAPI
+// wiernie (anulowane animacje odrzucają AbortError albo kończą się TypeError w finiszu),
+// a testy sprawdzają stan końcowy, nie ruch. Wartości docelowe ustawiane są od razu.
+MotionGlobalConfig.skipAnimations = true
 
 /** Minimalny kształt wpisu bazy zwracany przez `indexedDB.databases()`. */
 interface DatabaseInfoLike {

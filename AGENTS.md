@@ -284,7 +284,7 @@ Zatrzymanie z pytaniem jest dobre; cicha improwizacja jest zła.
 6. Kategorie punktów: `parking`, `sklepy`, `restauracja`, `punkty`, `atrakcje`, `nocleg`, `sanktuarium`, `miasto`, `start`, `inne`.
 7. Dane scrapowane: źródło i data w `apps/api/seed/data/`; współrzędne tylko z linku/API; kontakty fikcyjne.
 8. Skeleton zamiast pustki (`ListSkeleton`/`QSkeleton`, `aria-hidden`); pusty stan po zakończeniu ładowania.
-9. Animacje: domyślne Quasara; `morph` tylko przy zmianie kształtu/rozmiaru, nie do dekoracji widoków.
+9. Animacje: domyślne Quasara; `morph` tylko przy zmianie kształtu/rozmiaru, nie do dekoracji widoków. Uzupełniająco `motion-v` wg ADR-0113 i decyzji z #367: presety 150–300 ms w `packages/ui/src/motion.ts`, globalny `MotionConfig reducedMotion="user"`, tylko `transform`/`opacity`, akcje naciśnięć/wskaźnika, stagger na pierwszym wejściu; bez nadpisywania animacji Quasara (`q-dialog`, `q-drawer`, `q-menu`, `q-notify`); `motion-v` tylko w leniwych chunkach (initial JS < 250 kB).
 10. Mobile audit przed „gotowe": 360×640 i 390×844, tryb ciemny, klawiatura w formularzach, brak poziomego scrolla.
 
 Praca z agentami: dziel na niezależne pliki, każdemu podaj zakres plików i dowód; bez abstrakcji „na przyszłość"; przed commitem `lint`, `typecheck`, `test`, `build`.

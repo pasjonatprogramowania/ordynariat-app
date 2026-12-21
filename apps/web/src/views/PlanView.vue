@@ -1,5 +1,7 @@
 <script setup lang="ts">
 /** Plan pielgrzymki - dni i wydarzenia z API (store `library`). */
+import { motion } from 'motion-v'
+import { listItemVariants, listVariants } from '@ordynariat/ui/motion'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { parseTimestamp } from '@ordynariat/shared'
@@ -99,40 +101,42 @@ const retry = async (): Promise<void> => {
         </q-banner>
       </template>
 
-      <section v-for="day in days" :key="day.id" class="q-mb-lg">
-        <h2 class="text-h6">{{ t('plan.day', { number: day.dayNumber }) }}</h2>
-        <p v-if="day.route" class="text-body2 text-grey-7 q-mb-sm">{{ day.route }}</p>
-        <q-list bordered separator role="none">
-          <q-item
-            v-for="event in library.eventsByDay.get(day.id) ?? []"
-            :key="event.id"
-            clickable
-            :to="{ name: 'plan-event', params: { slug: event.slug } }"
-          >
-            <q-item-section avatar>
-              <q-img
-                v-if="imageUrl(event)"
-                :src="imageUrl(event)"
-                :alt="event.title"
-                width="44px"
-                height="44px"
-                fit="cover"
-                class="rounded-borders"
-                loading="lazy"
-                data-testid="plan-event-image"
-              />
-              <q-icon v-else name="mdi-map-marker-outline" color="primary" />
-            </q-item-section>
-            <q-item-section>
-              <q-item-label>{{ timeOf(event.startsAt) }} - {{ event.title }}</q-item-label>
-              <q-item-label caption>{{ event.placeName }}</q-item-label>
-            </q-item-section>
-            <q-item-section side>
-              <q-icon name="mdi-chevron-right" color="grey-6" aria-hidden="true" />
-            </q-item-section>
-          </q-item>
-        </q-list>
-      </section>
+      <motion.div :variants="listVariants" initial="hidden" animate="visible">
+        <motion.section v-for="day in days" :key="day.id" class="q-mb-lg" :variants="listItemVariants">
+          <h2 class="text-h6">{{ t('plan.day', { number: day.dayNumber }) }}</h2>
+          <p v-if="day.route" class="text-body2 text-grey-7 q-mb-sm">{{ day.route }}</p>
+          <q-list bordered separator role="none">
+            <q-item
+              v-for="event in library.eventsByDay.get(day.id) ?? []"
+              :key="event.id"
+              clickable
+              :to="{ name: 'plan-event', params: { slug: event.slug } }"
+            >
+              <q-item-section avatar>
+                <q-img
+                  v-if="imageUrl(event)"
+                  :src="imageUrl(event)"
+                  :alt="event.title"
+                  width="44px"
+                  height="44px"
+                  fit="cover"
+                  class="rounded-borders"
+                  loading="lazy"
+                  data-testid="plan-event-image"
+                />
+                <q-icon v-else name="mdi-map-marker-outline" color="primary" />
+              </q-item-section>
+              <q-item-section>
+                <q-item-label>{{ timeOf(event.startsAt) }} - {{ event.title }}</q-item-label>
+                <q-item-label caption>{{ event.placeName }}</q-item-label>
+              </q-item-section>
+              <q-item-section side>
+                <q-icon name="mdi-chevron-right" color="grey-6" aria-hidden="true" />
+              </q-item-section>
+            </q-item>
+          </q-list>
+        </motion.section>
+      </motion.div>
 
       <CalendarFeedCard v-if="pilgrimage.active" :pilgrimage-id="pilgrimage.active.id" />
     </template>

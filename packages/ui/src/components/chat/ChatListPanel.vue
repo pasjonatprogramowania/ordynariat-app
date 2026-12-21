@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { ChatRoom, ChatRoomColor, ChatRoomPref } from '@ordynariat/shared'
+import { AnimatePresence, motion } from 'motion-v'
 import { QBanner, QBtn, QIcon, QInput, QSpinner } from 'quasar'
 import { computed, ref } from 'vue'
+import { fadeSlideDownVariants } from '../../motion.js'
 import { formatChatTime, getDirectPeerId, getRoomDisplayName, roomInitials } from '../../utils/chat.js'
 import UserAvatar from '../UserAvatar.vue'
 import ChatRoomPrefsDialog from './ChatRoomPrefsDialog.vue'
@@ -222,22 +224,32 @@ const isOnline = computed(() => props.realtimeConnected && !props.offline)
               {{ totalMentions }}
             </span>
           </QBtn>
-          <div v-if="filterMenuOpen" class="chat-filter-menu" role="menu">
-            <button
-              v-for="opt in filterOptions"
-              :key="opt.value"
-              type="button"
-              role="menuitem"
-              class="chat-filter-menu-item"
-              :class="{ 'chat-filter-menu-item--active': filter === opt.value }"
-              :data-testid="`chat-filter-${opt.key}`"
-              @click="selectFilter(opt.value)"
+          <AnimatePresence>
+            <motion.div
+              v-if="filterMenuOpen"
+              class="chat-filter-menu"
+              role="menu"
+              :variants="fadeSlideDownVariants"
+              initial="hidden"
+              animate="visible"
+              exit="exit"
             >
-              <QIcon :name="opt.icon" size="18px" />
-              <span class="ellipsis">{{ opt.label }}</span>
-              <QIcon v-if="filter === opt.value" name="mdi-check" size="16px" class="q-ml-auto" />
-            </button>
-          </div>
+              <button
+                v-for="opt in filterOptions"
+                :key="opt.value"
+                type="button"
+                role="menuitem"
+                class="chat-filter-menu-item"
+                :class="{ 'chat-filter-menu-item--active': filter === opt.value }"
+                :data-testid="`chat-filter-${opt.key}`"
+                @click="selectFilter(opt.value)"
+              >
+                <QIcon :name="opt.icon" size="18px" />
+                <span class="ellipsis">{{ opt.label }}</span>
+                <QIcon v-if="filter === opt.value" name="mdi-check" size="16px" class="q-ml-auto" />
+              </button>
+            </motion.div>
+          </AnimatePresence>
         </div>
       </div>
 
