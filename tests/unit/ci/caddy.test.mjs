@@ -58,6 +58,15 @@ test('kolejność bloków: /api, potem /admin, na końcu ogólny handle', () => 
   assert.ok(admin < ogolny, 'blok /admin/* ma być przed ogólnym handle')
 })
 
+test('ingest mszy: pełny dupleks HTTP/1.1, bez logu dostępu i tylko PUT źródła (ADR-0115)', () => {
+  // Bez pełnego dupleksu Caddy nie odda nadawcy odpowiedzi 200/401 w trakcie PUT.
+  assert.match(tresc, /servers \{\s*enable_full_duplex\s*\}/)
+  const ingest = tresc.slice(tresc.indexOf('{$INGEST_ADDRESS'))
+  assert.match(ingest, /method PUT\s+path \/live\/msza\.mp3/)
+  assert.match(ingest, /respond 404/)
+  assert.ok(!/^\s*log\b/m.test(ingest), 'log dostępu zapisałby nagłówek Authorization')
+})
+
 test('brak przypięcia latest w obrazach i zależnościach', () => {
   assert.ok(!tresc.includes('latest'), 'Caddyfile nie może odwoływać się do latest')
 })

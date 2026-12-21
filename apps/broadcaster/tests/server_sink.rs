@@ -4,18 +4,28 @@
 
 use broadcaster::server_sink::{
     MemorySecretStore, SecretError, SecretStore, SecretString, ServerSink, ServerSinkConfig,
-    ServerState, map_sink_error,
+    ServerState, Sleeper, map_sink_error,
 };
 use broadcaster::sink::{Sink, SinkError, StreamMode, base64};
 use broadcaster::tunnel::Mp3Encoder;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
 const TOKEN: &str = "sekret-tajny-token-xyz";
+
+/// Atrapa usypiacza: zapisuje opóźnienia zamiast czekać.
+#[derive(Clone, Default)]
+struct RecordingSleeper(Arc<Mutex<Vec<Duration>>>);
+
+impl Sleeper for RecordingSleeper {
+    fn sleep(&mut self, duration: Duration) {
+        self.0.lock().unwrap().push(duration);
+    }
+}
 
 /// Atrapa enkodera: stałe bajty niezależne od PCM.
 struct FixedEncoder(&'static [u8]);
@@ -109,7 +119,48 @@ fn happy_path_streams_encoded_bytes_and_becomes_live() {
     );
     assert!(headers.contains(&auth), "{headers:?}");
     assert!(headers.contains(&"Ice-Genre: voice".to_owned()));
+    assert!(
+        headers
+            .iter()
+            .all(|header| !header.to_ascii_lowercase().starts_with("expect:")),
+        "nadawca nie wysyła Expect: 100-continue: {headers:?}"
+    );
+    assert!(
+        headers
+            .iter()
+            .all(|header| !header.to_ascii_lowercase().contains("transfer-encoding")),
+        "ramowanie to Content-Length, nie chunked: {headers:?}"
+    );
+    assert!(headers.contains(&format!(
+        "Content-Length: {}",
+        broadcaster::sink::STREAM_CONTENT_LENGTH
+    )));
     assert_eq!(body, FRAME);
+}
+
+#[test]
+fn network_failures_retry_with_exponential_backoff() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    drop(listener); // nikt nie nasłuchuje - każde połączenie się nie udaje
+    let sleeper = RecordingSleeper::default();
+    let mut sink = ServerSink::new(
+        config(&addr, 5),
+        SecretString::new(TOKEN),
+        FixedEncoder(b"x"),
+    )
+    .with_sleeper(sleeper.clone());
+    assert!(matches!(sink.send(&[0.1]), Err(SinkError::Io(_))));
+    let delays: Vec<u64> = sleeper
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|delay| delay.as_secs())
+        .collect();
+    assert_eq!(delays, vec![1, 2, 4, 8, 16]);
+    assert_eq!(sink.reconnect_count(), 5);
+    assert!(matches!(sink.state(), ServerState::Error(_)));
 }
 
 #[test]
@@ -150,6 +201,53 @@ fn rejected_403_maps_to_mount_busy_without_retry() {
     assert_eq!(sink.reconnect_count(), 0);
     wait_accepted(&accepted, 1);
     assert_eq!(accepted.load(Ordering::Acquire), 1);
+}
+
+/// Po zerwaniu sieci Icecast trzyma stare źródło do `source-timeout` (10 s) i odpowiada
+/// 403 „zajęte”. Dla trwającej transmisji to stan przejściowy, nie odmowa.
+#[test]
+fn mount_busy_after_drop_is_retried_until_old_source_expires() {
+    let seen = AtomicUsize::new(0);
+    let (addr, _) = fake_server(move |mut stream| {
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        read_headers(&mut reader);
+        match seen.fetch_add(1, Ordering::AcqRel) {
+            0 => {
+                // Pierwsze połączenie: przyjęte i od razu zerwane.
+                stream.write_all(b"HTTP/1.1 200 OK\r\n\r\n").unwrap();
+            }
+            1 | 2 => {
+                stream.write_all(b"HTTP/1.1 403 Forbidden\r\n\r\n").unwrap();
+            }
+            _ => {
+                stream.write_all(b"HTTP/1.1 200 OK\r\n\r\n").unwrap();
+                let _ = std::io::copy(&mut reader, &mut std::io::sink());
+            }
+        }
+    });
+    let sleeper = RecordingSleeper::default();
+    let mut sink = ServerSink::new(
+        config(&addr, 8),
+        SecretString::new(TOKEN),
+        FixedEncoder(b"x"),
+    )
+    .with_sleeper(sleeper.clone());
+    // Zerwanie widać dopiero przy którymś zapisie do zamkniętego gniazda.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while sink.reconnect_count() < 3 {
+        assert!(
+            Instant::now() < deadline,
+            "brak ponowień: {:?}",
+            sink.state()
+        );
+        assert_eq!(sink.send(&[0.1]), Ok(()));
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(sink.state(), &ServerState::Live);
+    assert_eq!(
+        sleeper.0.lock().unwrap().as_slice(),
+        [1, 2, 4].map(Duration::from_secs)
+    );
 }
 
 #[test]

@@ -17,6 +17,7 @@ use broadcaster::server_sink::{
     DEFAULT_KEYRING_SERVICE, MemorySecretStore, OsSecretStore, SecretStore, SecretString,
 };
 use broadcaster::session::BroadcastGuard;
+use broadcaster::sink::{IcecastAddress, SinkError};
 use broadcaster::tunnel::TunnelServer;
 use broadcaster::voice::{Level, VoiceStats};
 use qrcode::QrCode;
@@ -112,6 +113,9 @@ pub struct Settings {
     /// Adres aplikacji pielgrzyma (`https://…`) dla linku parowania (ADR-0114).
     #[serde(default)]
     pub app_url: Option<String>,
+    /// Adres serwera nadawczego ingest (`https://…`) dla trybu Serwer (ADR-0115).
+    #[serde(default)]
+    pub server_url: Option<String>,
 }
 
 impl Default for Settings {
@@ -123,6 +127,7 @@ impl Default for Settings {
             selected_device_id: None,
             online_provider: OnlineProvider::Soniox,
             app_url: None,
+            server_url: None,
         }
     }
 }
@@ -153,6 +158,26 @@ impl SettingsStore {
         text.push('\n');
         fs::write(&self.path, text)
     }
+}
+
+/// Sprawdza adres serwera nadawczego ingest (ADR-0115): `https://…`, wyjątkowo
+/// `http://localhost`/`127.0.0.1` do testów. Zwraca przyciętą wartość bez końcowego `/`.
+pub fn validate_server_url(value: &str) -> Result<String, String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Err("Podaj adres serwera nadawczego (https://…).".to_string());
+    }
+    let address = IcecastAddress::parse(trimmed).map_err(|error| match error {
+        SinkError::Io(message) => message,
+        other => other.to_string(),
+    })?;
+    if !address.tls && !address.is_local() {
+        return Err(
+            "Adres serwera nadawczego musi zaczynać się od https:// (http:// tylko dla localhost)."
+                .to_string(),
+        );
+    }
+    Ok(trimmed.trim_end_matches('/').to_string())
 }
 
 /// Stan transmisji widoczny w UI.
@@ -1158,9 +1183,16 @@ fn load_settings(app: tauri::AppHandle) -> Result<Settings, String> {
 fn save_settings(
     app: tauri::AppHandle,
     controller: tauri::State<BroadcastController>,
-    settings: Settings,
+    mut settings: Settings,
 ) -> Result<(), String> {
     let store = SettingsStore::new(settings_path(&app)?);
+    let server_url = settings
+        .server_url
+        .clone()
+        .filter(|url| !url.trim().is_empty());
+    if let Some(url) = server_url {
+        settings.server_url = Some(validate_server_url(&url)?);
+    }
     if controller.is_live() {
         let current = store.load();
         if settings.audio_source != current.audio_source
@@ -1239,10 +1271,29 @@ fn get_preview(controller: tauri::State<BroadcastController>) -> BroadcastPrevie
 
 #[tauri::command]
 fn start_broadcast(
+    app: tauri::AppHandle,
     controller: tauri::State<BroadcastController>,
     mode: Distribution,
     cloudflared_bin: Option<String>,
 ) -> Result<BroadcastStatus, String> {
+    if mode == Distribution::Server {
+        let settings = SettingsStore::new(settings_path(&app)?).load();
+        match settings
+            .server_url
+            .as_deref()
+            .filter(|url| !url.trim().is_empty())
+        {
+            Some(url) => {
+                validate_server_url(url)?;
+            }
+            None => {
+                return Err(
+                    "Podaj adres serwera nadawczego (https://…) przed startem trybu Serwer."
+                        .to_string(),
+                );
+            }
+        }
+    }
     controller.start(mode, cloudflared_bin.as_deref().map(Path::new))
 }
 
@@ -1696,6 +1747,7 @@ mod tests {
         let store = temp_store("app-url");
         let settings = Settings {
             app_url: Some("https://app.example.org".to_string()),
+            server_url: Some("https://ingest.example.org".to_string()),
             ..Settings::default()
         };
         store.save(&settings).unwrap();
@@ -1709,7 +1761,21 @@ mod tests {
         let legacy = store.load();
         assert_eq!(legacy.audio_source, AudioSource::Usb);
         assert_eq!(legacy.app_url, None);
+        assert_eq!(legacy.server_url, None);
         cleanup(&store);
+    }
+
+    #[test]
+    fn server_url_validation_requires_https_except_localhost() {
+        assert_eq!(
+            validate_server_url(" https://ingest.example.org/ ").unwrap(),
+            "https://ingest.example.org"
+        );
+        assert!(validate_server_url("http://localhost:8000").is_ok());
+        assert!(validate_server_url("http://127.0.0.1:8000").is_ok());
+        assert!(validate_server_url("http://example.org").is_err());
+        assert!(validate_server_url("ftp://example.org").is_err());
+        assert!(validate_server_url("").is_err());
     }
 
     fn sample_utterance() -> broadcaster::pipeline::Utterance {

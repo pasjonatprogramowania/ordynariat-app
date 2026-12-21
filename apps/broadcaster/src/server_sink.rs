@@ -220,10 +220,32 @@ pub fn map_sink_error(err: &SinkError) -> ServerState {
     }
 }
 
+/// Usypiacz między próbami połączenia (wstrzykiwany w testach).
+pub trait Sleeper: Send {
+    /// Czeka podany czas.
+    fn sleep(&mut self, duration: Duration);
+}
+
+/// Usypiacz systemowy.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct ThreadSleeper;
+
+impl Sleeper for ThreadSleeper {
+    fn sleep(&mut self, duration: Duration) {
+        std::thread::sleep(duration);
+    }
+}
+
+/// Opóźnienie przed kolejną próbą: 1 s, 2 s, 4 s, 8 s, 16 s, 30 s, 30 s…
+pub fn backoff_delay(attempt: u32) -> Duration {
+    let seconds = 1u64.checked_shl(attempt.min(6)).unwrap_or(30).min(30);
+    Duration::from_secs(seconds)
+}
+
 /// Parametry wyjścia [`ServerSink`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerSinkConfig {
-    /// `host:port` serwera Icecasta.
+    /// Adres serwera Icecasta: `https://host` (TLS) albo `host:port` tylko lokalnie (ADR-0115).
     pub addr: String,
     /// Ścieżka punktu montowania, np. `/live/msza.mp3`.
     pub path: String,
@@ -244,7 +266,10 @@ pub struct ServerSink<E: Mp3Encoder> {
     encoder: E,
     client: Option<IcecastClient>,
     state: ServerState,
+    /// Transmisja już raz ruszyła: 403/5xx to wtedy stan przejściowy, nie odmowa.
+    was_live: bool,
     reconnect_count: usize,
+    sleeper: Box<dyn Sleeper>,
 }
 
 impl<E: Mp3Encoder> fmt::Debug for ServerSink<E> {
@@ -267,8 +292,16 @@ impl<E: Mp3Encoder> ServerSink<E> {
             encoder,
             client: None,
             state: ServerState::Stopped,
+            was_live: false,
             reconnect_count: 0,
+            sleeper: Box::new(ThreadSleeper),
         }
+    }
+
+    /// Podmienia usypiacz między próbami połączenia (testy bez prawdziwego czekania).
+    pub fn with_sleeper(mut self, sleeper: impl Sleeper + 'static) -> Self {
+        self.sleeper = Box::new(sleeper);
+        self
     }
 
     /// Bieżący stan wyjścia.
@@ -284,6 +317,7 @@ impl<E: Mp3Encoder> ServerSink<E> {
     /// Rozłącza strumień (kolejne `send` połączy się od nowa).
     pub fn disconnect(&mut self) {
         self.client = None;
+        self.was_live = false;
         self.state = ServerState::Stopped;
     }
 
@@ -300,6 +334,7 @@ impl<E: Mp3Encoder> ServerSink<E> {
         match IcecastClient::connect(&target, self.config.timeout) {
             Ok(client) => {
                 self.client = Some(client);
+                self.was_live = true;
                 self.state = ServerState::Live;
                 Ok(())
             }
@@ -317,57 +352,74 @@ impl<E: Mp3Encoder> ServerSink<E> {
             None => Some(SinkError::Io("brak połączenia z serwerem".into())),
         }
     }
+
+    /// Odczekuje backoff (1 s, 2 s, 4 s… maks. 30 s) przed kolejną próbą.
+    fn retry_later(&mut self, retries: &mut usize) {
+        self.state = ServerState::Reconnecting;
+        self.reconnect_count += 1;
+        self.sleeper.sleep(backoff_delay(*retries as u32));
+        *retries += 1;
+    }
 }
 
 impl<E: Mp3Encoder> Sink for ServerSink<E> {
     fn send(&mut self, pcm: &[f32]) -> Result<(), SinkError> {
         let bytes = self.encoder.encode(pcm)?;
-        if self.client.is_none() {
-            // Odrzucenie (401/403) kończy się od razu — bez ponawiania.
-            self.connect_once()?;
-        }
-        let Some(mut last_error) = self.write_encoded(&bytes) else {
-            return Ok(());
-        };
-        if matches!(last_error, SinkError::Rejected(_)) {
-            self.state = map_sink_error(&last_error);
-            return Err(last_error);
-        }
-        self.client = None;
-        for _ in 0..self.config.max_reconnects {
-            self.state = ServerState::Reconnecting;
-            self.reconnect_count += 1;
-            match self.connect_once() {
-                Err(error @ SinkError::Rejected(_)) => return Err(error),
-                Err(error) => {
-                    last_error = error;
-                    continue;
+        let mut retries = 0usize;
+        loop {
+            if self.client.is_none() {
+                // Zły token (401) kończy się od razu, tak samo każda odmowa przy pierwszym
+                // połączeniu. Po zerwaniu trwającej transmisji Icecast trzyma stare źródło
+                // jeszcze ok. 10 s (403), a proxy może oddać 502 — wtedy ponawiamy.
+                match self.connect_once() {
+                    Ok(()) => {}
+                    Err(error @ SinkError::Rejected(code)) if code == 401 || !self.was_live => {
+                        self.state = map_sink_error(&error);
+                        return Err(error);
+                    }
+                    Err(error) => {
+                        if retries >= self.config.max_reconnects {
+                            self.state = map_sink_error(&error);
+                            return Err(error);
+                        }
+                        self.retry_later(&mut retries);
+                        continue;
+                    }
                 }
-                Ok(()) => {}
             }
             match self.write_encoded(&bytes) {
                 None => {
                     self.state = ServerState::Live;
                     return Ok(());
                 }
+                Some(error @ SinkError::Rejected(_)) => {
+                    self.state = map_sink_error(&error);
+                    return Err(error);
+                }
                 Some(error) => {
-                    last_error = error;
-                    if matches!(last_error, SinkError::Rejected(_)) {
-                        self.state = map_sink_error(&last_error);
-                        return Err(last_error);
-                    }
                     self.client = None;
+                    if retries >= self.config.max_reconnects {
+                        self.state = map_sink_error(&error);
+                        return Err(error);
+                    }
+                    self.retry_later(&mut retries);
                 }
             }
         }
-        self.state = map_sink_error(&last_error);
-        Err(last_error)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backoff_doubles_and_caps_at_30_seconds() {
+        let delays: Vec<u64> = (0..8)
+            .map(|attempt| backoff_delay(attempt).as_secs())
+            .collect();
+        assert_eq!(delays, vec![1, 2, 4, 8, 16, 30, 30, 30]);
+    }
 
     #[test]
     fn map_sink_error_covers_auth_mount_and_generic_codes() {
