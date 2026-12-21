@@ -166,6 +166,103 @@ impl Preprocessor for RmsNormalizer {
     }
 }
 
+/// Kompresor dynamiki (wariant `compressor` macierzy benchmarku, issue #602).
+///
+/// Tłumi głośne ramki powyżej progu z zadanym stosunkiem, z osobnym atakiem
+/// i zwolnieniem obwiedni. Make-up gain podnosi ciche fragmenty, ale nigdy ponad
+/// próg mowy VAD: inaczej VAD przed STT widzi wzmocniony szum jako mowę.
+#[derive(Debug, Clone)]
+pub struct DynamicCompressor {
+    /// Próg kompresji (RMS).
+    pub threshold: f32,
+    /// Stosunek kompresji (>= 1.0).
+    pub ratio: f32,
+    /// Stała czasowa ataku (s).
+    pub attack_s: f32,
+    /// Stała czasowa zwolnienia (s).
+    pub release_s: f32,
+    /// Wzmocnienie wyrównujące po kompresji.
+    pub makeup_gain: f32,
+    /// Minimalny RMS, poniżej którego nie wzmacniamy (szum/cisza).
+    pub noise_floor: f32,
+    /// Próg mowy VAD: wejście poniżej niego nie może zostać podniesione ponad próg.
+    pub speech_threshold: f32,
+    /// Częstotliwość próbkowania wejścia (Hz).
+    pub sample_rate: f32,
+    envelope: f32,
+}
+
+impl DynamicCompressor {
+    /// Kompresor z progiem i stosunkiem (reszta parametrów domyślna).
+    pub fn new(threshold: f32, ratio: f32) -> Self {
+        Self {
+            threshold,
+            ratio: ratio.max(1.0),
+            attack_s: 0.01,
+            release_s: 0.15,
+            makeup_gain: 1.5,
+            noise_floor: 0.003,
+            speech_threshold: crate::chunking::VadOptions::default().speech_threshold,
+            sample_rate: 16_000.0,
+            envelope: 0.0,
+        }
+    }
+
+    /// Ustawia próg mowy (z `VadOptions` potoku, przed którym stoi kompresor).
+    pub fn with_speech_threshold(mut self, speech_threshold: f32) -> Self {
+        self.speech_threshold = speech_threshold;
+        self
+    }
+}
+
+impl Preprocessor for DynamicCompressor {
+    fn process(&mut self, samples: &mut [f32]) {
+        if samples.is_empty() {
+            return;
+        }
+        let level = rms(samples);
+        if !level.is_finite() || level <= self.noise_floor {
+            // cisza/szum: nie wzmacniamy, ale nie wypuszczamy NaN/inf
+            for s in samples.iter_mut() {
+                if !s.is_finite() {
+                    *s = 0.0;
+                }
+            }
+            return;
+        }
+        // wykładnicza obwiednia: szybki atak, wolniejsze zwolnienie
+        let tau = if level > self.envelope {
+            self.attack_s
+        } else {
+            self.release_s
+        };
+        let alpha =
+            1.0 - (-(samples.len() as f32) / (tau.max(1e-6) * self.sample_rate.max(1.0))).exp();
+        self.envelope += alpha * (level - self.envelope);
+        let compression = if self.envelope > self.threshold && self.threshold > 0.0 {
+            (self.threshold / self.envelope).powf(1.0 - 1.0 / self.ratio.max(1.0))
+        } else {
+            1.0
+        };
+        let mut gain = compression * self.makeup_gain;
+        if level < self.speech_threshold {
+            // wejście poniżej progu mowy nie może zostać podniesione ponad próg
+            gain = gain.min(0.9 * self.speech_threshold / level);
+        }
+        if !gain.is_finite() {
+            gain = 1.0;
+        }
+        for s in samples.iter_mut() {
+            let clean = if s.is_finite() { *s } else { 0.0 };
+            *s = (clean * gain).clamp(-1.0, 1.0);
+        }
+    }
+
+    fn reset(&mut self) {
+        self.envelope = 0.0;
+    }
+}
+
 /// Łańcuch preprocesorów uruchamianych po kolei.
 pub struct Chain {
     stages: Vec<Box<dyn Preprocessor + Send>>,
@@ -345,5 +442,125 @@ mod tests {
         let mut c = sine(200.0, 16_000.0, 320, 0.2);
         fresh.process(&mut c);
         assert_eq!(b, c);
+    }
+
+    #[test]
+    fn compressor_leaves_signal_below_threshold_unchanged() {
+        // sinus poniżej progu: obwiednia nigdy nie przekracza progu -> brak kompresji
+        let mut c = DynamicCompressor::new(0.5, 4.0);
+        c.makeup_gain = 1.0;
+        let mut frame = sine(200.0, 16_000.0, 320, 0.1);
+        let before = rms(&frame);
+        c.process(&mut frame);
+        let after = rms(&frame);
+        assert!(
+            (after - before).abs() < 1e-4,
+            "nieoczekiwane tłumienie: before={before} after={after}"
+        );
+    }
+
+    #[test]
+    fn compressor_reduces_loud_jump() {
+        // głośny sygnał powyżej progu: atak obwiedni stopniowo zwiększa tłumienie
+        let mut c = DynamicCompressor::new(0.05, 4.0);
+        c.makeup_gain = 1.0;
+        let input = sine(200.0, 16_000.0, 320, 0.5);
+        let input_rms = rms(&input);
+        let mut ratios = Vec::new();
+        for _ in 0..40 {
+            let mut frame = input.clone();
+            c.process(&mut frame);
+            ratios.push(rms(&frame) / input_rms);
+        }
+        assert!(
+            ratios[0] > ratios[39],
+            "atak nie zwiększa tłumienia: first={} last={}",
+            ratios[0],
+            ratios[39]
+        );
+        assert!(ratios[39] < 0.6, "za słaba kompresja: {}", ratios[39]);
+        // zwolnienie: po cichych ramkach obwiednia opada
+        let envelope_after_loud = c.envelope;
+        for _ in 0..40 {
+            let mut quiet = sine(200.0, 16_000.0, 320, 0.01);
+            c.process(&mut quiet);
+        }
+        assert!(
+            c.envelope < envelope_after_loud,
+            "brak zwolnienia: {} >= {}",
+            c.envelope,
+            envelope_after_loud
+        );
+    }
+
+    #[test]
+    fn compressor_handles_silence_zeros_and_nan() {
+        let mut c = DynamicCompressor::new(0.05, 4.0);
+        for mut frame in [
+            vec![0.0_f32; 320],
+            vec![f32::NAN; 320],
+            vec![f32::INFINITY; 320],
+            vec![0.0001_f32; 320],
+        ] {
+            c.process(&mut frame);
+            assert!(
+                frame.iter().all(|s| s.is_finite()),
+                "wyszło NaN/inf: {:?}",
+                &frame[..4]
+            );
+        }
+        // mieszanka poprawnych, NaN i inf
+        let mut mixed: Vec<f32> = (0..320)
+            .map(|i| match i % 4 {
+                0 => 0.2,
+                1 => f32::NAN,
+                2 => -0.3,
+                _ => f32::INFINITY,
+            })
+            .collect();
+        c.process(&mut mixed);
+        assert!(mixed.iter().all(|s| s.is_finite()));
+    }
+
+    #[test]
+    fn compressor_never_lifts_noise_above_speech_threshold() {
+        // Szum poniżej progu mowy nie może wyjść ponad próg, nawet po 4 s.
+        let threshold = crate::chunking::VadOptions::default().speech_threshold;
+        for level in [0.004_f32, 0.006, 0.008] {
+            let mut c = DynamicCompressor::new(0.05, 4.0).with_speech_threshold(threshold);
+            let mut max_out = 0.0_f32;
+            for _ in 0..200 {
+                // 200 × 320 próbek = 4 s; RMS ramki dokładnie `level`
+                let mut frame: Vec<f32> = (0..320)
+                    .map(|i| if i % 2 == 0 { level } else { -level })
+                    .collect();
+                c.process(&mut frame);
+                max_out = max_out.max(rms(&frame));
+            }
+            assert!(max_out < threshold, "level={level} max={max_out}");
+        }
+    }
+
+    #[test]
+    fn compressor_clamps_output() {
+        // duże wejście + make-up gain zawsze w [-1, 1]
+        let mut c = DynamicCompressor::new(0.05, 4.0);
+        let mut samples = vec![10.0_f32; 320];
+        c.process(&mut samples);
+        assert!(samples.iter().all(|s| s.abs() <= 1.0));
+    }
+
+    #[test]
+    fn reset_clears_compressor_envelope() {
+        let mut c = DynamicCompressor::new(0.05, 4.0);
+        let mut loud = sine(200.0, 16_000.0, 320, 0.5);
+        c.process(&mut loud);
+        c.reset();
+        let mut a = sine(200.0, 16_000.0, 320, 0.5);
+        c.process(&mut a);
+        let mut fresh = DynamicCompressor::new(0.05, 4.0);
+        let mut b = sine(200.0, 16_000.0, 320, 0.5);
+        fresh.process(&mut b);
+        assert_eq!(a, b);
     }
 }
