@@ -1852,6 +1852,7 @@ mod tests {
             assert!(status.name.as_deref().is_some_and(|name| !name.is_empty()));
         }
         let dto: GpuStatusDto = status.into();
-        assert_eq!(dto.available, dto.name.is_some() || !dto.reason.is_empty());
+        assert!(!dto.reason.is_empty());
+        assert_eq!(dto.available, dto.name.is_some());
     }
 }
