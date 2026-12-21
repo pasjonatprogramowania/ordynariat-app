@@ -11,8 +11,6 @@ import { expect, test, type APIRequestContext } from '@playwright/test'
 const OFFLINE = 'Brak transmisji'
 const OFFLINE_HINT = 'Transmisja jeszcze się nie zaczęła albo już się skończyła. Sprawdzamy co kilka sekund.'
 const CONNECTION_READY = 'Gotowe do połączenia'
-// Klucz z packages/ui/src/composables/useLiveMassPlayer.ts (ADDRESS_KEY).
-const ADDRESS_KEY = 'ordynariat.liveMass.address'
 const ADDRESS = 'https://tunel.example.org/s/e2e/stream.mp3'
 const STATUS_PATH = '/api/ordynariat/live-mass/status'
 
@@ -23,10 +21,6 @@ const statusLive = async (request: APIRequestContext): Promise<boolean> => {
 }
 
 test.describe('Msza na żywo — źródło Adres (#664)', () => {
-  test.beforeEach(async ({ page: _page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'chromium', 'źródło Adres sprawdzane na Chromium')
-  })
-
   test('źródło Serwer (domyślne): chip pokazuje „Brak transmisji”', async ({ page, request }) => {
     // Stos bez nadawcy raportuje brak transmisji; poll jak w live-mass.spec.ts,
     // gdyby inny scenariusz zostawił jeszcze otwarte źródło Icecasta.
@@ -72,22 +66,5 @@ test.describe('Msza na żywo — źródło Adres (#664)', () => {
     await page.getByTestId('live-mass-source-server').click()
     await page.clock.runFor(11_000)
     await expect.poll(() => statusRequests.length).toBeGreaterThanOrEqual(1)
-  })
-
-  test('odświeżenie z zapisanym adresem nie przywraca „Brak transmisji”', async ({ page }) => {
-    await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [
-      ADDRESS_KEY,
-      ADDRESS,
-    ] as const)
-    await page.goto('/msza')
-    // Źródło transmisji nie jest zapamiętywane (tylko adres w ADDRESS_KEY), więc po
-    // odświeżeniu UI startuje w Serwer i scenariusz „start w Adres” nie ma zastosowania.
-    test.skip(
-      (await page.getByTestId('live-mass-address').count()) === 0,
-      'źródło startuje w Serwer: zapamiętywany jest tylko adres',
-    )
-    await expect(page.getByTestId('live-mass-status')).toHaveCount(0)
-    await expect(page.getByText(OFFLINE_HINT)).toHaveCount(0)
-    await expect(page.getByTestId('live-mass-address').locator('input')).toHaveValue(ADDRESS)
   })
 })
