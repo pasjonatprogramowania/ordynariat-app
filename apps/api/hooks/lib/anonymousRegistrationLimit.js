@@ -1,11 +1,11 @@
 // Issue #187: limit anonimowych zapisów uczestnika.
 //
-// Licznik trzymamy w pamięci procesu, bo żadna istniejąca kolekcja nie ma
-// jednocześnie miejsca na e-mail i skrót IP: `access_logs.action` jest słownikiem
-// operacji RODO, a `email_messages` opisuje wysyłki. Dopisywanie tam pól
-// zmieniałoby znaczenie tych kolekcji i wymagało migracji.
+// Licznik trzymamy w procesowym magazynie `$app.store()`, bo PocketBase uruchamia
+// hooki w puli osobnych runtime'ów goja — każdy ma własne `globalThis`, więc
+// licznik w `globalThis` nie byłby wspólny między żądaniami. Gdy magazyn nie jest
+// podany (testy jednostkowe Node), używamy magazynu w pamięci modułu.
 //
-// Ograniczenie: licznik jest per proces — restart API (i każda replika) zaczyna
+// Ograniczenie: magazyn jest per proces — restart API (i każda replika) zaczyna
 // z pustym oknem. Przy jednym kontenerze PocketBase to wystarcza; przy skalowaniu
 // poziomym trzeba przenieść licznik do bazy.
 //
@@ -15,44 +15,72 @@
 var WINDOW_MS = 60 * 60 * 1000
 var MAX_PER_IP = 5
 var MAX_PER_EMAIL = 3
-var SWEEP_MS = 5 * 60 * 1000
+var IP_PREFIX = 'anonRegLimit:ip:'
+var EMAIL_PREFIX = 'anonRegLimit:email:'
 
-function getState() {
-  var state = globalThis.__anonymousRegistrationLimit
-  if (!state || !state.ip || !state.email) {
-    state = { ip: new Map(), email: new Map(), lastSweep: 0 }
-    globalThis.__anonymousRegistrationLimit = state
+// Domyślny magazyn w pamięci: te same get/set co `$app.store()`, wartością jest
+// JSON z tablicą znaczników czasu (string, jak w magazynie PocketBase).
+var memoryData = new Map()
+var memoryStore = {
+  get: function (key) {
+    return memoryData.has(key) ? memoryData.get(key) : undefined
+  },
+  set: function (key, value) {
+    memoryData.set(key, value)
+  },
+}
+
+function parseStamps(raw) {
+  if (raw === null || raw === undefined || raw === '') return []
+  try {
+    var parsed = JSON.parse(String(raw))
+    if (!Array.isArray(parsed)) return []
+    var stamps = []
+    for (var i = 0; i < parsed.length; i++) {
+      if (typeof parsed[i] === 'number' && isFinite(parsed[i])) stamps.push(parsed[i])
+    }
+    return stamps
+  } catch (err) {
+    return []
   }
-  return state
 }
 
-function prune(map, cutoff) {
-  map.forEach(function (stamps, key) {
-    var kept = stamps.filter(function (t) {
-      return t > cutoff
-    })
-    if (kept.length === 0) map.delete(key)
-    else map.set(key, kept)
-  })
-}
-
-function countWithin(map, key, cutoff) {
-  var stamps = map.get(key)
-  if (!stamps) return 0
-  var count = 0
+function prune(stamps, cutoff) {
+  var kept = []
   for (var i = 0; i < stamps.length; i++) {
-    if (stamps[i] > cutoff) count++
+    if (stamps[i] > cutoff) kept.push(stamps[i])
   }
-  return count
+  return kept
 }
 
-function record(map, key, now) {
-  var stamps = map.get(key)
-  if (!stamps) {
-    map.set(key, [now])
-    return
+// Czyta klucz i od razu przycina wygasłe znaczniki (zapis z powrotem tylko gdy
+// wartość faktycznie się zmieniła) — osobny sweep nie jest potrzebny.
+function read(store, key, cutoff) {
+  var raw = store.get(key)
+  var stamps = prune(parseStamps(raw), cutoff)
+  var next = JSON.stringify(stamps)
+  if (raw !== null && raw !== undefined && String(raw) !== next) store.set(key, next)
+  return stamps
+}
+
+// Sprawdza limit i zapisuje próbę. Gdy magazyn ma `setFunc` (atomowa aktualizacja),
+// używa go, żeby równoległe żądania nie przekroczyły limitu wyścigiem get/set.
+function checkAndRecord(store, key, nowMs, cutoff, max) {
+  if (typeof store.setFunc === 'function') {
+    var allowed = false
+    store.setFunc(key, function (oldValue) {
+      var stamps = prune(parseStamps(oldValue), cutoff)
+      allowed = stamps.length < max
+      if (allowed) stamps.push(nowMs)
+      return JSON.stringify(stamps)
+    })
+    return allowed
   }
-  stamps.push(now)
+  var stamps = read(store, key, cutoff)
+  if (stamps.length >= max) return false
+  stamps.push(nowMs)
+  store.set(key, JSON.stringify(stamps))
+  return true
 }
 
 /**
@@ -60,34 +88,31 @@ function record(map, key, now) {
  * @param {string} ip skrót IP (hook podaje sha256, testy mogą podać dowolny klucz)
  * @param {string} email znormalizowany e-mail lub skrót; pusty pomija limit e-mail
  * @param {number} [now] znacznik czasu w ms (testy podają go wprost)
+ * @param {{get: function(string): *, set: function(string, *): void}} [store]
+ *   magazyn procesowy (`$app.store()`); pominięty → magazyn w pamięci modułu
  * @returns {boolean} true gdy próba mieści się w limicie
  */
-function allowAnonymousRegistration(ip, email, now) {
-  var state = getState()
+function allowAnonymousRegistration(ip, email, now, store) {
+  var target =
+    store && typeof store.get === 'function' && typeof store.set === 'function' ? store : memoryStore
   var nowMs = typeof now === 'number' && isFinite(now) ? now : Date.now()
   var cutoff = nowMs - WINDOW_MS
-  if (nowMs - state.lastSweep > SWEEP_MS) {
-    prune(state.ip, cutoff)
-    prune(state.email, cutoff)
-    state.lastSweep = nowMs
-  }
   var ipKey = String(ip === null || ip === undefined || ip === '' ? 'unknown' : ip)
   var emailKey = String(email === null || email === undefined ? '' : email)
     .trim()
     .toLowerCase()
-  if (countWithin(state.ip, ipKey, cutoff) >= MAX_PER_IP) return false
-  if (emailKey && countWithin(state.email, emailKey, cutoff) >= MAX_PER_EMAIL) return false
-  record(state.ip, ipKey, nowMs)
-  if (emailKey) record(state.email, emailKey, nowMs)
+  if (read(target, IP_PREFIX + ipKey, cutoff).length >= MAX_PER_IP) return false
+  if (emailKey && read(target, EMAIL_PREFIX + emailKey, cutoff).length >= MAX_PER_EMAIL) return false
+  if (!checkAndRecord(target, IP_PREFIX + ipKey, nowMs, cutoff, MAX_PER_IP)) return false
+  if (emailKey && !checkAndRecord(target, EMAIL_PREFIX + emailKey, nowMs, cutoff, MAX_PER_EMAIL)) {
+    return false
+  }
   return true
 }
 
-/** Czyści licznik — używane wyłącznie w testach. */
+/** Czyści licznik w pamięci modułu — używane wyłącznie w testach. */
 function resetAnonymousRegistrationLimit() {
-  var state = getState()
-  state.ip.clear()
-  state.email.clear()
-  state.lastSweep = 0
+  memoryData.clear()
 }
 
 module.exports = {

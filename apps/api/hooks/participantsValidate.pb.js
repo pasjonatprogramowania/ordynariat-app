@@ -117,7 +117,8 @@ const participantRulesHandler = () => (e) => {
 
   // Issue #187: limit anonimowych zapisów (create bez auth): 5/h na IP i 3/h
   // na e-mail. Zalogowany użytkownik (i admin) nie podlega temu limitowi.
-  // Licznik żyje w pamięci procesu — patrz lib/anonymousRegistrationLimit.js.
+  // Licznik żyje w $app.store() wspólnym dla runtime'ów JSVM (#656) — patrz
+  // lib/anonymousRegistrationLimit.js.
   if (!isUpdate && !requesterId && !isAdmin) {
     let allowed = true
     try {
@@ -139,6 +140,7 @@ const participantRulesHandler = () => (e) => {
         hash(ip || 'unknown'),
         email ? hash(email) : '',
         Date.now(),
+        $app.store(),
       )
     } catch (limitErr) {
       // Awaria limitera nie może blokować zapisu (dostępność > ochrona).
