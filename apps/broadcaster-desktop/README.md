@@ -6,6 +6,7 @@ Okno Tauri 2 do ustawiania transmisji tłumaczenia mszy (ADR-0109, część E za
 
 - okno z ustawieniami: źródło dźwięku (mikrofon / USB / jack), tłumaczenie (głos tłumacza / maszynowe lokalne / maszynowe online), dystrybucja (serwer / tunel Cloudflare),
 - ustawienia zapisywane w katalogu konfiguracji systemu (`settings.json`), walidowane enumami w Rust,
+- motyw jasny i ciemny jak w aplikacji webowej: start z ustawienia systemu, przełącznik „Motyw” w nagłówku zapamiętuje wybór na tym komputerze,
 - instalatory dla Windows, Linux i macOS budowane po każdym merge do `master` (workflow `broadcaster-desktop-release.yml`, macOS bez podpisu).
 
 Potok (przechwytywanie dźwięku, silniki, strumień) jest w budowie — kolejne issues części E.

@@ -5,12 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Nadawca transmisji</title>
     <link rel="stylesheet" href="style.css" />
+    <script src="theme.js"></script>
   </head>
   <body>
     <main class="app">
-      <header>
-        <h1>Nadawca transmisji</h1>
-        <p class="subtitle">Tłumaczenie mszy na żywo · wersja <span id="version">0.1.0</span></p>
+      <header class="app-header">
+        <div>
+          <h1>Nadawca transmisji</h1>
+          <p class="subtitle">Tłumaczenie mszy na żywo · wersja <span id="version">0.1.0</span></p>
+        </div>
+        <button id="toggle-theme" type="button" class="secondary" aria-pressed="false">Motyw: jasny</button>
       </header>
 
       <form id="settings">
