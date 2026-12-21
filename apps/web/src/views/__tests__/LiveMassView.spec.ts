@@ -24,7 +24,7 @@ vi.mock('@/stores/session', () => ({
 const play = vi.fn<() => Promise<void>>()
 const pause = vi.fn()
 
-async function mountView() {
+async function mountView(path = '/msza') {
   const pinia = createPinia()
   setActivePinia(pinia)
   const router = createRouter({
@@ -34,7 +34,7 @@ async function mountView() {
       { path: '/logowanie', name: 'logowanie', component: { template: '<div />' } },
     ],
   })
-  await router.push('/msza')
+  await router.push(path)
   await router.isReady()
   const wrapper = mount(LiveMassView, {
     global: {
@@ -281,6 +281,95 @@ describe('LiveMassView - odbiornik transmisji (ADR-0105)', () => {
     expect(pause).not.toHaveBeenCalled()
     expect(store.state).toBe('playing')
     expect(audio().src).toBe('https://app.example.org/live/msza.mp3?ticket=t1')
+  })
+
+  describe('parowanie kodem QR i linkiem (ADR-0114, #652)', () => {
+    const STREAM = 'https://tunel.example.org/s/qr/stream.mp3'
+    const PREVIOUS = 'https://tunel.example.org/s/stary/stream.mp3'
+    const scanner = (wrapper: Awaited<ReturnType<typeof mountView>>['wrapper']) =>
+      wrapper.findComponent({ name: 'ChatQrScannerDialog' })
+
+    it('przycisk „Skanuj kod QR” (min. 44 px) otwiera skaner kamerą', async () => {
+      const { wrapper } = await mountView()
+      const button = wrapper.get('[data-testid="live-mass-scan-qr"]')
+      expect(button.text()).toContain('Skanuj kod QR')
+      expect(button.classes()).toContain('utd-live-toggle')
+      expect(scanner(wrapper).props('modelValue')).toBe(false)
+      await button.trigger('click')
+      expect(scanner(wrapper).props('modelValue')).toBe(true)
+      wrapper.unmount()
+    })
+
+    it('zeskanowany link /msza?adres=… przełącza na Adres, wpisuje i zapamiętuje strumień', async () => {
+      const { wrapper, store } = await mountView()
+      scanner(wrapper).vm.$emit('scanned', `https://app.example.org/msza?adres=${encodeURIComponent(STREAM)}`)
+      await flushPromises()
+      expect(store.source).toBe('address')
+      const input = wrapper.get('[data-testid="live-mass-address"] input').element as HTMLInputElement
+      expect(input.value).toBe(STREAM)
+      expect(localStorage.getItem('ordynariat.liveMass.address')).toBe(STREAM)
+      expect(wrapper.get('[data-testid="live-mass-paired"]').text()).toContain('Sparowano')
+      expect(play).not.toHaveBeenCalled()
+      wrapper.unmount()
+    })
+
+    it('zeskanowany kod ?zrodlo=serwer przełącza źródło na Serwer', async () => {
+      const { wrapper, store } = await mountView()
+      await wrapper.get('[data-testid="live-mass-source-address"]').trigger('click')
+      scanner(wrapper).vm.$emit('scanned', 'https://app.example.org/msza?zrodlo=serwer')
+      await flushPromises()
+      expect(store.source).toBe('server')
+      expect(wrapper.find('[data-testid="live-mass-paired"]').exists()).toBe(true)
+      wrapper.unmount()
+    })
+
+    it('niepoprawny kod pokazuje błąd i nie nadpisuje poprzedniego adresu', async () => {
+      localStorage.setItem('ordynariat.liveMass.address', PREVIOUS)
+      const { wrapper, store } = await mountView()
+      await wrapper.get('[data-testid="live-mass-source-address"]').trigger('click')
+      for (const raw of ['http://tunel.example.org/a.mp3', 'javascript:alert(1)', 'ordynariat-obecnosc']) {
+        scanner(wrapper).vm.$emit('scanned', raw)
+        await flushPromises()
+        expect(wrapper.get('[data-testid="live-mass-scan-error"]').text()).toContain(
+          'To nie jest kod transmisji',
+        )
+        expect(store.address).toBe(PREVIOUS)
+        expect(localStorage.getItem('ordynariat.liveMass.address')).toBe(PREVIOUS)
+      }
+      expect(wrapper.find('[data-testid="live-mass-paired"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('wejście z linku ?adres=https://… ustawia Adres, wpisuje strumień i czyści parametry', async () => {
+      const { wrapper, router, store } = await mountView(`/msza?adres=${encodeURIComponent(STREAM)}`)
+      await flushPromises()
+      expect(store.source).toBe('address')
+      const input = wrapper.get('[data-testid="live-mass-address"] input').element as HTMLInputElement
+      expect(input.value).toBe(STREAM)
+      expect(localStorage.getItem('ordynariat.liveMass.address')).toBe(STREAM)
+      expect(router.currentRoute.value.fullPath).toBe('/msza')
+      expect(wrapper.find('[data-testid="live-mass-paired"]').exists()).toBe(true)
+      expect(play).not.toHaveBeenCalled()
+      wrapper.unmount()
+    })
+
+    it('link z adresem http:// pokazuje błąd i zostawia poprzedni adres', async () => {
+      localStorage.setItem('ordynariat.liveMass.address', PREVIOUS)
+      const { wrapper, router, store } = await mountView('/msza?adres=http%3A%2F%2Fevil.example.com%2Fa.mp3')
+      await flushPromises()
+      expect(store.address).toBe(PREVIOUS)
+      expect(store.source).toBe('server')
+      expect(wrapper.find('[data-testid="live-mass-scan-error"]').exists()).toBe(true)
+      expect(router.currentRoute.value.fullPath).toBe('/msza')
+      wrapper.unmount()
+    })
+
+    it('zwykłe wejście na /msza nie pokazuje komunikatów parowania', async () => {
+      const { wrapper } = await mountView()
+      expect(wrapper.find('[data-testid="live-mass-paired"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="live-mass-scan-error"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
   })
 
   it('przełącznik Wake Lock to przycisk switch (bez ukrytego inputu 0×0) i przełącza keepAwake', async () => {

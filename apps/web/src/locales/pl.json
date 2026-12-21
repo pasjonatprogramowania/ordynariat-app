@@ -324,6 +324,11 @@
     "address": "Adres strumienia",
     "addressHint": "Wklej adres HTTPS od organizatora (np. https://…/s/…/stream.mp3).",
     "addressInvalid": "Adres musi zaczynać się od HTTPS (https://).",
+    "scanQr": "Skanuj kod QR",
+    "scanHint": "Skieruj kamerę na kod QR z aplikacji nadawcy, aby połączyć się z transmisją.",
+    "scanInvalid": "To nie jest kod transmisji mszy. Zeskanuj kod QR z aplikacji nadawcy (adres HTTPS).",
+    "paired": "Sparowano z nadajnikiem. Naciśnij „Słuchaj”.",
+    "pairedServer": "Sparowano: źródło Serwer. Naciśnij „Słuchaj”, gdy trwa transmisja.",
     "clearAddress": "Wyczyść"
   },
   "settings": {

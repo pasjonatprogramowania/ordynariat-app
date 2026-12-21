@@ -6,6 +6,7 @@
  * Obsługuje Media Session API, ponowne łączenie po zerwaniu i opcjonalny Wake Lock.
  */
 import { computed, ref, type UnwrapRef } from 'vue'
+import type { LiveMassPairing } from './liveMassPairing'
 
 export type LiveMassMode = 'voice' | 'machine'
 export type LiveMassPlayerState = 'idle' | 'connecting' | 'playing' | 'paused' | 'reconnecting' | 'error'
@@ -271,6 +272,17 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     address.value = value
   }
 
+  /** Parowanie z kodu QR albo linku (ADR-0114): stary strumień milknie, bez autoodtwarzania. */
+  function pair(next: LiveMassPairing): void {
+    stop()
+    source.value = next.source
+    addressError.value = false
+    if (next.source === 'address') {
+      address.value = next.address
+      localStorage.setItem(ADDRESS_KEY, next.address)
+    }
+  }
+
   function clearAddress(): void {
     address.value = ''
     addressError.value = false
@@ -401,6 +413,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     toggle,
     setSource,
     setAddress,
+    pair,
     clearAddress,
     setVolume,
     setKeepAwake,
