@@ -5,6 +5,7 @@
 
 use crate::chunking::{FRAME_SAMPLES, Vad};
 use crate::clock::{Clock, SystemClock};
+use crate::pacer::Pacer;
 use crate::preprocess::Preprocessor;
 use crate::queue::DropOldestQueue;
 use crate::session::{AlreadyLive, BroadcastGuard, BroadcastSlot};
@@ -146,6 +147,7 @@ pub struct Pipeline<S: Sink> {
     stats: Stats,
     clock: Box<dyn Clock>,
     preprocessor: Option<Box<dyn Preprocessor + Send>>,
+    pacer: Option<Pacer>,
 }
 
 impl<S: Sink> Pipeline<S> {
@@ -168,6 +170,7 @@ impl<S: Sink> Pipeline<S> {
             stats: Stats::default(),
             clock: Box::new(SystemClock::new()),
             preprocessor: None,
+            pacer: None,
         }
     }
 
@@ -196,6 +199,30 @@ impl<S: Sink> Pipeline<S> {
     pub fn with_preprocessor(mut self, preprocessor: Box<dyn Preprocessor + Send>) -> Self {
         self.preprocessor = Some(preprocessor);
         self
+    }
+
+    /// Włącza pacing wyjścia i ciszę keep-alive (tryb maszynowy). Domyślnie brak.
+    pub fn with_pacer(mut self, pacer: Pacer) -> Self {
+        self.pacer = Some(pacer);
+        self
+    }
+
+    /// Wypuszcza porcje wyjścia należne do bieżącego czasu zegara: bufor TTS
+    /// w tempie 1× real-time, a gdy go brak — ciszę keep-alive.
+    ///
+    /// Zwraca liczbę wysłanych porcji; bez pacera nic nie robi.
+    pub fn tick(&mut self) -> usize {
+        let frames = match self.pacer.as_mut() {
+            Some(pacer) => pacer.tick(self.clock.now()),
+            None => return 0,
+        };
+        let count = frames.len();
+        for frame in frames {
+            if self.sink.send(&frame).is_err() {
+                self.stats.sink_errors += 1;
+            }
+        }
+        count
     }
 
     /// Przyjmuje dowolnie długi fragment wejścia (16 kHz mono) i tnie go na ramki VAD.
@@ -305,7 +332,10 @@ impl<S: Sink> Pipeline<S> {
                 return Step::Skipped(error);
             }
         };
-        if let Err(error) = self.sink.send(&audio) {
+        if let Some(pacer) = self.pacer.as_mut() {
+            pacer.feed(&audio);
+            self.tick();
+        } else if let Err(error) = self.sink.send(&audio) {
             self.stats.sink_errors += 1;
             return Step::SinkFailed(error);
         }
