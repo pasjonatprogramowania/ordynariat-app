@@ -11,17 +11,6 @@ console.log('HOOKLOAD onRecordRequestOTPRequest.pb.js')
 
 onRecordRequestOTPRequest((e) => {
   // --- helpers lokalne (muszą być tutaj, nie na górze pliku) ---
-  const mailbox =
-    globalThis.__otpMailbox ||
-    (globalThis.__otpMailbox = {
-      entries: {},
-      remember(email, code, otpId, text) {
-        this.entries[email] = { code: code, otpId: otpId || null, text: text || null }
-      },
-      last(email) {
-        return Object.prototype.hasOwnProperty.call(this.entries, email) ? this.entries[email] : null
-      },
-    })
   const maskEmail = (addr) => {
     if (!addr || addr.indexOf('@') < 0) return '???'
     const parts = addr.split('@')
@@ -46,7 +35,6 @@ onRecordRequestOTPRequest((e) => {
     const s = Math.max(1, Math.ceil(seconds))
     return s < 90 ? s + ' s' : Math.ceil(s / 60) + ' min'
   }
-  void mailbox
 
   let email = ''
   try {
@@ -367,9 +355,11 @@ if (
     } catch (err) {
       return e.noContent(404)
     }
-    const box = globalThis.__otpMailbox
-    const entry = box ? box.last(email) : null
-    if (!entry) return e.noContent(404)
+    // #655: skrzynka w $app.store() — wspólna dla wszystkich runtime'ów JSVM
+    // (globalThis jest osobny w każdym runtime z puli, więc gubił kody).
+    const raw = email ? $app.store().get('otpTestMailbox:' + email) : null
+    if (!raw) return e.noContent(404)
+    const entry = JSON.parse(String(raw))
     return e.json(200, { code: entry.code, otpId: entry.otpId })
   })
 }
@@ -447,10 +437,12 @@ onMailerRecordOTPSend((e) => {
     }
     // Kod trzymamy w pamięci tylko tam, gdzie endpoint testowy istnieje;
     // produkcja i brak APP_ENV nie zostawiają kodu w procesie.
-    if (to && code && globalThis.__otpMailbox) {
+    // #655: $app.store() zamiast globalThis — hook wysyłki i trasa last-otp
+    // mogą działać w różnych runtime'ach JSVM z puli.
+    if (to && code) {
       const otpTest = require(__hooks + '/lib/otp-test-endpoint.js')
       if (otpTest.isOtpTestEndpointEnabled($os.getenv('APP_ENV'), $os.getenv('OTP_TEST_ENDPOINT_ENABLED'))) {
-        globalThis.__otpMailbox.remember(to, code, otpId, text)
+        $app.store().set('otpTestMailbox:' + to, JSON.stringify({ code: code, otpId: otpId }))
       }
     }
   } catch (err) {
