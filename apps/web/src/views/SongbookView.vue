@@ -3,6 +3,8 @@
  * Śpiewnik - lista pieśni wczytywana porcjami z serwera (infinite scroll).
  * Wyszukiwanie idzie do API (300 ms debounce); lista nie pobiera wszystkich pieśni.
  */
+import { AnimatePresence, motion } from 'motion-v'
+import { fadeSlideDownVariants, fadeSlideUpVariants } from '@ordynariat/ui/motion'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { describeChord } from '@ordynariat/ui'
@@ -145,20 +147,26 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
       </div>
     </div>
 
-    <div
-      v-if="library.songs.query.trim() && !library.songs.error"
-      class="utd-search-status q-mb-sm"
-      role="status"
-      aria-live="polite"
-      aria-atomic="true"
-      data-testid="songbook-search-status"
-    >
-      {{
-        library.songs.loading
-          ? t('common.searching')
-          : t('common.found', { count: library.songs.items.length })
-      }}
-    </div>
+    <AnimatePresence>
+      <motion.div
+        v-if="library.songs.query.trim() && !library.songs.error"
+        class="utd-search-status q-mb-sm"
+        :variants="fadeSlideDownVariants"
+        initial="hidden"
+        animate="visible"
+        exit="exit"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="songbook-search-status"
+      >
+        {{
+          library.songs.loading
+            ? t('common.searching')
+            : t('common.found', { count: library.songs.items.length })
+        }}
+      </motion.div>
+    </AnimatePresence>
 
     <q-banner v-if="library.songs.error" class="bg-warning text-white q-mb-md" role="alert">
       {{ t('common.error') }}
@@ -168,11 +176,14 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
     </q-banner>
 
     <ListSkeleton v-if="library.songs.loading && !library.songs.items.length" :rows="5" />
-    <EmptyState
+    <motion.div
       v-else-if="!library.songs.loading && !library.songs.items.length && !library.songs.error"
-      icon="mdi-music-off"
-      :title="t('songbook.noResults')"
-    />
+      :variants="fadeSlideUpVariants"
+      initial="hidden"
+      animate="visible"
+    >
+      <EmptyState icon="mdi-music-off" :title="t('songbook.noResults')" />
+    </motion.div>
 
     <q-infinite-scroll
       v-else-if="library.songs.items.length"

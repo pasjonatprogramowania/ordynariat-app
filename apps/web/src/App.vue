@@ -4,12 +4,14 @@
  * Warstwa danych (Pinia, api-client, kolejka) ładuje się po pierwszym renderze,
  * żeby bootstrap nie blokował głównego wątku (P-09).
  */
+import { MotionConfig } from 'motion-v'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { notifyLater } from '@/app/notifyLater'
 import { closeTopQuasarOverlay, installCordovaBackButton } from '@/app/backButton'
 import AppShell from '@ordynariat/ui/AppShell.vue'
+import { MOTION_REDUCED_MOTION } from '@ordynariat/ui/motion'
 import NavDrawer from '@/app/components/NavDrawer.vue'
 import NetworkStatusBar from '@/app/components/NetworkStatusBar.vue'
 import { useUpdatePrompt } from '@/app/composables/useUpdatePrompt'
@@ -93,31 +95,33 @@ watch(offlineReady, (ready) => {
 </script>
 
 <template>
-  <AppShell
-    v-model:drawer-open="drawerOpen"
-    :title="title"
-    :title-test-id="route.name === 'plan' ? 'plan-title' : undefined"
-  >
-    <template #status>
-      <NetworkStatusBar :last-updated-at="lastUpdatedAt" :stale="staleData" />
-    </template>
+  <MotionConfig :reduced-motion="MOTION_REDUCED_MOTION">
+    <AppShell
+      v-model:drawer-open="drawerOpen"
+      :title="title"
+      :title-test-id="route.name === 'plan' ? 'plan-title' : undefined"
+    >
+      <template #status>
+        <NetworkStatusBar :last-updated-at="lastUpdatedAt" :stale="staleData" />
+      </template>
 
-    <template #actions>
-      <q-btn flat round icon="mdi-cog" :aria-label="t('nav.settings')" :to="{ name: 'ustawienia' }" />
-    </template>
+      <template #actions>
+        <q-btn flat round icon="mdi-cog" :aria-label="t('nav.settings')" :to="{ name: 'ustawienia' }" />
+      </template>
 
-    <template #drawer>
-      <PilgrimageSelect />
-      <q-separator />
-      <NavDrawer />
-    </template>
+      <template #drawer>
+        <PilgrimageSelect />
+        <q-separator />
+        <NavDrawer />
+      </template>
 
-    <template #bottom-nav>
-      <BottomNav />
-    </template>
+      <template #bottom-nav>
+        <BottomNav />
+      </template>
 
-    <OfflineQueueBanner />
-    <LiveMassMiniBar />
-    <router-view />
-  </AppShell>
+      <OfflineQueueBanner />
+      <LiveMassMiniBar />
+      <router-view />
+    </AppShell>
+  </MotionConfig>
 </template>

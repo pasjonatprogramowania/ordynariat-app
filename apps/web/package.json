@@ -23,6 +23,7 @@
     "@ordynariat/ui": "*",
     "@quasar/extras": "^2.1.0",
     "leaflet": "^1.9.4",
+    "motion-v": "^2.15.0",
     "pinia": "^4.1.0",
     "quasar": "^2.36.0",
     "svguitar": "^2.5.5",

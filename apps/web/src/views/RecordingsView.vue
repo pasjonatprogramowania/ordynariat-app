@@ -3,6 +3,8 @@
  * Nagrania audio (ADR-0069): kategorie pielgrzymki, odtwarzacz i pobieranie do trybu offline.
  * Stan odtwarzania trzyma `useAudioPlayer`; pobrane pliki leżą w cache `recordings-audio`.
  */
+import { motion } from 'motion-v'
+import { listItemVariants, listVariants } from '@ordynariat/ui/motion'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import EmptyState from '@ordynariat/ui/EmptyState.vue'
@@ -275,11 +277,12 @@ onBeforeUnmount(() => {
       data-testid="recordings-empty"
     />
 
-    <div v-else>
-      <section
+    <motion.div v-else :variants="listVariants" initial="hidden" animate="visible">
+      <motion.section
         v-for="group in groups"
         :key="group.category.id"
         class="q-mb-lg"
+        :variants="listItemVariants"
         :data-testid="`recording-category-${group.category.id}`"
       >
         <div class="row items-center justify-between q-mb-sm q-gutter-x-sm">
@@ -359,8 +362,8 @@ onBeforeUnmount(() => {
             </q-item-section>
           </q-item>
         </q-list>
-      </section>
-    </div>
+      </motion.section>
+    </motion.div>
 
     <RecordingPlayerBar
       v-if="current"
