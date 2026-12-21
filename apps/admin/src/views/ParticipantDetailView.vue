@@ -199,7 +199,6 @@ useRefreshOnResume(() => {
               <p class="white-space-pre-wrap q-mb-none">{{ participant.healthNotes }}</p>
             </q-card-section>
           </q-card>
-
         </div>
       </div>
 

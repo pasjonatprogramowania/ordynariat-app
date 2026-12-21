@@ -13,11 +13,7 @@ export type {
   LiveMassPlayerState,
   LiveMassSource,
 } from '@ordynariat/ui/composables/useLiveMassPlayer'
-export {
-  ADDRESS_KEY,
-  MAX_RECONNECTS,
-  RECONNECT_DELAY_MS,
-} from '@ordynariat/ui/composables/useLiveMassPlayer'
+export { ADDRESS_KEY, MAX_RECONNECTS, RECONNECT_DELAY_MS } from '@ordynariat/ui/composables/useLiveMassPlayer'
 
 export const useLiveMassStore = defineStore('liveMass', () => {
   const session = useSessionStore()

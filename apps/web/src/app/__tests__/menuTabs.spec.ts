@@ -147,7 +147,12 @@ describe('menu szuflady - kolejność (ADR-0074)', () => {
   })
 
   it('sekcje zachowują podział: kolejność w pielgrzymce nie zmienia się przy zmianie ogólnych', () => {
-    const order = reorderVisible(DEFAULT_MENU_ORDER, ['dokumenty', 'nagrania', 'aktualnosci'], 'aktualnosci', 0)
+    const order = reorderVisible(
+      DEFAULT_MENU_ORDER,
+      ['dokumenty', 'nagrania', 'aktualnosci'],
+      'aktualnosci',
+      0,
+    )
     const sections = drawerSections(prefs({ order }), member)
     expect(sectionIds(sections, 'pilgrimage')).toEqual(['plan', 'modlitwy', 'spiewnik', 'mapa', 'chat'])
     expect(sectionIds(sections, 'general')[0]).toBe('aktualnosci')
