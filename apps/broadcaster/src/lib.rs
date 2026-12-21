@@ -13,6 +13,7 @@ pub mod local_adapters;
 pub mod models;
 pub mod mp3_sidecar;
 pub mod online_adapters;
+pub mod pacer;
 pub mod pipeline;
 pub mod preprocess;
 pub mod queue;

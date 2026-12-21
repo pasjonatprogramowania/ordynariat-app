@@ -1120,7 +1120,12 @@
     "broadcasterExpires": "Ważny do: {time}",
     "broadcasterForbidden": "Brak uprawnień. Token nadawcy może wygenerować tylko administrator.",
     "broadcasterNotConfigured": "Transmisja nie jest skonfigurowana na serwerze. Skontaktuj się z administratorem.",
-    "broadcasterError": "Nie udało się wygenerować tokenu. Spróbuj ponownie."
+    "broadcasterError": "Nie udało się wygenerować tokenu. Spróbuj ponownie.",
+    "connectionReady": "Gotowe do połączenia",
+    "connectionConnecting": "Łączenie…",
+    "connected": "Połączono",
+    "connectionPaused": "Wstrzymano",
+    "connectionError": "Błąd połączenia"
   },
   "reorder": {
     "button": "Zmień kolejność",
