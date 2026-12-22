@@ -28,8 +28,8 @@
 | `VAPID_PRIVATE_KEY` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | wysyłka powiadomień push w imieniu aplikacji; rotacja unieważnia subskrypcje | § 4.12 | § 4.12 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `VAPID_PUBLIC_KEY` (klucz publiczny, jawny) | `.env` + `VITE_VAPID_PUBLIC_KEY` w buildzie frontendu | administrator systemu | razem z parą VAPID | podmiana klucza publicznego bez zgodności z prywatnym psuje subskrypcje | § 4.12 | § 4.12 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `PB_WORKER_PASSWORD` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po zmianie personelu | konto techniczne workera czyta i zapisuje `push_outbox` oraz usuwa martwe subskrypcje | § 4.13 | § 4.13 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
-| `LIVE_MASS_SECRET` (ADR-0105) | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | podrobienie tokenu nadawcy (nadawanie własnego dźwięku do wszystkich słuchaczy) i biletów słuchaczy; rotacja unieważnia aktywne tokeny i bilety | wygeneruj nową wartość (`openssl rand -hex 32`), zmień w `.env`, zrestartuj `pocketbase`, nadawca pobiera nowy token | stary token nadawcy odrzucany przez `source-auth` (403) | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
-| `ICECAST_SOURCE_PASSWORD`, `ICECAST_RELAY_PASSWORD`, `ICECAST_ADMIN_PASSWORD` (ADR-0105) | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | hasło admina: panel Icecasta (rozłączanie słuchaczy i źródła); hasła źródła/przekaźnika są losowe i nieużywane przez nadawcę (ten loguje się tokenem z API) | nowe losowe wartości w `.env`, restart usługi `icecast` | stare hasło admina odrzucane przez `/admin/` Icecasta (401) | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `LIVE_MASS_SECRET` (ADR-0105) | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | podrobienie tokenu nadawcy (nadawanie własnego dźwięku do wszystkich słuchaczy) i biletów słuchaczy; rotacja unieważnia aktywne tokeny i bilety | wygeneruj nową wartość (`openssl rand -hex 32`), zmień w `.env`, zastosuj `$DC up -d --wait api`, nadawca pobiera nowy token | stary token nadawcy odrzucany przez `source-auth` (403) | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `ICECAST_SOURCE_PASSWORD`, `ICECAST_RELAY_PASSWORD`, `ICECAST_ADMIN_PASSWORD` (ADR-0105) | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | hasło admina: panel Icecasta (rozłączanie słuchaczy i źródła); hasła źródła/przekaźnika są losowe i nieużywane przez nadawcę (ten loguje się tokenem z API) | nowe losowe wartości w `.env`, zastosuj `$DC up -d --wait icecast` (restart nie czyta `.env` ponownie) | stare hasło admina odrzucane przez `/admin/` Icecasta (401) | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `PB_MEDIA_WORKER_PASSWORD` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po zmianie personelu | konto techniczne konwersji nagrań czyta oczekujące `recordings` i oryginały oraz zapisuje wynik konwersji | § 4.13 | § 4.13 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `CLOUDFLARE_API_TOKEN` | baza PocketBase (`ai_provider_settings`, szyfrowane AES-256-GCM) lub `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po podejrzeniu wycieku | wywołania Workers AI na koncie Cloudflare (limit 10k neuronów/dzień) oraz opcjonalny deploy Workera | § 4.14 | § 4.14 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `AI_SETTINGS_ENCRYPTION_KEY` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po podejrzeniu wycieku | odszyfrowanie tokenu `CLOUDFLARE_API_TOKEN` z `ai_provider_settings` (wymaga ponownego zapisu klucza w panelu po rotacji) | § 4.14 | § 4.14 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
@@ -179,23 +179,41 @@ i długości klucza. Całej procedury z `docker compose` na serwerze jeszcze nie
 
 ### 4.3 Klucz podpisu tokenów PocketBase
 
+Tokeny sesji PocketBase są podpisane kluczem rekordu (`tokenKey` w `pb_data/data.db`).
+Sam restart albo odtworzenie kontenera API nikogo nie wylogowuje: klucz w bazie się nie
+zmienia. Wylogowanie wszystkich wymaga nowych wartości `tokenKey`, ustawianych przy
+**zatrzymanym** API skryptem `infra/scripts/revoke-all-sessions.mjs`.
+
+Polecenia uruchamiaj z katalogu repozytorium na serwerze:
+
 ```bash
+cd /srv/ordynariat
 DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
 
 # 1. Backup przed zmianą — klucz jest w pb_data/data.db
 ./infra/scripts/backup.sh --label "przed-rotacja-token-key"
-
-# 2. Panel /_/ przez tunel SSH → Settings → Application → Auth token secret
-#    (jeżeli pole nie jest dostępne w 0.40.5, użyj PATCH /api/settings po
-#     potwierdzeniu kontraktu w dokumentacji wersji; nie edytuj SQLite ręcznie)
-
-# 3. Restart API
-$DC up -d --force-recreate api
 ```
 
+```bash
+# 2. Zatrzymaj API i unieważnij sesje (skrypt w kontenerze api, przez stdin)
+$DC stop api && $DC run --rm -T --no-deps --entrypoint node api \
+  --input-type=module - < infra/scripts/revoke-all-sessions.mjs
+```
+
+Poczekaj na linię `Unieważniono sesje: users N, _superusers M, push_worker K, media_worker L. Teraz uruchom api.`. Wtedy uruchom API i zrestartuj workery:
+
+```bash
+$DC up -d --wait api && $DC restart push-worker media-worker
+```
+
+Restart workerów jest potrzebny, bo `push-worker` loguje się ponownie dopiero po błędzie, a PocketBase na unieważniony token odpowiada `200` z pustą listą — bez tego powiadomienia przestałyby przychodzić po cichu.
+
 **Weryfikacja:** stary token sesji zwraca `401`; nowe logowanie OTP działa; liczba
-aktywnych sesji spada do zera. **Skutek:** wszyscy użytkownicy są wylogowani —
-zaplanuj rotację poza pielgrzymką i po backupie.
+aktywnych sesji spada do zera. **Skutek:** wszyscy użytkownicy są wylogowani
+(także ty w panelu `/_/`) — zaplanuj rotację poza pielgrzymką i po backupie.
+
+Gdy skrypt kończy się linią `BŁĄD: ...`, w bazie nic się nie zmieniło: uruchom API
+(`$DC up -d --wait api`) i znajdź przyczynę.
 
 ### 4.4 `SMTP_PASSWORD` / `MAIL_API_KEY`
 
@@ -374,16 +392,23 @@ Rejestr nie zawiera wartości sekretów ani pełnych adresów e-mail.
 
 ## 6. Procedura awaryjna (podejrzenie wycieku)
 
-1. **Unieważnij** sekret u dostawcy lub w systemie, którego dotyczy (revoke).
-2. **Wygeneruj** nowy sekret i wdróż go natychmiast — nie czekaj na okno serwisowe.
-   Dla `PB_ADMIN_PASSWORD`: nowa wartość do `.env` serwera i menedżera haseł, potem
-   `up -d --wait api` (§ 4.1) — sama zmiana w panelu `/_/` nie wystarcza.
-3. **Unieważnij wszystkie sesje**, jeśli podejrzenie dotyczy klucza podpisu tokenów.
-4. **Sprawdź `access_logs`** pod kątem nietypowych dostępów i eksportów.
-5. **Zabezpiecz dowody** przed rotacją, jeśli wyciek mógł pozostawić ślad w logach
-   ([`incydenty.md`](incydenty.md) krok 2).
+1. **Unieważnij** sekret u dostawcy lub w systemie, którego dotyczy (revoke). To nie dotyka kontenerów.
+2. **Zabezpiecz dowody** przed jakimkolwiek `up` ([`incydenty.md`](incydenty.md) krok 2):
+   każde `up` po zmianie `.env` odtwarza kontener i kasuje jego logi.
+3. **Wygeneruj** nowy sekret i wdróż go natychmiast — nie czekaj na okno serwisowe:
+   nowa wartość do `.env` serwera i wdrożenie według procedury **tego** sekretu (§ 4.x
+   i tabela w § 1). `$DC`, `sudo -i` i `cd /srv/ordynariat` są z § 4. `PB_ENCRYPTION_KEY`
+   wyłącznie według § 4.2 — nowa wartość w `.env` i `up` zatrzymuje API; `ICECAST_*`
+   wymaga odtworzenia usługi `icecast`, `VAPID_*` — `push-worker`, `PB_WORKER_PASSWORD`
+   — `api` i `push-worker`, a `PB_MEDIA_WORKER_PASSWORD` — `api` i `media-worker`; nie tylko `api`.
+4. **Unieważnij wszystkie sesje** (§ 4.3), jeśli podejrzenie dotyczy klucza podpisu
+   tokenów, sesji lub bazy danych.
+5. **Sprawdź `access_logs`** pod kątem nietypowych dostępów i eksportów.
 6. **Wpisz zdarzenie** do rejestru incydentów ([`incydenty.md`](incydenty.md) § 5)
    i wykonaj post-mortem w 14 dni.
+
+**`PB_ADMIN_PASSWORD`:** nowa wartość do `.env` serwera i menedżera haseł, potem
+`$DC up -d --wait api` (§ 4.1) — sama zmiana w panelu `/_/` nie wystarcza.
 
 **Zasada:** wyciek nie czeka na okno serwisowe. Powstrzymanie ma pierwszeństwo
 przed porządkami, ale zabezpieczenie dowodów ma pierwszeństwo przed rotacją, jeśli
