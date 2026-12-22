@@ -4,10 +4,9 @@
       "startServerCommand": "cd apps/web && node ../../node_modules/vite/bin/vite.js preview --port 4173 --strictPort",
       "startServerReadyPattern": "Local",
       "url": [
-        "http://localhost:4173/plan",
         "http://localhost:4173/logowanie",
-        "http://localhost:4173/spiewnik",
-        "http://localhost:4173/mapa"
+        "http://localhost:4173/modlitwy",
+        "http://localhost:4173/spiewnik"
       ],
       "numberOfRuns": 3,
       "settings": {

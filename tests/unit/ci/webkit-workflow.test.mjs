@@ -76,7 +76,7 @@ test('nieudany WebKit publikuje raport Playwright i logi compose', () => {
 
 test('główna bramka zachowuje mobilne scenariusze Pixel 7', () => {
   const ci = readWorkflow('ci.yml')
-  const text = stepText(ci.jobs.e2e)
+  const text = stepText(ci.jobs['e2e-shards'])
   assert.match(text, /--project=pixel-7 tests\/e2e\/mobile\.spec\.ts tests\/e2e\/smoke\.spec\.ts/)
 })
 
