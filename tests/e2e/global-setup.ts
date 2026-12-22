@@ -4,7 +4,7 @@
  * Kilka specow panelu (`admin-*`, `drive-links`, `recordings`, `xss`) wywołuje
  * `apiLogin(E2E_ADMIN_EMAIL)` w `beforeAll` równolegle z różnych workerów.
  * Pierwsze `request-otp` blokuje kolejne na `OTP_COOLDOWN_SECONDS` (60 s na adres),
- * a ponowienia w `requestOtp` nie zawsze to przeczekają (CI: `request-otp: limit`).
+ * a ponowienia w `requestOtp` nie zawsze to przeczekają (CI: `request-otp` z HTTP 429).
  * Tutaj sesja powstaje jeden raz i trafia do cache w tmp, który `apiLogin`
  * odczytuje w każdym specu.
  *
