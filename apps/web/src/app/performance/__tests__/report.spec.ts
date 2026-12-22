@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import * as lighthouseReport from '../../../../../../tests/lighthouse/report.mjs'
 import lighthouserc from '../../../../../../tests/lighthouse/lighthouserc.json'
 
-const { compareReports, metricsFromLighthouse, TBT_BUDGET_MS } = lighthouseReport
+const { compareReports, metricsFromLighthouse, LCP_RTT_TOLERANCE_MS, TBT_BUDGET_MS } = lighthouseReport
 
 const baseline = { lcpMs: 2000, cls: 0.05, tbtMs: 200, startJsKb: 250 }
 
@@ -62,6 +62,14 @@ describe('porównanie raportu Lighthouse z bazą', () => {
 
   it('LCP lepsze o 5% nie jest regresją', () => {
     expect(compareReports(current(1900), baseline).lcpRegressed).toBe(false)
+  })
+
+  it('regresja LCP liczy najniższy przebieg z tolerancją jednego RTT', () => {
+    const base = { lcpMs: 604.2, cls: 0, tbtMs: 5, startJsKb: 238 }
+    expect(LCP_RTT_TOLERANCE_MS).toBe(175)
+    expect(compareReports(current(772), base, 772).lcpRegressed).toBe(false)
+    expect(compareReports(current(905), base, 905).lcpRegressed).toBe(true)
+    expect(compareReports(current(1500), base, 609).lcpRegressed).toBe(false)
   })
 
   it('zwraca tabelę zmian dla wszystkich metryk', () => {

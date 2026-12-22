@@ -24,6 +24,44 @@ describe('useChatE2ee', () => {
     expect(e.setup).toHaveBeenCalledTimes(1)
   })
 
+  it('zapieczętowana kopia (autoRecoverySealed): bez modalu kodu, tylko zamykalna informacja', async () => {
+    const e = engine({
+      init: vi.fn(async () => 'needs_setup' as const),
+      setup: vi.fn(async () => ({ recoveryCode: 'AAAAA-BBBBB-CCCCC-DDDDD', autoRecoverySealed: true })),
+    })
+    const s = useChatE2ee(() => e)
+    expect(await s.ensureRoom('r1')).toBe(true)
+    expect(s.recoveryCode.value).toBeNull()
+    expect(s.autoProtectedNotice.value).toBe(true)
+    s.dismissAutoProtectedNotice()
+    expect(s.autoProtectedNotice.value).toBe(false)
+  })
+
+  it('starszy silnik (bez autoRecoverySealed) dalej pokazuje kod odzyskiwania', async () => {
+    const e = engine({
+      init: vi.fn(async () => 'needs_setup' as const),
+      setup: vi.fn(async () => ({ recoveryCode: 'OLD11-OLD22-OLD33-OLD44', autoRecoverySealed: undefined })),
+    })
+    const s = useChatE2ee(() => e)
+    expect(await s.ensureRoom('r1')).toBe(true)
+    expect(s.recoveryCode.value).toBe('OLD11-OLD22-OLD33-OLD44')
+    expect(s.autoProtectedNotice.value).toBe(false)
+  })
+
+  it('reset przy zapieczętowanej kopii też nie wymusza modalu kodu', async () => {
+    const s = useChatE2ee(() =>
+      engine({
+        resetIdentity: vi.fn(async () => ({
+          recoveryCode: 'NEW11-NEW22-NEW33-NEW44',
+          autoRecoverySealed: true,
+        })),
+      }),
+    )
+    expect(await s.resetIdentity()).toBe(true)
+    expect(s.recoveryCode.value).toBeNull()
+    expect(s.autoProtectedNotice.value).toBe(true)
+  })
+
   it('nowe urządzenie: identity=needs_recovery blokuje pokój do podania kodu', async () => {
     const e = engine({ init: vi.fn(async () => 'needs_recovery' as const) })
     const s = useChatE2ee(() => e)
@@ -148,5 +186,67 @@ describe('useChatE2ee', () => {
     expect(await s.resetIdentity()).toBe(true)
     expect(s.recoveryRequest.value).toBeNull()
     expect(s.recoveryCode.value).toBe('NEW11-NEW22-NEW33-NEW44')
+  })
+
+  it('po utworzeniu tożsamości prosi o trwały magazyn kluczy', async () => {
+    const e = engine({ init: vi.fn(async () => 'needs_setup' as const) })
+    const requestStoragePersistence = vi.fn(async () => true)
+    const s = useChatE2ee(() => e, { requestStoragePersistence })
+    expect(s.storagePersisted.value).toBeNull()
+    expect(await s.ensureRoom('r1')).toBe(true)
+    await vi.waitFor(() => expect(s.storagePersisted.value).toBe(true))
+    expect(requestStoragePersistence).toHaveBeenCalledTimes(1)
+  })
+
+  it('po przywróceniu tożsamości kodem prosi o trwały magazyn kluczy', async () => {
+    const e = engine({ init: vi.fn(async () => 'needs_recovery' as const) })
+    const requestStoragePersistence = vi.fn(async () => true)
+    const s = useChatE2ee(() => e, { requestStoragePersistence })
+    await s.ensureRoom('r1')
+    expect(requestStoragePersistence).not.toHaveBeenCalled()
+    expect(await s.recover('KOD')).toBe(true)
+    await vi.waitFor(() => expect(s.storagePersisted.value).toBe(true))
+  })
+
+  it('po resecie tożsamości prosi o trwały magazyn nowych kluczy', async () => {
+    const requestStoragePersistence = vi.fn(async () => true)
+    const s = useChatE2ee(() => engine(), { requestStoragePersistence })
+    expect(await s.resetIdentity()).toBe(true)
+    await vi.waitFor(() => expect(requestStoragePersistence).toHaveBeenCalledTimes(1))
+    expect(s.storagePersisted.value).toBe(true)
+  })
+
+  it('gotowa tożsamość z init sprawdza trwały magazyn raz, nie po każdym resecie', async () => {
+    const requestStoragePersistence = vi.fn(async () => true)
+    const s = useChatE2ee(() => engine(), { requestStoragePersistence })
+    await s.ensureRoom('r1')
+    await vi.waitFor(() => expect(requestStoragePersistence).toHaveBeenCalledTimes(1))
+    s.reset()
+    await s.ensureRoom('r1')
+    await Promise.resolve()
+    expect(requestStoragePersistence).toHaveBeenCalledTimes(1)
+  })
+
+  it('brak zgody na trwały magazyn zapisuje false, ale nie blokuje pokoju', async () => {
+    const requestStoragePersistence = vi.fn(async () => false)
+    const s = useChatE2ee(() => engine(), { requestStoragePersistence })
+    expect(await s.ensureRoom('r1')).toBe(true)
+    await vi.waitFor(() => expect(s.storagePersisted.value).toBe(false))
+  })
+
+  it('błąd prośby o trwały magazyn nie psuje pokoju ani odblokowania', async () => {
+    const requestStoragePersistence = vi.fn(async () => {
+      throw new Error('brak zgody')
+    })
+    const s = useChatE2ee(() => engine(), { requestStoragePersistence })
+    expect(await s.ensureRoom('r1')).toBe(true)
+    expect(await s.recover('KOD')).toBe(true)
+    await vi.waitFor(() => expect(s.storagePersisted.value).toBe(false))
+  })
+
+  it('bez funkcji trwałego magazynu stan pozostaje niesprawdzony', async () => {
+    const s = useChatE2ee(() => engine())
+    await s.ensureRoom('r1')
+    expect(s.storagePersisted.value).toBeNull()
   })
 })

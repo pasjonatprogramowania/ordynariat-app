@@ -4,16 +4,19 @@
 //! a testy używają atrap.
 
 pub mod capture;
+pub mod child_guard;
 pub mod chunking;
 pub mod clock;
 pub mod cloudflared;
 pub mod distribution;
 pub mod google_adapters;
+pub mod http_retry;
 pub mod local_adapters;
 pub mod models;
 pub mod mp3_sidecar;
 pub mod online_adapters;
 pub mod pacer;
+pub mod parallel;
 pub mod pipeline;
 pub mod preprocess;
 pub mod queue;

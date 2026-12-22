@@ -6,6 +6,7 @@
 //! transmisji, a `LocalEngines` uruchamia cały zestaw „wszystko albo nic”.
 
 use crate::capture::Resampler;
+use crate::online_adapters::{CONTEXT_CLOSE, CONTEXT_OPEN, clean_sentence, context_block};
 use crate::pipeline::{EngineError, Stt, Translator, Tts};
 use crate::wav;
 use serde::{Deserialize, Serialize};
@@ -81,7 +82,7 @@ impl SidecarProcess {
                 }
             }
         }
-        let child = command.spawn().map_err(|error| {
+        let child = crate::child_guard::spawn_guarded(command).map_err(|error| {
             EngineError::Unavailable(format!("nie można uruchomić {}: {error}", binary.display()))
         })?;
         Ok(Self { child: Some(child) })
@@ -653,18 +654,40 @@ impl LlamaServerTranslator {
     }
 }
 
-impl Translator for LlamaServerTranslator {
-    fn translate(&mut self, text: &str, _from: &str, to: &str) -> Result<String, EngineError> {
+impl LlamaServerTranslator {
+    /// Wspólne tłumaczenie; `previous` to kontekst poprzednich zdań źródłowych.
+    fn translate_prompt(
+        &mut self,
+        text: &str,
+        to: &str,
+        previous: &[String],
+    ) -> Result<String, EngineError> {
+        let mut content = format!(
+            "Translate the following text into {}. Note that you should only output \
+             the translated result without any additional explanation:",
+            language_name(to)
+        );
+        match context_block(previous) {
+            Some(block) => {
+                content.push('\n');
+                content.push_str(&block);
+                content.push_str(
+                    "\n\nTranslate ONLY the sentence below and return only its translation:\n",
+                );
+                content.push_str(CONTEXT_OPEN);
+                content.push('\n');
+                content.push_str(&clean_sentence(text));
+                content.push('\n');
+                content.push_str(CONTEXT_CLOSE);
+            }
+            None => content.push_str(&format!("\n\n{text}")),
+        }
         let request = ChatRequest {
             model: self.model.clone(),
             // Szablon z karty modelu Hy-MT2 (bez promptu systemowego).
             messages: vec![ChatMessage {
                 role: "user",
-                content: format!(
-                    "Translate the following text into {}. Note that you should only output \
-                     the translated result without any additional explanation:\n\n{text}",
-                    language_name(to)
-                ),
+                content,
             }],
             temperature: 0.0,
         };
@@ -687,6 +710,22 @@ impl Translator for LlamaServerTranslator {
             .next()
             .map(|choice| choice.message.content)
             .ok_or_else(|| EngineError::Failed("odpowiedź MT bez wyborów".to_string()))
+    }
+}
+
+impl Translator for LlamaServerTranslator {
+    fn translate(&mut self, text: &str, _from: &str, to: &str) -> Result<String, EngineError> {
+        self.translate_prompt(text, to, &[])
+    }
+
+    fn translate_with_context(
+        &mut self,
+        text: &str,
+        _from: &str,
+        to: &str,
+        previous: &[String],
+    ) -> Result<String, EngineError> {
+        self.translate_prompt(text, to, previous)
     }
 }
 

@@ -9,6 +9,7 @@ on:
     paths:
       - 'apps/broadcaster-desktop/**'
       - 'scripts/fetch-broadcaster-sidecars.mjs'
+      - 'scripts/broadcaster-update-manifest.mjs'
       - '.github/workflows/broadcaster-desktop-release.yml'
   workflow_dispatch:
 
@@ -79,6 +80,8 @@ jobs:
           key: broadcaster-desktop-${{ runner.os }}-${{ hashFiles('apps/broadcaster-desktop/src-tauri/Cargo.lock') }}
           restore-keys: broadcaster-desktop-${{ runner.os }}-
 
+      # Wersja >= 2.12: CLI wpisuje numer wersji do podpisanego komentarza sygnatury,
+      # a aplikacja wymaga go przez `requireSignedVersion` (ADR-0118).
       - name: Tauri CLI (pinowana wersja)
         run: npm install -g @tauri-apps/cli@2.13.1
 
@@ -90,17 +93,129 @@ jobs:
       - name: Sidecary (cloudflared, ffmpeg)
         run: node scripts/fetch-broadcaster-sidecars.mjs --target ${{ matrix.target }} ${{ matrix.sidecar_args }}
 
+      # Sekretów nie da się użyć w `if:`, więc obecność klucza sprawdzamy w skrypcie
+      # i wystawiamy wynik jako output. Bez klucza build działa jak dotąd (ADR-0118 § 2).
+      - name: Klucz podpisujący aktualizacje
+        id: updater
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: |
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$TAURI_UPDATER_PUBKEY" ]; then
+            # Nadpisanie musi zachować requireSignedVersion i podać klucz publiczny.
+            node -e 'const fs=require("fs");const updater={requireSignedVersion:true};if(process.env.TAURI_UPDATER_PUBKEY)updater.pubkey=process.env.TAURI_UPDATER_PUBKEY;fs.writeFileSync(process.env.RUNNER_TEMP+"/updater.conf.json",JSON.stringify({bundle:{createUpdaterArtifacts:true},plugins:{updater}}))'
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "extra_config=--config $RUNNER_TEMP/updater.conf.json" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "extra_config=" >> "$GITHUB_OUTPUT"
+            # Ostrzeżenie tylko przy połowie konfiguracji; bez żadnego klucza build jest zwykły.
+            if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+              echo "::warning::Podpisywanie aktualizacji wyłączone - brakuje vars.TAURI_UPDATER_PUBKEY"
+            elif [ -n "$TAURI_UPDATER_PUBKEY" ]; then
+              echo "::warning::Podpisywanie aktualizacji wyłączone - brakuje secrets.TAURI_SIGNING_PRIVATE_KEY"
+            fi
+          fi
+
       - name: Budowa i wydanie
         uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Podpisujemy tylko przy komplecie konfiguracji (patrz krok wyżej).
+          TAURI_SIGNING_PRIVATE_KEY: ${{ steps.updater.outputs.enabled == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ steps.updater.outputs.enabled == 'true' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+          TAURI_UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
         with:
           projectPath: apps/broadcaster-desktop
           tauriScript: tauri
-          args: --config ${{ matrix.tauri_config }}
+          # Podpisywane paczki aktualizacji tylko z kluczem; bez niego sam config wydania.
+          args: --config ${{ matrix.tauri_config }} ${{ steps.updater.outputs.extra_config }}
+          # latest.json publikuje osobny job update-manifest; joby matrycy ścigałyby się o ten plik.
+          uploadUpdaterJson: false
           tagName: broadcaster-desktop-v${{ steps.version.outputs.version }}-build.${{ github.run_number }}
           releaseName: Nadawca ${{ steps.version.outputs.version }} (build ${{ github.run_number }})
           releaseBody: |
             Automatyczne wydanie po merge do `master` (commit ${{ github.sha }}).
             macOS i Windows bez podpisu — przy pierwszym uruchomieniu wybierz „Open Anyway” / „Uruchom mimo to”.
           prerelease: true
+
+  # Manifest `latest.json` dla updatera (ADR-0118 § 3). Osobny job, bo matryca
+  # buduje systemy równolegle; dopiero komplet podpisów daje poprawny manifest.
+  update-manifest:
+    name: Manifest aktualizacji
+    needs: release
+    # `if:` nie widzi sekretów: zmienna publicznego klucza jest warunkiem wstępnym,
+    # a obecność prywatnego klucza sprawdza pierwszy krok i pomija resztę bez klucza.
+    if: github.ref == 'refs/heads/master' && vars.TAURI_UPDATER_PUBKEY != ''
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Klucz podpisujący aktualizacje
+        id: key
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Wersja aplikacji
+        id: version
+        if: steps.key.outputs.enabled == 'true'
+        run: |
+          echo "version=$(node -p "require('./apps/broadcaster-desktop/src-tauri/tauri.conf.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Publikacja manifestu
+        if: steps.key.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_TAG: broadcaster-desktop-v${{ steps.version.outputs.version }}-build.${{ github.run_number }}
+          MANIFEST_TAG: broadcaster-desktop-updates
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/updater"
+          mkdir -p "$work/sig" "$work/current"
+          gh release download "$RELEASE_TAG" --repo "$REPO" --pattern '*.sig' --dir "$work/sig" --clobber
+          # Najpierw lista assetów. Brak latest.json (nieudany wcześniejszy upload) albo jego
+          # uszkodzona treść znaczą "brak manifestu" i następny run je naprawia; błąd
+          # sieci/uwierzytelnienia gh nadal przerywa job.
+          release_exists=false
+          asset_names=""
+          if asset_names=$(gh release view "$MANIFEST_TAG" --repo "$REPO" --json assets --jq '.assets[].name' 2>"$work/view.err"); then
+            release_exists=true
+          elif grep -qi 'not found' "$work/view.err"; then
+            release_exists=false
+          else
+            echo "gh release view $MANIFEST_TAG nie powiodło się:" >&2
+            cat "$work/view.err" >&2
+            exit 1
+          fi
+          if [ "$release_exists" = true ] && printf '%s\n' "$asset_names" | grep -qx 'latest.json'; then
+            gh release download "$MANIFEST_TAG" --repo "$REPO" --pattern latest.json --dir "$work/current" --clobber
+          fi
+          node scripts/broadcaster-update-manifest.mjs \
+            --version "$VERSION" \
+            --repo "$REPO" \
+            --tag "$RELEASE_TAG" \
+            --assets-dir "$work/sig" \
+            --notes "Nadawca $VERSION (build ${{ github.run_number }})" \
+            --out "$work/latest.json" \
+            --current "$work/current/latest.json"
+          if [ ! -f "$work/latest.json" ]; then
+            echo "Opublikowany manifest ma wersję nowszą lub równą $VERSION - nie nadpisuję."
+            exit 0
+          fi
+          if [ "$release_exists" = false ]; then
+            # Wydanie i manifest w jednym wywołaniu - nie ma kroku pośredniego, który może zawieść.
+            gh release create "$MANIFEST_TAG" --repo "$REPO" --prerelease \
+              --title "Aktualizacje nadawcy" --notes "Manifest aktualizacji aplikacji nadawcy (ADR-0118)." \
+              "$work/latest.json"
+          else
+            gh release upload "$MANIFEST_TAG" "$work/latest.json" --repo "$REPO" --clobber
+          fi

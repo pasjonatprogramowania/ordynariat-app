@@ -12,19 +12,36 @@
 
 use crate::chunking::SAMPLE_RATE;
 use crate::google_adapters::base64_decode;
+use crate::http_retry::{backoff_delay, retry_after_exceeds_ceiling};
 use crate::pipeline::{EngineError, Stt, Translator, Tts};
 use crate::wav::{Mono, encode_pcm16_mono, parse_pcm16_mono};
-use std::time::Duration;
-
-/// Pauza między ponowieniami żądania (krótka, potok nie może czekać).
-const RETRY_BACKOFF: Duration = Duration::from_millis(10);
+use std::collections::VecDeque;
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 /// Pauza między odpytywaniami statusu transkrypcji Soniox (nie zalewamy API
 /// zapytaniami przy krótkich fragmentach mowy).
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
 
-/// Górny limit odpytywań statusu Soniox (60 s przy `POLL_INTERVAL`).
-const MAX_POLL_ATTEMPTS: usize = 120;
+/// Górny limit całego wywołania Soniox: od uploadu do transkryptu, z ponowieniami.
+/// Każde żądanie dostaje tylko czas, który został.
+const MAX_TRANSCRIBE_TIME: Duration = Duration::from_secs(8);
+
+/// Ile zadań sprzątania czeka w kolejce; przepełnienie wyrzuca najstarsze.
+const CLEANUP_QUEUE_CAPACITY: usize = 16;
+
+/// Ile `Drop` adaptera daje wątkowi sprzątania na dokończenie pracy.
+const CLEANUP_DROP_LIMIT: Duration = Duration::from_secs(2);
+
+/// Limit pojedynczego żądania `DELETE` w tle.
+const CLEANUP_REQUEST_TIMEOUT: Duration = Duration::from_millis(500);
+
+/// Pauza przed ponowieniem `DELETE` odrzuconego, bo zadanie po stronie providera trwa.
+const CLEANUP_RETRY_PAUSE: Duration = Duration::from_millis(300);
+
+/// Liczba prób `DELETE` (pierwsza + ponowienia).
+const CLEANUP_ATTEMPTS: usize = 4;
 
 /// Granica części `multipart/form-data` (stała, unikalna dla tego klienta).
 const MULTIPART_BOUNDARY: &str = "----broadcaster-multipart-7f3a";
@@ -180,47 +197,72 @@ fn map_transport_error(error: ureq::Error) -> EngineError {
 enum Method {
     Get,
     Post,
-    Delete,
 }
 
-/// Żądanie HTTP ze wspólną polityką ponowień.
+/// Termin końcowy wywołania (`None` = bez wspólnego limitu).
+type Deadline = Option<Instant>;
+
+/// Błąd przekroczenia [`MAX_TRANSCRIBE_TIME`].
+fn soniox_timeout() -> EngineError {
+    EngineError::Unavailable("transkrypcja Soniox nie zakończyła się w 8 s".into())
+}
+
+/// Ile czasu zostało do terminu; `None` bez terminu.
+fn remaining(deadline: Deadline) -> Result<Option<Duration>, EngineError> {
+    match deadline {
+        None => Ok(None),
+        Some(deadline) => {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(soniox_timeout());
+            }
+            Ok(Some(left))
+        }
+    }
+}
+
+/// Żądanie z limitem czasu: reszta wspólnego terminu albo limit agenta.
+fn with_timeout<S>(
+    builder: ureq::RequestBuilder<S>,
+    timeout: Option<Duration>,
+) -> ureq::RequestBuilder<S> {
+    match timeout {
+        Some(timeout) => builder.config().timeout_global(Some(timeout)).build(),
+        None => builder,
+    }
+}
+
+/// Wysyła żądanie HTTP ze wspólną polityką ponowień na 429 / 5xx.
 ///
 /// Nagłówek `Authorization` dokłada wywołujący (Bearer albo Basic).
-/// Błędy nigdy nie zawierają klucza API.
-fn request(
-    config: &OnlineClientConfig,
+/// Błędy nigdy nie zawierają klucza API. `deadline` ogranicza każde żądanie
+/// i pauzę ponowienia do czasu, który został.
+fn send_with_retries(
+    agent: &ureq::Agent,
+    max_retries: usize,
     method: Method,
     url: &str,
     headers: &[(&str, &str)],
     body: &[u8],
+    deadline: Deadline,
 ) -> Result<Vec<u8>, EngineError> {
-    if config.api_key.is_empty() {
-        return Err(EngineError::Unavailable("brak klucza API".into()));
-    }
-    let agent = agent(config.timeout);
     let mut attempt = 0;
     loop {
+        let timeout = remaining(deadline)?;
         let sent = match method {
             Method::Get => {
                 let mut builder = agent.get(url);
                 for (name, value) in headers {
                     builder = builder.header(*name, *value);
                 }
-                builder.call()
-            }
-            Method::Delete => {
-                let mut builder = agent.delete(url);
-                for (name, value) in headers {
-                    builder = builder.header(*name, *value);
-                }
-                builder.call()
+                with_timeout(builder, timeout).call()
             }
             Method::Post => {
                 let mut builder = agent.post(url);
                 for (name, value) in headers {
                     builder = builder.header(*name, *value);
                 }
-                builder.send(body)
+                with_timeout(builder, timeout).send(body)
             }
         };
         let response = match sent {
@@ -240,9 +282,24 @@ fn request(
                     "klucz API odrzucony: nieprawidłowy albo bez uprawnień do tej usługi".into(),
                 ));
             }
-            429 | 500..=599 if attempt < config.max_retries => {
+            429 | 500..=599 if attempt < max_retries => {
+                let retry_after = response
+                    .headers()
+                    .get("retry-after")
+                    .and_then(|value| value.to_str().ok())
+                    .map(str::to_owned);
+                // Serwer prosi o pauzę ponad sufit: ponowienie i tak byłoby za
+                // wcześnie, a potok na żywo nie może czekać.
+                if retry_after_exceeds_ceiling(retry_after.as_deref()) {
+                    return Err(EngineError::Unavailable(format!("błąd HTTP {status}")));
+                }
                 attempt += 1;
-                std::thread::sleep(RETRY_BACKOFF);
+                let delay = backoff_delay(attempt, retry_after.as_deref());
+                let delay = match remaining(deadline)? {
+                    Some(left) => delay.min(left),
+                    None => delay,
+                };
+                std::thread::sleep(delay);
             }
             429 | 500..=599 => {
                 return Err(EngineError::Unavailable(format!("błąd HTTP {status}")));
@@ -252,15 +309,42 @@ fn request(
     }
 }
 
+/// Żądanie HTTP z kluczem API wymaganym w konfiguracji.
+fn request(
+    agent: &ureq::Agent,
+    config: &OnlineClientConfig,
+    method: Method,
+    url: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+    deadline: Deadline,
+) -> Result<Vec<u8>, EngineError> {
+    if config.api_key.is_empty() {
+        return Err(EngineError::Unavailable("brak klucza API".into()));
+    }
+    send_with_retries(
+        agent,
+        config.max_retries,
+        method,
+        url,
+        headers,
+        body,
+        deadline,
+    )
+}
+
 /// POST z `Authorization: Bearer`.
 fn post_bearer(
+    agent: &ureq::Agent,
     config: &OnlineClientConfig,
     url: &str,
     content_type: &str,
     body: &[u8],
+    deadline: Deadline,
 ) -> Result<Vec<u8>, EngineError> {
     let authorization = format!("Bearer {}", config.api_key.expose());
     request(
+        agent,
         config,
         Method::Post,
         url,
@@ -269,37 +353,39 @@ fn post_bearer(
             ("Content-Type", content_type),
         ],
         body,
+        deadline,
     )
 }
 
 /// GET z `Authorization: Bearer` (polling statusu).
-fn get_bearer(config: &OnlineClientConfig, url: &str) -> Result<Vec<u8>, EngineError> {
+fn get_bearer(
+    agent: &ureq::Agent,
+    config: &OnlineClientConfig,
+    url: &str,
+    deadline: Deadline,
+) -> Result<Vec<u8>, EngineError> {
     let authorization = format!("Bearer {}", config.api_key.expose());
     request(
+        agent,
         config,
         Method::Get,
         url,
         &[("Authorization", authorization.as_str())],
         &[],
+        deadline,
     )
 }
 
-/// DELETE bez wpływu na wynik (sprzątanie po transkrypcji).
-fn delete_best_effort(config: &OnlineClientConfig, url: &str) {
-    let authorization = format!("Bearer {}", config.api_key.expose());
-    let _ = request(
-        config,
-        Method::Delete,
-        url,
-        &[("Authorization", authorization.as_str())],
-        &[],
-    );
-}
-
 /// POST z `Authorization: Basic` (klucz Inworld jest już base64).
-fn post_basic(config: &OnlineClientConfig, url: &str, body: &[u8]) -> Result<Vec<u8>, EngineError> {
+fn post_basic(
+    agent: &ureq::Agent,
+    config: &OnlineClientConfig,
+    url: &str,
+    body: &[u8],
+) -> Result<Vec<u8>, EngineError> {
     let authorization = format!("Basic {}", config.api_key.expose());
     request(
+        agent,
         config,
         Method::Post,
         url,
@@ -308,6 +394,7 @@ fn post_basic(config: &OnlineClientConfig, url: &str, body: &[u8]) -> Result<Vec
             ("Content-Type", "application/json"),
         ],
         body,
+        None,
     )
 }
 
@@ -345,6 +432,42 @@ fn required_text<'a>(
         .ok_or_else(|| {
             EngineError::Failed(format!("brak pola {pointer} w odpowiedzi silnika {engine}"))
         })
+}
+
+/// Znaczniki bloku kontekstu w wiadomości użytkownika (#669).
+pub(crate) const CONTEXT_OPEN: &str = "<<<";
+/// Zamknięcie bloku kontekstu.
+pub(crate) const CONTEXT_CLOSE: &str = ">>>";
+
+/// Czyści zdanie przed wstawieniem do promptu.
+///
+/// Rozpoznana mowa nie może zamknąć bloku kontekstu ani udawać własnej
+/// instrukcji: znaczniki delimitera są usuwane, a nowe linie zamieniane na spacje.
+pub(crate) fn clean_sentence(sentence: &str) -> String {
+    sentence
+        .replace(CONTEXT_OPEN, " ")
+        .replace(CONTEXT_CLOSE, " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Blok kontekstu poprzednich zdań źródłowych do wiadomości użytkownika.
+///
+/// `None` bez kontekstu: żądanie zostaje wtedy dokładnie takie, jak przed #669.
+pub(crate) fn context_block(previous: &[String]) -> Option<String> {
+    if previous.is_empty() {
+        return None;
+    }
+    let mut block = String::from("Earlier sentences (context only, do not translate):\n");
+    block.push_str(CONTEXT_OPEN);
+    block.push('\n');
+    for sentence in previous {
+        block.push_str(&clean_sentence(sentence));
+        block.push('\n');
+    }
+    block.push_str(CONTEXT_CLOSE);
+    Some(block)
 }
 
 /// Treść żądania czatu OpenRouter.
@@ -401,31 +524,229 @@ struct InworldAudioConfig {
     sample_rate_hertz: u32,
 }
 
+/// Pauza przed kolejnym odpytaniem statusu Soniox, przycięta do terminu całości.
+///
+/// `Err` po przekroczeniu [`MAX_TRANSCRIBE_TIME`] — potok dostaje czytelny błąd
+/// zamiast czekać w nieskończoność.
+fn poll_pause(deadline: Instant, now: Instant) -> Result<Duration, EngineError> {
+    let left = deadline.saturating_duration_since(now);
+    if left.is_zero() {
+        return Err(soniox_timeout());
+    }
+    Ok(POLL_INTERVAL.min(left))
+}
+
+/// Stan ograniczonej kolejki sprzątania.
+struct CleanupState {
+    pending: VecDeque<String>,
+    closed: bool,
+    deadline: Option<Instant>,
+}
+
+/// Ograniczona kolejka zadań sprzątania i termin jego zakończenia.
+struct CleanupQueue {
+    state: Mutex<CleanupState>,
+    changed: Condvar,
+}
+
+impl CleanupQueue {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            state: Mutex::new(CleanupState {
+                pending: VecDeque::new(),
+                closed: false,
+                deadline: None,
+            }),
+            changed: Condvar::new(),
+        })
+    }
+
+    /// Blokada kolejki odporna na zatrucie po panice wątku sprzątania.
+    fn lock(&self) -> std::sync::MutexGuard<'_, CleanupState> {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Kolejny URL do usunięcia; `None` po zamknięciu kolejki albo terminie.
+    fn pop(&self) -> Option<String> {
+        let mut state = self.lock();
+        loop {
+            if state
+                .deadline
+                .is_some_and(|deadline| Instant::now() >= deadline)
+            {
+                return None;
+            }
+            if let Some(url) = state.pending.pop_front() {
+                return Some(url);
+            }
+            if state.closed {
+                return None;
+            }
+            state = self
+                .changed
+                .wait(state)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+    }
+
+    /// Planuje usunięcie zasobu; przy przepełnieniu wypada najstarsze zadanie.
+    fn push(&self, url: String) {
+        let mut state = self.lock();
+        if state.closed {
+            return;
+        }
+        if state.pending.len() >= CLEANUP_QUEUE_CAPACITY {
+            state.pending.pop_front();
+        }
+        state.pending.push_back(url);
+        self.changed.notify_one();
+    }
+
+    /// Limit kolejnej próby: reszta czasu do terminu albo stały limit.
+    fn attempt_timeout(&self) -> Option<Duration> {
+        let state = self.lock();
+        match state.deadline {
+            Some(deadline) => {
+                let left = deadline.saturating_duration_since(Instant::now());
+                (!left.is_zero()).then(|| left.min(CLEANUP_REQUEST_TIMEOUT))
+            }
+            None => Some(CLEANUP_REQUEST_TIMEOUT),
+        }
+    }
+
+    /// Pauza przed ponowieniem, przycięta do terminu.
+    fn retry_pause(&self) -> Option<Duration> {
+        let state = self.lock();
+        match state.deadline {
+            Some(deadline) => {
+                let left = deadline.saturating_duration_since(Instant::now());
+                (!left.is_zero()).then(|| left.min(CLEANUP_RETRY_PAUSE))
+            }
+            None => Some(CLEANUP_RETRY_PAUSE),
+        }
+    }
+}
+
+/// `DELETE` zasobu z ponowieniem, gdy provider jeszcze przetwarza zadanie.
+fn delete_recording(agent: &ureq::Agent, authorization: &str, url: &str, queue: &CleanupQueue) {
+    for attempt in 0..CLEANUP_ATTEMPTS {
+        let Some(timeout) = queue.attempt_timeout() else {
+            return;
+        };
+        let response = agent
+            .delete(url)
+            .header("Authorization", authorization)
+            .config()
+            .timeout_global(Some(timeout))
+            .build()
+            .call();
+        match response {
+            Ok(response) if (200..300).contains(&response.status().as_u16()) => return,
+            // Klucz, uprawnienia albo brak zasobu: ponowienie nic nie zmieni.
+            Ok(response) if matches!(response.status().as_u16(), 401 | 403 | 404) => return,
+            _ if attempt + 1 < CLEANUP_ATTEMPTS => {
+                let Some(pause) = queue.retry_pause() else {
+                    return;
+                };
+                std::thread::sleep(pause);
+            }
+            _ => return,
+        }
+    }
+}
+
+/// Jeden wątek sprzątania na adapter: usuwa nagrania po transkrypcji.
+///
+/// `Drop` zamyka kolejkę i czeka na wątek najwyżej [`CLEANUP_DROP_LIMIT`],
+/// żeby ostatnie nagranie zostało usunięte także u providera.
+struct CleanupWorker {
+    queue: Arc<CleanupQueue>,
+    handle: Option<JoinHandle<()>>,
+}
+
+impl CleanupWorker {
+    fn new(agent: ureq::Agent, authorization: String) -> Self {
+        let queue = CleanupQueue::new();
+        let handle = {
+            let queue = Arc::clone(&queue);
+            std::thread::spawn(move || {
+                while let Some(url) = queue.pop() {
+                    delete_recording(&agent, &authorization, &url, &queue);
+                }
+            })
+        };
+        Self {
+            queue,
+            handle: Some(handle),
+        }
+    }
+
+    fn schedule(&self, url: String) {
+        self.queue.push(url);
+    }
+}
+
+impl Drop for CleanupWorker {
+    fn drop(&mut self) {
+        {
+            let mut state = self.queue.lock();
+            state.closed = true;
+            state.deadline = Some(Instant::now() + CLEANUP_DROP_LIMIT);
+            self.queue.changed.notify_all();
+        }
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
 /// STT Soniox: asynchroniczny REST (plik → transkrypcja → polling → transkrypt).
 pub struct SonioxStt {
     config: OnlineClientConfig,
+    agent: ureq::Agent,
+    cleanup: CleanupWorker,
 }
 
 impl SonioxStt {
     /// Klient STT Soniox.
     pub fn new(config: OnlineClientConfig) -> Self {
+        let agent = agent(config.timeout);
+        let config = with_defaults(config, DEFAULT_SONIOX_BASE_URL, DEFAULT_SONIOX_MODEL);
+        let authorization = format!("Bearer {}", config.api_key.expose());
+        let cleanup = CleanupWorker::new(agent.clone(), authorization);
         Self {
-            config: with_defaults(config, DEFAULT_SONIOX_BASE_URL, DEFAULT_SONIOX_MODEL),
+            config,
+            agent,
+            cleanup,
         }
     }
 
     /// Wgrywa WAV przez `POST /v1/files` i zwraca identyfikator pliku.
-    fn upload(&self, wav: &[u8]) -> Result<String, EngineError> {
+    fn upload(&self, wav: &[u8], deadline: Instant) -> Result<String, EngineError> {
         let body = multipart_file("file", "audio.wav", "audio/wav", wav);
         let content_type = format!("multipart/form-data; boundary={MULTIPART_BOUNDARY}");
         let url = endpoint(&self.config, "/v1/files");
-        let bytes = post_bearer(&self.config, &url, &content_type, &body)?;
+        let bytes = post_bearer(
+            &self.agent,
+            &self.config,
+            &url,
+            &content_type,
+            &body,
+            Some(deadline),
+        )?;
         let value = parse_json(&bytes, "Soniox")?;
         Ok(required_text(&value, "/id", "Soniox")?.to_owned())
     }
 
     /// Tworzy transkrypcję pliku i zwraca jej identyfikator.
-    fn create_transcription(&self, file_id: &str, lang: &str) -> Result<String, EngineError> {
+    fn create_transcription(
+        &self,
+        file_id: &str,
+        lang: &str,
+        deadline: Instant,
+    ) -> Result<String, EngineError> {
         let request = SonioxTranscriptionRequest {
             file_id,
             model: &self.config.model,
@@ -434,19 +755,26 @@ impl SonioxStt {
         let body = serde_json::to_vec(&request)
             .map_err(|error| EngineError::Failed(format!("błąd kodowania żądania: {error}")))?;
         let url = endpoint(&self.config, "/v1/transcriptions");
-        let bytes = post_bearer(&self.config, &url, "application/json", &body)?;
+        let bytes = post_bearer(
+            &self.agent,
+            &self.config,
+            &url,
+            "application/json",
+            &body,
+            Some(deadline),
+        )?;
         let value = parse_json(&bytes, "Soniox")?;
         Ok(required_text(&value, "/id", "Soniox")?.to_owned())
     }
 
     /// Czeka, aż transkrypcja będzie `completed`; `error` to czytelny błąd.
-    fn wait(&self, transcription_id: &str) -> Result<(), EngineError> {
+    fn wait(&self, transcription_id: &str, deadline: Instant) -> Result<(), EngineError> {
         let url = endpoint(
             &self.config,
             &format!("/v1/transcriptions/{transcription_id}"),
         );
-        for _ in 0..MAX_POLL_ATTEMPTS {
-            let bytes = get_bearer(&self.config, &url)?;
+        loop {
+            let bytes = get_bearer(&self.agent, &self.config, &url, Some(deadline))?;
             let value = parse_json(&bytes, "Soniox")?;
             match required_text(&value, "/status", "Soniox")? {
                 "completed" => return Ok(()),
@@ -459,7 +787,9 @@ impl SonioxStt {
                         "transkrypcja Soniox nie powiodła się: {message}"
                     )));
                 }
-                "queued" | "processing" => std::thread::sleep(POLL_INTERVAL),
+                "queued" | "processing" => {
+                    std::thread::sleep(poll_pause(deadline, Instant::now())?)
+                }
                 other => {
                     return Err(EngineError::Failed(format!(
                         "nieznany status transkrypcji Soniox: {other}"
@@ -467,18 +797,24 @@ impl SonioxStt {
                 }
             }
         }
-        Err(EngineError::Timeout)
     }
 
     /// Pobiera pełny tekst ukończonej transkrypcji.
-    fn transcript(&self, transcription_id: &str) -> Result<String, EngineError> {
+    fn transcript(&self, transcription_id: &str, deadline: Instant) -> Result<String, EngineError> {
         let url = endpoint(
             &self.config,
             &format!("/v1/transcriptions/{transcription_id}/transcript"),
         );
-        let bytes = get_bearer(&self.config, &url)?;
+        let bytes = get_bearer(&self.agent, &self.config, &url, Some(deadline))?;
         let value = parse_json(&bytes, "Soniox")?;
         Ok(required_text(&value, "/text", "Soniox")?.to_owned())
+    }
+
+    /// Sprzątanie po transkrypcji w tle: nie opóźnia wyniku.
+    fn schedule_cleanup(&self, urls: Vec<String>) {
+        for url in urls {
+            self.cleanup.schedule(url);
+        }
     }
 }
 
@@ -492,35 +828,32 @@ impl std::fmt::Debug for SonioxStt {
 
 impl Stt for SonioxStt {
     fn transcribe(&mut self, pcm: &[f32], lang: &str) -> Result<String, EngineError> {
+        let deadline = Instant::now() + MAX_TRANSCRIBE_TIME;
         let wav = encode_pcm16_mono(&Mono {
             sample_rate: SAMPLE_RATE,
             samples: pcm.to_vec(),
         });
-        let file_id = self.upload(&wav)?;
-        let transcription_id = match self.create_transcription(&file_id, lang) {
+        let file_id = self.upload(&wav, deadline)?;
+        let transcription_id = match self.create_transcription(&file_id, lang, deadline) {
             Ok(id) => id,
             Err(error) => {
-                delete_best_effort(
+                self.schedule_cleanup(vec![endpoint(
                     &self.config,
-                    &endpoint(&self.config, &format!("/v1/files/{file_id}")),
-                );
+                    &format!("/v1/files/{file_id}"),
+                )]);
                 return Err(error);
             }
         };
         let result = self
-            .wait(&transcription_id)
-            .and_then(|()| self.transcript(&transcription_id));
-        delete_best_effort(
-            &self.config,
-            &endpoint(
+            .wait(&transcription_id, deadline)
+            .and_then(|()| self.transcript(&transcription_id, deadline));
+        self.schedule_cleanup(vec![
+            endpoint(
                 &self.config,
                 &format!("/v1/transcriptions/{transcription_id}"),
             ),
-        );
-        delete_best_effort(
-            &self.config,
-            &endpoint(&self.config, &format!("/v1/files/{file_id}")),
-        );
+            endpoint(&self.config, &format!("/v1/files/{file_id}")),
+        ]);
         result
     }
 }
@@ -528,17 +861,20 @@ impl Stt for SonioxStt {
 /// MT OpenRouter: czat z modelem `config.model`, wynik z `choices[0].message.content`.
 pub struct OpenRouterTranslator {
     config: OnlineClientConfig,
+    agent: ureq::Agent,
 }
 
 impl OpenRouterTranslator {
     /// Klient tłumaczenia OpenRouter.
     pub fn new(config: OnlineClientConfig) -> Self {
+        let agent = agent(config.timeout);
         Self {
             config: with_defaults(
                 config,
                 DEFAULT_OPENROUTER_BASE_URL,
                 DEFAULT_OPENROUTER_MODEL,
             ),
+            agent,
         }
     }
 }
@@ -551,13 +887,29 @@ impl std::fmt::Debug for OpenRouterTranslator {
     }
 }
 
-impl Translator for OpenRouterTranslator {
-    fn translate(&mut self, text: &str, from: &str, to: &str) -> Result<String, EngineError> {
+impl OpenRouterTranslator {
+    /// Wspólne żądanie tłumaczenia; `previous` to kontekst poprzednich zdań źródłowych.
+    fn translate_with_previous(
+        &mut self,
+        text: &str,
+        from: &str,
+        to: &str,
+        previous: &[String],
+    ) -> Result<String, EngineError> {
+        // Rozpoznana mowa nigdy nie trafia do instrukcji systemowej (#669).
         let system = format!(
             "You translate a live Catholic Mass from {from} to {to} for listeners. \
              Use the standard liturgical wording of the Roman Missal in the target language. \
              Return only the translation, nothing else."
         );
+        let user = match context_block(previous) {
+            Some(block) => format!(
+                "{block}\n\nTranslate ONLY the sentence below and return only its translation:\n\
+                 {CONTEXT_OPEN}\n{}\n{CONTEXT_CLOSE}",
+                clean_sentence(text)
+            ),
+            None => text.to_owned(),
+        };
         let request = ChatRequest {
             model: &self.config.model,
             messages: [
@@ -567,20 +919,47 @@ impl Translator for OpenRouterTranslator {
                 },
                 ChatMessage {
                     role: "user",
-                    content: text,
+                    content: &user,
                 },
             ],
         };
         let body = serde_json::to_vec(&request)
             .map_err(|error| EngineError::Failed(format!("błąd kodowania żądania: {error}")))?;
         let url = endpoint(&self.config, "/chat/completions");
-        let bytes = post_bearer(&self.config, &url, "application/json", &body)?;
+        let bytes = post_bearer(
+            &self.agent,
+            &self.config,
+            &url,
+            "application/json",
+            &body,
+            None,
+        )?;
         let value = parse_json(&bytes, "OpenRouter")?;
-        Ok(
-            required_text(&value, "/choices/0/message/content", "OpenRouter")?
-                .trim()
-                .to_owned(),
-        )
+        // `content: null` = model nic nie zwrócił: to brak mowy (krok `Silent`),
+        // nie błąd. Brak pola albo inny typ to nieprawidłowa odpowiedź.
+        match value.pointer("/choices/0/message/content") {
+            Some(serde_json::Value::Null) => Ok(String::new()),
+            Some(serde_json::Value::String(text)) => Ok(text.trim().to_owned()),
+            _ => Err(EngineError::Failed(
+                "brak pola /choices/0/message/content w odpowiedzi silnika OpenRouter".into(),
+            )),
+        }
+    }
+}
+
+impl Translator for OpenRouterTranslator {
+    fn translate(&mut self, text: &str, from: &str, to: &str) -> Result<String, EngineError> {
+        self.translate_with_previous(text, from, to, &[])
+    }
+
+    fn translate_with_context(
+        &mut self,
+        text: &str,
+        from: &str,
+        to: &str,
+        previous: &[String],
+    ) -> Result<String, EngineError> {
+        self.translate_with_previous(text, from, to, previous)
     }
 }
 
@@ -591,18 +970,21 @@ impl Translator for OpenRouterTranslator {
 /// `POST /client/v4/accounts/{account_id}/ai/run/{model}`.
 pub struct WorkersAiTranslator {
     config: OnlineClientConfig,
+    agent: ureq::Agent,
     account_id: String,
 }
 
 impl WorkersAiTranslator {
     /// Klient tłumaczenia Workers AI dla konta Cloudflare `account_id`.
     pub fn new(config: OnlineClientConfig, account_id: impl Into<String>) -> Self {
+        let agent = agent(config.timeout);
         Self {
             config: with_defaults(
                 config,
                 DEFAULT_WORKERS_AI_BASE_URL,
                 DEFAULT_WORKERS_AI_MODEL,
             ),
+            agent,
             account_id: account_id.into(),
         }
     }
@@ -638,7 +1020,14 @@ impl Translator for WorkersAiTranslator {
                 self.account_id, self.config.model
             ),
         );
-        let bytes = post_bearer(&self.config, &url, "application/json", &body)?;
+        let bytes = post_bearer(
+            &self.agent,
+            &self.config,
+            &url,
+            "application/json",
+            &body,
+            None,
+        )?;
         let value = parse_json(&bytes, "Workers AI")?;
         Ok(required_text(&value, "/result/translated_text", "Workers AI")?.to_owned())
     }
@@ -647,14 +1036,17 @@ impl Translator for WorkersAiTranslator {
 /// TTS Inworld: `POST /tts/v1/voice`, odpowiedź JSON z `audioContent` (base64 WAV).
 pub struct InworldTts {
     config: OnlineClientConfig,
+    agent: ureq::Agent,
     voice: String,
 }
 
 impl InworldTts {
     /// Klient TTS Inworld dla wskazanego głosu.
     pub fn new(config: OnlineClientConfig, voice: impl Into<String>) -> Self {
+        let agent = agent(config.timeout);
         Self {
             config: with_defaults(config, DEFAULT_INWORLD_BASE_URL, DEFAULT_INWORLD_MODEL),
+            agent,
             voice: voice.into(),
         }
     }
@@ -684,7 +1076,7 @@ impl Tts for InworldTts {
         let body = serde_json::to_vec(&request)
             .map_err(|error| EngineError::Failed(format!("błąd kodowania żądania: {error}")))?;
         let url = endpoint(&self.config, "/tts/v1/voice");
-        let bytes = post_basic(&self.config, &url, &body)?;
+        let bytes = post_basic(&self.agent, &self.config, &url, &body)?;
         let value = parse_json(&bytes, "Inworld")?;
         let encoded = required_text(&value, "/audioContent", "Inworld")?;
         let decoded = base64_decode(encoded).map_err(|_| {
@@ -709,6 +1101,64 @@ mod tests {
         assert!(!key.is_empty());
         assert_eq!(key.expose(), "sk-tajny-klucz");
         assert!(ApiKey::new("").is_empty());
+    }
+
+    #[test]
+    fn poll_pause_caps_total_polling_time() {
+        let started = Instant::now();
+        let deadline = started + MAX_TRANSCRIBE_TIME;
+        assert_eq!(
+            poll_pause(deadline, started + Duration::from_millis(100)).expect("pierwsza pauza"),
+            POLL_INTERVAL
+        );
+        assert_eq!(
+            poll_pause(deadline, deadline - Duration::from_millis(200)).expect("ostatnia pauza"),
+            Duration::from_millis(200)
+        );
+        assert_eq!(
+            poll_pause(deadline, deadline).unwrap_err(),
+            soniox_timeout()
+        );
+        assert_eq!(
+            poll_pause(deadline, deadline + Duration::from_secs(1)).unwrap_err(),
+            soniox_timeout()
+        );
+        assert!(MAX_TRANSCRIBE_TIME <= Duration::from_secs(8));
+    }
+
+    #[test]
+    fn remaining_is_capped_by_the_deadline() {
+        assert_eq!(remaining(None).expect("bez terminu"), None);
+        let deadline = Instant::now() + Duration::from_millis(50);
+        let left = remaining(Some(deadline))
+            .expect("termin w przyszłości")
+            .expect("jakiś czas");
+        assert!(left <= Duration::from_millis(50), "{left:?}");
+        assert_eq!(
+            remaining(Some(Instant::now() - Duration::from_millis(1))).unwrap_err(),
+            soniox_timeout()
+        );
+    }
+
+    #[test]
+    fn cleanup_queue_drops_the_oldest_job_when_full() {
+        let queue = CleanupQueue::new();
+        for index in 0..=CLEANUP_QUEUE_CAPACITY {
+            queue.push(format!("url-{index}"));
+        }
+        // Najstarsze zadanie wypadło, kolejność reszty zachowana.
+        assert_eq!(queue.pop().as_deref(), Some("url-1"));
+        assert_eq!(queue.pop().as_deref(), Some("url-2"));
+    }
+
+    #[test]
+    fn cleanup_queue_stops_after_its_deadline() {
+        let queue = CleanupQueue::new();
+        queue.push("url-1".into());
+        queue.state.lock().unwrap().deadline = Some(Instant::now() - Duration::from_millis(1));
+        assert_eq!(queue.pop(), None);
+        assert_eq!(queue.attempt_timeout(), None);
+        assert_eq!(queue.retry_pause(), None);
     }
 
     #[test]

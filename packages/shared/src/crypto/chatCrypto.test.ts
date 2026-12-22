@@ -2,6 +2,7 @@ import { createCipheriv, randomBytes } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import {
   ChatCryptoError,
+  createPrfRecoveryBlob,
   createRecoveryBlob,
   decryptMessage,
   decryptMessageContent,
@@ -10,8 +11,11 @@ import {
   generatePassphrase,
   generateRoomKey,
   restoreIdentity,
+  restoreIdentityFromPrf,
   toNonExtractable,
+  unwrapPairingPayload,
   unwrapRoomKey,
+  wrapPairingPayload,
   wrapRoomKey,
 } from './chatCrypto.js'
 
@@ -182,6 +186,134 @@ describe('chatCrypto: tożsamość i odzysk frazą', () => {
     const set = new Set(Array.from({ length: 50 }, () => generatePassphrase()))
     expect(set.size).toBe(50)
     for (const p of set) expect(p).toMatch(/^[A-HJ-NP-Z2-9]{5}(-[A-HJ-NP-Z2-9]{5}){3}$/)
+  })
+})
+
+describe('chatCrypto: odzysk passkey (PRF -> HKDF-SHA256 -> AES-GCM)', () => {
+  const prfSecret = (): Uint8Array<ArrayBuffer> => crypto.getRandomValues(new Uint8Array(32))
+
+  it('restoreIdentityFromPrf(createPrfRecoveryBlob(k, prf, user), prf, user) odtwarza klucz', async () => {
+    const bob = await generateIdentity()
+    const secret = prfSecret()
+    const blob = await createPrfRecoveryBlob(bob.privateKey, secret, 'bob')
+    expect(blob).not.toContain('"kdf":"PBKDF2-SHA256"')
+    const restored = await restoreIdentityFromPrf(blob, secret, 'bob')
+    const roomKey = await generateRoomKey()
+    const wrapped = await wrapRoomKey(roomKey, bob.publicKey, { room: 'r', version: 1 })
+    const again = await unwrapRoomKey(wrapped, restored, { room: 'r', version: 1 })
+    const enc = await encryptMessage(roomKey, 'po passkey', ctx)
+    expect(await decryptMessage(again, enc, ctx)).toBe('po passkey')
+  })
+
+  it('odtworzony klucz jest nieeksportowalny', async () => {
+    const bob = await generateIdentity()
+    const secret = prfSecret()
+    const restored = await restoreIdentityFromPrf(
+      await createPrfRecoveryBlob(bob.privateKey, secret, 'bob'),
+      secret,
+      'bob',
+    )
+    await expect(crypto.subtle.exportKey('pkcs8', restored)).rejects.toBeDefined()
+  })
+
+  it.each([
+    ['inny sekret PRF', 'wrong-secret'],
+    ['inny użytkownik (info/AAD)', 'wrong-user'],
+  ] as const)('%s -> ChatCryptoError(bad_passphrase)', async (_name, mode) => {
+    const bob = await generateIdentity()
+    const secret = prfSecret()
+    const blob = await createPrfRecoveryBlob(bob.privateKey, secret, 'bob')
+    const otherSecret = mode === 'wrong-secret' ? prfSecret() : secret
+    const otherUser = mode === 'wrong-user' ? 'alice' : 'bob'
+    await expect(restoreIdentityFromPrf(blob, otherSecret, otherUser)).rejects.toMatchObject({
+      name: 'ChatCryptoError',
+      code: 'bad_passphrase',
+    })
+  })
+
+  it('zmieniony szyfrogram jest odrzucony przez GCM -> bad_passphrase', async () => {
+    const bob = await generateIdentity()
+    const secret = prfSecret()
+    const parsed = JSON.parse(await createPrfRecoveryBlob(bob.privateKey, secret, 'bob'))
+    const ct = Buffer.from(parsed.ct, 'base64')
+    ct[0] = ct[0]! ^ 1
+    await expect(
+      restoreIdentityFromPrf(JSON.stringify({ ...parsed, ct: ct.toString('base64') }), secret, 'bob'),
+    ).rejects.toMatchObject({ code: 'bad_passphrase' })
+  })
+
+  it.each([
+    ['nie-JSON', '{uszkodzony'],
+    ['zły kdf', JSON.stringify({ v: 1, kdf: 'PBKDF2-SHA256', salt: 'AA', iv: 'AA', ct: 'AA' })],
+    [
+      'zła długość soli',
+      JSON.stringify({
+        v: 1,
+        kdf: 'HKDF-SHA256',
+        salt: b64(new Uint8Array(8)),
+        iv: b64(new Uint8Array(12)),
+        ct: 'AA',
+      }),
+    ],
+  ])('nieobsługiwany format (%s) -> unsupported', async (_name, blob) => {
+    await expect(restoreIdentityFromPrf(blob, prfSecret(), 'bob')).rejects.toMatchObject({
+      code: 'unsupported',
+    })
+  })
+})
+
+describe('chatCrypto: parowanie QR (ECIES P-256 + HKDF + AES-GCM)', () => {
+  const pairCtx = { pairingId: 'pair-1', userId: 'bob' }
+  const payload = JSON.stringify({ recoveryCode: 'AAAAA-BBBBB-CCCCC-DDDDD', publicKey: 'x' })
+
+  it('unwrapPairingPayload(wrapPairingPayload(p)) == p', async () => {
+    const bob = await generateIdentity()
+    const wrapped = await wrapPairingPayload(payload, bob.publicKey, pairCtx)
+    expect(wrapped).not.toContain('AAAAA-BBBBB')
+    expect(await unwrapPairingPayload(wrapped, bob.privateKey, pairCtx)).toBe(payload)
+  })
+
+  it('opakowanie jest losowe (efemeryczny klucz) i nie zawiera jawnego payloadu', async () => {
+    const bob = await generateIdentity()
+    const a = await wrapPairingPayload(payload, bob.publicKey, pairCtx)
+    const b = await wrapPairingPayload(payload, bob.publicKey, pairCtx)
+    expect(a).not.toBe(b)
+    expect(Buffer.from(a, 'base64').includes(Buffer.from(payload))).toBe(false)
+  })
+
+  it.each([
+    ['inny pairingId', { pairingId: 'pair-2', userId: 'bob' }],
+    ['inny userId', { pairingId: 'pair-1', userId: 'alice' }],
+  ])('kontekst jest wiązany z szyfrogramem: %s', async (_name, other) => {
+    const bob = await generateIdentity()
+    const wrapped = await wrapPairingPayload(payload, bob.publicKey, pairCtx)
+    await expect(unwrapPairingPayload(wrapped, bob.privateKey, other)).rejects.toMatchObject({
+      code: 'unwrap_failed',
+    })
+  })
+
+  it('cudzy klucz prywatny nie odszyfruje payloadu', async () => {
+    const bob = await generateIdentity()
+    const eve = await generateIdentity()
+    const wrapped = await wrapPairingPayload(payload, bob.publicKey, pairCtx)
+    await expect(unwrapPairingPayload(wrapped, eve.privateKey, pairCtx)).rejects.toBeInstanceOf(
+      ChatCryptoError,
+    )
+  })
+
+  it('zmieniony szyfrogram -> unwrap_failed', async () => {
+    const bob = await generateIdentity()
+    const raw = Buffer.from(await wrapPairingPayload(payload, bob.publicKey, pairCtx), 'base64')
+    raw[raw.length - 1] = raw[raw.length - 1]! ^ 1
+    await expect(unwrapPairingPayload(raw.toString('base64'), bob.privateKey, pairCtx)).rejects.toMatchObject(
+      { code: 'unwrap_failed' },
+    )
+  })
+
+  it('niepoprawny klucz publiczny odbiorcy -> invalid_key', async () => {
+    await expect(wrapPairingPayload(payload, 'AAAA', pairCtx)).rejects.toMatchObject({
+      code: 'invalid_key',
+    })
   })
 })
 
