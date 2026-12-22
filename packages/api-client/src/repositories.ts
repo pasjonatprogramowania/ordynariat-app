@@ -357,9 +357,26 @@ export class PilgrimagesRepository extends BaseRepository {
     )
   }
 
-  /** `fresh` omija cache service workera - flaga czatu nie może przyjść ze starej kopii (ADR-0117). */
-  async getById(id: string, options: RequestOptions = {}): Promise<Result<Pilgrimage>> {
-    return this.viewRecord(COLLECTIONS.pilgrimages, id, toPilgrimage, options)
+  async getById(id: string): Promise<Result<Pilgrimage>> {
+    return this.viewRecord(COLLECTIONS.pilgrimages, id, toPilgrimage)
+  }
+
+  /**
+   * Świeży odczyt z pominięciem cache service workera (flaga czatu, ADR-0117).
+   * `null` = konto nie widzi tej pielgrzymki (np. brak przypisania); odczyt po id
+   * dałby wtedy 404 przy każdym starcie aplikacji.
+   */
+  async findFresh(id: string): Promise<Result<Pilgrimage | null>> {
+    try {
+      const response = await this.client.list<unknown>(COLLECTIONS.pilgrimages, {
+        query: { filter: `id = "${escapeFilterValue(id)}"`, perPage: 1 },
+        fresh: true,
+      })
+      const record = response.items[0]
+      return record === undefined ? ok(null) : toPilgrimage(record)
+    } catch (error) {
+      return fail(toAppError(error))
+    }
   }
 
   /**

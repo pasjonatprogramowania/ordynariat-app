@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const repos = {
   participants: { getMine: vi.fn() },
   groups: { getById: vi.fn() },
-  pilgrimages: { getById: vi.fn() },
+  pilgrimages: { findFresh: vi.fn() },
 }
 const session = reactive({
   isAuthenticated: true,
@@ -33,8 +33,8 @@ beforeEach(() => {
   session.user = null
   repos.participants.getMine.mockReset()
   repos.groups.getById.mockReset()
-  repos.pilgrimages.getById.mockReset()
-  repos.pilgrimages.getById.mockResolvedValue({ ok: true, data: { id: 'p1', chatDisabled: false } })
+  repos.pilgrimages.findFresh.mockReset()
+  repos.pilgrimages.findFresh.mockResolvedValue({ ok: true, data: { id: 'p1', chatDisabled: false } })
 })
 
 describe('groupFeatures store', () => {
@@ -55,7 +55,7 @@ describe('groupFeatures store', () => {
     await store.refresh('p1')
 
     expect(repos.groups.getById).toHaveBeenCalledWith('gA', { fresh: true })
-    expect(repos.pilgrimages.getById).toHaveBeenCalledWith('p1', { fresh: true })
+    expect(repos.pilgrimages.findFresh).toHaveBeenCalledWith('p1')
     expect(store.disabled).toEqual(['nagrania', 'msza'])
     expect(JSON.parse(localStorage.getItem(KEY) ?? 'null')).toEqual({
       groupId: 'gA',
@@ -115,7 +115,7 @@ describe('groupFeatures store', () => {
     const pilgrimagePromise = new Promise((resolve) => {
       resolvePilgrimage = resolve
     })
-    repos.pilgrimages.getById.mockImplementationOnce(() => pilgrimagePromise)
+    repos.pilgrimages.findFresh.mockImplementationOnce(() => pilgrimagePromise)
     const store = useGroupFeaturesStore()
 
     const pending = store.refresh('p1')
@@ -134,7 +134,7 @@ describe('groupFeatures store', () => {
     const pilgrimagePromise = new Promise((resolve) => {
       resolvePilgrimage = resolve
     })
-    repos.pilgrimages.getById.mockImplementationOnce(() => pilgrimagePromise)
+    repos.pilgrimages.findFresh.mockImplementationOnce(() => pilgrimagePromise)
     const store = useGroupFeaturesStore()
 
     const pending = store.refresh('p1')
@@ -152,7 +152,7 @@ describe('groupFeatures store', () => {
       ok: true,
       data: [{ pilgrimage: 'p1', status: 'confirmed' }],
     })
-    repos.pilgrimages.getById.mockResolvedValue({ ok: true, data: { id: 'p1', chatDisabled: true } })
+    repos.pilgrimages.findFresh.mockResolvedValue({ ok: true, data: { id: 'p1', chatDisabled: true } })
     const store = useGroupFeaturesStore()
     await store.refresh('p1')
 
@@ -166,7 +166,7 @@ describe('groupFeatures store', () => {
       data: [{ pilgrimage: 'p1', group: 'gA', status: 'confirmed' }],
     })
     repos.groups.getById.mockResolvedValue(group('gA', ['chat', 'nagrania']))
-    repos.pilgrimages.getById.mockResolvedValue({ ok: true, data: { id: 'p1', chatDisabled: true } })
+    repos.pilgrimages.findFresh.mockResolvedValue({ ok: true, data: { id: 'p1', chatDisabled: true } })
     const store = useGroupFeaturesStore()
     await store.refresh('p1')
 
@@ -179,13 +179,13 @@ describe('groupFeatures store', () => {
       data: [{ pilgrimage: 'p1', group: 'gA', status: 'confirmed' }],
     })
     repos.groups.getById.mockResolvedValue(group('gA', ['nagrania']))
-    repos.pilgrimages.getById.mockResolvedValue({ ok: true, data: { id: 'p1', chatDisabled: true } })
+    repos.pilgrimages.findFresh.mockResolvedValue({ ok: true, data: { id: 'p1', chatDisabled: true } })
     const store = useGroupFeaturesStore()
 
     await store.refresh('p1')
     expect(store.disabled).toEqual(['nagrania', 'chat'])
 
-    repos.pilgrimages.getById.mockResolvedValue({ ok: true, data: { id: 'p1', chatDisabled: false } })
+    repos.pilgrimages.findFresh.mockResolvedValue({ ok: true, data: { id: 'p1', chatDisabled: false } })
     await store.refresh('p1')
     expect(store.disabled).toEqual(['nagrania'])
   })
@@ -194,7 +194,7 @@ describe('groupFeatures store', () => {
     localStorage.setItem(KEY, JSON.stringify({ groupId: 'gA', disabled: [], chatDisabled: false }))
     session.user = { guardianGroup: 'gA' }
     repos.groups.getById.mockResolvedValue(group('gA', []))
-    repos.pilgrimages.getById.mockResolvedValue({ ok: true, data: { id: 'p1', chatDisabled: true } })
+    repos.pilgrimages.findFresh.mockResolvedValue({ ok: true, data: { id: 'p1', chatDisabled: true } })
     const store = useGroupFeaturesStore()
     await store.refresh('p1')
 
@@ -205,7 +205,7 @@ describe('groupFeatures store', () => {
     localStorage.setItem(KEY, JSON.stringify({ groupId: 'gA', disabled: [], chatDisabled: true }))
     session.user = { guardianGroup: 'gA' }
     repos.groups.getById.mockResolvedValue(group('gA', []))
-    repos.pilgrimages.getById.mockResolvedValue({ ok: true, data: { id: 'p1', chatDisabled: false } })
+    repos.pilgrimages.findFresh.mockResolvedValue({ ok: true, data: { id: 'p1', chatDisabled: false } })
     const store = useGroupFeaturesStore()
     await store.refresh('p1')
 
@@ -216,7 +216,7 @@ describe('groupFeatures store', () => {
     localStorage.setItem(KEY, JSON.stringify({ groupId: 'gA', disabled: [], chatDisabled: true }))
     session.user = { guardianGroup: 'gA' }
     repos.groups.getById.mockResolvedValue(group('gA', []))
-    repos.pilgrimages.getById.mockResolvedValue({ ok: false, error: { kind: 'network' } })
+    repos.pilgrimages.findFresh.mockResolvedValue({ ok: false, error: { kind: 'network' } })
     const store = useGroupFeaturesStore()
     await store.refresh('p1')
 
@@ -228,7 +228,7 @@ describe('groupFeatures store', () => {
     session.user = { guardianGroup: 'gA' }
     repos.groups.getById.mockResolvedValue(group('gA', []))
     let resolveOlder!: (value: unknown) => void
-    repos.pilgrimages.getById
+    repos.pilgrimages.findFresh
       .mockImplementationOnce(
         () =>
           new Promise((resolve) => {
@@ -262,7 +262,7 @@ describe('groupFeatures store', () => {
       data: [{ pilgrimage: 'p1', group: 'gA', status: 'confirmed' }],
     })
     repos.groups.getById.mockResolvedValue(group('gA', ['nagrania']))
-    repos.pilgrimages.getById.mockResolvedValue({ ok: true, data: { id: 'p1', chatDisabled: true } })
+    repos.pilgrimages.findFresh.mockResolvedValue({ ok: true, data: { id: 'p1', chatDisabled: true } })
     const store = useGroupFeaturesStore()
 
     await store.refresh('p1')
@@ -275,11 +275,23 @@ describe('groupFeatures store', () => {
   it('błąd sieci nie gubi znanej listy grupy', async () => {
     localStorage.setItem(KEY, JSON.stringify({ groupId: 'gA', disabled: ['nagrania'] }))
     repos.participants.getMine.mockResolvedValue({ ok: false, error: { kind: 'network' } })
-    repos.pilgrimages.getById.mockResolvedValue({ ok: false, error: { kind: 'network' } })
+    repos.pilgrimages.findFresh.mockResolvedValue({ ok: false, error: { kind: 'network' } })
     const store = useGroupFeaturesStore()
 
     await store.refresh('p1')
 
     expect(store.disabled).toEqual(['nagrania'])
+  })
+
+  it('pielgrzymka niewidoczna dla konta (brak przypisania) zostawia ostatnią znaną flagę czatu', async () => {
+    session.user = { guardianGroup: 'gA' }
+    const store = useGroupFeaturesStore()
+    store.setPilgrimageChatDisabled(true)
+    repos.groups.getById.mockResolvedValue(group('gA', []))
+    repos.pilgrimages.findFresh.mockResolvedValue({ ok: true, data: null })
+
+    await store.refresh('p1')
+
+    expect(store.disabled).toEqual(['chat'])
   })
 })
