@@ -96,6 +96,22 @@ describe('useChatE2ee', () => {
     expect(s.identity.value).toBe('needs_recovery')
   })
 
+  it('klucz zmieniony na innym urządzeniu (invalid_key) podpowiada ponowić i „Nie mam kodu”', async () => {
+    const e = engine({
+      init: vi.fn(async () => 'needs_recovery' as const),
+      recover: vi.fn(async () => {
+        throw Object.assign(new Error('invalid_key'), { code: 'invalid_key' })
+      }),
+    })
+    const s = useChatE2ee(() => e)
+    await s.ensureRoom('r1')
+    expect(await s.recover('KOD')).toBe(false)
+    expect(s.error.value).toBe(
+      'Klucz czatu zmienił się na innym urządzeniu. Spróbuj ponownie, a jeśli to nie pomoże, wybierz „Nie mam kodu”.',
+    )
+    expect(s.identity.value).toBe('needs_recovery')
+  })
+
   it('awaria inna niż zły kod (sieć, brak kopii) nie udaje złego kodu', async () => {
     const e = engine({
       init: vi.fn(async () => 'needs_recovery' as const),

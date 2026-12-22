@@ -85,6 +85,43 @@ describe('repozytoria treści', () => {
     }
   })
 
+  it('findFresh omija cache service workera, a brak dostępu to pusty wynik, nie błąd', async () => {
+    const { calls } = installFetch(() => listBody([]))
+
+    const result = await new PilgrimagesRepository(client()).findFresh('p"1')
+
+    expect(result).toEqual({ ok: true, data: null })
+    expect(calls[0]?.cache).toBe('no-store')
+    const url = new URL(calls[0]?.url ?? '')
+    // Lista zamiast odczytu po id: PocketBase odpowiada 404 na rekord ukryty regułą dostępu.
+    expect(url.pathname).toMatch(/\/pilgrimages\/records$/)
+    expect(url.searchParams.get('filter')).toBe('id = "p\\"1"')
+  })
+
+  it('findFresh zwraca pielgrzymkę z flagą czatu', async () => {
+    installFetch(() =>
+      listBody([
+        {
+          id: 'p1',
+          name: 'Pielgrzymka',
+          slug: 'pielgrzymka',
+          edition: 2026,
+          start_date: '2026-08-15',
+          end_date: '2026-08-20',
+          status: 'published',
+          enrollment_open: true,
+          collect_pesel: false,
+          retention_months: 12,
+          chat_disabled: true,
+        },
+      ]),
+    )
+
+    const result = await new PilgrimagesRepository(client()).findFresh('p1')
+
+    expect(result.ok && result.data?.chatDisabled).toBe(true)
+  })
+
   it('plan dnia i wydarzenia mają własną paginację', async () => {
     const { calls } = installFetch(() => listBody([]))
     const api = client()

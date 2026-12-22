@@ -14,7 +14,7 @@
 | Nazwa | Przechowywanie | Właściciel (rola) | Okres rotacji | Blast radius | Procedura wymiany | Weryfikacja „stare nie działa" | Ostatnia rotacja | Następna rotacja |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Hasło superusera PocketBase (`PB_ADMIN_PASSWORD`) | menedżer haseł zespołu; `.env` tylko do pierwszego uruchomienia, potem usunięte | administrator systemu | 6 mies. i po każdej zmianie personelu | pełny dostęp do bazy z pominięciem reguł dostępu | § 4.1 | § 4.1 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
-| `PB_ENCRYPTION_KEY` | `.env` na serwerze + menedżer haseł; kopia w backupie | administrator systemu | 12 mies. lub po podejrzeniu | odszyfrowanie ustawień PocketBase, w tym danych SMTP; możliwość wysyłki w imieniu systemu | § 4.2 | § 4.2 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `PB_ENCRYPTION_KEY` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po podejrzeniu | odszyfrowanie ustawień PocketBase, w tym danych SMTP; możliwość wysyłki w imieniu systemu | § 4.2 | § 4.2 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | Klucz podpisu tokenów PocketBase (w `pb_data/data.db`) | `pb_data` na serwerze + backup; wartość w menedżerze haseł | administrator systemu | 12 mies. lub natychmiast po incydencie | podszycie się pod dowolnego użytkownika; rotacja wylogowuje wszystkich | § 4.3 | § 4.3 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `SMTP_PASSWORD` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po podejrzeniu | wysyłka wiadomości z domeny systemu, phishing, zużycie limitu | § 4.4 | § 4.4 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `MAIL_API_KEY` | `.env` na serwerze + panel dostawcy + menedżer haseł | administrator systemu | 12 mies. lub po podejrzeniu | wysyłka wiadomości i zużycie planu w imieniu systemu | § 4.4 | § 4.4 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
@@ -51,8 +51,8 @@ traktujemy je jako jeden sekret i rotujemy razem.
 3. **Sekret, o którym nie wiesz, czy został unieważniony, jest sekretem aktywnym.**
    Po każdej rotacji wykonaj weryfikację „stare nie działa".
 4. **Rotacja wymaga backupu** (`D-15`) i wpisu w rejestrze (§ 5).
-5. **Rotacja klucza podpisu tokenów i `PB_ENCRYPTION_KEY` wylogowuje wszystkich**
-   albo wymaga ponownego wprowadzenia ustawień — planuj je poza pielgrzymką.
+5. **Rotacja klucza podpisu tokenów wylogowuje wszystkich**: planuj ją poza pielgrzymką.
+   Rotacja `PB_ENCRYPTION_KEY` wymaga krótkiej przerwy w działaniu API (§ 4.2).
 6. **Zmiana w GitHub Secrets to operacja na zdalnym repozytorium** — agent
    przygotowuje polecenia, a wykonuje je człowiek (AGENTS.md § 3).
 
@@ -104,23 +104,65 @@ odrzucone), zaloguj się nowym. Sprawdź, że panel `/_/` nie jest dostępny pub
 
 ### 4.2 `PB_ENCRYPTION_KEY`
 
+Klucz musi mieć **dokładnie 32 znaki** (`apps/api/docker-entrypoint.sh` odrzuca inną długość).
+`openssl rand -hex 16` daje 32 znaki. Wartość base64 ma 44 znaki i nie przejdzie.
+
+PocketBase trzyma ustawienia w wierszu `settings` tabeli `_params` i szyfruje je tym kluczem.
+Z innym kluczem API nie wystartuje: kod wyjścia 1 i `cipher: message authentication failed`.
+Bez klucza: `invalid settings db data or missing encryption key ""`.
+
+Dlatego przy zatrzymanym API skrypt `infra/scripts/rotate-pb-encryption-key.mjs` odszyfrowuje ustawienia
+starym kluczem i zapisuje je nowym. Nic innego w bazie się nie zmienia, a hasła SMTP i S3 zostają.
+Polecenia uruchamiaj z katalogu repozytorium na serwerze. Przerwa w działaniu trwa tyle, co restart API.
+
 ```bash
+DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
+
 # 1. Backup przed zmianą
 ./infra/scripts/backup.sh --label "przed-rotacja-pb-encryption-key"
 
-# 2. Nowy klucz
-openssl rand -base64 32
+# 2. Nowy klucz (32 znaki). Zapisz go w menedżerze haseł OBOK starego
+export PB_ENCRYPTION_KEY_NEW="$(openssl rand -hex 16)"; echo "$PB_ENCRYPTION_KEY_NEW"
 
-# 3. Wstaw wartość do .env na serwerze (nie do repo), zrestartuj API
-docker compose up -d --force-recreate api
-
-# 4. Ponownie wprowadź ustawienia SMTP w panelu /_/ (stary klucz ich nie odszyfruje)
-# 5. Wyślij testowy kod OTP
+# 3. Zatrzymaj API i przeszyfruj ustawienia (stary klucz skrypt bierze z .env)
+$DC stop api && $DC run --rm -T --no-deps -e PB_ENCRYPTION_KEY_NEW --entrypoint node api \
+  --input-type=module - < infra/scripts/rotate-pb-encryption-key.mjs
 ```
 
-**Weryfikacja:** start API bez błędu, testowy e-mail wychodzi, stary klucz na kopii
-bazy nie odszyfrowuje ustawień SMTP. **Uwaga:** rotacja wymaga przerwy w wysyłce
-i ponownego wprowadzenia konfiguracji poczty.
+Poczekaj na „Ustawienia zaszyfrowane nowym kluczem”. Wtedy wpisz nowy klucz do `.env` jako `PB_ENCRYPTION_KEY`
+i dopiero uruchom API:
+
+```bash
+$DC up -d --wait api && unset PB_ENCRYPTION_KEY_NEW
+```
+
+Gdy krok 3 kończy się linią `BŁĄD: ...`, to uruchomienie nic nie zmieniło w bazie. Zostaw stary klucz w `.env`
+i uruchom API. Wyjątek: krok 3 udał się już wcześniej (np. zerwało połączenie). Wtedy nie powtarzaj go,
+tylko wpisz do `.env` klucz z tamtego uruchomienia.
+
+Staging ma osobny wolumen i plik: ustaw `PB_DATA_DIR` jak w `infra/scripts/deploy.sh`, a `DC` na
+`docker compose --env-file .env.staging -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.staging.yml`,
+i wpisz klucz do `.env.staging`.
+
+**Poczta:** ustawienia SMTP zostają w bazie. Jeśli w `.env` są `SMTP_*`, hook i tak stosuje je
+przy pierwszym żądaniu kodu OTP po starcie (ADR-0119).
+
+**Sesje:** użytkownicy pozostają zalogowani, bo ten klucz nie podpisuje tokenów. Superużytkownik loguje się
+ponownie, bo każdy start kontenera ustawia jego hasło z `.env`, a to unieważnia jego tokeny.
+
+**Weryfikacja:** `$DC ps api` pokazuje `healthy`, a testowy kod OTP dochodzi na skrzynkę.
+API ze starym kluczem nie wystartuje (`cipher: message authentication failed`).
+
+**Wycofanie bez utraty danych:** `export PB_ENCRYPTION_KEY_NEW="<stary klucz>"`, powtórz krok 3,
+wpisz stary klucz do `.env` i uruchom API. Przywracanie całego backupu zostaw na wypadek uszkodzenia bazy:
+kasuje wszystko, co zapisano po backupie (zapisy, zgody, czat).
+
+**Stary klucz** trzymaj w menedżerze haseł, dopóki istnieją backupy sprzed rotacji. Backup nie zawiera klucza,
+a baza z backupu otworzy się tylko kluczem z dnia jego wykonania.
+
+**Dowód (2026-12-22):** skrypt sprawdzono na PocketBase 0.40.5 lokalnie i w obrazie API: rotacja, start z nowym
+kluczem, odmowa startu ze starym, wycofanie. Test `tests/unit/pb-encryption-key-docs.test.mjs` pilnuje skryptu
+i długości klucza. Całej procedury z `docker compose` na serwerze jeszcze nie wykonano.
 
 ### 4.3 Klucz podpisu tokenów PocketBase
 

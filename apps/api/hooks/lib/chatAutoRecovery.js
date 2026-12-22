@@ -270,6 +270,26 @@ function handleUnseal(input) {
 }
 
 /**
+ * Reset tożsamości czatu zapisuje NOWY `blob` kopii klucza. Stare warstwy odzysku
+ * (auto_blob pod KEK serwera, kopia passkey, licznik i blokada unseal) dotyczą
+ * poprzedniego klucza, więc znikają w tym samym zapisie (#743). Nowy passkey
+ * wysłany razem z blobem zostaje. Zwraca true, gdy `blob` naprawdę się zmienił.
+ */
+function clearStaleRecoveryOnBlobChange(record, original) {
+  if (!record || !original) return false
+  if (String(record.get('blob') || '') === String(original.get('blob') || '')) return false
+  record.set('auto_blob', '')
+  record.set('auto_recovery_enabled', false)
+  record.set('failed_unseal_attempts', 0)
+  record.set('unseal_locked_until', '')
+  if (String(record.get('passkey_blob') || '') === String(original.get('passkey_blob') || '')) {
+    record.set('passkey_blob', '')
+    record.set('passkey_credential_id', '')
+  }
+  return true
+}
+
+/**
  * Wyłącza automatyczne odzyskiwanie i czyści zaszyfrowaną kopię.
  * @param {{authId: string, app: object}} input
  */
@@ -300,6 +320,7 @@ module.exports = {
   hasFreshOtpAuth: hasFreshOtpAuth,
   consumeFreshOtpAuth: consumeFreshOtpAuth,
   normalizeRecoveryKey: normalizeRecoveryKey,
+  clearStaleRecoveryOnBlobChange: clearStaleRecoveryOnBlobChange,
   handleSeal: handleSeal,
   handleUnseal: handleUnseal,
   handleDisable: handleDisable,

@@ -4,6 +4,7 @@
  * - „Sprawdź obecność” przekazuje pokój i osoby do store'u, a błąd pokazuje komunikat.
  */
 import { flushPromises, mount } from '@vue/test-utils'
+import ChatE2eeQrUnlockDialog from '@ordynariat/ui/ChatE2eeQrUnlockDialog.vue'
 import ChatRoomPanel from '@ordynariat/ui/ChatRoomPanel.vue'
 import { Quasar } from 'quasar'
 import { createI18n } from 'vue-i18n'
@@ -62,7 +63,7 @@ const chatState = reactive({
   loadRoomPrefs: vi.fn(async () => undefined),
   ensureRealtime: vi.fn(),
   markRead: vi.fn(),
-  sendText: vi.fn(async () => ({ ok: true })),
+  sendText: vi.fn(),
   sendFiles: vi.fn(async () => ({ ok: true })),
   toggleReaction: vi.fn(async () => undefined),
   votePoll: vi.fn(async () => undefined),
@@ -74,6 +75,9 @@ const chatState = reactive({
   toggleMute: vi.fn(async () => undefined),
   shareHistory: vi.fn(async () => undefined),
   openDirectRoom: vi.fn(async () => null),
+  startE2eeQrUnlock: vi.fn(),
+  pollE2eeQrUnlock: vi.fn(),
+  e2eeAutoProtectedNotice: false,
 })
 
 const sessionState = {
@@ -88,6 +92,8 @@ vi.mock('@/stores/session', () => ({
   sessionClient: { fileUrl: () => '', ensureFileToken: () => fileToken.ensure() },
 }))
 vi.mock('@/stores/library', () => ({ useLibraryStore: () => ({ mapPoints: [] }) }))
+const groupFeaturesState = { disabled: [] as string[] }
+vi.mock('@/stores/groupFeatures', () => ({ useGroupFeaturesStore: () => groupFeaturesState }))
 vi.mock('@/app/composables/useNetworkStatus', () => ({
   useNetworkStatus: () => ({ isOnline: ref(true) }),
 }))
@@ -232,5 +238,110 @@ describe('ChatRoomView - aktualności i obecność', () => {
       expect.objectContaining({ type: 'negative', message: 'Nie udało się utworzyć sprawdzenia obecności.' }),
     )
     wrapper.unmount()
+  })
+
+  it('odmowa czatu przy starcie obecności pokazuje komunikat serwera, nie ogólny brak uprawnień', async () => {
+    createAttendance.mockResolvedValue({
+      ok: false,
+      error: {
+        kind: 'forbidden',
+        message: 'Brak uprawnień do tej operacji.',
+        serverMessage: 'Czat jest wyłączony w tej pielgrzymce.',
+      },
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    wrapper.findComponent(ChatRoomPanel).vm.$emit('createAttendance', {
+      title: 'Zbiórka',
+      deadline: '2099-01-01T08:00:00.000Z',
+      userIds: ['u-anna'],
+    })
+    await flushPromises()
+
+    expect(notifyLaterMock).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'negative', message: 'Czat jest wyłączony w tej pielgrzymce.' }),
+    )
+    wrapper.unmount()
+  })
+
+  it('odmowa wysłania przy wyłączonym czacie pielgrzymki: jeden spokojny komunikat', async () => {
+    chatState.sendText.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'forbidden',
+        message: 'Brak uprawnień do tej operacji.',
+        serverMessage: 'Czat jest wyłączony w tej pielgrzymce.',
+      },
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    wrapper.findComponent(ChatRoomPanel).vm.$emit('sendText', { body: 'Nie dojdzie', mentions: [] })
+    await flushPromises()
+
+    expect(notifyLaterMock).toHaveBeenCalledTimes(1)
+    expect(notifyLaterMock).toHaveBeenCalledWith({
+      type: 'warning',
+      message: 'Czat jest wyłączony w tej pielgrzymce. Wiadomość nie została wysłana.',
+    })
+    wrapper.unmount()
+  })
+
+  it('odmowa wysłania przy wyłączonym czacie grupy: komunikat o grupie', async () => {
+    chatState.sendText.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'forbidden',
+        message: 'Brak uprawnień do tej operacji.',
+        serverMessage: 'Ta funkcja jest wyłączona dla Twojej grupy.',
+      },
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    wrapper.findComponent(ChatRoomPanel).vm.$emit('sendText', { body: 'Nie dojdzie', mentions: [] })
+    await flushPromises()
+
+    expect(notifyLaterMock).toHaveBeenCalledTimes(1)
+    expect(notifyLaterMock).toHaveBeenCalledWith({
+      type: 'warning',
+      message: 'Czat jest wyłączony dla Twojej grupy. Wiadomość nie została wysłana.',
+    })
+    wrapper.unmount()
+  })
+
+  it('banner E2E nie pokazuje się przy wyłączonym czacie pielgrzymki', async () => {
+    chatState.e2eeAutoProtectedNotice = true
+    groupFeaturesState.disabled = ['chat']
+    const disabled = mountView()
+    await flushPromises()
+
+    expect(disabled.find('[data-testid="e2ee-auto-protected-notice"]').exists()).toBe(false)
+    disabled.unmount()
+
+    groupFeaturesState.disabled = []
+    const enabled = mountView()
+    await flushPromises()
+
+    expect(enabled.find('[data-testid="e2ee-auto-protected-notice"]').exists()).toBe(true)
+    enabled.unmount()
+    chatState.e2eeAutoProtectedNotice = false
+  })
+
+  it('dialog odblokowania QR nie montuje się przy wyłączonym czacie pielgrzymki', async () => {
+    groupFeaturesState.disabled = ['chat']
+    const disabled = mountView()
+    await flushPromises()
+
+    expect(disabled.findComponent(ChatE2eeQrUnlockDialog).exists()).toBe(false)
+    disabled.unmount()
+
+    groupFeaturesState.disabled = []
+    const enabled = mountView()
+    await flushPromises()
+
+    expect(enabled.findComponent(ChatE2eeQrUnlockDialog).exists()).toBe(true)
+    enabled.unmount()
   })
 })
