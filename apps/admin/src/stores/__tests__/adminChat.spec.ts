@@ -161,8 +161,11 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
     decrypt = async (_room: string, m: { ciphertext?: string; body?: string }) =>
       m.ciphertext === 'nokey' ? '' : m.ciphertext ? m.ciphertext.replace(/^enc:/, '') : (m.body ?? '')
     decryptContent = async (room: string, m: { ciphertext?: string; body?: string }) => ({
-      text: await this.decrypt(room, m),
-      files: [],
+      // `file:` to zaszyfrowany plik bez podpisu: treść pusta, ale klucz pliku jest w kopercie.
+      text: String(m.ciphertext ?? '').startsWith('file:') ? '' : await this.decrypt(room, m),
+      files: String(m.ciphertext ?? '').startsWith('file:')
+        ? [{ id: 'f0', name: 'zalacznik.pdf', type: 'application/pdf' }]
+        : [],
     })
   }
   /** Zapamiętuje opcje klienta realtime; poza tym działa jak prawdziwy klient (bez sieci w testach). */
@@ -811,9 +814,12 @@ describe('useAdminChatStore: dociąg po ponownym połączeniu (#715)', () => {
   const serverOf =
     (rows: ReturnType<typeof row>[]) =>
     async (_room?: string, opts: { before?: string } = {}) => {
+      // PocketBase trzyma `created` jako tekst ze spacją, a repozytorium normalizuje `before` do tej postaci (#715).
+      const key = (r: ReturnType<typeof row>) => String(r.created).replace('T', ' ')
+      const before = opts.before?.replace('T', ' ')
       const filtered = rows
-        .filter((r) => !opts.before || String(r.created) < opts.before)
-        .sort((a, b) => String(b.created).localeCompare(String(a.created)) || b.id.localeCompare(a.id))
+        .filter((r) => !before || key(r) < before)
+        .sort((a, b) => key(b).localeCompare(key(a)) || b.id.localeCompare(a.id))
       return {
         ok: true as const,
         data: {
@@ -1124,5 +1130,372 @@ describe('useAdminChatStore: dociąg po ponownym połączeniu (#715)', () => {
     expect(mocks.prepareRoom).toHaveBeenCalled()
     expect(mocks.attendanceList).toHaveBeenCalledWith('r-g1')
     s.mockRestore()
+  })
+
+  it('kotwica z chwili utraty połączenia: live wiadomość nie przesuwa punktu startu', async () => {
+    const s = await spySubscribe()
+    const store = useAdminChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    mocks.realtimeOptions.at(-1)?.onStatusChange?.(false)
+    await liveCreate(54)
+    mocks.messagesList.mockImplementation(serverOf(range(1, 54)))
+
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(ids(store)).toEqual(range(1, 54).map((m) => m.id))
+    s.mockRestore()
+  })
+
+  it('kotwica znika po udanym dociągu: następny startuje od najnowszej wiadomości', async () => {
+    const s = await spySubscribe()
+    const store = useAdminChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const opts = mocks.realtimeOptions.at(-1)!
+    opts.onStatusChange?.(false)
+    mocks.messagesList.mockImplementation(serverOf(range(100, 129)))
+    reconnect()
+    await settle()
+    await settle()
+    opts.onStatusChange?.(false)
+    mocks.messagesList.mockClear()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 129)))
+
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(mocks.messagesList).toHaveBeenCalledTimes(1)
+    s.mockRestore()
+  })
+
+  it('udane wczytanie najnowszej strony resetuje kotwicę dociągu', async () => {
+    const s = await spySubscribe()
+    const store = useAdminChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const opts = mocks.realtimeOptions.at(-1)!
+    opts.onStatusChange?.(false)
+    mocks.messagesList.mockImplementation(serverOf(range(1, 90)))
+    await store.loadMessages('r-g1')
+    opts.onStatusChange?.(false)
+    mocks.messagesList.mockClear()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 120)))
+
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(mocks.messagesList).toHaveBeenCalledTimes(2)
+    s.mockRestore()
+  })
+
+  it('pusta lista przy pierwszej utracie nie udaje połączenia po jednej stronie', async () => {
+    const s = await spySubscribe()
+    const store = useAdminChatStore()
+    store.ensureRealtime()
+    mocks.realtimeOptions.at(-1)?.onStatusChange?.(false)
+    mocks.messagesList.mockImplementation(serverOf(range(1, 100)))
+
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(mocks.messagesList).toHaveBeenCalledTimes(4)
+    s.mockRestore()
+  })
+
+  it('live zmiana w trakcie strony nie jest nadpisana pobranym wierszem', async () => {
+    const s = await spySubscribe()
+    const store = useAdminChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    let release!: (v: unknown) => void
+    mocks.messagesList.mockImplementationOnce(() => new Promise((r) => (release = r)) as never)
+
+    reconnect()
+    await settle()
+    await handlers.chat_messages?.({
+      action: 'update',
+      record: {
+        id: 's3',
+        room: 'r-g1',
+        author: 'u2',
+        author_name: 'Anna N.',
+        body: 'live',
+        type: 'text',
+        pilgrimage: 'pg1',
+        group: 'g1',
+        dm_participants: [],
+        created: T(3).replace('T', ' '),
+      },
+    })
+    release(page(range(1, 3)))
+    await settle()
+    await settle()
+
+    expect(store.messagesByRoom['r-g1']?.find((m) => m.id === 's3')?.body).toBe('live')
+    s.mockRestore()
+  })
+
+  it('live usunięcie w trakcie strony nie wraca z pobranej strony', async () => {
+    const s = await spySubscribe()
+    const store = useAdminChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    let release!: (v: unknown) => void
+    mocks.messagesList.mockImplementationOnce(() => new Promise((r) => (release = r)) as never)
+
+    reconnect()
+    await settle()
+    await handlers.chat_messages?.({ action: 'delete', record: { id: 's3', room: 'r-g1' } })
+    release(page(range(1, 3)))
+    await settle()
+    await settle()
+
+    expect(ids(store)).toEqual(['s1', 's2'])
+    s.mockRestore()
+  })
+
+  it('zastąpienie listy zachowuje zmiany live i wiadomości nowsze od strony', async () => {
+    const s = await spySubscribe()
+    const store = useAdminChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const all = serverOf(range(100, 400))
+    let gate!: () => void
+    const opened = new Promise<void>((resolve) => (gate = resolve))
+    mocks.messagesList.mockImplementation((async (room: string, opts: { before?: string }) => {
+      await opened
+      return all(room, opts)
+    }) as never)
+    mocks.sendText.mockResolvedValueOnce({ ok: true, data: row('s500', T(500), 'moja') })
+
+    reconnect()
+    await settle()
+    await liveCreate(9)
+    await handlers.chat_messages?.({
+      action: 'update',
+      record: {
+        id: 's3',
+        room: 'r-g1',
+        author: 'u2',
+        author_name: 'Anna N.',
+        body: 'live',
+        type: 'text',
+        pilgrimage: 'pg1',
+        group: 'g1',
+        dm_participants: [],
+        created: T(3).replace('T', ' '),
+      },
+    })
+    await store.sendText('r-g1', 'moja')
+    gate()
+    await settle()
+    await settle()
+
+    const list = store.messagesByRoom['r-g1'] ?? []
+    expect(list.find((m) => m.id === 's3')?.body).toBe('live')
+    expect(list.some((m) => m.id === 's9')).toBe(true)
+    expect(list.some((m) => m.id === 's500')).toBe(true)
+    expect(new Set(list.map((m) => m.id)).size).toBe(list.length)
+    s.mockRestore()
+  })
+
+  it('zatrzymanie realtime kończy pracowników reakcji: bez nowych żądań po wylogowaniu', async () => {
+    const s = await spySubscribe()
+    const store = useAdminChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 330)))
+    let release: (() => void)[] = []
+    mocks.reactionsList.mockImplementation(
+      () => new Promise((r) => release.push(() => r({ ok: true, data: [] }))) as never,
+    )
+    try {
+      reconnect()
+      await settle()
+      const inFlight = mocks.reactionsList.mock.calls.length
+      expect(inFlight).toBe(4)
+      store.stopRealtime()
+      for (let round = 0; round < 40 && release.length; round += 1) {
+        const waiting = release
+        release = []
+        waiting.forEach((done) => done())
+        await settle()
+      }
+      expect(mocks.reactionsList.mock.calls.length).toBe(inFlight)
+    } finally {
+      mocks.reactionsList.mockImplementation(async () => ({ ok: true, data: [] }))
+    }
+    s.mockRestore()
+  })
+
+  it('zatrzymanie realtime anuluje oczekujące ponowienie dociągu', async () => {
+    vi.useFakeTimers()
+    try {
+      const s = await spySubscribe()
+      const store = useAdminChatStore()
+      mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+      await store.loadMessages('r-g1')
+      store.ensureRealtime()
+      mocks.messagesList.mockImplementation((async () => ({
+        ok: false,
+        error: { kind: 'timeout', message: 'timeout', retryable: true },
+      })) as never)
+      reconnect()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(vi.getTimerCount()).toBe(1)
+      store.stopRealtime()
+      expect(vi.getTimerCount()).toBe(0)
+      s.mockRestore()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('dwie nieudane strony ponawiają po 2 s i 5 s', async () => {
+    vi.useFakeTimers()
+    try {
+      const s = await spySubscribe()
+      const store = useAdminChatStore()
+      mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+      await store.loadMessages('r-g1')
+      store.ensureRealtime()
+      const all = serverOf(range(1, 60))
+      let calls = 0
+      mocks.messagesList.mockImplementation((async (room: string, opts: { before?: string }) => {
+        calls += 1
+        if (calls === 2 || calls === 3) {
+          return { ok: false, error: { kind: 'timeout', message: 'timeout', retryable: true } }
+        }
+        return all(room, opts)
+      }) as never)
+      reconnect()
+      await vi.advanceTimersByTimeAsync(2000)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(calls).toBe(4)
+      s.mockRestore()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('dociąg prosi o klucz i obecność najwyżej raz na pokój', async () => {
+    const s = await spySubscribe()
+    const store = useAdminChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    mocks.prepareRoom.mockClear()
+    mocks.attendanceList.mockClear()
+    const keyless = range(4, 40).map((r) => ({
+      ...r,
+      body: '',
+      ciphertext: 'nokey',
+      iv: 'iv',
+      keyVersion: 2,
+    }))
+    const attendance = range(41, 50).map((r) => ({
+      ...r,
+      systemKind: 'attendance',
+      systemMeta: { checkId: 'c1' },
+    }))
+    mocks.messagesList.mockImplementation(serverOf([...range(1, 3), ...keyless, ...attendance]))
+
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(mocks.prepareRoom).toHaveBeenCalledTimes(1)
+    expect(mocks.attendanceList).toHaveBeenCalledTimes(1)
+    s.mockRestore()
+  })
+
+  it('reakcje wiadomości z przerwy są odświeżane także wtedy, gdy były już znane', async () => {
+    const s = await spySubscribe()
+    const store = useAdminChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    await store.loadReactions('s3')
+    mocks.reactionsList.mockClear()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 5)))
+
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(mocks.reactionsList).toHaveBeenCalledWith('s3')
+    s.mockRestore()
+  })
+
+  it('zaszyfrowany plik bez podpisu nie jest wiadomością bez klucza', async () => {
+    const s = await spySubscribe()
+    const store = useAdminChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    mocks.prepareRoom.mockClear()
+    const fileNoCaption = {
+      ...row('s4', T(4)),
+      body: '',
+      ciphertext: 'file:bez-podpisu',
+      iv: 'iv',
+      keyVersion: 1,
+    }
+    mocks.messagesList.mockImplementation(serverOf([...range(1, 3), fileNoCaption]))
+
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(mocks.prepareRoom).not.toHaveBeenCalled()
+    s.mockRestore()
+  })
+
+  it('online bez wcześniejszej utraty: kotwica z bieżącej listy, live jej nie przesuwa', async () => {
+    const s = await spySubscribe()
+    const store = useAdminChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    mocks.realtimeOptions.at(-1)?.onStatusChange?.(true)
+    await liveCreate(54)
+    mocks.messagesList.mockImplementation(serverOf(range(1, 54)))
+
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(ids(store)).toEqual(range(1, 54).map((m) => m.id))
+    s.mockRestore()
+  })
+
+  it('spóźniona odpowiedź listy pokoi nie zdejmuje wskaźnika nowszego żądania', async () => {
+    const store = useAdminChatStore()
+    let releaseFirst!: (v: unknown) => void
+    let releaseSecond!: (v: unknown) => void
+    mocks.roomsList
+      .mockImplementationOnce(() => new Promise((r) => (releaseFirst = r)) as never)
+      .mockImplementationOnce(() => new Promise((r) => (releaseSecond = r)) as never)
+    const first = store.loadRooms()
+    const second = store.loadRooms()
+    releaseFirst({ ok: true, data: [] })
+    await first
+    expect(store.loadingRooms).toBe(true)
+    releaseSecond({ ok: true, data: [] })
+    await second
+    expect(store.loadingRooms).toBe(false)
   })
 })

@@ -83,6 +83,8 @@ export const useAdminChatStore = defineStore('adminChat', () => {
   let repos: ReturnType<typeof createChatRepositories> | null = null
   /** Rośnie przy stopRealtime: odpowiedź dociągu sprzed zatrzymania (wylogowanie, wyjście z czatu) jest nieaktualna. */
   let realtimeEpoch = 0
+  /** Czy od ostatniego połączenia zgłoszono utratę; `online` bez niej też liczy kotwicę. */
+  let realtimeLost = false
   /** #715: dociąg po ponownym połączeniu - co najwyżej jeden trwający i jeden oczekujący. */
   let catchUpRun: Promise<void> | null = null
   let catchUpPending = false
@@ -205,6 +207,9 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     [...rooms.value].sort((a, b) => (b.lastMessageAt || '').localeCompare(a.lastMessageAt || '')),
   )
 
+  /** Numer żądania listy pokoi: spóźniona odpowiedź nie zdejmuje wskaźnika nowszego żądania. */
+  let roomsRequestId = 0
+
   const loadRooms = async () => {
     const pid = context.activeId
     if (loadedForPilgrimageId && loadedForPilgrimageId !== pid) {
@@ -215,6 +220,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
       rooms.value = []
       return
     }
+    const requestId = ++roomsRequestId
     loadingRooms.value = true
     error.value = null
     try {
@@ -225,7 +231,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
       if (res.ok) rooms.value = res.data
       else error.value = res.error.message
     } finally {
-      loadingRooms.value = false
+      if (requestId === roomsRequestId) loadingRooms.value = false
     }
   }
 
@@ -238,6 +244,9 @@ export const useAdminChatStore = defineStore('adminChat', () => {
       if (res.ok) {
         const plain = await decryptMessages(getE2ee(), roomId, [...res.data.items].reverse())
         messagesByRoom.value = { ...messagesByRoom.value, [roomId]: plain }
+        // #715: świeża najnowsza strona unieważnia kotwicę dociągu; offline liczymy ją od nowa.
+        forgetCatchUpAnchor(roomId)
+        if (!realtimeConnected.value) rememberCatchUpAnchor(roomId)
       }
     } finally {
       loadingMessages.value[roomId] = false
@@ -279,6 +288,11 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     catchUpAnchors.set(roomId, [...list].reverse().find((m) => !isLocalCopy(m))?.id)
   }
 
+  /** Kotwica po udanym wczytaniu najnowszej strony jest nieaktualna - następna liczy się od nowa. */
+  const forgetCatchUpAnchor = (roomId: string): void => {
+    catchUpAnchors.delete(roomId)
+  }
+
   /** Zmiana listy przez realtime w trakcie dociągu: pobrana strona nie nadpisze tej wiadomości. */
   const noteCatchUpChange = (roomId: string, messageId: string): void => {
     catchUpChangedByRoom.get(roomId)?.add(messageId)
@@ -302,14 +316,18 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     })
 
   /** Reakcje najnowszej strony, najwyżej `CATCH_UP_REACTIONS_CONCURRENCY` żądań naraz. */
-  const loadCatchUpReactions = async (messages: ChatMessage[]): Promise<void> => {
-    const ids = messages
-      .map((m) => m.id)
-      .filter((id) => reactionsByMessage.value[id] === undefined && !catchUpReactions.has(id))
+  const loadCatchUpReactions = async (messages: ChatMessage[], stale: () => boolean): Promise<void> => {
+    // Znane reakcje też odświeżamy: w przerwie mogły dojść zdarzenia, których nie widzieliśmy.
+    // `catchUpReactions` chroni przed powtarzaniem w tej samej sesji realtime.
+    const ids = messages.map((m) => m.id).filter((id) => !catchUpReactions.has(id))
     for (const id of ids) catchUpReactions.add(id)
     let next = 0
     const worker = async (): Promise<void> => {
-      while (next < ids.length) await loadReactions(ids[next++]!)
+      while (next < ids.length) {
+        // Po stopRealtime dociąg jest nieaktualny - pracownicy kończą bez nowych żądań.
+        if (stale()) return
+        await loadReactions(ids[next++]!)
+      }
     }
     await Promise.all(
       Array.from({ length: Math.min(CATCH_UP_REACTIONS_CONCURRENCY, ids.length) }, () => worker()),
@@ -346,7 +364,8 @@ export const useAdminChatStore = defineStore('adminChat', () => {
         retry = 0
         const items = res.data.items // API zwraca malejąco
         pagesNewestFirst.push(await decryptMessages(getE2ee(), roomId, [...items].reverse()))
-        bridged = anchorId === undefined || items.some((m) => m.id === anchorId)
+        // Pusta kotwica (pokój bez wiadomości przy utracie) nie dowodzi połączenia po jednej stronie.
+        bridged = anchorId !== undefined && items.some((m) => m.id === anchorId)
         if (bridged) break
         const oldest = items[items.length - 1]?.created
         if (res.data.totalPages <= 1 || !oldest) break
@@ -363,26 +382,36 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     if (stale() || !pagesNewestFirst.length) return
     const current = messagesByRoom.value[roomId] || []
     const newestPage = pagesNewestFirst[0]!
-    // Połączenie: cała dociągnięta historia. Zastąpienie: najnowsza strona.
+    // Połączenie: cała dociągnięta historia. Zastąpienie: najnowsza strona, wiadomości zmienione
+    // przez realtime i te nowsze od pobranej strony (live w trakcie dociągu).
     const fetched = bridged ? pagesNewestFirst.slice().reverse().flat() : newestPage
+    const newestFetched = newestPage[newestPage.length - 1]
+    const keepAfterReplace = (m: ChatMessage): boolean =>
+      changed.has(m.id) || (!!newestFetched && String(m.created ?? '') >= String(newestFetched.created ?? ''))
     const merged = mergeCaughtUp({
-      current: bridged ? current : [],
+      current: bridged ? current : current.filter(keepAfterReplace),
       fetched,
       isLocalCopy,
       changedDuringCatchUp: changed,
     })
     // Bez zmian merge zwraca tę samą tablicę - wtedy nie podmieniamy stanu.
     if (merged !== current) messagesByRoom.value = { ...messagesByRoom.value, [roomId]: merged }
-    catchUpAnchors.delete(roomId)
-    // To samo co live handler: nowa wersja klucza, sprawdzenie obecności i ankiety.
+    forgetCatchUpAnchor(roomId)
+    // To samo co live handler: nowa wersja klucza, sprawdzenie obecności i ankiety -
+    // żądania raz na pokój, nie raz na wiadomość.
+    const roomsNeedingKeys = new Set<string>()
+    const roomsNeedingAttendance = new Set<string>()
     for (const m of fetched) {
-      if (m.ciphertext && !m.body) void e2ee.ensureRoom(m.room)
-      if (m.systemKind === 'attendance') void loadAttendance(m.room)
+      // Plik bez podpisu ma puste body, ale klucz przyszedł w kopercie - to nie brak klucza.
+      if (m.ciphertext && !m.body && !m.encryptedFiles?.length) roomsNeedingKeys.add(m.room)
+      if (m.systemKind === 'attendance') roomsNeedingAttendance.add(m.room)
       if (m.type === 'poll' && m.poll) void loadPoll(m.poll)
     }
+    for (const room of roomsNeedingKeys) void e2ee.ensureRoom(room)
+    for (const room of roomsNeedingAttendance) void loadAttendance(room)
     void loadPins(roomId)
     // Reakcje tylko dla najnowszej strony: dociąg 300 wiadomości nie wyśle 300 żądań.
-    await loadCatchUpReactions(newestPage)
+    await loadCatchUpReactions(newestPage, stale)
   }
 
   /** #715: jeden przebieg dociągu - lista pokoi, potem otwarty pokój. */
@@ -898,7 +927,15 @@ export const useAdminChatStore = defineStore('adminChat', () => {
       onStatusChange: (connected) => {
         realtimeConnected.value = connected
         // #715: kotwica liczona przy utracie połączenia, zanim cokolwiek nowego dojdzie do listy.
+        // `online` bez zgłoszonej utraty (start offline) też bierze kotwicę - inaczej pierwsza
+        // live wiadomość stałaby się punktem startu dociągu.
         if (!connected) rememberCatchUpAnchor(openRoomId())
+        if (connected) {
+          if (!realtimeLost) rememberCatchUpAnchor(openRoomId())
+          realtimeLost = false
+        } else {
+          realtimeLost = true
+        }
       },
       onReconnected: () => catchUpAfterReconnect(),
     })
@@ -991,6 +1028,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     catchUpAnchors.clear()
     catchUpChangedByRoom.clear()
     catchUpReactions.clear()
+    realtimeLost = false
     realtimeConnected.value = false
   }
 

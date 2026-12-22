@@ -6,6 +6,8 @@ interface TestMessage {
   created?: string
   deletedAt?: string
   body?: string
+  author?: string
+  ciphertext?: string
   _state?: 'sending' | 'sent' | 'queued' | 'failed'
 }
 
@@ -87,5 +89,56 @@ describe('mergeCaughtUp', () => {
       changedDuringCatchUp: none,
     })
     expect(merged[0]?.body).toBe('nowa')
+  })
+
+  // #715: kopia offline (tmp_) i jej wiersz serwera to ta sama wiadomość - jak w live handlerze.
+  it('zużywa kopię tmp_ o tym samym autorze i szyfrogramie zamiast trzymać duplikat', () => {
+    const local = msg('tmp_1', '2026-08-15T10:00:00Z', {
+      author: 'u1',
+      ciphertext: 'enc:raz',
+      body: '',
+      _state: 'queued',
+    })
+    const merged = mergeCaughtUp({
+      current: [local],
+      fetched: [msg('s1', '2026-08-15T10:00:00Z', { author: 'u1', ciphertext: 'enc:raz' })],
+      isLocalCopy,
+      changedDuringCatchUp: none,
+    })
+    expect(merged.map((m) => m.id)).toEqual(['s1'])
+  })
+
+  it('dopasowuje jawną treść, gdy wiersz nie ma szyfrogramu', () => {
+    const local = msg('tmp_1', '2026-08-15T10:00:00Z', {
+      author: 'u1',
+      body: 'zwykła',
+      _state: 'sending',
+    })
+    const merged = mergeCaughtUp({
+      current: [local],
+      fetched: [msg('s1', '2026-08-15T10:00:00Z', { author: 'u1', body: 'zwykła' })],
+      isLocalCopy,
+      changedDuringCatchUp: none,
+    })
+    expect(merged.map((m) => m.id)).toEqual(['s1'])
+  })
+
+  it('inny autor nie zużywa kopii, a jedna kopia znika najwyżej raz', () => {
+    const mine = msg('tmp_1', '2026-08-15T10:00:00Z', {
+      author: 'u1',
+      ciphertext: 'enc:raz',
+      _state: 'queued',
+    })
+    const merged = mergeCaughtUp({
+      current: [mine],
+      fetched: [
+        msg('s1', '2026-08-15T10:00:00Z', { author: 'u2', ciphertext: 'enc:raz' }),
+        msg('s2', '2026-08-15T10:00:00Z', { author: 'u1', ciphertext: 'enc:raz' }),
+        msg('s3', '2026-08-15T10:00:00Z', { author: 'u1', ciphertext: 'enc:raz' }),
+      ],
+      isLocalCopy,
+      changedDuringCatchUp: none,
+    })
+    expect(merged.map((m) => m.id)).toEqual(['s1', 's2', 's3'])
   })
 })

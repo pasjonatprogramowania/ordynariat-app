@@ -767,28 +767,26 @@ const measureNearBottom = (): void => {
  * o tej samej treści (dociąg, odświeżenie) nie rusza pozycji czytającego starsze wiadomości.
  */
 let shownRoomId = ''
-let shownMessages: ChatMessage[] = []
+/** Migawka listy: identyfikatory po kolei. Store zmienia tablicę w miejscu, więc referencja nie wystarcza. */
+let shownIds = ''
 watch(
-  () => [props.roomId, props.messages] as const,
-  ([roomId, messages]) => {
+  () => [props.roomId, props.messages.map((m) => m.id).join('\n')] as const,
+  ([roomId, ids]) => {
     const roomChanged = roomId !== shownRoomId
-    const previous = shownMessages
+    const previousIds = shownIds
     shownRoomId = roomId
-    shownMessages = messages
+    shownIds = ids
     if (tab.value !== 'messages') return
     if (roomChanged) {
       nearBottom.value = true
       void scrollToBottom()
       return
     }
-    const sameList =
-      messages === previous ||
-      (messages.length === previous.length && messages.every((m, i) => m.id === previous[i]?.id))
-    if (sameList) return
+    if (ids === previousIds) return
     measureNearBottom()
-    const last = messages[messages.length - 1]
-    const ownSent =
-      !!last && last.id !== previous[previous.length - 1]?.id && last.author === props.currentUserId
+    const last = props.messages[props.messages.length - 1]
+    const previousLastId = previousIds.split('\n').at(-1)
+    const ownSent = !!last && last.id !== previousLastId && last.author === props.currentUserId
     if (ownSent || nearBottom.value) void scrollToBottom()
   },
   { immediate: true },

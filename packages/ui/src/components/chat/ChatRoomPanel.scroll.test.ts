@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { Quasar } from 'quasar'
+import { reactive } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { describe, expect, it } from 'vitest'
 import type { ChatMessage, ChatRoom } from '@ordynariat/shared'
@@ -39,13 +40,13 @@ const initial = [msg('m1', 'u-anna', '2026-08-15T07:00:00Z'), msg('m2', 'u-anna'
 const newer = msg('m3', 'u-anna', '2026-08-15T13:00:00Z')
 const own = msg('m4', 'u-me', '2026-08-15T14:00:00Z')
 
-const mountPanel = () =>
+const mountPanel = (messages: ChatMessage[] = initial) =>
   mount(ChatRoomPanel, {
     attachTo: document.body,
     props: {
       room,
       roomId: 'r-g1',
-      messages: initial,
+      messages,
       reactionsByMessage: {},
       polls: {},
       votesByPoll: {},
@@ -107,6 +108,40 @@ describe('ChatRoomPanel: przewijanie przy podmianie listy (#715)', () => {
     el.scrollTop = 100
 
     await wrapper.setProps({ messages: [...initial, own] })
+    await flushPromises()
+    expect(el.scrollTop).toBe(5000)
+
+    wrapper.unmount()
+  })
+
+  // Store dopisuje wiadomości do TEJ SAMEJ tablicy (push), więc watcher musi zależeć od treści, nie referencji.
+  it('nowa wiadomość dopisana w miejscu (push) przewija przy dole, a czytelnika wyżej zostawia', async () => {
+    const messages = reactive([...initial])
+    const wrapper = mountPanel(messages)
+    await flushPromises()
+    const el = prepareContainer(wrapper)
+
+    el.scrollTop = 100
+    messages.push(newer)
+    await flushPromises()
+    expect(el.scrollTop).toBe(100)
+
+    el.scrollTop = 4400
+    messages.push(msg('m5', 'u-anna', '2026-08-15T15:00:00Z'))
+    await flushPromises()
+    expect(el.scrollTop).toBe(5000)
+
+    wrapper.unmount()
+  })
+
+  it('własna wiadomość dopisana w miejscu (push) przewija do dołu mimo pozycji wyżej', async () => {
+    const messages = reactive([...initial])
+    const wrapper = mountPanel(messages)
+    await flushPromises()
+    const el = prepareContainer(wrapper)
+    el.scrollTop = 100
+
+    messages.push(own)
     await flushPromises()
     expect(el.scrollTop).toBe(5000)
 
