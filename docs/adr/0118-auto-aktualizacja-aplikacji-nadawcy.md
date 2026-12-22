@@ -3,6 +3,7 @@
 - **Status:** Proponowany
 - **Data:** 2026-12-22
 - **Decydenci:** agent na zlecenie właściciela, do akceptacji właściciela w PR
+- **Zmienia:** [ADR-0109](0109-aplikacja-nadawcy-tauri-i-tryby-dystrybucji.md) § 6 w części „auto-aktualizacja dopiero po podpisywaniu”; reszta ADR-0109 obowiązuje
 - **Dotyczy:** #618, [ADR-0109](0109-aplikacja-nadawcy-tauri-i-tryby-dystrybucji.md) (alternatywa „Auto-update w MVP”)
 
 ## Kontekst
@@ -31,19 +32,23 @@ Przyjmujemy `tauri-plugin-updater` z podpisem minisign i manifestem w GitHub Rel
 5. **Zgoda użytkownika.** Aplikacja sprawdza wersję w tle przy starcie, a instaluje dopiero po potwierdzeniu.
    Podczas transmisji i pobierania modeli instalacja jest zablokowana w Rust, nie tylko w interfejsie.
 6. **Zakres paczek.** Windows: NSIS, Linux: AppImage, macOS: `app.tar.gz`. Instalacja z `deb` i MSI aktualizuje się ręcznie.
+   Manifest zawiera **tylko** klucze z rodzajem paczki (`windows-x86_64-nsis`, `linux-x86_64-appimage`,
+   `darwin-aarch64-app`). Ogólny klucz `windows-x86_64` podałby instalator NSIS także instalacji z MSI.
 
 ## Konsekwencje
 
 ### Pozytywne
 
 - Organizator dostaje poprawki bez szukania instalatora.
-- Podmieniona paczka lub manifest nie zainstaluje się bez klucza prywatnego.
+- Podmieniona paczka nie zainstaluje się bez klucza prywatnego.
 
 ### Negatywne / koszty
 
 - Pierwsza instalacja nadal pokazuje ostrzeżenie SmartScreen lub Gatekeeper (podpis systemowy poza zakresem).
 - Utrata klucza prywatnego oznacza ręczną reinstalację u wszystkich; jego wyciek pozwala podpisać fałszywą aktualizację.
 - Wydania sprzed tej zmiany trzeba raz zaktualizować ręcznie.
+- Podpis obejmuje paczkę, a nie numer wersji w `latest.json`. Kto może edytować wydania w repo, może podać starą,
+  poprawnie podpisaną paczkę jako nowszą. Akceptujemy to ryzyko: taka osoba nie podstawi własnego kodu.
 
 ### Neutralne
 

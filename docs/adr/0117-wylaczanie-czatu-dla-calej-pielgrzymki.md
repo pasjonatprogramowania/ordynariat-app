@@ -30,13 +30,18 @@ więc istniejące pielgrzymki działają bez zmian, a migracja nie zmienia danyc
    dostępna przy obsłudze zgłoszeń. Tworzenie treści czatu (pokój, wiadomość, ankieta, przypięcie,
    sprawdzenie obecności) w pielgrzymce z wyłączonym czatem kończy się `403` dla każdej roli.
    Usuwanie treści zostaje dozwolone (RODO, moderacja).
+   Pokoje zakładane automatycznie przy zapisie pielgrzymki lub grupy (`chatRooms.pb.js`) powstają dalej,
+   żeby po ponownym włączeniu żadna grupa nie została bez pokoju. Komunikat odmowy mówi o pielgrzymce, nie o grupie.
 4. **Powiadomienia.** Zapis do `chat_push_outbox` jest pomijany, gdy pielgrzymka pokoju ma wyłączony czat,
-   a dla odbiorcy z wyłączonym czatem w grupie pomijany jest jego wpis. Zmiana `chat_disabled` na `true` usuwa
+   a wpis odbiorcy jest pomijany, gdy czat jest wyłączony dla niego według pkt 1–2: przez grupę **lub** przez
+   jego własną pielgrzymkę. Osoba zapisana do dwóch pielgrzymek nie dostaje więc powiadomienia, którego nie otworzy. Zmiana `chat_disabled` na `true` usuwa
    niewysłane wpisy pokoi tej pielgrzymki. `push-worker` pozostaje bez zmian. `push_outbox` (plan, aktualności)
    nie jest objęty.
 5. **Aplikacja pielgrzyma.** `groupFeatures.disabled` jest sumą flag grupy i flagi pielgrzymki. Istniejące
    ukrywanie zakładek i strażnik tras korzystają z tej listy; realtime czatu jest zatrzymywany, a licznik
    zerowany. Ostatni znany stan działa offline.
+   Wiadomości czekające w kolejce offline są po wyłączeniu czatu usuwane z niej z jednym spokojnym komunikatem,
+   zamiast wracać jako czerwony błąd wysyłki.
 6. **Panel.** Formularz pielgrzymki ma przełącznik „Czat pielgrzymki” (domyślnie włączony). Przy wyłączonym
    czacie znika pozycja menu i „Ogłoś na czacie”, a wejście z linku pokazuje informację zamiast błędu.
 7. **Brak kasowania.** Wyłączenie nie usuwa pokoi, wiadomości ani kluczy E2EE.
