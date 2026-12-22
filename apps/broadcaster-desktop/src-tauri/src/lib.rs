@@ -25,6 +25,7 @@ use broadcaster::session::BroadcastGuard;
 use broadcaster::sink::{IcecastAddress, SinkError};
 use broadcaster::tunnel::TunnelServer;
 use broadcaster::voice::{Level, VoiceStats};
+use online_stages::OnlineStages;
 use qrcode::QrCode;
 use qrcode::render::svg;
 use serde::{Deserialize, Serialize};
@@ -36,6 +37,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
 
+pub mod online_stages;
 mod updater;
 
 /// Klucz tokenu nadawcy w magazynie sekretów.
@@ -88,23 +90,6 @@ pub enum Distribution {
     Tunnel,
 }
 
-/// Provider usług chmurowych dla trybu maszynowego online (ADR-0110).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum OnlineProvider {
-    /// Soniox (STT, domyślny).
-    #[default]
-    Soniox,
-    /// Google Cloud (STT/TTS).
-    GoogleCloud,
-    /// Gemini (tłumaczenie).
-    Gemini,
-    /// OpenRouter (tłumaczenie online).
-    OpenRouter,
-    /// Cloudflare Workers AI.
-    WorkersAi,
-}
-
 /// Ustawienia aplikacji zapisywane między uruchomieniami.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
@@ -114,9 +99,9 @@ pub struct Settings {
     /// Identyfikator wybranego urządzenia wejściowego (nazwa systemowa).
     #[serde(default)]
     pub selected_device_id: Option<String>,
-    /// Provider usług chmurowych dla trybu online.
+    /// Etapy trybu online: provider STT, MT i TTS (bez kluczy API).
     #[serde(default)]
-    pub online_provider: OnlineProvider,
+    pub online: OnlineStages,
     /// Adres aplikacji pielgrzyma (`https://…`) dla linku parowania (ADR-0114).
     #[serde(default)]
     pub app_url: Option<String>,
@@ -132,7 +117,7 @@ impl Default for Settings {
             translation: TranslationMode::MachineOnline,
             distribution: Distribution::Server,
             selected_device_id: None,
-            online_provider: OnlineProvider::Soniox,
+            online: OnlineStages::default(),
             app_url: None,
             server_url: None,
         }
@@ -197,6 +182,82 @@ fn with_checked_server_url(mut settings: Settings) -> Result<Settings, String> {
         }
     }
     Ok(settings)
+}
+
+/// Ustawienia przygotowane do zapisu: sprawdzony adres serwera i oczyszczone etapy online.
+///
+/// Pola nieużywane przez wybrany tryb tłumaczenia i usługi nie blokują zapisu
+/// (patrz [`OnlineStages::prepare_for_save`]).
+fn settings_for_save(settings: Settings) -> Result<Settings, String> {
+    let mut settings = with_checked_server_url(settings)?;
+    let online = settings.translation == TranslationMode::MachineOnline;
+    settings.online = settings.online.prepare_for_save(online)?;
+    Ok(settings)
+}
+
+/// Komunikat o adresie równym zapisanemu sekretowi (bez powtarzania wartości).
+const ADDRESS_IS_SECRET: &str = "Adres nie może być kluczem API ani tokenem zapisanym w aplikacji.";
+
+/// Ustawienia sprawdzone do zapisu: to samo co [`settings_for_save`] oraz brak sekretów
+/// w pliku ustawień.
+///
+/// Adres (serwera albo aplikacji pielgrzyma) równy sekretowi odrzuca się w każdym trybie,
+/// także gdy pole nie jest używane. Głosy i konto: używane blokują zapis, nieużywane są
+/// czyszczone (patrz [`OnlineStages::without_stored_secrets`]). `is_secret` porównuje
+/// wartość z magazynem sekretów.
+fn checked_settings(
+    settings: Settings,
+    is_secret: impl Fn(&str) -> bool,
+) -> Result<Settings, String> {
+    // Przed walidacją formatu: błąd adresu mógłby powtórzyć wpisaną wartość.
+    let addresses = [settings.server_url.as_deref(), settings.app_url.as_deref()];
+    if addresses
+        .into_iter()
+        .flatten()
+        .any(|address| is_secret(address.trim()))
+    {
+        return Err(ADDRESS_IS_SECRET.to_string());
+    }
+    let mut settings = settings_for_save(settings)?;
+    let online = settings.translation == TranslationMode::MachineOnline;
+    settings.online = settings.online.without_stored_secrets(online, is_secret)?;
+    Ok(settings)
+}
+
+/// Czy start transmisji w tym trybie dystrybucji może ruszyć z tymi ustawieniami.
+///
+/// Jedno miejsce tych kontroli: [`BroadcastController::start`] (czyli `start_broadcast`)
+/// i komenda `check_start` używają go tak samo. Nie zajmuje gniazda i nie zmienia stanu,
+/// więc okno może go wywołać przed zatrzymaniem działającej transmisji.
+fn start_problem(
+    settings: &Settings,
+    mode: Distribution,
+    has_secret: impl Fn(&str) -> bool,
+) -> Result<(), String> {
+    if settings.translation == TranslationMode::MachineOnline {
+        online_stages::validate(&settings.online, &has_secret)?;
+    }
+    if mode == Distribution::Server {
+        if !has_secret(BROADCASTER_TOKEN) {
+            return Err("Wpisz i zapisz token nadawcy przed startem trybu Serwer.".to_string());
+        }
+        match settings
+            .server_url
+            .as_deref()
+            .filter(|url| !url.trim().is_empty())
+        {
+            Some(url) => {
+                validate_server_url(url)?;
+            }
+            None => {
+                return Err(
+                    "Podaj adres serwera nadawczego (https://…) przed startem trybu Serwer."
+                        .to_string(),
+                );
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Stan transmisji widoczny w UI.
@@ -817,6 +878,19 @@ impl BroadcastController {
         )
     }
 
+    /// Czy wartość jest jednym z zapisanych, niepustych sekretów (bez jej ujawniania).
+    pub fn matches_secret(&self, value: &str) -> bool {
+        if value.is_empty() {
+            return false;
+        }
+        ALLOWED_SECRET_KEYS.iter().any(|key| {
+            matches!(
+                self.secrets.get(key),
+                Ok(Some(secret)) if !secret.is_empty() && secret.expose() == value
+            )
+        })
+    }
+
     /// Usuwa sekret; brak klucza nie jest błędem.
     pub fn clear_secret(&self, key: &str) -> Result<(), String> {
         if !is_allowed_secret_key(key) {
@@ -1050,12 +1124,14 @@ impl BroadcastController {
 
     /// Uruchamia transmisję w wybranym trybie.
     ///
-    /// W trybie Serwer wymagany jest zapisany token nadawcy; w trybie Tunelu
-    /// powstaje serwer strumienia i (opcjonalnie) proces `cloudflared`.
+    /// W trybie Tunelu powstaje serwer strumienia i (opcjonalnie) proces `cloudflared`.
+    /// Ustawienia sprawdza [`start_problem`] przed zajęciem gniazda i startem tunelu;
+    /// błąd zwalnia gniazdo na następny start.
     pub fn start(
         &self,
         mode: Distribution,
         cloudflared_bin: Option<&Path>,
+        settings: &Settings,
     ) -> Result<BroadcastStatus, String> {
         {
             let mut gate = self
@@ -1073,6 +1149,16 @@ impl BroadcastController {
             controller: self,
             state: InstallGate::Starting,
         };
+        // Trwająca transmisja: „już trwa” przed sprawdzeniem ustawień, bez zmiany stanu.
+        if self.is_live() {
+            return Err("Transmisja już trwa.".to_string());
+        }
+        // Kompletne ustawienia zanim ruszy tunel albo proces (ta sama kontrola co `check_start`).
+        if let Err(message) = start_problem(settings, mode, |key| self.has_secret(key)) {
+            *self.state.lock().unwrap_or_else(|error| error.into_inner()) =
+                BroadcastState::Error(message.clone());
+            return Err(message);
+        }
         let core_mode = to_core_mode(mode);
         if self.distribution.mode() != core_mode {
             self.distribution
@@ -1087,14 +1173,6 @@ impl BroadcastController {
         self.reset_preview();
         match mode {
             Distribution::Server => {
-                if !self.has_secret(BROADCASTER_TOKEN) {
-                    drop(guard);
-                    let message =
-                        "Wpisz i zapisz token nadawcy przed startem trybu Serwer.".to_string();
-                    *self.state.lock().unwrap_or_else(|error| error.into_inner()) =
-                        BroadcastState::Error(message.clone());
-                    return Err(message);
-                }
                 *self.guard.lock().unwrap_or_else(|error| error.into_inner()) = Some(guard);
                 *self.state.lock().unwrap_or_else(|error| error.into_inner()) =
                     BroadcastState::Live;
@@ -1438,7 +1516,9 @@ fn save_settings(
     settings: Settings,
 ) -> Result<(), String> {
     let store = SettingsStore::new(settings_path(&app)?);
-    let settings = with_checked_server_url(settings)?;
+    // Tylko to, co groźne: niedokończony formularz online (bez kluczy) zapisze się,
+    // a pola nieużywane przez wybrane usługi są czyszczone zamiast blokować zapis.
+    let settings = checked_settings(settings, |value| controller.matches_secret(value))?;
     if controller.is_live() {
         let current = store.load();
         if settings.audio_source != current.audio_source
@@ -1451,6 +1531,18 @@ fn save_settings(
         }
     }
     store.save(&settings).map_err(|error| error.to_string())
+}
+
+/// Sprawdza ustawienia bez zapisu; te same sprawdzenia treści co `save_settings`.
+///
+/// Zmian zabronionych w trakcie transmisji pilnuje `save_settings` po jej
+/// zatrzymaniu, więc tu ich nie oceniamy: okno woła tę komendę PRZED stopem.
+#[tauri::command]
+fn validate_settings(
+    controller: tauri::State<BroadcastController>,
+    settings: Settings,
+) -> Result<(), String> {
+    checked_settings(settings, |value| controller.matches_secret(value)).map(|_| ())
 }
 
 #[tauri::command]
@@ -1538,25 +1630,19 @@ fn start_broadcast(
     mode: Distribution,
     cloudflared_bin: Option<String>,
 ) -> Result<BroadcastStatus, String> {
-    if mode == Distribution::Server {
-        let settings = SettingsStore::new(settings_path(&app)?).load();
-        match settings
-            .server_url
-            .as_deref()
-            .filter(|url| !url.trim().is_empty())
-        {
-            Some(url) => {
-                validate_server_url(url)?;
-            }
-            None => {
-                return Err(
-                    "Podaj adres serwera nadawczego (https://…) przed startem trybu Serwer."
-                        .to_string(),
-                );
-            }
-        }
-    }
-    controller.start(mode, cloudflared_bin.as_deref().map(Path::new))
+    let settings = SettingsStore::new(settings_path(&app)?).load();
+    controller.start(mode, cloudflared_bin.as_deref().map(Path::new), &settings)
+}
+
+/// Sprawdza start w danym trybie bez zmiany stanu transmisji. Okno woła ją przed
+/// zatrzymaniem działającej transmisji, a `start_broadcast` używa tej samej kontroli.
+#[tauri::command]
+fn check_start(
+    controller: tauri::State<BroadcastController>,
+    settings: Settings,
+    mode: Distribution,
+) -> Result<(), String> {
+    start_problem(&settings, mode, |key| controller.has_secret(key))
 }
 
 #[tauri::command]
@@ -1901,6 +1987,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             load_settings,
             save_settings,
+            validate_settings,
+            check_start,
             version,
             check_for_update,
             install_update,
@@ -1958,6 +2046,42 @@ mod tests {
         }
     }
 
+    /// Kontroler z kluczem Gemini w magazynie: domyślne ustawienia online przechodzą walidację.
+    fn online_controller() -> BroadcastController {
+        let controller = BroadcastController::new();
+        controller
+            .set_secret("gemini_api_key", "klucz-testowy")
+            .unwrap();
+        controller
+    }
+
+    /// Ustawienia z adresem serwera nadawczego, jak po zapisie w oknie.
+    fn settings_with_server() -> Settings {
+        Settings {
+            server_url: Some("https://ingest.example.org".to_string()),
+            ..Settings::default()
+        }
+    }
+
+    /// Start z domyślnymi ustawieniami (tryb online, preset Gemini) i adresem serwera.
+    fn start(
+        controller: &BroadcastController,
+        mode: Distribution,
+    ) -> Result<BroadcastStatus, String> {
+        controller.start(mode, None, &settings_with_server())
+    }
+
+    /// Kontroler z zapisanymi sekretami o podanych nazwach kluczy.
+    fn controller_with_keys(keys: &[&str]) -> BroadcastController {
+        let controller = BroadcastController::new();
+        for key in keys {
+            controller
+                .set_secret(key, &format!("wartość-{key}"))
+                .unwrap();
+        }
+        controller
+    }
+
     #[test]
     fn saves_and_loads_settings() {
         let store = temp_store("roundtrip");
@@ -1986,26 +2110,49 @@ mod tests {
 
     #[test]
     fn concurrent_start_is_rejected_with_already_live() {
-        let controller = BroadcastController::new();
+        let controller = online_controller();
         controller
             .set_secret(BROADCASTER_TOKEN, "token-testowy")
             .unwrap();
-        let first = controller.start(Distribution::Server, None).expect("start");
+        let first = start(&controller, Distribution::Server).expect("start");
         assert_eq!(first.state, "live");
         assert_eq!(
-            controller.start(Distribution::Server, None).unwrap_err(),
+            start(&controller, Distribution::Server).unwrap_err(),
             "Transmisja już trwa."
         );
         controller.stop();
     }
 
     #[test]
-    fn switch_distribution_blocked_while_live_and_works_after_stop() {
-        let controller = BroadcastController::new();
+    fn start_while_live_reports_already_live_before_online_validation() {
+        let controller = online_controller();
         controller
             .set_secret(BROADCASTER_TOKEN, "token-testowy")
             .unwrap();
-        controller.start(Distribution::Server, None).expect("start");
+        start(&controller, Distribution::Server).expect("start");
+        // Niepoprawne języki online: błąd „już trwa” musi wygrać z walidacją.
+        let invalid = Settings {
+            online: OnlineStages {
+                source_lang: "xx".to_string(),
+                ..OnlineStages::default()
+            },
+            ..Settings::default()
+        };
+        let error = controller
+            .start(Distribution::Server, None, &invalid)
+            .unwrap_err();
+        assert_eq!(error, "Transmisja już trwa.");
+        assert_eq!(controller.status().state, "live");
+        controller.stop();
+    }
+
+    #[test]
+    fn switch_distribution_blocked_while_live_and_works_after_stop() {
+        let controller = online_controller();
+        controller
+            .set_secret(BROADCASTER_TOKEN, "token-testowy")
+            .unwrap();
+        start(&controller, Distribution::Server).expect("start");
         assert_eq!(
             controller
                 .switch_distribution(Distribution::Tunnel)
@@ -2022,8 +2169,8 @@ mod tests {
 
     #[test]
     fn stop_clears_tunnel_state_and_releases_slot() {
-        let controller = BroadcastController::new();
-        let started = controller.start(Distribution::Tunnel, None).expect("start");
+        let controller = online_controller();
+        let started = start(&controller, Distribution::Tunnel).expect("start");
         assert_eq!(started.state, "live");
         assert!(started.tunnel_url.is_some());
 
@@ -2032,17 +2179,15 @@ mod tests {
         assert_eq!(stopped.tunnel_url, None);
         assert_eq!(stopped.listeners, 0);
 
-        let again = controller
-            .start(Distribution::Tunnel, None)
-            .expect("restart");
+        let again = start(&controller, Distribution::Tunnel).expect("restart");
         assert_eq!(again.state, "live");
         controller.stop();
     }
 
     #[test]
     fn server_mode_requires_saved_token_and_never_exposes_it() {
-        let controller = BroadcastController::new();
-        let error = controller.start(Distribution::Server, None).unwrap_err();
+        let controller = online_controller();
+        let error = start(&controller, Distribution::Server).unwrap_err();
         assert_eq!(
             error,
             "Wpisz i zapisz token nadawcy przed startem trybu Serwer."
@@ -2057,7 +2202,7 @@ mod tests {
             .set_secret(BROADCASTER_TOKEN, "tajny-token")
             .unwrap();
         assert!(controller.has_secret(BROADCASTER_TOKEN));
-        let live = controller.start(Distribution::Server, None).expect("start");
+        let live = start(&controller, Distribution::Server).expect("start");
         assert_eq!(live.state, "live");
         let json = serde_json::to_string(&live).unwrap();
         assert!(!json.contains("tajny-token"));
@@ -2133,7 +2278,7 @@ mod tests {
 
     #[test]
     fn controller_pairing_follows_tunnel_lifecycle() {
-        let controller = BroadcastController::new();
+        let controller = online_controller();
         assert_eq!(
             controller.pairing(Distribution::Tunnel, Some("https://app.example.org")),
             PairingDto {
@@ -2142,7 +2287,7 @@ mod tests {
             }
         );
 
-        let started = controller.start(Distribution::Tunnel, None).expect("start");
+        let started = start(&controller, Distribution::Tunnel).expect("start");
         let tunnel = started.tunnel_url.expect("adres tunelu");
         let live = controller.pairing(Distribution::Tunnel, Some("https://app.example.org"));
         assert_eq!(
@@ -2211,6 +2356,198 @@ mod tests {
         assert!(with_checked_server_url(settings(Distribution::Server)).is_err());
         let saved = with_checked_server_url(settings(Distribution::Tunnel)).unwrap();
         assert_eq!(saved.server_url.as_deref(), Some("ingest.example.org"));
+    }
+
+    #[test]
+    fn settings_for_save_drops_unused_invalid_values() {
+        let online = Settings {
+            translation: TranslationMode::MachineOnline,
+            online: OnlineStages {
+                preset: online_stages::OnlinePreset::Gemini,
+                voices: online_stages::OnlineVoices {
+                    gemini: "Kore".to_string(),
+                    inworld: "sk-live-0123456789".to_string(),
+                    ..online_stages::OnlineVoices::default()
+                },
+                ..OnlineStages::default()
+            },
+            ..Settings::default()
+        };
+        let saved = settings_for_save(online).expect("zapis");
+        assert_eq!(saved.online.voices.gemini, "Kore");
+        assert_eq!(saved.online.voices.inworld, "");
+
+        // Tryb głosu tłumacza nie używa języków online: zły kod wraca do domyślnego.
+        let voice = Settings {
+            translation: TranslationMode::Voice,
+            online: OnlineStages {
+                source_lang: "xx".to_string(),
+                ..OnlineStages::default()
+            },
+            ..Settings::default()
+        };
+        let saved = settings_for_save(voice).expect("zapis");
+        assert_eq!(saved.online.source_lang, "fr");
+    }
+
+    #[test]
+    fn voice_equal_to_a_stored_secret_is_refused_without_quoting_it() {
+        let controller = BroadcastController::new();
+        let secret = "inworld-tajny-klucz-667";
+        controller.set_secret("inworld_api_key", secret).unwrap();
+        let settings = Settings {
+            translation: TranslationMode::MachineOnline,
+            online: OnlineStages {
+                preset: online_stages::OnlinePreset::Custom,
+                tts: online_stages::TtsProvider::Inworld,
+                voices: online_stages::OnlineVoices {
+                    inworld: format!(" {secret} "),
+                    ..online_stages::OnlineVoices::default()
+                },
+                ..OnlineStages::default()
+            },
+            ..Settings::default()
+        };
+        let error = checked_settings(settings.clone(), |value| controller.matches_secret(value))
+            .expect_err("głos równy zapisanemu sekretowi");
+        assert!(!error.contains(secret), "sekret w komunikacie: {error}");
+        assert!(
+            checked_settings(settings, |_| false).is_ok(),
+            "bez trafienia w sekret ustawienia są poprawne"
+        );
+    }
+
+    /// Wartość zapisanego sekretu, której nie wolno znaleźć w pliku ustawień.
+    const STORED_SECRET: &str = "sekret-zapisany-667";
+
+    #[test]
+    fn secret_in_an_unused_voice_is_cleared_and_never_written_to_the_file() {
+        let controller = BroadcastController::new();
+        controller
+            .set_secret("inworld_api_key", STORED_SECRET)
+            .unwrap();
+        let store = temp_store("secret-voice");
+        // Preset Gemini używa głosu Gemini, a tryb głosu tłumacza nie używa żadnego.
+        for translation in [TranslationMode::MachineOnline, TranslationMode::Voice] {
+            let settings = Settings {
+                translation,
+                online: OnlineStages {
+                    voices: online_stages::OnlineVoices {
+                        inworld: STORED_SECRET.to_string(),
+                        ..Default::default()
+                    },
+                    ..OnlineStages::default()
+                },
+                ..Settings::default()
+            };
+            let saved = checked_settings(settings, |value| controller.matches_secret(value))
+                .expect("nieużywany głos nie blokuje zapisu");
+            assert_eq!(saved.online.voices.inworld, "", "{translation:?}");
+            store.save(&saved).unwrap();
+            let text = fs::read_to_string(&store.path).unwrap();
+            assert!(
+                !text.contains(STORED_SECRET),
+                "{translation:?}: sekret w settings.json"
+            );
+        }
+        cleanup(&store);
+    }
+
+    #[test]
+    fn secret_in_an_address_is_refused_in_every_mode() {
+        let controller = BroadcastController::new();
+        controller
+            .set_secret(BROADCASTER_TOKEN, STORED_SECRET)
+            .unwrap();
+        for translation in [
+            TranslationMode::MachineOnline,
+            TranslationMode::MachineLocal,
+            TranslationMode::Voice,
+        ] {
+            for distribution in [Distribution::Server, Distribution::Tunnel] {
+                // Token nadawcy w polu serwera; w trybie Tunel pole nie jest używane.
+                let in_server = Settings {
+                    translation,
+                    distribution,
+                    server_url: Some(format!(" {STORED_SECRET} ")),
+                    ..Settings::default()
+                };
+                let in_app = Settings {
+                    translation,
+                    distribution,
+                    app_url: Some(STORED_SECRET.to_string()),
+                    ..Settings::default()
+                };
+                for settings in [in_server, in_app] {
+                    let error =
+                        checked_settings(settings, |value| controller.matches_secret(value))
+                            .expect_err("adres równy sekretowi");
+                    assert!(
+                        !error.contains(STORED_SECRET),
+                        "{translation:?} {distribution:?}: {error}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ordinary_addresses_and_voices_are_saved_unchanged() {
+        let controller = BroadcastController::new();
+        controller
+            .set_secret(BROADCASTER_TOKEN, STORED_SECRET)
+            .unwrap();
+        let settings = Settings {
+            translation: TranslationMode::MachineOnline,
+            distribution: Distribution::Server,
+            server_url: Some("https://ingest.example.org".to_string()),
+            app_url: Some("https://app.example.org".to_string()),
+            online: OnlineStages {
+                preset: online_stages::OnlinePreset::Custom,
+                tts: online_stages::TtsProvider::Inworld,
+                voices: online_stages::OnlineVoices {
+                    gemini: "Kore".to_string(),
+                    google_cloud: "pl-PL-Wavenet-A".to_string(),
+                    inworld: "Ana".to_string(),
+                },
+                ..OnlineStages::default()
+            },
+            ..Settings::default()
+        };
+        let saved = checked_settings(settings.clone(), |value| controller.matches_secret(value))
+            .expect("zwykłe wartości");
+        assert_eq!(saved, settings);
+    }
+
+    #[test]
+    fn secret_in_the_account_id_is_refused_when_used_and_cleared_when_not() {
+        // Klucz o formacie identyfikatora konta (32 znaki hex) zapisany jako sekret.
+        let key = "0123456789abcdef0123456789abcdef";
+        let controller = BroadcastController::new();
+        controller.set_secret("workers_ai_api_key", key).unwrap();
+        let used = Settings {
+            online: OnlineStages {
+                preset: online_stages::OnlinePreset::Custom,
+                mt: online_stages::MtProvider::WorkersAi,
+                workers_ai_account_id: key.to_string(),
+                ..OnlineStages::default()
+            },
+            ..Settings::default()
+        };
+        let error = checked_settings(used, |value| controller.matches_secret(value))
+            .expect_err("konto w użyciu równe sekretowi");
+        assert!(!error.contains(key), "{error}");
+
+        let unused = Settings {
+            online: OnlineStages {
+                workers_ai_account_id: key.to_string(),
+                ..OnlineStages::default()
+            },
+            ..Settings::default()
+        };
+        let saved = checked_settings(unused, |value| controller.matches_secret(value))
+            .expect("nieużywane konto nie blokuje zapisu");
+        assert_eq!(saved.online.workers_ai_account_id, "");
     }
 
     #[test]
@@ -2408,11 +2745,11 @@ mod tests {
 
     #[test]
     fn stop_resets_preview_counters_and_text() {
-        let controller = BroadcastController::new();
+        let controller = online_controller();
         controller
             .set_secret(BROADCASTER_TOKEN, "token-testowy")
             .unwrap();
-        controller.start(Distribution::Server, None).expect("start");
+        start(&controller, Distribution::Server).expect("start");
         let recorded = controller.record_step(
             &Step::Sent(sample_utterance()),
             Stats {
@@ -2442,7 +2779,173 @@ mod tests {
         assert_eq!(settings.translation, TranslationMode::Voice);
         assert_eq!(settings.distribution, Distribution::Tunnel);
         assert_eq!(settings.selected_device_id, None);
-        assert_eq!(settings.online_provider, OnlineProvider::Soniox);
+        assert_eq!(settings.online, OnlineStages::default());
+    }
+
+    #[test]
+    fn old_settings_json_with_online_provider_keeps_other_fields() {
+        let old = r#"{"audio_source":"usb","translation":"voice","distribution":"tunnel",
+            "online_provider":"google_cloud","app_url":"https://app.example.org"}"#;
+        let settings: Settings = serde_json::from_str(old).expect("stary JSON ustawień");
+        assert_eq!(settings.audio_source, AudioSource::Usb);
+        assert_eq!(settings.translation, TranslationMode::Voice);
+        assert_eq!(settings.distribution, Distribution::Tunnel);
+        assert_eq!(settings.app_url.as_deref(), Some("https://app.example.org"));
+        assert_eq!(settings.online, OnlineStages::default());
+    }
+
+    #[test]
+    fn online_start_without_keys_fails_and_the_next_start_works() {
+        let controller = BroadcastController::new();
+        let settings = Settings::default();
+        let error = controller
+            .start(Distribution::Tunnel, None, &settings)
+            .unwrap_err();
+        assert!(error.contains("klucz Gemini"), "{error}");
+        assert_eq!(controller.status().state, "error");
+        assert!(!controller.is_live(), "gniazdo zajęte po błędzie");
+
+        controller
+            .set_secret("gemini_api_key", "klucz-testowy")
+            .unwrap();
+        let started = controller
+            .start(Distribution::Tunnel, None, &settings)
+            .expect("start po uzupełnieniu klucza");
+        assert_eq!(started.state, "live");
+        controller.stop();
+    }
+
+    #[test]
+    fn preflight_and_start_give_the_same_answer() {
+        let inworld_without_voice = Settings {
+            translation: TranslationMode::MachineOnline,
+            online: OnlineStages {
+                preset: online_stages::OnlinePreset::Custom,
+                tts: online_stages::TtsProvider::Inworld,
+                ..OnlineStages::default()
+            },
+            ..settings_with_server()
+        };
+        let server_without_address = Settings {
+            server_url: None,
+            ..settings_with_server()
+        };
+        // Przypadek, ustawienia, tryb, klucze w magazynie i fragment błędu (`None` = start może ruszyć).
+        type Case = (
+            &'static str,
+            Settings,
+            Distribution,
+            &'static [&'static str],
+            Option<&'static str>,
+        );
+        let cases: [Case; 6] = [
+            (
+                "brak klucza Gemini",
+                settings_with_server(),
+                Distribution::Tunnel,
+                &[],
+                Some("klucz Gemini"),
+            ),
+            (
+                "pusty głos Inworld",
+                inworld_without_voice,
+                Distribution::Tunnel,
+                &["gemini_api_key", "inworld_api_key"],
+                Some("Inworld: wpisz nazwę głosu."),
+            ),
+            (
+                "brak adresu serwera",
+                server_without_address,
+                Distribution::Server,
+                &["gemini_api_key", "broadcaster_token"],
+                Some("Podaj adres serwera nadawczego"),
+            ),
+            (
+                "brak tokenu nadawcy",
+                settings_with_server(),
+                Distribution::Server,
+                &["gemini_api_key"],
+                Some("Wpisz i zapisz token nadawcy"),
+            ),
+            (
+                "wszystko na miejscu w trybie Serwer",
+                settings_with_server(),
+                Distribution::Server,
+                &["gemini_api_key", "broadcaster_token"],
+                None,
+            ),
+            (
+                "wszystko na miejscu w trybie Tunel",
+                settings_with_server(),
+                Distribution::Tunnel,
+                &["gemini_api_key"],
+                None,
+            ),
+        ];
+        for (name, settings, mode, keys, expected) in cases {
+            let controller = controller_with_keys(keys);
+            let preflight = start_problem(&settings, mode, |key| controller.has_secret(key));
+            let started = controller.start(mode, None, &settings);
+            assert_eq!(
+                started.as_ref().err(),
+                preflight.as_ref().err(),
+                "{name}: start i sprawdzenie różnią się"
+            );
+            match expected {
+                Some(fragment) => {
+                    let error = preflight.expect_err(name);
+                    assert!(error.contains(fragment), "{name}: {error}");
+                    assert_eq!(controller.status().state, "error", "{name}");
+                }
+                None => {
+                    preflight.expect(name);
+                    assert_eq!(started.expect(name).state, "live", "{name}");
+                    controller.stop();
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn preflight_while_live_judges_the_settings_only() {
+        let controller = controller_with_keys(&["gemini_api_key", "broadcaster_token"]);
+        start(&controller, Distribution::Server).expect("start");
+        // Przed zatrzymaniem transmisji okno pyta o zmianę trybu: sama transmisja nie jest oceniana.
+        let settings = settings_with_server();
+        assert!(
+            start_problem(&settings, Distribution::Tunnel, |key| controller
+                .has_secret(key))
+            .is_ok()
+        );
+        assert_eq!(controller.status().state, "live");
+        controller.stop();
+    }
+
+    #[test]
+    fn online_secret_values_never_reach_settings_debug_or_errors() {
+        let secret = "tajny-klucz-gemini-667";
+        let controller = BroadcastController::new();
+        controller.set_secret("gemini_api_key", secret).unwrap();
+
+        let settings = Settings::default();
+        assert!(!format!("{settings:?}").contains(secret), "Debug ustawień");
+        assert!(
+            !serde_json::to_string(&settings).unwrap().contains(secret),
+            "settings.json"
+        );
+
+        let stages = OnlineStages {
+            preset: online_stages::OnlinePreset::Custom,
+            mt: online_stages::MtProvider::OpenRouter,
+            ..OnlineStages::default()
+        };
+        let error = online_stages::validate(&stages, |key| controller.has_secret(key))
+            .expect_err("brak klucza OpenRouter");
+        assert!(error.contains("OpenRouter"), "{error}");
+        assert!(
+            !error.contains(secret),
+            "klucz w komunikacie błędu: {error}"
+        );
     }
 
     #[test]
@@ -2675,10 +3178,10 @@ mod tests {
 
     #[test]
     fn instalacja_blokuje_start_pobieranie_modeli_i_druga_instalacje() {
-        let controller = BroadcastController::new();
+        let controller = online_controller();
         let install = controller.begin_install().expect("bramka wolna");
 
-        let start_error = controller.start(Distribution::Tunnel, None).unwrap_err();
+        let start_error = start(&controller, Distribution::Tunnel).unwrap_err();
         assert!(start_error.contains("instalacji"), "{start_error}");
         let download_error = controller.begin_model_download().unwrap_err();
         assert!(download_error.contains("instalacji"), "{download_error}");
@@ -2690,7 +3193,7 @@ mod tests {
         drop(install);
         assert!(controller.ensure_engines_allowed().is_ok());
         assert!(controller.begin_model_download().is_ok());
-        assert!(controller.start(Distribution::Tunnel, None).is_ok());
+        assert!(start(&controller, Distribution::Tunnel).is_ok());
         controller.stop();
     }
 
