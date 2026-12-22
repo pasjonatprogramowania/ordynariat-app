@@ -50,6 +50,30 @@ Tryb online może używać Google Cloud Speech-to-Text / Text-to-Speech albo Gem
 
 Po wyczerpaniu darmowych pul (60 min STT i 1–4 mln znaków TTS miesięcznie w Cloud, limitowany Free Tier Gemini) wymagane jest konto billingowe i DPA (ADR-0110).
 
+## Silniki chmurowe (`online_adapters.rs`, #666)
+
+Adaptery używają rzeczywistych kontraktów providerów, nie własnych proxy.
+Żądania `https://` idą przez natywny TLS systemu (`native-tls`, certyfikaty
+z magazynu systemu):
+
+- **Soniox STT** — asynchroniczny REST: `POST /v1/files` (multipart, pole `file`),
+  `POST /v1/transcriptions` (`file_id`, `model`, `language_hints`), polling
+  `GET /v1/transcriptions/{id}` po `status`, `GET …/transcript`, sprzątanie
+  `DELETE` transkrypcji i pliku. Domyślny model: `stt-async-v6`.
+- **Inworld TTS** — `POST /tts/v1/voice`, `Authorization: Basic <klucz>` (klucz
+  z panelu jest już base64, przekazywany bez zmian), odpowiedź JSON z
+  `audioContent` (base64, WAV `LINEAR16` 16 kHz).
+- **Workers AI MT** — oficjalne REST Cloudflare
+  (`/client/v4/accounts/{account_id}/ai/run/@cf/meta/m2m100-1.2b`), bo
+  `infra/cloudflare/ai-proxy` nie ma endpointu tłumaczenia (tylko `/chat`,
+  `/transcribe`, `/ocr`).
+- **OpenRouter MT** — `POST /chat/completions`, domyślnie
+  `https://openrouter.ai/api/v1` i `google/gemini-2.5-flash-lite` (prompt systemowy
+  z kontekstem liturgii mszy, wynik bez białych znaków na brzegach).
+
+Klucze idą wyłącznie w nagłówkach `Authorization`, nigdy w URL ani logach;
+`Debug` konfiguracji pokazuje `[REDACTED]`.
+
 ## Modele (ADR-0106)
 
 Tryb lokalny potrzebuje czterech plików Q8_0 (STT, tłumaczenie, TTS + codec, razem 3,45 GB).
