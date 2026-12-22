@@ -1221,9 +1221,13 @@ DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
 **2. Zabezpiecz dowody** przed zmianą `.env` i każdym `up`: [`incydenty.md`](incydenty.md)
 krok 2. Każde `up` po zmianie `.env` odtwarza kontener i kasuje jego logi.
 
+**3. Wprowadź nowy sekret** do `.env` serwera i wdróż go dokładnie według
+[`sekrety.md` § 6](sekrety.md#6-procedura-awaryjna-podejrzenie-wycieku) krok 3 — każdy
+sekret ma własne usługi do odtworzenia. `PB_ENCRYPTION_KEY` wdrażaj wyłącznie według
+[`sekrety.md` § 4.2](sekrety.md#42-pbencryptionkey): nowa wartość w `.env` i `up`
+zatrzymuje API.
+
 ```bash
-# 3. Wprowadź nowy sekret na serwer (.env) i zrestartuj tylko usługi, które go używają (np. api)
-$DC up -d --wait api
 # 4. Sprawdź, czy stary sekret nie działa (negatywny test dostępu)
 ```
 

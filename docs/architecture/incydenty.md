@@ -118,6 +118,9 @@ fi
 # Logi dostępu Caddy żyją w wolumenie caddy_logs (infra/docker/docker-compose.yml), nie w docker logs
 mkdir -p "$EVID/caddy-access"
 cp -a /var/lib/docker/volumes/caddy_logs/_data/. "$EVID/caddy-access/" || BRAKI="$BRAKI caddy-access"
+if [ -z "$(find "$EVID/caddy-access" -type f -print -quit)" ]; then
+  echo "UWAGA: caddy-access jest puste"
+fi
 
 # Spójna kopia bazy z wolumenu pb_data (tylko odczyt; ta sama metoda co backup.sh)
 # Wolumen pb_data na hoście to /var/lib/docker/volumes/pb_data/_data.
@@ -128,6 +131,8 @@ else
 fi
 if [ -f /var/lib/docker/volumes/pb_data/_data/auxiliary.db ]; then
   sqlite3 /var/lib/docker/volumes/pb_data/_data/auxiliary.db ".backup '$EVID/auxiliary.db'" || BRAKI="$BRAKI auxiliary.db"
+else
+  echo "UWAGA: brak auxiliary.db"
 fi
 
 # Rejestr dostępu do danych osobowych — z kopii, nie z żywej bazy

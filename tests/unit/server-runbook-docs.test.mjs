@@ -663,7 +663,7 @@ function evidenceBlock() {
 // Blok dowodów z podstawionymi ścieżkami tymczasowymi; stubs w PATH emulują
 // docker, sqlite3, cp i sha256sum (flagi przez zmienne środowiskowe).
 function runEvidence(options = {}) {
-  const { env = {}, noDataDb = false, noAux = true } = options
+  const { env = {}, noDataDb = false, noAux = true, emptyCaddyAccess = false } = options
   const block = evidenceBlock()
     .replaceAll('/srv/ordynariat', '${T}/repo')
     .replaceAll('/var/evidence', '${T}/evidence')
@@ -671,7 +671,7 @@ function runEvidence(options = {}) {
   const script = [
     'T="$(mktemp -d)"',
     'mkdir -p "$T/repo" "$T/evidence" "$T/volumes/caddy_logs/_data" "$T/volumes/pb_data/_data" "$T/bin"',
-    'echo "log dostepu" > "$T/volumes/caddy_logs/_data/access.log"',
+    emptyCaddyAccess ? '' : 'echo "log dostepu" > "$T/volumes/caddy_logs/_data/access.log"',
     noDataDb ? '' : 'echo "baza" > "$T/volumes/pb_data/_data/data.db"',
     noAux ? '' : 'echo "aux" > "$T/volumes/pb_data/_data/auxiliary.db"',
     'ORIG_CP="$(command -v cp)"; ORIG_SHA="$(command -v sha256sum)"; export ORIG_CP ORIG_SHA',
@@ -753,6 +753,21 @@ test('incydenty.md: wszystkie dowody zapisane i puste logi dają DOWODY OK', () 
     const result = runEvidence(options)
     assert.equal(result.status, 0, result.stderr)
     assert.match(result.stdout, /^DOWODY OK$/m)
+    assert.doesNotMatch(result.stdout, /BŁĄD/)
+  }
+})
+
+test('incydenty.md: puste caddy-access i brak auxiliary.db dają UWAGA przed DOWODY OK', () => {
+  for (const [options, warning] of [
+    [{ emptyCaddyAccess: true }, 'UWAGA: caddy-access jest puste'],
+    [{ noAux: true }, 'UWAGA: brak auxiliary.db'],
+  ]) {
+    const result = runEvidence(options)
+    assert.equal(result.status, 0, result.stderr)
+    const warningAt = result.stdout.indexOf(warning)
+    const okAt = result.stdout.indexOf('DOWODY OK')
+    assert.notEqual(warningAt, -1, `brak „${warning}”`)
+    assert.ok(warningAt < okAt, 'UWAGA po DOWODY OK')
     assert.doesNotMatch(result.stdout, /BŁĄD/)
   }
 })
@@ -979,15 +994,17 @@ test('operacje.md § 12.5: sprawdzenie nie wypisuje ok, gdy age albo tar zawiod�
   assert.match(good.stdout, /SQLITE_WYWOŁANY/)
 })
 
-test('operacje.md § 12.6: dowody między unieważnieniem u dostawcy a up', () => {
+test('operacje.md § 12.6: dowody między unieważnieniem a wdrożeniem, bez wykonywalnego up', () => {
   const section = sectionOf(OPERACJE, '### 12.6 ')
   const blocks = codeBlocksOf(section)
   const revoke = blocks.findIndex((block) => /Unieważnij sekret u dostawcy/.test(block.text))
   assert.notEqual(revoke, -1, 'brak bloku z unieważnieniem u dostawcy')
-  assert.doesNotMatch(blocks[revoke].text, /\$DC up\b/)
-  const up = blocks.findIndex((block) => /\$DC up\b/.test(block.text))
-  assert.ok(up > revoke, 'up w tym samym bloku co unieważnienie')
-  assertInOrder(section, ['Unieważnij sekret u dostawcy', 'incydenty.md', '$DC up -d'], '§ 12.6')
+  for (const block of blocks) {
+    assert.doesNotMatch(block.text, /\$DC up\b/, 'wykonywalne up w bloku § 12.6')
+  }
+  assert.match(section, /\[`?sekrety\.md`?[^\]]*§ 6[^\]]*\]\(sekrety\.md#[^)]+\)/)
+  assert.match(section, /PB_ENCRYPTION_KEY[\s\S]{0,160}§ 4\.2/)
+  assertInOrder(section, ['Unieważnij sekret u dostawcy', 'incydenty.md', 'sekrety.md'], '§ 12.6')
 })
 
 test('rodo.md: dowody przed rotacją kluczy na serwerze', () => {
@@ -1022,10 +1039,26 @@ test('operacje.md § 12.5: BACKUP to pełna nazwa pliku, bez doklejania rozszerz
   assert.match(section, /pełną\s+nazwę[^.]*backup/i)
 })
 
-test('operacje.md § 12.6: up z nazwami usług i ostrzeżenie o Caddy zatrzymanym celowo', () => {
+test('operacje.md § 12.6: bez up w blokach, ostrzeżenie o Caddy i § 4.2 dla PB_ENCRYPTION_KEY', () => {
   const section = sectionOf(OPERACJE, '### 12.6 ')
-  assert.doesNotMatch(section, /^\$DC up -d\s*$/m)
-  assert.match(section, /^\$DC up -d --wait api$/m)
+  for (const block of codeBlocksOf(section)) {
+    assert.doesNotMatch(block.text, /\$DC up\b/, 'wykonywalne up w § 12.6')
+  }
+  assert.match(section, /Nie używaj `\$DC up -d` bez nazw usług/)
   assert.match(section, /Caddy[^.]*zatrzyman/i)
   assert.match(section, /incydenty\.md/)
+  assert.match(section, /PB_ENCRYPTION_KEY[\s\S]{0,160}§ 4\.2/)
+})
+
+test('sekrety.md § 1: LIVE_MASS_SECRET i ICECAST_* mają właściwe usługi compose', () => {
+  const doc = textOf('docs/architecture/sekrety.md')
+  const live = matchingLines('docs/architecture/sekrety.md', /^\| `LIVE_MASS_SECRET`/)[0]
+  const icecast = matchingLines('docs/architecture/sekrety.md', /^\| `ICECAST_SOURCE_PASSWORD`/)[0]
+  assert.ok(live, 'brak wiersza LIVE_MASS_SECRET')
+  assert.ok(icecast, 'brak wiersza ICECAST_*')
+  assert.match(live, /\$DC up -d --wait api/)
+  assert.doesNotMatch(live, /pocketbase/)
+  assert.match(icecast, /\$DC up -d --wait icecast/)
+  assert.doesNotMatch(icecast, /restart usługi `icecast`/)
+  assert.match(doc, /\$DC up -d --wait icecast/)
 })
