@@ -9,7 +9,7 @@ import {
 } from '@ordynariat/shared'
 import { ApiError } from '../http.js'
 import { ChatE2ee, type ChatKeyTransport, type RoomKeyStatus } from './chatE2ee.js'
-import { createMemoryKeyStore } from './keyStore.js'
+import { createMemoryKeyStore, type KeyStore } from './keyStore.js'
 
 /** Atrapa serwera odwzorowująca reguły hooka `chatKeys.pb.js` (członkostwo, korzeń epoki, rotacja). */
 class FakeServer {
@@ -526,5 +526,60 @@ describe('ChatE2ee: łańcuch odzysku (auto-odzysk OTP, passkey, wyłączenie)',
     await alice.disableAutoRecovery()
     expect(server.sealedAuto.has('alice')).toBe(false)
     expect((await alice.getBackupStatus()).autoRecoveryEnabled).toBe(false)
+  })
+})
+
+describe('ChatE2ee: lokalny zaszyfrowany kod awaryjny', () => {
+  let server: FakeServer
+  beforeEach(() => {
+    server = new FakeServer()
+    server.members.room1 = ['alice', 'bob']
+  })
+
+  /** Dowód, że magazyn nie trzyma kodu jawnie: tylko zaszyfrowany szyfrogram i nonce. */
+  const expectNoPlaintext = async (store: KeyStore, user: string, code: string): Promise<void> => {
+    const secret = await store.getRecoverySecret!(user)
+    expect(secret).not.toBeNull()
+    expect(new TextDecoder().decode(secret!.ct)).not.toContain(code)
+    expect(new TextDecoder().decode(secret!.iv)).not.toContain(code)
+    expect(Object.values(secret!)).not.toContain(code)
+  }
+
+  it('setup zapisuje kod zaszyfrowany lokalnie; exportEmergencyCode zwraca ten sam kod', async () => {
+    const store = createMemoryKeyStore()
+    const alice = new ChatE2ee({ userId: 'alice', transport: server.transportFor('alice'), store })
+    await alice.init()
+    const { recoveryCode } = await alice.setup()
+    expect(recoveryCode.replace(/-/g, '')).toHaveLength(20)
+    expect(await alice.exportEmergencyCode()).toBe(recoveryCode)
+    await expectNoPlaintext(store, 'alice', recoveryCode)
+
+    await store.clear('alice')
+    expect(await store.getRecoverySecret!('alice')).toBeNull()
+    expect(await alice.exportEmergencyCode()).toBeNull()
+  })
+
+  it('recover zapisuje kod zaszyfrowany lokalnie; exportEmergencyCode zwraca ten sam kod', async () => {
+    const bob = mkClient(server, 'bob')
+    await bob.init()
+    const { recoveryCode } = await bob.setup()
+
+    const store = createMemoryKeyStore()
+    const bob2 = new ChatE2ee({ userId: 'bob', transport: server.transportFor('bob'), store })
+    await bob2.recover(recoveryCode)
+    expect(await bob2.exportEmergencyCode()).toBe(recoveryCode)
+    await expectNoPlaintext(store, 'bob', recoveryCode)
+  })
+
+  it('starsze urządzenie bez lokalnej kopii kodu zwraca null', async () => {
+    const bob = mkClient(server, 'bob')
+    await bob.init()
+    await bob.setup()
+    const older = new ChatE2ee({
+      userId: 'bob',
+      transport: server.transportFor('bob'),
+      store: createMemoryKeyStore(),
+    })
+    expect(await older.exportEmergencyCode()).toBeNull()
   })
 })
