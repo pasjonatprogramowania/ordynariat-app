@@ -839,7 +839,7 @@ z medianą z 5 przebiegów.
 | istnieje | `tests/lighthouse/lighthouserc.json` | asercje budżetów: LCP, CLS, TBT, TTI, score i rozmiary zasobów (fonty, obrazy, skrypty, CSS, suma) |
 | istnieje | `tests/lighthouse/budgets.json` | progi liczbowe czytane przez asercje i testy |
 | istnieje | `tests/lighthouse/baseline.json` | wartości bazowe per trasa do porównania |
-| istnieje | `tests/lighthouse/report.mjs` | porównanie z bazą; kod 1 przy regresji LCP > 15% albo bazie starszej niż 90 dni |
+| istnieje | `tests/lighthouse/report.mjs` | porównanie z bazą; kod 1 przy regresji LCP ponad limit z `wydajnosc.md` albo bazie starszej niż 90 dni |
 | istnieje | `.github/workflows/ci.yml` | job `lighthouse` (po `build`): mediana z 5 przebiegów, mobile 4G, artefakt `lighthouse-report` |
 
 **Jak to działa:**
@@ -850,7 +850,7 @@ z medianą z 5 przebiegów.
 
 **Kryteria akceptacji:**
 - [x] LCP, CLS, TBT, TTI, score i rozmiary zasobów są mierzone na `/plan`.
-- [x] Regresja LCP > 15% względem bazy blokuje merge.
+- [x] Regresja LCP ponad limit z `wydajnosc.md` blokuje merge.
 - [x] Pomiary są wykonywane z throttlingiem mobile 4G.
 - [x] Raport JSON trafia do artefaktu CI.
 - [ ] Rozszerzenie pomiaru na `/logowanie`, `/śpiewnik`, `/mapa` i panel admina (#393, otwarte).

@@ -528,7 +528,7 @@
 1. `measureFirstRender()`: po `DOMContentLoaded` odczytaj `performance.getEntriesByType('navigation')` i `performance.getEntriesByName('first-contentful-paint')`; policz `timeToFirstByte`, `domContentLoaded`, `firstContentfulPaint`, `loadEventEnd`.
 2. Zapisuj wynik w `ordynariat:perf` jako tablicę ostatnich 50 pomiarów (tylko liczby i znacznik czasu; ZERO danych osobowych, ZERO identyfikatorów urządzenia).
 3. Nie wysyłaj pomiarów na żaden zewnętrzny serwer (AGENTS.md §5: zakaz telemetrii bez zgody). Wysyłka do własnego API jest opcjonalna i wymaga osobnej decyzji — na razie pomiar zostaje lokalny i widoczny w `/ustawienia` („stan aplikacji”).
-4. `tests/lighthouse/report.mjs`: czyta bieżący raport Lighthouse JSON i plik bazowy `tests/lighthouse/baseline.json`, wypisuje tabelę zmian LCP/CLS/TBT/rozmiaru JS i failuje, gdy LCP pogorszy się o więcej niż 15% względem bazy.
+4. `tests/lighthouse/report.mjs`: czyta bieżący raport Lighthouse JSON i plik bazowy `tests/lighthouse/baseline.json`, wypisuje tabelę zmian LCP/CLS/TBT/rozmiaru JS i failuje, gdy najniższe LCP trasy przekroczy limit z `wydajnosc.md`.
 5. W CI publikuj raport jako artefakt i wklejaj podsumowanie jako komentarz w PR (`actions/github-script`) — bez komentarza wyniki giną w logach.
 6. Aktualizacja bazy (`baseline.json`) wyłącznie świadomym commitem z uzasadnieniem w opisie PR — inaczej bramka „przyzwyczaja się” do regresji.
 7. Dodaj do `docs/architecture/wydajnosc.md` sekcję „Jak zmierzyć samemu”: `npm run build && npx vite preview`, profilowanie w DevTools, tabela oczekiwanych wartości.
@@ -548,7 +548,7 @@
 **Kryteria akceptacji:**
 - [ ] Każde uruchomienie aplikacji zapisuje pomiar pierwszego renderu lokalnie (dowód: zawartość `ordynariat:perf`).
 - [ ] Pomiary nie są wysyłane na zewnątrz i nie zawierają danych osobowych.
-- [ ] CI publikuje raport porównawczy i blokuje merge przy regresji LCP > 15%.
+- [ ] CI publikuje raport porównawczy i blokuje merge przy regresji LCP ponad limit z `wydajnosc.md`.
 - [ ] `docs/architecture/wydajnosc.md` opisuje, jak powtórzyć pomiar lokalnie.
 
 **Dowód wykonania (wymagany w PR):**
