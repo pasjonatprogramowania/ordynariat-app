@@ -634,6 +634,9 @@ const UPDATE_INSTALLING_START: &str = "Nie można rozpocząć transmisji podczas
 /// Komunikat pobierania modeli w trakcie instalacji aktualizacji.
 const UPDATE_INSTALLING_MODELS: &str = "Nie można pobierać modeli podczas instalacji aktualizacji. Poczekaj na zakończenie instalacji.";
 
+/// Komunikat startu silników lokalnych w trakcie instalacji aktualizacji.
+const UPDATE_INSTALLING_ENGINES: &str = "Nie można uruchomić silników lokalnych podczas instalacji aktualizacji. Poczekaj na zakończenie instalacji.";
+
 /// Zwalnia bramkę przy każdym wyjściu (także błędzie): jedno miejsce resetu.
 pub(crate) struct GateGuard<'a> {
     controller: &'a BroadcastController,
@@ -1218,6 +1221,18 @@ impl BroadcastController {
         }
     }
 
+    /// Odmawia uruchamiania silników lokalnych, gdy trwa instalacja aktualizacji.
+    fn ensure_engines_allowed(&self) -> Result<(), String> {
+        let gate = self
+            .install_gate
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if *gate == InstallGate::Installing {
+            return Err(UPDATE_INSTALLING_ENGINES.to_string());
+        }
+        Ok(())
+    }
+
     /// Zajmuje bramkę instalacji aktualizacji; zwrócony guard zwalnia ją także po błędzie.
     ///
     /// Odrzuca instalację podczas transmisji, uruchamiania transmisji, pobierania modeli
@@ -1763,6 +1778,7 @@ async fn start_local_engines(
         if cancel.load(Ordering::SeqCst) {
             return Err(ENGINE_START_CANCELLED.to_string());
         }
+        controller.ensure_engines_allowed()?;
         if controller.local_engines_running() {
             return Ok(());
         }
@@ -1771,6 +1787,8 @@ async fn start_local_engines(
         let (paths, models) = resolve_engine_paths(&engines, &models, &cancel, &handle)?;
         let local = LocalEngines::start(&paths, &models, &gpu, &cancel)
             .map_err(|error| cancelled(error.to_string()))?;
+        // Instalacja mogła ruszyć w trakcie startu; `local` zatrzymuje procesy przy porzuceniu.
+        controller.ensure_engines_allowed()?;
         controller.install_local_engines(local, &cancel)
     })
     .await
@@ -2662,10 +2680,13 @@ mod tests {
         assert!(start_error.contains("instalacji"), "{start_error}");
         let download_error = controller.begin_model_download().unwrap_err();
         assert!(download_error.contains("instalacji"), "{download_error}");
+        let engines_error = controller.ensure_engines_allowed().unwrap_err();
+        assert!(engines_error.contains("instalacji"), "{engines_error}");
         let second_error = controller.begin_install().err().expect("druga instalacja");
         assert!(second_error.contains("Instalacja"), "{second_error}");
 
         drop(install);
+        assert!(controller.ensure_engines_allowed().is_ok());
         assert!(controller.begin_model_download().is_ok());
         assert!(controller.start(Distribution::Tunnel, None).is_ok());
         controller.stop();

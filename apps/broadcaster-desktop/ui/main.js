@@ -573,7 +573,8 @@ function renderUpdateCheck(result) {
   if (result.state === 'manual') {
     updateStatus.textContent = 'Ta instalacja aktualizuje się ręcznie. Pobierz nową wersję ze strony wydań.'
   } else if (result.state === 'none') {
-    updateStatus.textContent = 'Masz najnowszą wersję.'
+    // Plugin zgłasza tak też błąd serwera (np. 5xx), więc nie twierdzimy, że wersja jest najnowsza.
+    updateStatus.textContent = 'Nie znaleziono nowszej wersji.'
   } else {
     updateStatus.textContent = 'Aktualizacje są niedostępne w tej wersji aplikacji.'
   }
@@ -629,6 +630,8 @@ async function runInstall() {
   } finally {
     updateInstalling = false
     syncUpdateControls()
+    // Przycisk z fokusem był wyłączony w czasie instalacji; po błędzie klawiatura wraca na niego.
+    installUpdate.focus()
   }
 }
 
