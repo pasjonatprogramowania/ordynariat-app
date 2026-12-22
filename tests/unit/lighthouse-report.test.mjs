@@ -13,7 +13,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const ENTRY_JS = "console.log('entry')\n".repeat(20)
 const BOOTSTRAP_JS = "console.log('bootstrap')\n".repeat(20)
 
-const writeEnvironment = (dir, measuredAt = new Date().toISOString()) => {
+const writeEnvironment = (dir, measuredAt = new Date().toISOString(), baselineLcpMs = 1300) => {
   const distDir = join(dir, 'dist')
   mkdirSync(join(distDir, '.vite'), { recursive: true })
   mkdirSync(join(distDir, 'assets'), { recursive: true })
@@ -37,7 +37,7 @@ const writeEnvironment = (dir, measuredAt = new Date().toISOString()) => {
     JSON.stringify({
       routes: {
         '/plan': {
-          lcpMs: 1300,
+          lcpMs: baselineLcpMs,
           cls: 0.009,
           tbtMs: 67,
           startJsKb: 203.2,
@@ -71,10 +71,14 @@ const writeRuns = (dir, lcps) => {
   })
 }
 
-const runReport = ({ currentLcpMs = 1300, measuredAt = new Date().toISOString() } = {}) => {
+const runReport = ({
+  currentLcpMs = 1300,
+  measuredAt = new Date().toISOString(),
+  baselineLcpMs = 1300,
+} = {}) => {
   const dir = mkdtempSync(join(tmpdir(), 'ordynariat-lighthouse-'))
   try {
-    const { distDir, baselinePath } = writeEnvironment(dir, measuredAt)
+    const { distDir, baselinePath } = writeEnvironment(dir, measuredAt, baselineLcpMs)
     const reportPath = join(dir, 'report.json')
     writeFileSync(reportPath, JSON.stringify(lhrPayload(currentLcpMs)))
 
@@ -84,6 +88,39 @@ const runReport = ({ currentLcpMs = 1300, measuredAt = new Date().toISOString() 
       }),
       expectedStartJsKb: (gzipSync(ENTRY_JS).length + gzipSync(BOOTSTRAP_JS).length) / 1024,
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+const writeRouteManifest = (dir, paths, { route = '/plan', representativeIndex = 1 } = {}) => {
+  writeFileSync(
+    join(dir, 'manifest.json'),
+    JSON.stringify(
+      paths.map((path, index) => ({
+        url: `http://localhost:4173${route}`,
+        isRepresentativeRun: index === representativeIndex,
+        htmlPath: path.replace(/\.json$/, '.html'),
+        jsonPath: path,
+      })),
+    ),
+  )
+}
+
+const runMultiRunReport = ({ lcps, representativeIndex = 1, baselineLcpMs = 604.2 }) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ordynariat-lighthouse-'))
+  try {
+    const { distDir, baselinePath } = writeEnvironment(dir, new Date().toISOString(), baselineLcpMs)
+    const reportsDir = join(dir, 'reports')
+    mkdirSync(reportsDir)
+    const paths = writeRuns(reportsDir, lcps)
+    writeRouteManifest(reportsDir, paths, { representativeIndex })
+    const result = spawnSync(
+      process.execPath,
+      [REPORT_SCRIPT, paths[representativeIndex], baselinePath, distDir],
+      { encoding: 'utf8' },
+    )
+    return { result, paths }
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -163,6 +200,82 @@ test('manifest LHCI: wybiera przebieg z isRepresentativeRun', () => {
       ),
     )
     assert.equal(lighthouseReport.findLatestReport(dir), paths[3])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('najniższe LCP 609/764/772 ms względem bazy 604,2 ms jest zielone', () => {
+  const { result } = runMultiRunReport({ lcps: [609, 764, 772], representativeIndex: 1 })
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /LCP \(ms\)\s+764\.0/)
+  assert.match(result.stdout, /najniższe z przebiegów 609\.0 ms, limit 779\.2 ms/)
+})
+
+test('najniższe LCP 764/770/772 ms mieści się w limicie z RTT', () => {
+  const { result } = runMultiRunReport({ lcps: [764, 770, 772], representativeIndex: 1 })
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /najniższe z przebiegów 764\.0 ms, limit 779\.2 ms/)
+})
+
+test('prawdziwa regresja (wszystkie przebiegi >= 905 ms) kończy raport kodem 1', () => {
+  const { result } = runMultiRunReport({ lcps: [905, 910, 920], representativeIndex: 1 })
+  assert.equal(result.status, 1, result.stderr)
+  assert.match(result.stderr, /REGRESJA: LCP/)
+  assert.match(result.stdout, /najniższe z przebiegów 905\.0 ms, limit 779\.2 ms/)
+})
+
+test('jeden wolny odstający przebieg nie blokuje dwóch dobrych', () => {
+  const { result } = runMultiRunReport({ lcps: [609, 772, 1500], representativeIndex: 1 })
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /najniższe z przebiegów 609\.0 ms, limit 779\.2 ms/)
+})
+
+test('pojedynczy raport bez manifestu spada do własnego LCP (zielony i czerwony)', () => {
+  const green = runReport({ currentLcpMs: 772, baselineLcpMs: 604.2 })
+  assert.equal(green.result.status, 0, green.result.stderr)
+  assert.match(green.result.stdout, /najniższe z przebiegów 772\.0 ms, limit 779\.2 ms/)
+
+  const red = runReport({ currentLcpMs: 905, baselineLcpMs: 604.2 })
+  assert.equal(red.result.status, 1, red.result.stderr)
+  assert.match(red.result.stderr, /REGRESJA: LCP/)
+})
+
+test('brakujący lub uszkodzony plik przebiegu jest pomijany i nie wysypuje raportu', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ordynariat-lighthouse-'))
+  try {
+    const { distDir, baselinePath } = writeEnvironment(dir, new Date().toISOString(), 604.2)
+    const reportsDir = join(dir, 'reports')
+    mkdirSync(reportsDir)
+    const paths = writeRuns(reportsDir, [900, 910])
+    writeFileSync(join(reportsDir, 'broken.json'), '{niepoprawny')
+    writeRouteManifest(
+      reportsDir,
+      [join(reportsDir, 'missing.json'), join(reportsDir, 'broken.json'), ...paths],
+      {
+        representativeIndex: 2,
+      },
+    )
+    const result = spawnSync(process.execPath, [REPORT_SCRIPT, paths[0], baselinePath, distDir], {
+      encoding: 'utf8',
+    })
+    assert.equal(result.status, 1, result.stderr)
+    assert.match(result.stderr, /REGRESJA: LCP/)
+    assert.match(result.stdout, /najniższe z przebiegów 900\.0 ms, limit 779\.2 ms/)
+    assert.equal(lighthouseReport.LCP_RTT_TOLERANCE_MS, 175)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('lowestRouteLcp pomija brakujące i uszkodzone przebiegi', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ordynariat-lighthouse-'))
+  try {
+    const paths = writeRuns(dir, [764, 772])
+    writeFileSync(join(dir, 'broken.json'), '{niepoprawny')
+    writeRouteManifest(dir, [join(dir, 'missing.json'), join(dir, 'broken.json'), ...paths])
+    assert.equal(lighthouseReport.lowestRouteLcp(dir, '/plan'), 764)
+    assert.equal(lighthouseReport.lowestRouteLcp(dir, '/mapa'), null)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
