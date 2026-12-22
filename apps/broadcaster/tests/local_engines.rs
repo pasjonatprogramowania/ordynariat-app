@@ -402,18 +402,15 @@ fn fake_sidecar(dir: &Path, pid_file: &Path) -> (PathBuf, Vec<String>) {
     }
     #[cfg(not(windows))]
     {
-        use std::os::unix::fs::PermissionsExt;
+        // Skrypt czyta /bin/sh. Wykonanie świeżo zapisanego pliku bywa odrzucane na Linuksie
+        // (ETXTBSY), gdy równoległy test w tym momencie robi `fork`.
         let script = dir.join("fake_sidecar.sh");
         std::fs::write(
             &script,
-            format!(
-                "#!/bin/sh\necho $$ > '{}'\nexec sleep 30\n",
-                pid_file.display()
-            ),
+            format!("echo $$ > '{}'\nexec sleep 30\n", pid_file.display()),
         )
         .unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        (script, Vec::new())
+        (PathBuf::from("/bin/sh"), vec![script.display().to_string()])
     }
 }
 
