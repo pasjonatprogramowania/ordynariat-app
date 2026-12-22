@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { runBashCommand } from '../integration/_bash.mjs'
 
 const ROOT = join(import.meta.dirname, '..', '..')
 
@@ -182,6 +183,16 @@ function codeBlocksOf(text) {
     }
   })
   return blocks.map((block) => ({ line: block.line, text: block.lines.join('\n') }))
+}
+
+// Fragment bloku kodu od wiersza zaczynającego się od `start` do zamykającego `fi`.
+function guardedCheckOf(blockText, start) {
+  const lines = blockText.split('\n')
+  const from = lines.findIndex((line) => line.startsWith(start))
+  assert.notEqual(from, -1, `brak fragmentu „${start}”`)
+  const to = lines.findIndex((line, index) => index > from && line.trim() === 'fi')
+  assert.notEqual(to, -1, 'brak domknięcia fi')
+  return lines.slice(from, to + 1).join('\n')
 }
 
 // Czy wzorzec występuje w wierszu prozy, poza blokiem kodu.
@@ -546,6 +557,7 @@ test('dokumenty z runbookiem nie mają gołego docker compose logs|up|ps|stop|do
   ]
   const hits = docs.flatMap((rel) =>
     codeLinesOf(textOf(rel))
+      .filter((line) => !/^\s*#/.test(line.text))
       .filter((line) => bare.test(line.text))
       .map((line) => `${rel}:${line.line}: ${line.text.trim()}`),
   )
@@ -573,7 +585,14 @@ test('Select-String tylko przy podpisanej alternatywie dla PowerShella, nigdy w 
 
 test('incydenty.md: logi kontenerów przez $DC logs, nie przez nieistniejące nazwy docker logs', () => {
   const doc = 'docs/architecture/incydenty.md'
-  assert.deepEqual(matchingLines(doc, /\bdocker logs\b/), [])
+  // Komentarz może tłumaczyć zachowanie stderr, ale żadne polecenie nie używa docker logs.
+  assert.deepEqual(
+    codeLinesOf(textOf(doc))
+      .filter((line) => !/^\s*#/.test(line.text))
+      .filter((line) => /\bdocker logs\b/.test(line.text))
+      .map((line) => `${doc}:${line.line}: ${line.text.trim()}`),
+    [],
+  )
   const text = textOf(doc)
   assert.match(text, /\$DC logs --since 48h api/)
   assert.match(text, /\$DC logs --since 48h caddy/)
@@ -583,4 +602,430 @@ test('incydenty.md krok 2: blok zabezpieczenia dowodów działa jako root (sudo 
   const section = sectionBetween(textOf('docs/architecture/incydenty.md'), '### Krok 2', '### Krok 3')
   assert.equal(section.split('sudo -i').length - 1, 1)
   assert.ok(section.indexOf('sudo -i') < section.indexOf('```'), 'sudo -i przed blokiem')
+})
+
+const INCYDENTY = 'docs/architecture/incydenty.md'
+const KROK_1_INCYDENTOW = () => sectionBetween(textOf(INCYDENTY), '### Krok 1', '### Krok 2')
+
+// Powstrzymanie wycieku nie może skasować logów: stop zachowuje json-file,
+// a up (także zwykłe, po zmianie .env), start, restart, run, down i rm
+// odtwarzają kontenery razem z ich logami.
+test('incydenty.md: przed zapisem api.log i caddy.log żaden blok nie ma up, start, restart, run, down ani rm', () => {
+  const blocks = codeBlocksOf(textOf(INCYDENTY))
+  const evidence = blocks.findIndex(
+    (block) => /\$DC logs --since 48h api/.test(block.text) && /\$DC logs --since 48h caddy/.test(block.text),
+  )
+  assert.notEqual(evidence, -1, 'brak bloku zapisującego api.log i caddy.log')
+  const commandsBefore = blocks
+    .slice(0, evidence)
+    .flatMap((block) => block.text.split('\n'))
+    .filter((line) => !/^\s*#/.test(line))
+  assert.deepEqual(
+    commandsBefore.filter((line) => /\b(?:up|start|restart|run|down|rm)\b/.test(line)),
+    [],
+  )
+})
+
+// Dowody: bez 2>&1, ciasne uprawnienia, logi dostępu Caddy z wolumenu, auxiliary.db,
+// sumy kontrolne także dla podkatalogu i widoczny wynik zamiast cichego przejścia dalej.
+test('incydenty.md krok 2: cd, umask przed mkdir, bez 2>&1, caddy_logs, auxiliary.db i DOWODY OK', () => {
+  const block = codeBlocksOf(KROK_2_INCYDENTOW()).find(
+    (item) => /\$DC logs --since 48h api/.test(item.text) && /\$DC logs --since 48h caddy/.test(item.text),
+  )
+  assert.ok(block, 'brak bloku dowodów')
+  assert.equal(block.text.split('\n')[0], 'cd /srv/ordynariat')
+  assertInOrder(block.text, ['umask 077', 'mkdir -p "$EVID"'], 'dowody')
+  assert.doesNotMatch(block.text, /2>&1/)
+  assert.match(
+    block.text,
+    /cp -a \/var\/lib\/docker\/volumes\/caddy_logs\/_data\/\. "\$EVID\/caddy-access\/"/,
+  )
+  assertInOrder(
+    block.text,
+    [
+      '[ -f /var/lib/docker/volumes/pb_data/_data/auxiliary.db ]',
+      'sqlite3 /var/lib/docker/volumes/pb_data/_data/auxiliary.db ".backup',
+    ],
+    'auxiliary.db',
+  )
+  assert.match(block.text, /find "\$EVID" -type f[^\n]*sha256sum[^\n]*> "\$EVID\/SHA256SUMS"/)
+  assert.doesNotMatch(block.text, /^\s*(?:set -e|set -o errexit|exit)\b/m)
+  assert.match(KROK_2_INCYDENTOW(), /Bez linii DOWODY OK nie wykonuj żadnego dalszego kroku\./)
+})
+
+// Końcowe sprawdzenie bloku dowodów uruchamiane w katalogu tymczasowym.
+function evidenceBlock() {
+  const block = codeBlocksOf(textOf(INCYDENTY)).find((item) => item.text.includes('echo "DOWODY OK"'))
+  assert.ok(block, 'brak bloku dowodów z DOWODY OK')
+  return block.text
+}
+
+// Blok dowodów z podstawionymi ścieżkami tymczasowymi; stubs w PATH emulują
+// docker, sqlite3, cp i sha256sum (flagi przez zmienne środowiskowe).
+function runEvidence(options = {}) {
+  const { env = {}, noDataDb = false, noAux = true } = options
+  const block = evidenceBlock()
+    .replaceAll('/srv/ordynariat', '${T}/repo')
+    .replaceAll('/var/evidence', '${T}/evidence')
+    .replaceAll('/var/lib/docker/volumes', '${T}/volumes')
+  const script = [
+    'T="$(mktemp -d)"',
+    'mkdir -p "$T/repo" "$T/evidence" "$T/volumes/caddy_logs/_data" "$T/volumes/pb_data/_data" "$T/bin"',
+    'echo "log dostepu" > "$T/volumes/caddy_logs/_data/access.log"',
+    noDataDb ? '' : 'echo "baza" > "$T/volumes/pb_data/_data/data.db"',
+    noAux ? '' : 'echo "aux" > "$T/volumes/pb_data/_data/auxiliary.db"',
+    'ORIG_CP="$(command -v cp)"; ORIG_SHA="$(command -v sha256sum)"; export ORIG_CP ORIG_SHA',
+    `cat > "$T/bin/docker" <<'DOCKER'
+#!/bin/sh
+case " $* " in
+  *" ps -aq api "*)
+    if [ "$MISSING_API" != 1 ]; then echo cid-api; fi
+    ;;
+  *" ps -aq caddy "*)
+    if [ "$MISSING_CADDY" != 1 ]; then echo cid-caddy; fi
+    ;;
+  *" logs --since 48h api "*)
+    [ "$FAIL_API_LOGS" = 1 ] && exit 1
+    [ "$EMPTY_LOGS" = 1 ] || echo "log api"
+    ;;
+  *" logs --since 48h caddy "*)
+    [ "$FAIL_CADDY_LOGS" = 1 ] && exit 1
+    [ "$EMPTY_LOGS" = 1 ] || echo "log caddy"
+    ;;
+esac
+DOCKER`,
+    `cat > "$T/bin/sqlite3" <<'SQLITE'
+#!/bin/sh
+case "$2" in
+  .backup*)
+    dest=\${2#".backup '"}
+    dest=\${dest%"'"}
+    case "$1" in
+      *auxiliary.db)
+        [ "$FAIL_AUX_BACKUP" = 1 ] && exit 1
+        ;;
+      *)
+        [ "$FAIL_DATA_BACKUP" = 1 ] && exit 1
+        ;;
+    esac
+    if [ ! -s "$1" ]; then : > "$dest"; exit 0; fi
+    cp "$1" "$dest"
+    ;;
+  *)
+    [ "$FAIL_ACCESS_LOGS" = 1 ] && exit 1
+    if [ ! -s "$1" ]; then
+      [ -e "$1" ] || : > "$1"
+      echo "Error: no such table: access_logs" >&2
+      exit 1
+    fi
+    echo "2026-01-01,u1,p1,view,1"
+    ;;
+esac
+SQLITE`,
+    `cat > "$T/bin/cp" <<'CP'
+#!/bin/sh
+[ "$FAIL_CP" = 1 ] && exit 1
+exec "$ORIG_CP" "$@"
+CP`,
+    `cat > "$T/bin/sha256sum" <<'SHA'
+#!/bin/sh
+[ "$FAIL_SHA256" = 1 ] && exit 1
+exec "$ORIG_SHA" "$@"
+SHA`,
+    'chmod +x "$T/bin/docker" "$T/bin/sqlite3" "$T/bin/cp" "$T/bin/sha256sum"',
+    ...Object.entries(env).map(([key, value]) => `export ${key}="${value}"`),
+    'export PATH="$T/bin:$PATH"',
+    block,
+    'rm -rf "$T"',
+  ].join('\n')
+  return runBashCommand(script)
+}
+
+function assertEvidenceFails(options, name) {
+  const result = runEvidence(options)
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, new RegExp(`BŁĄD: brakuje:.*${name}.*- nie przechodź dalej`))
+  assert.doesNotMatch(result.stdout, /DOWODY OK/)
+}
+
+test('incydenty.md: wszystkie dowody zapisane i puste logi dają DOWODY OK', () => {
+  for (const options of [{}, { noAux: false }, { env: { EMPTY_LOGS: '1' } }]) {
+    const result = runEvidence(options)
+    assert.equal(result.status, 0, result.stderr)
+    assert.match(result.stdout, /^DOWODY OK$/m)
+    assert.doesNotMatch(result.stdout, /BŁĄD/)
+  }
+})
+
+test('incydenty.md: każdy pojedynczy błąd dowodów daje BŁĄD z nazwą i nigdy DOWODY OK', () => {
+  for (const [options, name] of [
+    [{ env: { FAIL_API_LOGS: '1' } }, 'api\\.log'],
+    [{ env: { FAIL_CADDY_LOGS: '1' } }, 'caddy\\.log'],
+    [{ env: { MISSING_API: '1' } }, 'api\\.log'],
+    [{ env: { MISSING_CADDY: '1' } }, 'caddy\\.log'],
+    [{ env: { FAIL_CP: '1' } }, 'caddy-access'],
+    [{ noDataDb: true }, 'data\\.db'],
+    [{ env: { FAIL_DATA_BACKUP: '1' } }, 'data\\.db'],
+    [{ noAux: false, env: { FAIL_AUX_BACKUP: '1' } }, 'auxiliary\\.db'],
+    [{ env: { FAIL_ACCESS_LOGS: '1' } }, 'access_logs\\.csv'],
+    [{ env: { FAIL_SHA256: '1' } }, 'SHA256SUMS'],
+  ]) {
+    assertEvidenceFails(options, name)
+  }
+})
+
+test('incydenty.md krok 2: po BŁĄD czytelnik usuwa przyczynę i powtarza cały blok', () => {
+  const prose = KROK_2_INCYDENTOW().replace(/```[\s\S]*?```/g, '')
+  assert.match(prose, /BŁĄD[\s\S]{0,120}usuń przyczynę/i)
+  assert.match(prose, /wklej cały blok ponownie/i)
+  assert.match(prose, /administrator danych/i)
+})
+
+test('incydenty.md krok 1: po nowym logowaniu sudo -i, cd /srv/ordynariat i DC= przed stop caddy', () => {
+  const section = KROK_1_INCYDENTOW()
+  const sudoAt = section.indexOf('sudo -i')
+  assert.notEqual(sudoAt, -1, 'krok 1 nie mówi o sudo -i')
+  assert.ok(sudoAt < section.indexOf('```'), 'sudo -i przed blokiem')
+  const block = codeBlocksOf(section)[0]
+  assert.ok(block, 'brak bloku w kroku 1')
+  assertInOrder(block.text, ['cd /srv/ordynariat', 'DC="docker compose', '$DC stop caddy'], 'krok 1')
+})
+
+test('żaden dokument nie odwołuje się do nieistniejącego pliku klucza .age/key.txt', () => {
+  assert.deepEqual(
+    PRODUCTION_DOCS.flatMap((doc) => matchingLines(doc, /\.age\/key\.txt/)),
+    [],
+  )
+})
+
+// backup.sh pakuje katalog roboczy ($WORKDIR = $DEST/$DIRNAME), w którym data.db
+// leży na wierzchu. Po rozpakowaniu z --strip-components=1 baza jest w $KATALOG/data.db.
+test('operacje.md § 12.5: rozpakowanie w katalogu tymczasowym, data.db u korzenia', () => {
+  const block = codeBlocksOf(sectionOf(OPERACJE, '### 12.5 '))[0]
+  assert.ok(block, 'brak bloku w § 12.5')
+  assertInOrder(
+    block.text,
+    [
+      'KATALOG="$(mktemp -d)"',
+      'tar -xzf - -C "$KATALOG" --strip-components=1',
+      'sqlite3 "$KATALOG/data.db" "PRAGMA integrity_check;"',
+    ],
+    '§ 12.5',
+  )
+  assert.match(block.text, /age -d -i \/root\/\.age\/ordynariat\.txt "\$BACKUP"/)
+  assert.doesNotMatch(block.text, /pb_data\/data\.db|restore-check/)
+  const backup = readFileSync(join(ROOT, 'infra/scripts/backup.sh'), 'utf8')
+  assert.match(backup, /DB_FILE="\$WORKDIR\/data\.db"/)
+  assert.match(backup, /tar -czf - -C "\$DEST" "\$DIRNAME"/)
+})
+
+// #739: ludzie wklejają całe bloki, więc polecenie warunkowe albo niszczące nie
+// może stać w tym samym bloku co sprawdzenie, od którego zależy.
+const KROK_2_INCYDENTOW = () => sectionBetween(textOf(INCYDENTY), '### Krok 2', '### Krok 3')
+
+test('incydenty.md: $DC stop api nigdy w jednym bloku ani wierszu ze $DC stop caddy', () => {
+  const text = textOf(INCYDENTY)
+  for (const line of codeLinesOf(text)) {
+    assert.ok(
+      !(/stop caddy/.test(line.text) && /stop api/.test(line.text)),
+      `wiersz ${line.line}: stop api razem ze stop caddy`,
+    )
+  }
+  for (const block of codeBlocksOf(text)) {
+    assert.ok(
+      !(block.text.includes('$DC stop caddy') && block.text.includes('$DC stop api')),
+      `blok ${block.line}: stop api razem ze stop caddy`,
+    )
+  }
+})
+
+test('incydenty.md krok 1: notatka o firewallu to proza, nie polecenie w bloku', () => {
+  const prose = KROK_1_INCYDENTOW().replace(/```[\s\S]*?```/g, '')
+  assert.match(prose, /firewall/i)
+  assert.deepEqual(
+    codeLinesOf(KROK_1_INCYDENTOW()).filter((line) => /firewall|adres IP/i.test(line.text)),
+    [],
+  )
+})
+
+test('incydenty.md krok 2: unieważnienie sesji skryptem, up api, a Caddy dopiero na końcu', () => {
+  const blocks = codeBlocksOf(KROK_2_INCYDENTOW())
+  // linesOf skleja kontynuację po backslashu, więc polecenie to jeden logiczny wiersz.
+  const revoke = blocks.findIndex((block) =>
+    /\$DC stop api && \$DC run --rm -T --no-deps --entrypoint node api\s+--input-type=module - < infra\/scripts\/revoke-all-sessions\.mjs/.test(
+      block.text,
+    ),
+  )
+  assert.notEqual(revoke, -1, 'brak bloku unieważnienia sesji')
+
+  // Ten sam skrypt i ta sama komenda co w sekrety.md § 4.3.
+  assert.match(
+    textOf('docs/architecture/sekrety.md'),
+    /\$DC stop api && \$DC run --rm -T --no-deps --entrypoint node api\s+--input-type=module - < infra\/scripts\/revoke-all-sessions\.mjs/,
+  )
+
+  const apiUp = blocks.findIndex((block) =>
+    /^\$DC up -d --wait api && \$DC restart push-worker media-worker$/m.test(block.text),
+  )
+  assert.notEqual(apiUp, -1, 'brak bloku uruchomienia API i restartu workerów')
+  const caddyUp = blocks.findIndex((block) => /\$DC up -d --wait api web admin caddy/.test(block.text))
+  assert.notEqual(caddyUp, -1, 'brak bloku ponownego uruchomienia Caddy')
+  assert.ok(revoke < apiUp && apiUp < caddyUp, 'kolejność: sesje → api → Caddy')
+
+  const prose = KROK_2_INCYDENTOW().replace(/```[\s\S]*?```/g, '')
+  assert.match(prose, /Unieważniono sesje/)
+  assert.match(prose, /restart[^.]*nikogo nie wylogowuje/i)
+  assert.match(prose, /push-worker[^.]*po błędzie/i)
+  assert.match(prose, /200[^.]*pustą listą/i)
+})
+
+test('operacje.md § 12.5: integrity_check i rm -rf w osobnych blokach, katalog to KATALOG', () => {
+  const section = sectionOf(OPERACJE, '### 12.5 ')
+  for (const block of codeBlocksOf(section)) {
+    assert.ok(
+      !(block.text.includes('integrity_check') && block.text.includes('rm -rf')),
+      `blok ${block.line}: integrity_check razem z rm -rf`,
+    )
+  }
+  assert.doesNotMatch(section, /\bTMP\b/)
+  const checkBlock = codeBlocksOf(section).find((block) => block.text.includes('integrity_check'))
+  assert.match(checkBlock.text, /KATALOG="\$\(mktemp -d\)"/)
+  const backupBlock = codeBlocksOf(section).find((block) => block.text.includes('backup.sh'))
+  assert.match(backupBlock.text, /^cd \/srv\/ordynariat\n/, 'backup bez cd do repozytorium')
+})
+
+test('operacje.md § 12.5: rozpakowane dane osobowe kasowane po analizie, rm po sprawdzeniu', () => {
+  const section = sectionOf(OPERACJE, '### 12.5 ')
+  assert.match(section, /dane osobowe[\s\S]{0,80}usuń[\s\S]{0,40}katalog/i)
+  const blocks = codeBlocksOf(section)
+  const check = blocks.findIndex((block) => block.text.includes('integrity_check'))
+  const remove = blocks.findIndex((block) => block.text.includes('rm -rf'))
+  assert.notEqual(check, -1, 'brak bloku ze sprawdzeniem')
+  assert.notEqual(remove, -1, 'brak bloku z rm -rf')
+  assert.ok(remove > check, 'rm -rf przed sprawdzeniem spójności')
+})
+
+test('incydenty.md krok 1: podejrzany sekret tylko unieważniony u dostawcy, .env i up po dowodach', () => {
+  const prose = KROK_1_INCYDENTOW()
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/\s+/g, ' ')
+  assert.match(prose, /unieważnij go tylko u dostawcy/i)
+  assert.match(prose, /zwykłe `\$DC up` po zmianie `\.env` odtwarza kontener i kasuje jego logi/i)
+})
+
+const SEKCJA_125 = () => sectionOf(OPERACJE, '### 12.5 ')
+const CHECK_125 = () => guardedCheckOf(codeBlocksOf(SEKCJA_125())[0].text, 'KATALOG="$(mktemp -d)"')
+
+test('operacje.md § 12.5: sudo -i i klucz age w prozie, shred klucza po sprawdzeniu', () => {
+  const section = SEKCJA_125()
+  assert.ok(section.indexOf('sudo -i') < section.indexOf('```'), 'sudo -i przed blokiem')
+  assert.match(section, /\/root\/\.age\/ordynariat\.txt/)
+  const blocks = codeBlocksOf(section)
+  const check = blocks.findIndex((block) => block.text.includes('integrity_check'))
+  const shred = blocks.findIndex((block) => block.text.includes('shred -u /root/.age/ordynariat.txt'))
+  assert.notEqual(check, -1, 'brak bloku ze sprawdzeniem')
+  assert.notEqual(shred, -1, 'brak bloku usunięcia klucza')
+  assert.ok(shred > check, 'shred przed sprawdzeniem')
+})
+
+// Sprawdzenie § 12.5 nie może wypisać ok, gdy rozpakowanie się nie udało:
+// sqlite3 utworzyłby pusty plik, a integrity_check powiedziałby ok.
+function runCheck125(scenario) {
+  const payload = {
+    fail: '',
+    'no-data':
+      'mkdir -p "$T/src/pilgrims"; echo dane > "$T/src/pilgrims/inne.txt"; tar -czf "$T/payload" -C "$T/src" pilgrims',
+    good: 'mkdir -p "$T/src/pilgrims"; echo dane > "$T/src/pilgrims/data.db"; tar -czf "$T/payload" -C "$T/src" pilgrims',
+  }[scenario]
+  const script = [
+    'T="$(mktemp -d)"; export T',
+    'mkdir -p "$T/bin"',
+    ...(payload ? [payload, 'T_PAYLOAD="$T/payload"; export T_PAYLOAD'] : []),
+    `cat > "$T/bin/age" <<'AGE'
+#!/bin/sh
+if [ -n "$T_PAYLOAD" ] && [ -f "$T_PAYLOAD" ]; then cat "$T_PAYLOAD"; exit 0; fi
+echo "age: nie można odszyfrować" >&2
+exit 1
+AGE`,
+    `cat > "$T/bin/sqlite3" <<'SQL'
+#!/bin/sh
+echo ok
+: > "$T/sqlite-called"
+SQL`,
+    'chmod +x "$T/bin/age" "$T/bin/sqlite3"',
+    'export PATH="$T/bin:$PATH"',
+    'BACKUP="$T/backup.tar.gz.age"; : > "$BACKUP"',
+    CHECK_125(),
+    'test ! -e "$T/sqlite-called" || echo SQLITE_WYWOŁANY',
+    '[ -z "${KATALOG:-}" ] || rm -rf "$KATALOG"',
+    'rm -rf "$T"',
+  ].join('\n')
+  return runBashCommand(script)
+}
+
+test('operacje.md § 12.5: sprawdzenie nie wypisuje ok, gdy age albo tar zawiodły', () => {
+  const fail = runCheck125('fail')
+  assert.match(fail.stdout, /BŁĄD: kopia nie dała się odszyfrować albo rozpakować/)
+  assert.doesNotMatch(fail.stdout, /\bok\b/)
+  assert.doesNotMatch(fail.stdout, /SQLITE_WYWOŁANY/)
+
+  const noData = runCheck125('no-data')
+  assert.match(noData.stdout, /BŁĄD: kopia nie dała się odszyfrować albo rozpakować/)
+  assert.doesNotMatch(noData.stdout, /\bok\b/)
+  assert.doesNotMatch(noData.stdout, /SQLITE_WYWOŁANY/)
+
+  const good = runCheck125('good')
+  assert.match(good.stdout, /^ok$/m)
+  assert.match(good.stdout, /SQLITE_WYWOŁANY/)
+})
+
+test('operacje.md § 12.6: dowody między unieważnieniem u dostawcy a up', () => {
+  const section = sectionOf(OPERACJE, '### 12.6 ')
+  const blocks = codeBlocksOf(section)
+  const revoke = blocks.findIndex((block) => /Unieważnij sekret u dostawcy/.test(block.text))
+  assert.notEqual(revoke, -1, 'brak bloku z unieważnieniem u dostawcy')
+  assert.doesNotMatch(blocks[revoke].text, /\$DC up\b/)
+  const up = blocks.findIndex((block) => /\$DC up\b/.test(block.text))
+  assert.ok(up > revoke, 'up w tym samym bloku co unieważnienie')
+  assertInOrder(section, ['Unieważnij sekret u dostawcy', 'incydenty.md', '$DC up -d'], '§ 12.6')
+})
+
+test('rodo.md: dowody przed rotacją kluczy na serwerze', () => {
+  const [line] = matchingLines('docs/architecture/rodo.md', /Incydenty \(72 h\)/)
+  assert.ok(line, 'brak wiersza „Incydenty (72 h)”')
+  const evidence = line.indexOf('zabezpiecza')
+  const rotate = line.indexOf('rotuje')
+  assert.notEqual(evidence, -1, 'brak zabezpieczenia dowodów')
+  assert.notEqual(rotate, -1, 'brak rotacji kluczy')
+  assert.ok(evidence < rotate, 'rotacja przed dowodami')
+})
+
+test('sekrety.md § 6: unieważnienie sesji, PB_ENCRYPTION_KEY tylko § 4.2, wdrożenie per sekret', () => {
+  const section = sectionOf('docs/architecture/sekrety.md', '## 6. ')
+  assert.match(section, /Unieważnij wszystkie sesje/)
+  const step3 = sectionBetween(section, '3. **', '4. **')
+  assert.match(step3, /PB_ENCRYPTION_KEY[\s\S]{0,120}§ 4\.2/)
+  assert.doesNotMatch(step3, /\$DC up -d --wait api/)
+  assert.match(step3, /ICECAST_\*[\s\S]{0,60}icecast/)
+  assert.match(step3, /VAPID_\*[\s\S]{0,60}push-worker/)
+  assert.match(step3, /PB_WORKER_PASSWORD[\s\S]{0,60}api[\s\S]{0,30}push-worker/)
+  assert.match(step3, /PB_MEDIA_WORKER_PASSWORD[\s\S]{0,60}api[\s\S]{0,30}media-worker/)
+  assert.match(step3, /`\$DC`[\s\S]{0,80}`sudo -i`[\s\S]{0,80}`cd \/srv\/ordynariat`[\s\S]{0,80}§ 4/)
+  assert.equal(section.split('$DC up -d --wait api').length - 1, 1)
+  assert.ok(section.indexOf('PB_ADMIN_PASSWORD') < section.indexOf('$DC up -d --wait api'))
+})
+
+test('operacje.md § 12.5: BACKUP to pełna nazwa pliku, bez doklejania rozszerzenia', () => {
+  const section = sectionOf(OPERACJE, '### 12.5 ')
+  assert.match(section, /BACKUP=\/var\/backups\/ordynariat\/<pełna nazwa pliku>/)
+  assert.doesNotMatch(section, /<plik>\.tar\.gz\.age/)
+  assert.match(section, /pełną\s+nazwę[^.]*backup/i)
+})
+
+test('operacje.md § 12.6: up z nazwami usług i ostrzeżenie o Caddy zatrzymanym celowo', () => {
+  const section = sectionOf(OPERACJE, '### 12.6 ')
+  assert.doesNotMatch(section, /^\$DC up -d\s*$/m)
+  assert.match(section, /^\$DC up -d --wait api$/m)
+  assert.match(section, /Caddy[^.]*zatrzyman/i)
+  assert.match(section, /incydenty\.md/)
 })

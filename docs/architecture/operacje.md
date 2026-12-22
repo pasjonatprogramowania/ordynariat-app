@@ -1156,14 +1156,45 @@ nieodwracalna uszkodziła schemat (§ 4.3, za zgodą administratora danych).
 **Objawy:** alert „wiek backupu powyżej 26 h", plik podejrzanie mały, błąd odszyfrowania
 albo rozpakowania, `integrity_check` zwraca coś innego niż `ok`.
 
-**Kroki:**
+**Kroki:** po nowym logowaniu najpierw `sudo -i`. Klucz `age` z menedżera haseł
+skopiuj na serwer tylko na czas analizy, do `/root/.age/ordynariat.txt` (tak jak
+w § 4.3), a po sprawdzeniu usuń go z serwera. W `<pełna nazwa pliku>` wpisz pełną
+nazwę podejrzanego backupu, np. `backup-2026-12-21_0200-daily.tar.gz.age`.
 
 ```bash
 ls -lh /var/backups/ordynariat/ | tail -5
-age -d -i ~/.age/key.txt /var/backups/ordynariat/<plik>.age | tar -tzf - | head
-mkdir -p /tmp/restore-check && tar -xzf <rozpakowany> -C /tmp/restore-check
-sqlite3 /tmp/restore-check/pb_data/data.db "PRAGMA integrity_check;"
-# wykonaj świeży backup ręczny:
+BACKUP=/var/backups/ordynariat/<pełna nazwa pliku>
+age -d -i /root/.age/ordynariat.txt "$BACKUP" | tar -tzf - | head
+KATALOG="$(mktemp -d)"
+if ( set -o pipefail; age -d -i /root/.age/ordynariat.txt "$BACKUP" | tar -xzf - -C "$KATALOG" --strip-components=1 ) && [ -s "$KATALOG/data.db" ]; then
+  sqlite3 "$KATALOG/data.db" "PRAGMA integrity_check;"
+else
+  echo "BŁĄD: kopia nie dała się odszyfrować albo rozpakować"
+fi
+```
+
+Jak czytać wynik: `integrity_check` zwraca `ok` = kopia jest spójna; każdy inny
+wynik albo błąd oznacza uszkodzenie. `backup.sh` pakuje katalog roboczy kopii, więc
+`data.db` leży na wierzchu archiwum (stąd `--strip-components=1`). Gdy odszyfrowanie
+albo rozpakowanie się nie udało, `sqlite3` nie jest w ogóle uruchamiane i widzisz
+`BŁĄD: ...`: bez tego zabezpieczenia `sqlite3` utworzyłby pusty plik, a
+`integrity_check` powiedziałby `ok`. Rozpakowane dane to dane osobowe: usuń katalog
+`KATALOG` zaraz po analizie. Gdy kopia nie jest już potrzebna:
+
+```bash
+rm -rf "$KATALOG"
+```
+
+Na koniec usuń klucz z serwera:
+
+```bash
+shred -u /root/.age/ordynariat.txt
+```
+
+Świeży backup ręczny, z katalogu repozytorium:
+
+```bash
+cd /srv/ordynariat
 ./infra/scripts/backup.sh --label "po-wykryciu-uszkodzenia"
 ```
 
@@ -1185,10 +1216,20 @@ maila; podejrzane logowania; alert dostawcy o wycieku klucza.
 ```bash
 DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
 # 1. Unieważnij sekret u dostawcy (panel dostawcy, GitHub Secrets, authorized_keys)
-# 2. Wprowadź nowy sekret na serwer (.env) i zrestartuj stack
-$DC up -d
-# 3. Sprawdź, czy stary sekret nie działa (negatywny test dostępu)
 ```
+
+**2. Zabezpiecz dowody** przed zmianą `.env` i każdym `up`: [`incydenty.md`](incydenty.md)
+krok 2. Każde `up` po zmianie `.env` odtwarza kontener i kasuje jego logi.
+
+```bash
+# 3. Wprowadź nowy sekret na serwer (.env) i zrestartuj tylko usługi, które go używają (np. api)
+$DC up -d --wait api
+# 4. Sprawdź, czy stary sekret nie działa (negatywny test dostępu)
+```
+
+Nie używaj `$DC up -d` bez nazw usług: uruchomiłoby to także Caddy zatrzymany
+celowo w kroku 1 incydentu ([`incydenty.md`](incydenty.md)); nazwij usługi według
+sekretu ([`sekrety.md`](sekrety.md) § 1 i § 4).
 
 Następnie zapisz incydent w rejestrze z [rodo.md § 10](rodo.md) (data wykrycia,
 przyczyna, zakres, działania, wnioski) i zgłoś administratorowi danych

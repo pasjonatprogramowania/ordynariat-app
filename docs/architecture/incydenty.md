@@ -49,26 +49,40 @@ przez tunel SSH i do menedżera haseł.
 
 Cel: zatrzymać dalszy wyciek, nie niszcząc dowodów.
 
+Po nowym logowaniu najpierw `sudo -i` (kroki 1 i 2 wykonujesz jako root), potem:
+
 ```bash
+cd /srv/ordynariat
 DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
 
-# 1. Zatrzymaj ruch, jeśli wyciek trwa (Caddy jest jedynym wejściem publicznym)
+# 1. Zatrzymaj ruch, jeśli wyciek trwa (Caddy jest jedynym wejściem publicznym).
+#    `stop` zachowuje logi kontenera; `down`, `rm` i `up --force-recreate` je kasują.
 $DC stop caddy
-
-# 2. Alternatywa punktowa: zablokuj podejrzany adres IP na firewallu
-#    (reguła zależy od konfiguracji serwera — nie zgaduj, użyj runbooka hostingu)
-
-# 3. Unieważnij wszystkie sesje przez rotację klucza podpisu tokenów
-#    Procedura: docs/architecture/sekrety.md § 4.3
-$DC up -d --force-recreate api
 ```
+
+Alternatywa punktowa: zablokuj podejrzany adres IP na firewallu (reguła zależy od
+konfiguracji serwera — nie zgaduj, użyj runbooka hostingu).
+
+Gdy wyciek trwa przez API mimo zatrzymania Caddy, zatrzymaj też API:
+
+```bash
+$DC stop api
+```
+
+Przed zabezpieczeniem dowodów (krok 2) **nie używaj** `$DC down`, `$DC rm` ani
+`$DC up --force-recreate api` — usuwają kontenery razem z ich logami. Także zwykłe
+`$DC up` po zmianie `.env` odtwarza kontener i kasuje jego logi. Rotację klucza
+podpisu tokenów i ponowne uruchomienie API wykonaj **dopiero po** zapisaniu
+dowodów (koniec kroku 2).
 
 Panel `/_/` przy zablokowanym koncie otwiera się przez tunel SSH:
 [`operacje.md` § 8](operacje.md#8-dostęp-awaryjny-do-bazy) (port 8090 nie jest
 wystawiony na hoście).
 
-Jeśli podejrzany jest sekret (klucz API, hasło SMTP, klucz wdrożeniowy), wykonaj
-rotację awaryjną z [`sekrety.md`](sekrety.md) § 6. Nie czekaj na okno serwisowe.
+Jeśli podejrzany jest sekret (klucz API, hasło SMTP, klucz wdrożeniowy), teraz
+**unieważnij go tylko u dostawcy** (revoke) i przejdź do kroku 2. Zmianę `.env`
+i każde `$DC up` wykonaj dopiero po zabezpieczeniu dowodów (procedura:
+[`sekrety.md`](sekrety.md) § 6). Nie czekaj na okno serwisowe.
 
 **Nie usuwaj** podejrzanych rekordów ani kont przed zabezpieczeniem dowodów.
 
@@ -80,26 +94,62 @@ Cały krok wykonuj jako root: zaloguj się raz `sudo -i`, potem `cd /srv/ordynar
 (katalog repozytorium). Katalog dowodów tworzy root, więc zwykłe konto nie zapisze do niego.
 
 ```bash
+cd /srv/ordynariat
 DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
+umask 077
 export EVID="/var/evidence/$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$EVID"
+BRAKI=""
 
-# Logi kontenerów (Caddy i API) — pełne okno podejrzenia
-$DC logs --since 48h api   > "$EVID/api.log"   2>&1
-$DC logs --since 48h caddy > "$EVID/caddy.log" 2>&1
+# Logi kontenerów (Caddy i API) — pełne okno podejrzenia.
+# Bez scalania błędów: błąd polecenia widać na ekranie, a nie w pliku dowodu.
+# Stderr kontenera: docker logs bez TTY pisze go na stderr, ale docker compose logs wszystko na stdout.
+if [ -n "$($DC ps -aq api)" ]; then
+  $DC logs --since 48h api > "$EVID/api.log" || BRAKI="$BRAKI api.log"
+else
+  BRAKI="$BRAKI api.log"
+fi
+if [ -n "$($DC ps -aq caddy)" ]; then
+  $DC logs --since 48h caddy > "$EVID/caddy.log" || BRAKI="$BRAKI caddy.log"
+else
+  BRAKI="$BRAKI caddy.log"
+fi
+
+# Logi dostępu Caddy żyją w wolumenie caddy_logs (infra/docker/docker-compose.yml), nie w docker logs
+mkdir -p "$EVID/caddy-access"
+cp -a /var/lib/docker/volumes/caddy_logs/_data/. "$EVID/caddy-access/" || BRAKI="$BRAKI caddy-access"
 
 # Spójna kopia bazy z wolumenu pb_data (tylko odczyt; ta sama metoda co backup.sh)
 # Wolumen pb_data na hoście to /var/lib/docker/volumes/pb_data/_data.
-sqlite3 /var/lib/docker/volumes/pb_data/_data/data.db ".backup '$EVID/data.db'"
+if [ -s /var/lib/docker/volumes/pb_data/_data/data.db ]; then
+  sqlite3 /var/lib/docker/volumes/pb_data/_data/data.db ".backup '$EVID/data.db'" || BRAKI="$BRAKI data.db"
+else
+  BRAKI="$BRAKI data.db"
+fi
+if [ -f /var/lib/docker/volumes/pb_data/_data/auxiliary.db ]; then
+  sqlite3 /var/lib/docker/volumes/pb_data/_data/auxiliary.db ".backup '$EVID/auxiliary.db'" || BRAKI="$BRAKI auxiliary.db"
+fi
 
 # Rejestr dostępu do danych osobowych — z kopii, nie z żywej bazy
 sqlite3 "$EVID/data.db" \
   "SELECT created, user, pilgrimage, action, record_count FROM access_logs ORDER BY created DESC LIMIT 5000;" \
-  > "$EVID/access_logs.csv"
+  > "$EVID/access_logs.csv" || BRAKI="$BRAKI access_logs.csv"
 
-# Sumy kontrolne — dowód, że dowody nie zostały zmienione
-sha256sum "$EVID"/* > "$EVID/SHA256SUMS"
+# Sumy kontrolne — dowód, że dowody nie zostały zmienione (także pliki w podkatalogu)
+find "$EVID" -type f ! -name SHA256SUMS -exec sha256sum {} + > "$EVID/SHA256SUMS" || BRAKI="$BRAKI SHA256SUMS"
+
+# Widoczny wynik: dalej przechodzisz tylko po linii DOWODY OK.
+if [ -z "$BRAKI" ] && [ -s "$EVID/SHA256SUMS" ]; then
+  echo "DOWODY OK"
+else
+  echo "BŁĄD: brakuje:$BRAKI - nie przechodź dalej"
+fi
 ```
+
+Bez linii DOWODY OK nie wykonuj żadnego dalszego kroku. Gdy zobaczysz `BŁĄD`,
+przeczytaj komunikat powyżej, usuń przyczynę (np. zwolnij miejsce na dysku)
+i wklej cały blok ponownie; jeśli przyczyny nie da się usunąć, decyzję podejmuje
+administrator danych.
 
 Wymagania:
 
@@ -109,6 +159,31 @@ Wymagania:
 3. Nie wklejaj dowodów do issue, czatu ani e-maila — zawierają dane osobowe.
 4. Kopia bazy jest dowodem, a nie backupem produkcyjnym; nie podstawiaj jej pod
    działający system bez decyzji administratora.
+
+#### Unieważnij sesje
+
+**Dopiero po zapisaniu dowodów** unieważnij wszystkie sesje skryptem z
+[`sekrety.md`](sekrety.md) § 4.3. Sam restart API nikogo nie wylogowuje.
+
+```bash
+$DC stop api && $DC run --rm -T --no-deps --entrypoint node api \
+  --input-type=module - < infra/scripts/revoke-all-sessions.mjs
+```
+
+Poczekaj na linię `Unieważniono sesje: users N, _superusers M, push_worker K, media_worker L. Teraz uruchom api.`. Wtedy uruchom API i zrestartuj workery:
+
+```bash
+$DC up -d --wait api && $DC restart push-worker media-worker
+```
+
+Restart workerów jest potrzebny, bo `push-worker` loguje się ponownie dopiero po błędzie, a PocketBase na unieważniony token odpowiada `200` z pustą listą — bez tego powiadomienia przestałyby przychodzić po cichu.
+
+Jeśli zatrzymałeś Caddy w kroku 1, pozostaje zatrzymany, dopóki przyczyna wycieku
+nie zostanie usunięta; po jej usunięciu uruchom stack z powrotem:
+
+```bash
+$DC up -d --wait api web admin caddy
+```
 
 ### Krok 3 — Ocena ryzyka
 
