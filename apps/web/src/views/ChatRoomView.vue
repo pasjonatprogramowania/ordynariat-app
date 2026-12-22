@@ -7,6 +7,7 @@ import { createChatFileDecryptor } from '@ordynariat/ui/composables/useChatFileD
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import { QBanner, QBtn, QIcon } from 'quasar'
 import { useNetworkStatus } from '@/app/composables/useNetworkStatus'
 import { notifyLater } from '@/app/notifyLater'
 import { fileToWebP } from '@/features/chat/media'
@@ -32,6 +33,8 @@ const { isOnline } = useNetworkStatus()
 
 const sending = ref(false)
 const sendError = ref('')
+/** ADR-0117: czat wyłączony dla pielgrzymki - żadnych żądań ani komunikatów E2E. */
+const chatDisabled = computed(() => groupFeatures.disabled.includes('chat'))
 const roomId = computed(() => String(route.params.roomId || ''))
 const room = computed(() => chat.rooms.find((r) => r.id === roomId.value) ?? null)
 const messages = computed(() => chat.messagesByRoom[roomId.value] || [])
@@ -85,7 +88,7 @@ const loadExtra = () => {
 
 const load = async () => {
   // ADR-0117: przy wyłączonym czacie żadnego żądania ani startu realtime.
-  if (groupFeatures.disabled.includes('chat')) return
+  if (chatDisabled.value) return
   // Załączniki czatu to pliki chronione - adresy wymagają tokenu plików. Bez czekania:
   // cache pokoju pokazujemy od razu (AGENTS.md § 8.4), adresy przeliczą się po tokenie.
   refreshFileToken()
@@ -376,6 +379,20 @@ const handleOpenDirect = async (userId: string) => {
       }
     "
   />
+  <!-- Nieblokujące potwierdzenie: kopia zapieczętowana, więc kod nie jest potrzebny do odzysku. -->
+  <QBanner
+    v-if="chat.e2eeAutoProtectedNotice && !chatDisabled"
+    class="q-ma-sm rounded-borders"
+    data-testid="e2ee-auto-protected-notice"
+  >
+    <template #avatar>
+      <QIcon name="mdi-account-lock-outline" color="primary" />
+    </template>
+    Twoje wiadomości są chronione. Odzyskasz je automatycznie po zalogowaniu.
+    <template #action>
+      <QBtn flat no-caps label="OK" style="min-height: 44px" @click="chat.dismissE2eeAutoProtectedNotice()" />
+    </template>
+  </QBanner>
   <ChatRoomPanel
     :room="room"
     :room-id="roomId"
