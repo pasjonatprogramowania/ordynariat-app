@@ -1345,3 +1345,66 @@ fn gemini_https_request_fails_cleanly_instead_of_panicking() {
     let result = result.expect("żądanie https nie może panikować");
     assert!(result.is_err(), "oczekiwany błąd sieci, jest {result:?}");
 }
+
+// ---------------------------------------------------------------------------
+// Konstruktory z jawnym kluczem (#667)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn explicit_key_constructors_use_production_defaults() {
+    let stt = GeminiConfig::stt(ApiKey::new(SECRET));
+    assert_eq!(stt.base_url, "https://generativelanguage.googleapis.com");
+    assert_eq!(stt.model, "gemini-2.5-flash");
+    assert!(stt.voice_name.is_empty());
+    assert_eq!(stt.glossary, None);
+
+    assert_eq!(
+        GeminiConfig::mt(ApiKey::new(SECRET)).model,
+        "gemini-2.5-flash"
+    );
+    assert_eq!(
+        GeminiConfig::speech(ApiKey::new(SECRET)).model,
+        "gemini-2.5-flash"
+    );
+    let tts = GeminiConfig::tts(ApiKey::new(SECRET));
+    assert_eq!(tts.model, "gemini-2.5-flash-preview-tts");
+    assert_eq!(tts.voice_name, "Kore");
+
+    let cloud_stt = GoogleCloudSttConfig::with_key(ApiKey::new(SECRET));
+    assert_eq!(
+        cloud_stt.base_url,
+        "https://europe-west4-speech.googleapis.com"
+    );
+    assert!(cloud_stt.enable_punctuation);
+    let cloud_tts = GoogleCloudTtsConfig::with_key(ApiKey::new(SECRET));
+    assert_eq!(cloud_tts.base_url, "https://texttospeech.googleapis.com");
+    assert_eq!(cloud_tts.voice_name, "pl-PL-Wavenet-A");
+    assert_eq!(cloud_tts.sample_rate_hz, SAMPLE_RATE);
+}
+
+#[test]
+fn gemini_explicit_key_constructor_sends_the_key_header() {
+    let server = MockServer::start(vec![Some(gemini_text_response("Dzień dobry"))]);
+    let mut translator = GeminiTranslator::new(GeminiConfig {
+        base_url: server.url(),
+        ..GeminiConfig::mt(ApiKey::new(SECRET))
+    });
+    assert_eq!(
+        translator
+            .translate("Bonjour", "fr", "pl")
+            .expect("tłumaczenie"),
+        "Dzień dobry"
+    );
+    assert_api_key_header(&server.requests()[0].0, SECRET);
+}
+
+#[test]
+fn cloud_explicit_key_constructor_sends_the_key_header() {
+    let server = MockServer::start(vec![Some(MockResponse::json(200, r#"{"results":[]}"#))]);
+    let mut stt = GoogleCloudStt::new(GoogleCloudSttConfig {
+        base_url: server.url(),
+        ..GoogleCloudSttConfig::with_key(ApiKey::new(SECRET))
+    });
+    assert_eq!(stt.transcribe(&[0.1], "pl").expect("transkrypcja"), "");
+    assert_api_key_header(&server.requests()[0].0, SECRET);
+}

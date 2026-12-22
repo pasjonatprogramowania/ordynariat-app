@@ -15,6 +15,17 @@ Okno Tauri 2 do ustawiania transmisji tłumaczenia mszy (ADR-0109, część E za
 
 Potok (przechwytywanie dźwięku, silniki, strumień) jest w budowie — kolejne issues części E.
 
+## Usługi chmurowe (tryb online)
+
+W sekcji „Usługi chmurowe” wybierasz zestaw:
+
+- **Gemini - wszystko jednym kluczem (zalecane)**: jedno pole „Klucz Gemini” obsługuje rozpoznawanie mowy, tłumaczenie i syntezę mowy (Gemini API, ADR-0110).
+- **Własny wybór usług**: osobny provider dla każdego etapu — rozpoznawanie mowy: Gemini, Google Cloud, Soniox; tłumaczenie: Gemini, OpenRouter, Cloudflare Workers AI; synteza mowy: Gemini, Google Cloud, Inworld. Przy Cloudflare Workers AI podaj też identyfikator konta (32 znaki 0-9 i a-f, nie klucz API). Pola kluczy pojawiają się tylko dla wybranych usług; ukryte klucze zostają w magazynie.
+
+Język mszy i język tłumaczenia wybierasz zawsze. Pole „Głos” jest opcjonalne (puste = domyślny głos usługi), z wyjątkiem Inworld, który wymaga nazwy głosu.
+
+Klucze API są zapisywane w systemowym magazynie kluczy (Keychain / Credential Manager / Secret Service), nie w `settings.json`. Prawdziwa ścieżka audio transmisji online pojawi się w #661.
+
 ## Aktualizacje
 
 Aplikacja sprawdza w tle przy starcie, czy jest nowsza wersja, a wynik pokazuje w sekcji „Aktualizacje” ustawień (z bieżącą wersją). Nową wersję instalujesz przyciskiem „Zainstaluj wersję X”; potwierdzenie to okno w aplikacji (działa też w webview macOS), a pobieranie pokazuje postęp w procentach lub MB. Po instalacji aplikacja uruchomi się ponownie. Instalacja jest zablokowana podczas transmisji, uruchamiania transmisji i pobierania modeli, a wybór trybu lokalnego przed instalacją zatrzymuje silniki lokalne.

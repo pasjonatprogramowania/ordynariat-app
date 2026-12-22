@@ -1,3 +1,12 @@
+import {
+  formFromSettings,
+  needsWorkersAccount,
+  settingsFromForm,
+  showsCustomStages,
+  visibleKeyFields,
+  voiceField,
+} from './online-stages.js'
+
 const invoke = window.__TAURI__?.core?.invoke
 
 const form = document.querySelector('#settings')
@@ -44,7 +53,17 @@ const audioTestFill = document.querySelector('#audio-test-fill')
 const onlineKeysSection = document.querySelector('#online-keys-section')
 const localModelsSection = document.querySelector('#local-models-section')
 const keyringWarning = document.querySelector('#keyring-warning')
-const onlineProvider = document.querySelector('#online-provider')
+const customStages = document.querySelector('#custom-stages')
+const onlineStt = document.querySelector('#online-stt')
+const onlineMt = document.querySelector('#online-mt')
+const onlineTts = document.querySelector('#online-tts')
+const workersAccountId = document.querySelector('#workers-account-id')
+const onlineSecrets = document.querySelector('#online-secrets')
+const sourceLang = document.querySelector('#source-lang')
+const targetLang = document.querySelector('#target-lang')
+const onlineVoice = document.querySelector('#online-voice')
+const onlineVoiceLabel = document.querySelector('#online-voice-label')
+const onlineVoiceHint = document.querySelector('#online-voice-hint')
 const gpuStatus = document.querySelector('#gpu-status')
 const modelsList = document.querySelector('#models-list')
 const modelsTotal = document.querySelector('#models-total')
@@ -158,6 +177,39 @@ async function refreshPairing() {
 
 function currentTranslation() {
   return form.querySelector('input[name="translation"]:checked')?.value ?? 'machine_online'
+}
+
+/** Bieżące wartości wyboru usług online (te same nazwy pól co OnlineStages). */
+function onlineValues() {
+  return {
+    preset: form.querySelector('input[name="online_preset"]:checked')?.value ?? 'gemini',
+    stt: onlineStt.value,
+    mt: onlineMt.value,
+    tts: onlineTts.value,
+    source_lang: sourceLang.value,
+    target_lang: targetLang.value,
+    voice: onlineVoice.value,
+    workers_ai_account_id: workersAccountId.value,
+  }
+}
+
+// Widoczność pól zależy od wyboru usług; ukryte pola zachowują swoje wartości.
+// Widoczne klucze idą w kolejności etapów zaraz po wyborze.
+function syncOnlineSections() {
+  const values = onlineValues()
+  customStages.hidden = !showsCustomStages(values.preset)
+  workersAccountId.closest('.field').hidden = !needsWorkersAccount(values)
+  const keys = visibleKeyFields(values)
+  for (const key of keys) {
+    const row = secretRow(key)
+    if (row) onlineSecrets.append(row)
+  }
+  for (const row of onlineSecrets.querySelectorAll('.secret')) {
+    row.hidden = !keys.includes(row.dataset.key)
+  }
+  const voice = voiceField(values)
+  onlineVoiceLabel.textContent = voice.label
+  onlineVoiceHint.textContent = voice.hint
 }
 
 function syncPreviewMode(mode = currentTranslation()) {
@@ -313,7 +365,7 @@ async function saveSettings() {
     translation: data.get('translation') ?? 'machine_online',
     distribution: data.get('distribution') ?? 'server',
     selected_device_id: audioDevice.disabled ? null : audioDevice.value || null,
-    online_provider: onlineProvider.value || 'soniox',
+    online: settingsFromForm(onlineValues()),
     app_url: appUrl.value.trim() || null,
     server_url: serverUrl.value.trim() || null,
   }
@@ -347,10 +399,21 @@ async function loadSettings() {
       const input = form.querySelector(`input[name="${key}"][value="${currentSettings[key]}"]`)
       if (input) input.checked = true
     }
-    if (currentSettings.online_provider) onlineProvider.value = currentSettings.online_provider
+    const online = formFromSettings(currentSettings.online ?? {})
+    for (const input of form.querySelectorAll('input[name="online_preset"]')) {
+      input.checked = input.value === online.preset
+    }
+    onlineStt.value = online.stt
+    onlineMt.value = online.mt
+    onlineTts.value = online.tts
+    workersAccountId.value = online.workers_ai_account_id
+    sourceLang.value = online.source_lang
+    targetLang.value = online.target_lang
+    onlineVoice.value = online.voice
     appUrl.value = currentSettings.app_url ?? ''
     serverUrl.value = currentSettings.server_url ?? ''
     previousDistribution = currentDistribution()
+    syncOnlineSections()
     syncTranslationSections()
     setStatus('Ustawienia zapisane na tym komputerze.')
   } catch {
@@ -680,6 +743,9 @@ form.addEventListener('change', async (event) => {
     syncPreviewMode(event.target.value)
     syncTranslationSections({ toggleEngines: true })
   }
+  if (event.target.name.startsWith('online_') || event.target.name === 'workers_ai_account_id') {
+    syncOnlineSections()
+  }
   previousDistribution = currentDistribution()
   await saveSettings()
   if (event.target.name === 'distribution' || event.target.name === 'app_url') await refreshPairing()
@@ -865,6 +931,7 @@ toggleTheme.addEventListener('click', () => {
 
 syncThemeButton()
 renderTranslationPause()
+syncOnlineSections()
 
 enlargePairing.addEventListener('click', () => {
   if (pairingUrl.value) pairingDialog.showModal()
