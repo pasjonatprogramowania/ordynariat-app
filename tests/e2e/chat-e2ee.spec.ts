@@ -42,6 +42,20 @@ const requireDemo = <T>(value: T | null, what: string): T => {
   return value
 }
 
+/** Wyłącza auto-odzysk (ADR-0120), żeby scenariusz sprawdzał jednorazowy kod odzyskiwania. */
+const disableAutoRecoverySeal = async (page: Page): Promise<void> => {
+  await page.route('**/api/ordynariat/chat/e2ee/auto-recovery', (route) => {
+    if (route.request().method() === 'POST') {
+      return route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'disabled' }),
+      })
+    }
+    return route.continue()
+  })
+}
+
 const seedWebSession = async (page: Page, auth: DemoAuthResult, pilgrimageId: string): Promise<void> => {
   await page.addInitScript(
     ([token, user, pgId]) => {
@@ -242,6 +256,7 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     await page.setViewportSize({ width: 390, height: 844 })
 
     // 1. Pierwsze otwarcie pokoju: tworzy tożsamość i pokazuje kod odzyskiwania dokładnie raz.
+    await disableAutoRecoverySeal(page)
     await openRoom(page, isolated.roomId)
     const recoveryCode = await ackE2eeDialog(page, 20_000)
     expect(recoveryCode, 'kod odzyskiwania pokazany przy pierwszej konfiguracji').toMatch(
@@ -335,6 +350,7 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     cleanupRoom = isolated.cleanup
     await seedWebSession(page, auth, pilgrimageId)
     await page.setViewportSize({ width: 390, height: 844 })
+    await disableAutoRecoverySeal(page)
     await openRoom(page, isolated.roomId)
     const firstCode = await ackE2eeDialog(page, 20_000)
     expect(firstCode).toMatch(/^[A-HJ-NP-Z2-9]{5}(-[A-HJ-NP-Z2-9]{5}){3}$/)
