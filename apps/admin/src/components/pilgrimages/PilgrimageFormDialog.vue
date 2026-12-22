@@ -38,6 +38,8 @@ const form = ref({
   capacity: undefined as number | undefined,
   contactName: '',
   contactPhone: '',
+  /** Pozytywny stan UI: przełącznik „Czat pielgrzymki”; payload to chatDisabled = !chatEnabled. */
+  chatEnabled: true,
 })
 const errors = ref<Record<string, string>>({})
 const busy = ref(false)
@@ -70,6 +72,7 @@ watch(
         capacity: p.capacity,
         contactName: p.contactName ?? '',
         contactPhone: p.contactPhone ?? '',
+        chatEnabled: !p.chatDisabled,
       }
     } else {
       form.value = {
@@ -86,6 +89,7 @@ watch(
         capacity: undefined,
         contactName: '',
         contactPhone: '',
+        chatEnabled: true,
       }
     }
   },
@@ -105,6 +109,7 @@ const save = async (): Promise<void> => {
   const rangeKey = dateRangeError(form.value.startDate, form.value.endDate)
   const parsed = pilgrimageFormSchema.safeParse({
     ...form.value,
+    chatDisabled: !form.value.chatEnabled,
     description: form.value.description || undefined,
     enrollmentOpensAt: form.value.enrollmentOpensAt || undefined,
     enrollmentClosesAt: form.value.enrollmentClosesAt || undefined,
@@ -316,6 +321,15 @@ const save = async (): Promise<void> => {
             :error="Boolean(errors.contactPhone)"
             :error-message="errors.contactPhone"
           />
+          <div>
+            <q-toggle
+              v-model="form.chatEnabled"
+              :label="t('pilgrimages.chatEnabled')"
+              data-testid="pilgrimage-chat-toggle"
+              style="min-height: 44px"
+            />
+            <div class="text-caption text-grey-7">{{ t('pilgrimages.chatHint') }}</div>
+          </div>
         </q-form>
       </q-card-section>
 

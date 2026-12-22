@@ -316,11 +316,17 @@ export const createWriteQueue = (
       }
 
       const error = result.error
+      // Komunikat serwera bywa konkretny („Czat jest wyłączony w tej pielgrzymce.”) tylko przy
+      // odmowie czatu; poza czatem `message` to celowy, ogólny tekst statusu (ADR-0117).
+      const reason =
+        error.kind === 'forbidden' && write.kind.startsWith('chat.') && error.serverMessage
+          ? error.serverMessage
+          : error.message
       if (isOfflineError(error.kind)) {
         // Offline nie zużywa limitu prób i nie oznacza wpisu jako `failed`.
         await storage.put({
           ...write,
-          lastError: error.message,
+          lastError: reason,
           state: 'queued',
           nextAttemptAt: new Date(nowMs + retryDelay(write.attempts + 1)).toISOString(),
         })
@@ -330,7 +336,7 @@ export const createWriteQueue = (
         // Wpis czeka na ponowne logowanie; 401 nie kasuje kolejki (A-04).
         await storage.put({
           ...write,
-          lastError: error.message,
+          lastError: reason,
           state: 'queued',
           nextAttemptAt: null,
         })
@@ -342,12 +348,12 @@ export const createWriteQueue = (
       const next: QueuedWrite = {
         ...write,
         attempts,
-        lastError: error.message,
+        lastError: reason,
         state: rejected ? 'failed' : 'queued',
         nextAttemptAt: rejected ? null : new Date(nowMs + retryDelay(attempts)).toISOString(),
       }
       await storage.put(next)
-      if (rejected) failed.push({ id: write.id, reason: error.message })
+      if (rejected) failed.push({ id: write.id, reason })
     }
 
     const remainingEntries = await storage.getAll()

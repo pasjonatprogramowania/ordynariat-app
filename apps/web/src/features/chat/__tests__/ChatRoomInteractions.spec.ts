@@ -113,6 +113,10 @@ vi.mock('@/stores/chat', () => ({
   useChatStore: () => chatState,
 }))
 
+vi.mock('@/stores/groupFeatures', () => ({
+  useGroupFeaturesStore: () => ({ disabled: [] }),
+}))
+
 vi.mock('@/stores/session', () => ({
   useSessionStore: () => ({ userId: 'u-me', user: { id: 'u-me', role: 'user' } }),
   sessionClient: { fileUrl: () => '', ensureFileToken: async () => '' },

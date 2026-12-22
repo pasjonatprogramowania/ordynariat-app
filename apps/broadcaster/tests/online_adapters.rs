@@ -11,6 +11,7 @@ use broadcaster::online_adapters::{
 };
 use broadcaster::pipeline::{EngineError, Stt, Translator, Tts};
 use broadcaster::wav::{Mono, encode_pcm16_mono};
+use std::collections::{HashMap, HashSet};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -55,6 +56,13 @@ impl Drop for Gate {
     }
 }
 
+/// Odpowiedź liczona z nagranych żądań w chwili wysłania.
+type DynamicResponse = Arc<dyn Fn(&[(String, Vec<u8>)]) -> (u16, Vec<u8>) + Send + Sync>;
+
+/// Trasa mocka: indeks połączenia, nagłówki bieżącego żądania i nagrane żądania
+/// (bieżące na końcu). `None` = bez odpowiedzi.
+type Route = Box<dyn Fn(usize, &str, &[(String, Vec<u8>)]) -> Option<MockResponse> + Send + Sync>;
+
 /// Odpowiedź mocka HTTP.
 #[derive(Clone)]
 struct MockResponse {
@@ -63,6 +71,9 @@ struct MockResponse {
     body: Vec<u8>,
     headers: Vec<(&'static str, String)>,
     gate: Option<Arc<Gate>>,
+    /// Status i treść liczone w chwili odpowiedzi z nagranych żądań
+    /// (np. echo `client_reference_id`).
+    dynamic: Option<DynamicResponse>,
 }
 
 impl MockResponse {
@@ -73,6 +84,22 @@ impl MockResponse {
             body: body.as_bytes().to_vec(),
             headers: Vec::new(),
             gate: None,
+            dynamic: None,
+        }
+    }
+
+    /// Odpowiedź liczona z dotychczas nagranych żądań.
+    fn dynamic(
+        content_type: &'static str,
+        respond: impl Fn(&[(String, Vec<u8>)]) -> (u16, Vec<u8>) + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            status: 200,
+            content_type,
+            body: Vec::new(),
+            headers: Vec::new(),
+            gate: None,
+            dynamic: Some(Arc::new(respond)),
         }
     }
 
@@ -95,6 +122,8 @@ struct MockServer {
     connections: Arc<AtomicUsize>,
     requests: RecordedRequests,
     stop: Arc<AtomicBool>,
+    /// Wątki trzymające połączenia bez odpowiedzi (do testu limitu czasu).
+    held: Arc<Mutex<Vec<JoinHandle<()>>>>,
     handle: Option<JoinHandle<()>>,
 }
 
@@ -102,16 +131,33 @@ impl MockServer {
     /// `responses`: odpowiedź dla kolejnych połączeń; `None` = bez odpowiedzi
     /// (trzyma połączenie otwarte, do testu limitu czasu).
     fn start(responses: Vec<Option<MockResponse>>) -> Self {
+        Self::serve(Box::new(move |index, _, _| {
+            responses.get(index).cloned().flatten()
+        }))
+    }
+
+    /// Odpowiedzi liczone z nagranych żądań (id z odniesienia, listy bez usunięć).
+    fn routed(
+        route: impl Fn(&str, &[(String, Vec<u8>)]) -> Option<MockResponse> + Send + Sync + 'static,
+    ) -> Self {
+        Self::serve(Box::new(move |_, headers, requests| {
+            route(headers, requests)
+        }))
+    }
+
+    fn serve(route: Route) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         listener.set_nonblocking(true).expect("tryb nieblokujący");
         let addr = listener.local_addr().expect("adres");
         let connections = Arc::new(AtomicUsize::new(0));
         let requests = Arc::new(Mutex::new(Vec::new()));
         let stop = Arc::new(AtomicBool::new(false));
+        let held: Arc<Mutex<Vec<JoinHandle<()>>>> = Arc::new(Mutex::new(Vec::new()));
         let handle = thread::spawn({
             let connections = Arc::clone(&connections);
             let requests = Arc::clone(&requests);
             let stop = Arc::clone(&stop);
+            let held = Arc::clone(&held);
             move || {
                 let mut index = 0;
                 while !stop.load(Ordering::SeqCst) {
@@ -119,16 +165,30 @@ impl MockServer {
                         Ok((mut stream, _)) => {
                             stream.set_nonblocking(false).expect("tryb blokujący");
                             let (headers, body) = read_request(&mut stream);
-                            requests.lock().unwrap().push((headers, body));
+                            requests.lock().unwrap().push((headers.clone(), body));
                             connections.fetch_add(1, Ordering::SeqCst);
-                            let response = responses.get(index).cloned().flatten();
+                            let snapshot = requests.lock().unwrap().clone();
+                            let response = route(index, &headers, &snapshot);
                             index += 1;
                             match response {
-                                Some(response) => write_response(&mut stream, &response),
+                                Some(response) => {
+                                    // Osobny wątek: bramka albo zamknięty klient nie mogą
+                                    // zatrzymać przyjmowania kolejnych połączeń.
+                                    let requests = Arc::clone(&requests);
+                                    thread::spawn(move || {
+                                        write_response(&mut stream, &response, &requests);
+                                    });
+                                }
                                 None => {
-                                    while !stop.load(Ordering::SeqCst) {
-                                        thread::sleep(Duration::from_millis(5));
-                                    }
+                                    // Trzyma połączenie otwarte bez blokowania pętli:
+                                    // klient czeka na odpowiedź do swojego limitu czasu.
+                                    let stop = Arc::clone(&stop);
+                                    held.lock().unwrap().push(thread::spawn(move || {
+                                        let _held = stream;
+                                        while !stop.load(Ordering::SeqCst) {
+                                            thread::sleep(Duration::from_millis(5));
+                                        }
+                                    }));
                                 }
                             }
                         }
@@ -145,6 +205,7 @@ impl MockServer {
             connections,
             requests,
             stop,
+            held,
             handle: Some(handle),
         }
     }
@@ -172,6 +233,9 @@ impl Drop for MockServer {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+        for handle in self.held.lock().unwrap().drain(..) {
             let _ = handle.join();
         }
     }
@@ -225,22 +289,31 @@ fn extra_headers(response: &MockResponse) -> String {
         .collect()
 }
 
-fn write_response(stream: &mut TcpStream, response: &MockResponse) {
+fn write_response(
+    stream: &mut TcpStream,
+    response: &MockResponse,
+    requests: &Mutex<Vec<(String, Vec<u8>)>>,
+) {
     if let Some(gate) = &response.gate {
         gate.wait();
     }
+    // Blokada tylko na czas liczenia odpowiedzi, nie na czas zapisu do klienta.
+    let (status, body) = match &response.dynamic {
+        Some(dynamic) => dynamic(&requests.lock().unwrap()),
+        None => (response.status, response.body.clone()),
+    };
     let head = format!(
         "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\n{}Connection: close\r\n\r\n",
-        response.status,
-        reason_phrase(response.status),
+        status,
+        reason_phrase(status),
         response.content_type,
-        response.body.len(),
+        body.len(),
         extra_headers(response),
     );
     stream
         .write_all(head.as_bytes())
         .expect("nagłówki odpowiedzi");
-    stream.write_all(&response.body).expect("ciało odpowiedzi");
+    stream.write_all(&body).expect("ciało odpowiedzi");
     stream.flush().expect("flush odpowiedzi");
 }
 
@@ -389,14 +462,67 @@ fn wait_for_requests(
     }
 }
 
+/// Czeka na `count` żądań i domyka wątek sprzątania, żeby lista była ostateczna.
+///
+/// `drop(stt)` jest obowiązkowe przed każdym twierdzeniem „czegoś nie było":
+/// samo osiągnięcie licznika nie dowodzi, że później nic nie dojdzie.
+fn finish(stt: SonioxStt, server: &MockServer, count: usize) -> Vec<(String, Vec<u8>)> {
+    wait_for_requests(server, count, Duration::from_secs(2));
+    drop(stt);
+    server.requests()
+}
+
 fn config(server: &MockServer) -> OnlineClientConfig {
+    config_at(server.url())
+}
+
+/// Konfiguracja klienta dla adresu bazowego.
+fn config_at(base_url: String) -> OnlineClientConfig {
     OnlineClientConfig {
-        base_url: server.url(),
+        base_url,
         api_key: ApiKey::new(SECRET),
         model: String::new(),
         timeout: Duration::from_secs(2),
         max_retries: 1,
     }
+}
+
+/// Jedna próba zamiatania: odniesienie jest zapominane po pierwszym przebiegu.
+const ONE_SWEEP: &[Duration] = &[Duration::ZERO];
+/// Dwa przebiegi: sprawdzają ponowienie po opóźnieniu.
+const TWO_SWEEPS: &[Duration] = &[Duration::ZERO, Duration::from_millis(2)];
+/// Cztery przebiegi jak w produkcji, z krótkimi pauzami.
+const FOUR_SWEEPS: &[Duration] = &[
+    Duration::ZERO,
+    Duration::from_millis(2),
+    Duration::from_millis(2),
+    Duration::from_millis(2),
+];
+/// Cztery przebiegi, pauzy na tyle długie, żeby zdążyć wstrzyknąć żądanie między nimi.
+const SLOW_SWEEPS: &[Duration] = &[
+    Duration::ZERO,
+    Duration::from_millis(50),
+    Duration::from_millis(50),
+    Duration::from_millis(50),
+];
+/// Adapter Soniox z podanymi przebiegami sprzątania.
+fn soniox(server: &MockServer, sweep_delays: &[Duration]) -> SonioxStt {
+    SonioxStt::with_sweep_delays(config(server), sweep_delays)
+}
+
+/// Limit klienta w testach wiszących żądań: większy niż limity sprzątania (1 s listowanie,
+/// 0,5 s `DELETE`), więc o końcu wiszącego żądania decyduje sprzątanie, a nie klient.
+const HANG_CLIENT_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Jak [`soniox`], ale z limitem czasu klienta `timeout`.
+fn soniox_with_timeout(
+    server: &MockServer,
+    sweep_delays: &[Duration],
+    timeout: Duration,
+) -> SonioxStt {
+    let mut config = config(server);
+    config.timeout = timeout;
+    SonioxStt::with_sweep_delays(config, sweep_delays)
 }
 
 fn header_value(headers: &str, name: &str) -> String {
@@ -429,6 +555,258 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
         .any(|window| window == needle)
 }
 
+/// Odniesienie z pola multipart `client_reference_id`, jeśli ciało je zawiera.
+fn reference_in(body: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(body);
+    let position = text.find("name=\"client_reference_id\"")?;
+    let (_, value) = text[position..].split_once("\r\n\r\n")?;
+    Some(value.split("\r\n").next().unwrap_or_default().to_owned())
+}
+
+/// Odniesienie wypowiedzi wysłane w nagranych żądaniach (pole multipart uploadu).
+fn reference_from_requests(requests: &[(String, Vec<u8>)]) -> String {
+    requests
+        .iter()
+        .find_map(|(_, body)| reference_in(body))
+        .expect("brak client_reference_id w nagranych żądaniach")
+}
+
+/// Liczba żądań `DELETE` dokładnie podanej ścieżki.
+fn delete_count(requests: &[(String, Vec<u8>)], path: &str) -> usize {
+    let prefix = format!("DELETE {path} HTTP/1.1");
+    requests
+        .iter()
+        .filter(|(headers, _)| headers.starts_with(&prefix))
+        .count()
+}
+
+/// Identyfikatory usunięte dotychczasowymi żądaniami `DELETE`.
+///
+/// Mock nie zna statusów odpowiedzi, więc po prostu znika wszystko, czego
+/// dotknął `DELETE`; testy usunięć sprawdzają liczbę żądań osobno.
+fn deleted_ids(requests: &[(String, Vec<u8>)]) -> HashSet<String> {
+    requests
+        .iter()
+        .filter_map(|(headers, _)| {
+            let path = headers.strip_prefix("DELETE ")?.split_whitespace().next()?;
+            Some(path.rsplit('/').next()?.to_owned())
+        })
+        .collect()
+}
+
+/// Dynamiczna lista Soniox: `items` to `(id, czy nasze odniesienie)`,
+/// `next` to `next_page_cursor`. Usunięte identyfikatory znikają z listy.
+fn listing(
+    field: &'static str,
+    items: Vec<(&'static str, bool)>,
+    next: Option<&'static str>,
+) -> MockResponse {
+    MockResponse::dynamic("application/json", move |requests| {
+        let reference = reference_from_requests(requests);
+        let deleted = deleted_ids(requests);
+        let entries: Vec<serde_json::Value> = items
+            .iter()
+            .filter(|(id, _)| !deleted.contains(*id))
+            .map(|(id, ours)| {
+                let reference = if *ours {
+                    reference.clone()
+                } else {
+                    "ordynariat-obcy".to_owned()
+                };
+                serde_json::json!({"id": id, "client_reference_id": reference})
+            })
+            .collect();
+        let mut body = serde_json::Map::new();
+        body.insert(field.to_owned(), entries.into());
+        body.insert(
+            "next_page_cursor".to_owned(),
+            next.map_or(serde_json::Value::Null, |cursor| cursor.into()),
+        );
+        (
+            200,
+            serde_json::to_vec(&serde_json::Value::Object(body)).expect("JSON listy"),
+        )
+    })
+}
+
+/// Status `DELETE` wg ścieżki i numeru próby tej ścieżki (od 1). Status 0 = brak odpowiedzi.
+type DeleteStatus = Box<dyn Fn(&str, usize) -> u16 + Send + Sync>;
+
+/// Zachowanie serwera Soniox w teście. Odpowiedzi liczą się z nagranych żądań
+/// (id z odniesienia, listy bez usuniętych pozycji), więc kolejność żądań w tle nie ma znaczenia.
+struct Soniox {
+    /// Pierwsze tyle uploadów dostaje 503 bez identyfikatora (plik i tak powstaje).
+    failing_uploads: usize,
+    /// Status `DELETE` wg ścieżki i numeru próby tej ścieżki (od 1).
+    delete_status: DeleteStatus,
+    /// Listowanie plików nie odpowiada.
+    hang_file_listing: bool,
+    /// Pierwsza strona listowania plików czeka na bramkę i wskazuje kolejną stronę `p2`.
+    gated_first_page: Option<Arc<Gate>>,
+}
+
+impl Soniox {
+    fn ok() -> Self {
+        Self {
+            failing_uploads: 0,
+            delete_status: Box::new(|_, _| 200),
+            hang_file_listing: false,
+            gated_first_page: None,
+        }
+    }
+
+    fn start(self) -> MockServer {
+        MockServer::routed(move |head, requests| self.reply(head, requests))
+    }
+
+    fn reply(&self, head: &str, requests: &[(String, Vec<u8>)]) -> Option<MockResponse> {
+        let mut parts = head.split_whitespace();
+        let method = parts.next().unwrap_or_default();
+        let target = parts.next().unwrap_or_default();
+        let (path, query) = target.split_once('?').unwrap_or((target, ""));
+        let body = &requests[requests.len() - 1].1;
+        match (method, path) {
+            ("POST", "/v1/files") => {
+                if count_prefix(requests, "POST /v1/files ") <= self.failing_uploads {
+                    return Some(MockResponse::json(503, "{}"));
+                }
+                let reference = reference_in(body).expect("client_reference_id");
+                Some(MockResponse::json(
+                    201,
+                    &format!(r#"{{"id":"file-{reference}"}}"#),
+                ))
+            }
+            ("POST", "/v1/transcriptions") => {
+                let reference = json_body(body)["client_reference_id"]
+                    .as_str()
+                    .expect("client_reference_id")
+                    .to_owned();
+                Some(MockResponse::json(
+                    201,
+                    &format!(r#"{{"id":"tr-{reference}","status":"queued"}}"#),
+                ))
+            }
+            ("GET", "/v1/files") => {
+                if self.hang_file_listing {
+                    return None;
+                }
+                match &self.gated_first_page {
+                    Some(gate) if !query.contains("cursor=") => Some(
+                        MockResponse::json(200, r#"{"files":[],"next_page_cursor":"p2"}"#)
+                            .held_by(Arc::clone(gate)),
+                    ),
+                    _ => Some(self.listing("files", requests)),
+                }
+            }
+            ("GET", "/v1/transcriptions") => Some(self.listing("transcriptions", requests)),
+            ("GET", _) if path.ends_with("/transcript") => {
+                Some(MockResponse::json(200, r#"{"text":"Witaj"}"#))
+            }
+            ("GET", _) => Some(MockResponse::json(200, r#"{"status":"completed"}"#)),
+            ("DELETE", _) => {
+                let attempt = count_prefix(requests, &format!("DELETE {path} "));
+                let status = (self.delete_status)(path, attempt);
+                // Status 0: serwer nie odpowiada, żądanie wisi do limitu klienta.
+                if status == 0 {
+                    return None;
+                }
+                Some(MockResponse::json(status, "{}"))
+            }
+            _ => Some(MockResponse::json(404, "{}")),
+        }
+    }
+
+    /// Lista Soniox: każdy nagrany upload (albo transkrypcja) bez usuniętych pozycji.
+    fn listing(&self, kind: &str, requests: &[(String, Vec<u8>)]) -> MockResponse {
+        let gone = self.gone(requests);
+        let prefix = if kind == "files" { "file" } else { "tr" };
+        let mut items: Vec<serde_json::Value> = Vec::new();
+        for (_, body) in requests
+            .iter()
+            .filter(|(headers, _)| headers.starts_with(&format!("POST /v1/{kind} ")))
+        {
+            let reference = if kind == "files" {
+                reference_in(body)
+            } else {
+                json_body(body)["client_reference_id"]
+                    .as_str()
+                    .map(str::to_owned)
+            };
+            let Some(reference) = reference else {
+                continue;
+            };
+            let id = format!("{prefix}-{reference}");
+            let duplicate = items.iter().any(|item| item["id"].as_str() == Some(&id));
+            if duplicate || gone.contains(&format!("/v1/{kind}/{id}")) {
+                continue;
+            }
+            items.push(serde_json::json!({"id": id, "client_reference_id": reference}));
+        }
+        let mut body = serde_json::Map::new();
+        body.insert(kind.to_owned(), items.into());
+        body.insert("next_page_cursor".to_owned(), serde_json::Value::Null);
+        MockResponse::json(200, &serde_json::Value::Object(body).to_string())
+    }
+
+    /// Adresy usunięte przez któryś `DELETE` (status 2xx albo 404).
+    fn gone(&self, requests: &[(String, Vec<u8>)]) -> HashSet<String> {
+        let mut attempts: HashMap<&str, usize> = HashMap::new();
+        let mut gone = HashSet::new();
+        for (headers, _) in requests {
+            let Some(path) = headers
+                .strip_prefix("DELETE ")
+                .and_then(|rest| rest.split_whitespace().next())
+            else {
+                continue;
+            };
+            let attempt = attempts.entry(path).or_insert(0);
+            *attempt += 1;
+            if matches!((self.delete_status)(path, *attempt), 200..=299 | 404) {
+                gone.insert(path.to_owned());
+            }
+        }
+        gone
+    }
+}
+
+/// Czeka, aż serwer nagra żądanie zaczynające się od `prefix` (sprzątanie działa w tle).
+fn wait_for_request(server: &MockServer, prefix: &str) {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while !server
+        .requests()
+        .iter()
+        .any(|(headers, _)| headers.starts_with(prefix))
+    {
+        assert!(
+            Instant::now() < deadline,
+            "brak żądania {prefix:?}: {:?}",
+            server.requests()
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Czeka, aż serwer nagra co najmniej `count` żądań zaczynających się od `prefix`.
+fn wait_for_count(server: &MockServer, prefix: &str, count: usize) {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while count_prefix(&server.requests(), prefix) < count {
+        assert!(
+            Instant::now() < deadline,
+            "za mało żądań {prefix:?}: {:?}",
+            server.requests()
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Liczba żądań, których nagłówki zaczynają się od `prefix`.
+fn count_prefix(requests: &[(String, Vec<u8>)], prefix: &str) -> usize {
+    requests
+        .iter()
+        .filter(|(headers, _)| headers.starts_with(prefix))
+        .count()
+}
+
 #[test]
 fn soniox_stt_uploads_polls_and_fetches_transcript() {
     let server = MockServer::start(vec![
@@ -455,13 +833,25 @@ fn soniox_stt_uploads_polls_and_fetches_transcript() {
         Some(MockResponse::json(200, "{}")),
         Some(MockResponse::json(200, "{}")),
     ]);
-    let mut stt = SonioxStt::new(config(&server));
+    let mut stt = soniox(&server, ONE_SWEEP);
     let samples = [0.0f32, 0.5, -0.5];
     let text = stt.transcribe(&samples, "pl").expect("transkrypcja");
     assert_eq!(text, "Witaj świecie");
 
-    let requests = wait_for_requests(&server, 7, Duration::from_secs(2));
-    assert_eq!(requests.len(), 7, "{requests:?}");
+    let requests = finish(stt, &server, 7);
+    assert_eq!(
+        requests.len(),
+        7,
+        "czysta ścieżka: dokładnie 7 żądań, {requests:?}"
+    );
+    // Czysta ścieżka bez zamiatania: zero dodatkowych listowań.
+    assert!(
+        !requests
+            .iter()
+            .any(|(headers, _)| headers.starts_with("GET /v1/files?")
+                || headers.starts_with("GET /v1/transcriptions?")),
+        "czysta ścieżka nie może listować: {requests:?}"
+    );
 
     // 1. Upload pliku: multipart z polem `file` i WAV.
     let (headers, body) = &requests[0];
@@ -559,7 +949,7 @@ fn soniox_stt_reports_error_status_and_cleans_up() {
         Some(MockResponse::json(200, "{}")),
         Some(MockResponse::json(200, "{}")),
     ]);
-    let mut stt = SonioxStt::new(config(&server));
+    let mut stt = soniox(&server, ONE_SWEEP);
     let error = stt.transcribe(&[0.0], "pl").unwrap_err();
     let message = format!("{error}");
     assert!(message.contains("nieobsługiwany format"), "{message}");
@@ -586,7 +976,7 @@ fn soniox_stt_reports_error_status_and_cleans_up() {
 #[test]
 fn soniox_stt_401_does_not_retry_and_hides_key() {
     let server = MockServer::start(vec![Some(MockResponse::json(401, "{}"))]);
-    let mut stt = SonioxStt::new(config(&server));
+    let mut stt = soniox(&server, ONE_SWEEP);
     let error = stt.transcribe(&[0.0], "pl").unwrap_err();
     assert_eq!(
         error,
@@ -982,7 +1372,7 @@ fn soniox_cleanup_does_not_block_transcript_result() {
         Some(MockResponse::json(200, "{}").held_by(Arc::clone(&gate))),
         Some(MockResponse::json(200, "{}")),
     ]);
-    let mut stt = SonioxStt::new(config(&server));
+    let mut stt = soniox(&server, ONE_SWEEP);
     let started = Instant::now();
     let text = stt.transcribe(&[0.0], "pl").expect("transkrypcja");
     let elapsed = started.elapsed();
@@ -1029,9 +1419,10 @@ fn soniox_cleanup_retries_delete_while_the_job_is_running() {
             r#"{"error":"transcription is still running"}"#,
         )),
         Some(MockResponse::json(200, "{}")),
+        // Kolejny przebieg ponawia odrzucone usunięcie.
         Some(MockResponse::json(200, "{}")),
     ]);
-    let mut stt = SonioxStt::new(config(&server));
+    let mut stt = soniox(&server, TWO_SWEEPS);
     assert_eq!(stt.transcribe(&[0.0], "pl").expect("transkrypcja"), "Witaj");
     let requests = wait_for_requests(&server, 7, Duration::from_secs(3));
     assert_eq!(requests.len(), 7, "{requests:?}");
@@ -1042,18 +1433,19 @@ fn soniox_cleanup_retries_delete_while_the_job_is_running() {
         "{}",
         requests[4].0
     );
+    // W tym samym przebiegu leci też znany plik; odrzucona transkrypcja czeka na następny.
     assert!(
         requests[5]
             .0
-            .starts_with("DELETE /v1/transcriptions/tr-1 HTTP/1.1"),
-        "odrzucony DELETE ma być ponowiony: {}",
+            .starts_with("DELETE /v1/files/file-1 HTTP/1.1"),
+        "{}",
         requests[5].0
     );
     assert!(
         requests[6]
             .0
-            .starts_with("DELETE /v1/files/file-1 HTTP/1.1"),
-        "{}",
+            .starts_with("DELETE /v1/transcriptions/tr-1 HTTP/1.1"),
+        "odrzucony DELETE ma być ponowiony w następnym przebiegu: {}",
         requests[6].0
     );
 }
@@ -1075,7 +1467,7 @@ fn drop_of_the_adapter_finishes_the_last_cleanup() {
         Some(MockResponse::json(200, "{}").held_by(Arc::clone(&gate))),
         Some(MockResponse::json(200, "{}")),
     ]);
-    let mut stt = SonioxStt::new(config(&server));
+    let mut stt = soniox(&server, ONE_SWEEP);
     stt.transcribe(&[0.0], "pl").expect("transkrypcja");
     // Drop ma doczekać końca sprzątania; bramka puszcza pierwszy DELETE po chwili.
     let release = thread::spawn(move || {
@@ -1115,7 +1507,7 @@ fn api_key_never_appears_in_debug_display_or_errors() {
     let server = MockServer::start(vec![Some(MockResponse::json(401, "{}"))]);
     let mut outputs = vec![
         format!("{:?}", config(&server)),
-        format!("{:?}", SonioxStt::new(config(&server))),
+        format!("{:?}", soniox(&server, ONE_SWEEP)),
         format!("{:?}", OpenRouterTranslator::new(config(&server))),
         format!("{:?}", WorkersAiTranslator::new(config(&server), "acc-1")),
         format!("{:?}", InworldTts::new(config(&server), "voice-1")),
@@ -1169,5 +1561,757 @@ fn https_request_fails_cleanly_instead_of_panicking() {
             Err(EngineError::Unavailable(_)) | Err(EngineError::Timeout)
         ),
         "oczekiwany błąd sieci, jest {result:?}"
+    );
+}
+
+#[test]
+fn soniox_sweep_deletes_orphaned_upload_copy_after_retry() {
+    let server = MockServer::start(vec![
+        Some(MockResponse::json(503, "{}")),
+        Some(MockResponse::json(201, r#"{"id":"file-2"}"#)),
+        Some(MockResponse::json(
+            201,
+            r#"{"id":"tr-2","status":"queued"}"#,
+        )),
+        Some(MockResponse::json(
+            200,
+            r#"{"id":"tr-2","status":"completed"}"#,
+        )),
+        Some(MockResponse::json(200, r#"{"id":"tr-2","text":"Witaj"}"#)),
+        Some(MockResponse::json(200, "{}")),
+        Some(MockResponse::json(200, "{}")),
+        // Utworzenie transkrypcji się udało: listujemy tylko pliki.
+        Some(listing(
+            "files",
+            vec![("file-1", true), ("file-2", true)],
+            None,
+        )),
+        Some(MockResponse::json(200, "{}")),
+    ]);
+    let mut stt = soniox(&server, ONE_SWEEP);
+    assert_eq!(stt.transcribe(&[0.0], "pl").expect("transkrypcja"), "Witaj");
+
+    let requests = finish(stt, &server, 9);
+    assert_eq!(requests.len(), 9, "{requests:?}");
+    assert!(
+        !requests
+            .iter()
+            .any(|(headers, _)| headers.starts_with("GET /v1/transcriptions?")),
+        "bez niepewnego utworzenia nie ma listy transkrypcji: {requests:?}"
+    );
+    // To samo odniesienie w obu próbach uploadu i w utworzeniu transkrypcji.
+    let first = reference_from_requests(&requests[..1]);
+    let second = reference_from_requests(&requests[1..2]);
+    assert_eq!(first, second);
+    assert_eq!(json_body(&requests[2].1)["client_reference_id"], first);
+    // Obie kopie pliku usunięte dokładnie raz: osierocona z zamiatania,
+    // używana ze zwykłego sprzątania.
+    assert_eq!(
+        delete_count(&requests, "/v1/files/file-1"),
+        1,
+        "{requests:?}"
+    );
+    assert_eq!(
+        delete_count(&requests, "/v1/files/file-2"),
+        1,
+        "{requests:?}"
+    );
+}
+
+#[test]
+fn soniox_sweep_deletes_all_upload_copies_when_all_attempts_5xx() {
+    let server = MockServer::start(vec![
+        Some(MockResponse::json(503, "{}")),
+        Some(MockResponse::json(503, "{}")),
+        Some(listing(
+            "files",
+            vec![("file-1", true), ("file-2", true)],
+            None,
+        )),
+        Some(MockResponse::json(200, "{}")),
+        Some(MockResponse::json(200, "{}")),
+    ]);
+    let mut stt = soniox(&server, ONE_SWEEP);
+    let error = stt.transcribe(&[0.0], "pl").unwrap_err();
+
+    let requests = finish(stt, &server, 5);
+    assert_eq!(requests.len(), 5, "{requests:?}");
+    // Nieudany upload nie tworzy transkrypcji: listujemy tylko pliki.
+    assert!(
+        !requests
+            .iter()
+            .any(|(headers, _)| headers.starts_with("GET /v1/transcriptions")),
+        "{requests:?}"
+    );
+    let reference = reference_from_requests(&requests);
+    let message = format!("{error}");
+    assert!(
+        !message.contains(&reference),
+        "wyciek odniesienia: {message}"
+    );
+    assert!(!message.contains(SECRET), "wyciek klucza: {message}");
+    assert_eq!(
+        delete_count(&requests, "/v1/files/file-1"),
+        1,
+        "{requests:?}"
+    );
+    assert_eq!(
+        delete_count(&requests, "/v1/files/file-2"),
+        1,
+        "{requests:?}"
+    );
+}
+
+#[test]
+fn soniox_sweep_deletes_orphaned_transcription_copies() {
+    let server = MockServer::start(vec![
+        Some(MockResponse::json(201, r#"{"id":"file-1"}"#)),
+        Some(MockResponse::json(503, "{}")),
+        Some(MockResponse::json(503, "{}")),
+        Some(MockResponse::json(200, "{}")),
+        Some(listing(
+            "transcriptions",
+            vec![("tr-1", true), ("tr-2", true)],
+            None,
+        )),
+        Some(MockResponse::json(200, "{}")),
+        Some(MockResponse::json(200, "{}")),
+    ]);
+    let mut stt = soniox(&server, ONE_SWEEP);
+    stt.transcribe(&[0.0], "pl").unwrap_err();
+
+    let requests = finish(stt, &server, 7);
+    assert_eq!(requests.len(), 7, "{requests:?}");
+    // Znany plik usunięty raz; lista go już nie widzi, więc nie ma drugiego DELETE.
+    assert_eq!(
+        delete_count(&requests, "/v1/files/file-1"),
+        1,
+        "{requests:?}"
+    );
+    assert_eq!(delete_count(&requests, "/v1/transcriptions/tr-1"), 1);
+    assert_eq!(delete_count(&requests, "/v1/transcriptions/tr-2"), 1);
+}
+
+#[test]
+fn soniox_sweep_leaves_foreign_items() {
+    let server = MockServer::start(vec![
+        Some(MockResponse::json(503, "{}")),
+        Some(MockResponse::json(201, r#"{"id":"file-1"}"#)),
+        Some(MockResponse::json(503, "{}")),
+        Some(MockResponse::json(503, "{}")),
+        Some(MockResponse::json(200, "{}")),
+        // Cudze pozycje pierwsze: błąd „usuwaj wszystko z listy" musi być widoczny.
+        Some(listing(
+            "transcriptions",
+            vec![("tr-obcy", false), ("tr-1", true)],
+            None,
+        )),
+        Some(MockResponse::json(200, "{}")),
+        Some(listing(
+            "files",
+            vec![("file-obcy", false), ("file-1", true)],
+            None,
+        )),
+    ]);
+    let mut stt = soniox(&server, ONE_SWEEP);
+    stt.transcribe(&[0.0], "pl").unwrap_err();
+
+    let requests = finish(stt, &server, 8);
+    assert_eq!(requests.len(), 8, "{requests:?}");
+    assert_eq!(delete_count(&requests, "/v1/transcriptions/tr-1"), 1);
+    assert_eq!(delete_count(&requests, "/v1/files/file-1"), 1);
+    assert_eq!(
+        delete_count(&requests, "/v1/transcriptions/tr-obcy"),
+        0,
+        "cudza transkrypcja musi przeżyć: {requests:?}"
+    );
+    assert_eq!(
+        delete_count(&requests, "/v1/files/file-obcy"),
+        0,
+        "cudzy plik musi przeżyć: {requests:?}"
+    );
+}
+
+#[test]
+fn soniox_sweep_follows_pagination_cursor() {
+    let server = MockServer::start(vec![
+        Some(MockResponse::json(503, "{}")),
+        Some(MockResponse::json(503, "{}")),
+        Some(listing("files", vec![], Some("a+b/="))),
+        Some(listing("files", vec![("file-1", true)], None)),
+        Some(MockResponse::json(200, "{}")),
+    ]);
+    let mut stt = soniox(&server, ONE_SWEEP);
+    stt.transcribe(&[0.0], "pl").unwrap_err();
+
+    let requests = finish(stt, &server, 5);
+    assert_eq!(requests.len(), 5, "{requests:?}");
+    // Kursor z `+`, `/` i `=` musi dojść do serwera zakodowany procentowo.
+    assert!(
+        requests[3]
+            .0
+            .starts_with("GET /v1/files?limit=1000&cursor=a%2Bb%2F%3D HTTP/1.1"),
+        "{}",
+        requests[3].0
+    );
+    assert_eq!(delete_count(&requests, "/v1/files/file-1"), 1);
+}
+
+#[test]
+fn soniox_sweep_retries_listing_in_the_next_pass() {
+    let server = MockServer::start(vec![
+        Some(MockResponse::json(503, "{}")),
+        Some(MockResponse::json(503, "{}")),
+        // Pierwszy przebieg: lista odpowiada 5xx; ponowienie to następny przebieg.
+        Some(MockResponse::json(500, "{}")),
+        // Drugi przebieg: lista działa i pokazuje plik.
+        Some(listing("files", vec![("file-1", true)], None)),
+        Some(MockResponse::json(200, "{}")),
+    ]);
+    let mut stt = soniox(&server, TWO_SWEEPS);
+    stt.transcribe(&[0.0], "pl").unwrap_err();
+
+    let requests = finish(stt, &server, 5);
+    assert_eq!(requests.len(), 5, "{requests:?}");
+    assert_eq!(
+        delete_count(&requests, "/v1/files/file-1"),
+        1,
+        "{requests:?}"
+    );
+}
+
+#[test]
+fn soniox_sweep_deletes_a_file_that_appears_on_the_second_pass() {
+    let server = MockServer::start(vec![
+        Some(MockResponse::json(503, "{}")),
+        Some(MockResponse::json(503, "{}")),
+        // Pierwszy przebieg: plik jeszcze nie jest widoczny.
+        Some(listing("files", vec![], None)),
+        // Drugi przebieg: serwer zapisał plik po naszym terminie.
+        Some(listing("files", vec![("file-1", true)], None)),
+        Some(MockResponse::json(200, "{}")),
+    ]);
+    let mut stt = soniox(&server, TWO_SWEEPS);
+    stt.transcribe(&[0.0], "pl").unwrap_err();
+
+    let requests = finish(stt, &server, 5);
+    assert_eq!(requests.len(), 5, "{requests:?}");
+    assert_eq!(
+        delete_count(&requests, "/v1/files/file-1"),
+        1,
+        "{requests:?}"
+    );
+}
+
+#[test]
+fn soniox_sweep_retries_an_orphan_transcription_refused_with_409() {
+    let server = MockServer::start(vec![
+        Some(MockResponse::json(201, r#"{"id":"file-1"}"#)),
+        Some(MockResponse::json(503, "{}")),
+        Some(MockResponse::json(503, "{}")),
+        Some(MockResponse::json(200, "{}")),
+        Some(listing("transcriptions", vec![("tr-1", true)], None)),
+        Some(MockResponse::json(409, "{}")),
+        // Następny przebieg ponawia znany adres i usuwa go.
+        Some(MockResponse::json(200, "{}")),
+        Some(listing("transcriptions", vec![("tr-1", true)], None)),
+    ]);
+    let mut stt = soniox(&server, TWO_SWEEPS);
+    stt.transcribe(&[0.0], "pl").unwrap_err();
+
+    let requests = finish(stt, &server, 8);
+    assert_eq!(requests.len(), 8, "{requests:?}");
+    // Odmowa i skuteczne ponowienie w następnym przebiegu: dwa DELETE.
+    assert_eq!(
+        delete_count(&requests, "/v1/transcriptions/tr-1"),
+        2,
+        "{requests:?}"
+    );
+}
+
+#[test]
+fn soniox_cleanup_retries_a_known_transcription_refused_with_409() {
+    let server = MockServer::start(vec![
+        Some(MockResponse::json(201, r#"{"id":"file-1"}"#)),
+        Some(MockResponse::json(
+            201,
+            r#"{"id":"tr-1","status":"queued"}"#,
+        )),
+        Some(MockResponse::json(
+            200,
+            r#"{"id":"tr-1","status":"completed"}"#,
+        )),
+        Some(MockResponse::json(200, r#"{"id":"tr-1","text":"Witaj"}"#)),
+        // Transkrypcja wciąż przetwarzana: odmowy w kolejnych przebiegach.
+        Some(MockResponse::json(409, "{}")),
+        Some(MockResponse::json(200, "{}")),
+        Some(MockResponse::json(409, "{}")),
+        Some(MockResponse::json(409, "{}")),
+        Some(MockResponse::json(200, "{}")),
+    ]);
+    let delays = [
+        Duration::ZERO,
+        Duration::from_millis(2),
+        Duration::from_millis(2),
+        Duration::from_millis(2),
+        Duration::from_millis(2),
+    ];
+    let mut stt = soniox(&server, &delays);
+    assert_eq!(stt.transcribe(&[0.0], "pl").expect("transkrypcja"), "Witaj");
+
+    let requests = finish(stt, &server, 9);
+    assert_eq!(requests.len(), 9, "{requests:?}");
+    assert_eq!(
+        delete_count(&requests, "/v1/transcriptions/tr-1"),
+        4,
+        "trzy odmowy i skuteczne ponowienie: {requests:?}"
+    );
+    assert_eq!(delete_count(&requests, "/v1/files/file-1"), 1);
+}
+
+#[test]
+fn soniox_sweep_is_queued_after_an_upload_timeout() {
+    let server = MockServer::start(vec![
+        // Brak odpowiedzi: upload kończy się limitem czasu.
+        None,
+        Some(listing("files", vec![], None)),
+    ]);
+    let mut stt = SonioxStt::with_sweep_delays(
+        OnlineClientConfig {
+            timeout: Duration::from_millis(100),
+            ..config(&server)
+        },
+        ONE_SWEEP,
+    );
+    assert_eq!(
+        stt.transcribe(&[0.0], "pl").unwrap_err(),
+        EngineError::Timeout
+    );
+
+    // Limit czasu mógł zostawić plik u providera: sprzątanie listuje pliki.
+    let requests = finish(stt, &server, 2);
+    assert_eq!(requests.len(), 2, "{requests:?}");
+    assert!(requests[0].0.starts_with("POST /v1/files HTTP/1.1"));
+    assert!(
+        requests[1].0.starts_with("GET /v1/files?"),
+        "po niepewnym uploadzie listujemy pliki: {requests:?}"
+    );
+}
+
+#[test]
+fn soniox_sweep_is_queued_after_a_2xx_upload_without_an_id() {
+    let server = MockServer::start(vec![
+        Some(MockResponse::json(201, "{}")),
+        Some(listing("files", vec![("file-1", true)], None)),
+        Some(MockResponse::json(200, "{}")),
+    ]);
+    let mut stt = soniox(&server, ONE_SWEEP);
+    let error = stt.transcribe(&[0.0], "pl").unwrap_err();
+    assert!(format!("{error}").contains("/id"), "{error}");
+
+    let requests = finish(stt, &server, 3);
+    assert_eq!(requests.len(), 3, "{requests:?}");
+    assert_eq!(
+        delete_count(&requests, "/v1/files/file-1"),
+        1,
+        "{requests:?}"
+    );
+}
+
+#[test]
+fn soniox_refused_connection_queues_no_sweep() {
+    // Port bez nasłuchu: połączenie odrzucone, więc nic nie mogło dotrzeć do serwera.
+    let addr = {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        listener.local_addr().expect("adres")
+    };
+    let mut stt = SonioxStt::with_sweep_delays(
+        OnlineClientConfig {
+            // Ten system zgłasza odrzucenie dopiero po ~2 s; limit musi być dłuższy.
+            timeout: Duration::from_secs(5),
+            ..config_at(format!("http://{addr}"))
+        },
+        ONE_SWEEP,
+    );
+    let error = stt.transcribe(&[0.0], "pl").unwrap_err();
+    assert!(
+        matches!(error, EngineError::Unavailable(_)),
+        "odrzucone połączenie: {error:?}"
+    );
+    // Odrzucone połączenie nie mogło zapisać zasobu, więc nic nie czeka na sprzątanie.
+    let started = Instant::now();
+    drop(stt);
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < Duration::from_millis(500),
+        "Drop trwał {elapsed:?}"
+    );
+}
+
+/// Punkt 1: wiszące listowanie nie może zgubić zwykłych usunięć. 12 wypowiedzi
+/// to 24 adresy i 24 żądania `DELETE`, także gdy kolejka jest dłuższa niż dawniej.
+#[test]
+fn no_known_delete_is_dropped_while_a_listing_hangs() {
+    let server = Soniox {
+        failing_uploads: 2,
+        hang_file_listing: true,
+        ..Soniox::ok()
+    }
+    .start();
+    let mut stt = soniox_with_timeout(&server, FOUR_SWEEPS, HANG_CLIENT_TIMEOUT);
+    stt.transcribe(&[0.0], "pl").unwrap_err();
+    wait_for_request(&server, "GET /v1/files?limit=1000 ");
+    for _ in 0..12 {
+        assert_eq!(stt.transcribe(&[0.0], "pl").expect("transkrypcja"), "Witaj");
+    }
+    drop(stt);
+    let requests = server.requests();
+    assert_eq!(count_prefix(&requests, "DELETE "), 24, "{requests:?}");
+}
+
+/// Punkt 1: znane usunięcia nowej wypowiedzi idą przed następną stroną listowania,
+/// a nie dopiero po całym przebiegu.
+#[test]
+fn new_known_deletes_are_served_before_the_next_listing_page() {
+    let gate = Gate::new();
+    let server = Soniox {
+        failing_uploads: 2,
+        gated_first_page: Some(Arc::clone(&gate)),
+        ..Soniox::ok()
+    }
+    .start();
+    let mut stt = soniox(&server, FOUR_SWEEPS);
+    stt.transcribe(&[0.0], "pl").unwrap_err();
+    wait_for_request(&server, "GET /v1/files?limit=1000 ");
+    assert_eq!(stt.transcribe(&[0.0], "pl").expect("transkrypcja"), "Witaj");
+    gate.release();
+    drop(stt);
+    let requests = server.requests();
+    let delete = requests
+        .iter()
+        .position(|(headers, _)| headers.starts_with("DELETE /v1/transcriptions/"))
+        .expect("usunięcie transkrypcji nowej wypowiedzi");
+    let next_page = requests
+        .iter()
+        .position(|(headers, _)| headers.starts_with("GET /v1/files?limit=1000&cursor=p2 "))
+        .expect("druga strona listowania");
+    assert!(delete < next_page, "{requests:?}");
+}
+
+/// Punkt 2: usunięcie, które zawsze się nie udaje, kosztuje jedno żądanie na adres
+/// i przebieg; nie ma ponowień w pętli i nie ma listowania bez potrzeby.
+#[test]
+fn a_known_delete_that_always_fails_costs_one_request_per_pass() {
+    let server = Soniox {
+        delete_status: Box::new(|_, _| 500),
+        ..Soniox::ok()
+    }
+    .start();
+    let mut stt = soniox(&server, FOUR_SWEEPS);
+    assert_eq!(stt.transcribe(&[0.0], "pl").expect("transkrypcja"), "Witaj");
+    wait_for_count(&server, "DELETE /v1/transcriptions/", 4);
+    wait_for_count(&server, "DELETE /v1/files/", 4);
+    // Odpowiedź ostatniego przebiegu przychodzi po zapisaniu żądania. Chwila na jej
+    // obsługę przed `Drop`: zamknięty adapter ponawia znany adres, który jeszcze
+    // figuruje po nieudanym przebiegu, i liczba żądań rosłaby poza przebiegi.
+    server.settled_connections();
+    let requests = finish(stt, &server, 12);
+    assert_eq!(
+        count_prefix(&requests, "DELETE /v1/transcriptions/"),
+        4,
+        "{requests:?}"
+    );
+    assert_eq!(
+        count_prefix(&requests, "DELETE /v1/files/"),
+        4,
+        "{requests:?}"
+    );
+    assert_eq!(count_prefix(&requests, "GET /v1/files"), 0, "{requests:?}");
+    assert_eq!(
+        count_prefix(&requests, "GET /v1/transcriptions?"),
+        0,
+        "{requests:?}"
+    );
+}
+
+/// Punkt 2: nieudane usunięcie transkrypcji jednej wypowiedzi nie wstrzymuje listowania
+/// osieroconego pliku innej wypowiedzi; drugie usunięcie transkrypcji idzie po pauzie.
+#[test]
+fn a_failing_delete_does_not_hold_back_a_listing() {
+    let server = Soniox {
+        failing_uploads: 2,
+        delete_status: Box::new(|path, _| {
+            if path.starts_with("/v1/transcriptions/") {
+                500
+            } else {
+                200
+            }
+        }),
+        ..Soniox::ok()
+    }
+    .start();
+    let mut stt = soniox(&server, SLOW_SWEEPS);
+    stt.transcribe(&[0.0], "pl").unwrap_err();
+    assert_eq!(stt.transcribe(&[0.0], "pl").expect("transkrypcja"), "Witaj");
+    wait_for_count(&server, "DELETE /v1/transcriptions/", 2);
+    drop(stt);
+    let requests = server.requests();
+    let listing = requests
+        .iter()
+        .position(|(headers, _)| headers.starts_with("GET /v1/files?"))
+        .expect("listowanie osieroconego pliku");
+    let second_attempt = requests
+        .iter()
+        .enumerate()
+        .filter(|(_, (headers, _))| headers.starts_with("DELETE /v1/transcriptions/"))
+        .nth(1)
+        .map(|(index, _)| index)
+        .expect("drugi przebieg usunięcia transkrypcji");
+    assert!(listing < second_attempt, "{requests:?}");
+    assert_eq!(
+        count_prefix(&requests, "DELETE /v1/files/"),
+        2,
+        "{requests:?}"
+    );
+}
+
+/// Punkt 1 i 3: `Drop` wraca w 2 s, nawet gdy listowanie wisi, a zwykłe usunięcia
+/// wypowiedzi zakończone przed `Drop` idą przed listowaniem i są wysłane.
+#[test]
+fn drop_returns_within_two_seconds_while_a_listing_hangs() {
+    let server = Soniox {
+        failing_uploads: 2,
+        hang_file_listing: true,
+        ..Soniox::ok()
+    }
+    .start();
+    let mut stt = soniox_with_timeout(&server, FOUR_SWEEPS, HANG_CLIENT_TIMEOUT);
+    stt.transcribe(&[0.0], "pl").unwrap_err();
+    wait_for_request(&server, "GET /v1/files?limit=1000 ");
+    assert_eq!(stt.transcribe(&[0.0], "pl").expect("transkrypcja"), "Witaj");
+    let started = Instant::now();
+    drop(stt);
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < Duration::from_millis(2500),
+        "Drop trwał {elapsed:?}"
+    );
+    let requests = server.requests();
+    assert_eq!(
+        count_prefix(&requests, "DELETE /v1/transcriptions/"),
+        1,
+        "{requests:?}"
+    );
+    assert_eq!(
+        count_prefix(&requests, "DELETE /v1/files/"),
+        1,
+        "{requests:?}"
+    );
+}
+
+/// Punkt 2: wiszące `DELETE` transkrypcji nie blokuje `DELETE` pliku tej samej wypowiedzi.
+/// Żądanie kończy się po 0,5 s, plik idzie od razu, a `Drop` wraca przed 2,5 s.
+#[test]
+fn drop_returns_within_two_seconds_while_deletes_hang() {
+    let server = Soniox {
+        delete_status: Box::new(|path, _| {
+            if path.starts_with("/v1/transcriptions/") {
+                0
+            } else {
+                200
+            }
+        }),
+        ..Soniox::ok()
+    }
+    .start();
+    let mut stt = SonioxStt::new(config(&server));
+    assert_eq!(stt.transcribe(&[0.0], "pl").expect("transkrypcja"), "Witaj");
+    let started = Instant::now();
+    drop(stt);
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < Duration::from_millis(2500),
+        "Drop trwał {elapsed:?}"
+    );
+    let requests = server.requests();
+    assert_eq!(
+        count_prefix(&requests, "DELETE /v1/files/"),
+        1,
+        "{requests:?}"
+    );
+    assert!(
+        count_prefix(&requests, "DELETE /v1/transcriptions/") >= 1,
+        "{requests:?}"
+    );
+}
+
+/// Punkt 4: zwykłe usunięcie, które się nie udało, nie uruchamia listowania, bo upload
+/// i utworzenie transkrypcji nie zwróciły błędu, który mógłby zostawić zasób bez id.
+#[test]
+fn a_failed_known_delete_starts_no_listing() {
+    let server = Soniox {
+        delete_status: Box::new(|_, _| 500),
+        ..Soniox::ok()
+    }
+    .start();
+    let mut stt = soniox(&server, ONE_SWEEP);
+    assert_eq!(stt.transcribe(&[0.0], "pl").expect("transkrypcja"), "Witaj");
+    server.settled_connections();
+    drop(stt);
+    let requests = server.requests();
+    assert_eq!(count_prefix(&requests, "DELETE "), 2, "{requests:?}");
+    assert_eq!(count_prefix(&requests, "GET /v1/files"), 0, "{requests:?}");
+    assert_eq!(
+        count_prefix(&requests, "GET /v1/transcriptions?"),
+        0,
+        "{requests:?}"
+    );
+}
+
+/// Punkt 4: 204 i 404 znaczą, że zasób zniknął; wypowiedź znika i nie wraca w kolejnych przebiegach.
+#[test]
+fn a_known_only_entry_disappears_when_its_ids_are_gone() {
+    let server = Soniox {
+        delete_status: Box::new(|path, _| {
+            if path.starts_with("/v1/files/") {
+                404
+            } else {
+                204
+            }
+        }),
+        ..Soniox::ok()
+    }
+    .start();
+    let mut stt = soniox(&server, FOUR_SWEEPS);
+    assert_eq!(stt.transcribe(&[0.0], "pl").expect("transkrypcja"), "Witaj");
+    let connections = server.settled_connections();
+    drop(stt);
+    assert_eq!(connections, 6, "{:?}", server.requests());
+    assert_eq!(server.connections(), 6);
+}
+
+/// Punkt 4: plik, który upload zostawił bez id (503), a ponowienie zapisało z tym samym id,
+/// to jeden adres. Nieudane usunięcie nie jest w tym samym przebiegu ponawiane z listowania.
+#[test]
+fn a_listed_url_that_is_already_known_is_not_tried_twice_in_a_pass() {
+    let server = Soniox {
+        failing_uploads: 1,
+        delete_status: Box::new(|path, _| {
+            if path.starts_with("/v1/files/") {
+                500
+            } else {
+                200
+            }
+        }),
+        ..Soniox::ok()
+    }
+    .start();
+    let mut stt = soniox(&server, ONE_SWEEP);
+    assert_eq!(stt.transcribe(&[0.0], "pl").expect("transkrypcja"), "Witaj");
+    server.settled_connections();
+    drop(stt);
+    let requests = server.requests();
+    assert_eq!(
+        count_prefix(&requests, "DELETE /v1/files/"),
+        1,
+        "{requests:?}"
+    );
+    assert_eq!(count_prefix(&requests, "GET /v1/files?"), 1, "{requests:?}");
+}
+
+/// Punkt 5: wpis czekający 120 s nie blokuje znanych usunięć nowej wypowiedzi.
+/// Przy otwartym adapterze wpis czeka na swój termin; po `Drop` jego znany adres jest
+/// ponawiany, ale `Drop` nie trwa dłużej niż 2 s. Trzy przebiegi bez opóźnienia.
+#[test]
+fn a_new_known_delete_is_served_while_an_entry_waits_120_seconds() {
+    let server = Soniox {
+        delete_status: Box::new(|path, _| {
+            if path.starts_with("/v1/files/") {
+                500
+            } else {
+                200
+            }
+        }),
+        ..Soniox::ok()
+    }
+    .start();
+    let delays = [
+        Duration::ZERO,
+        Duration::ZERO,
+        Duration::ZERO,
+        Duration::from_secs(120),
+    ];
+    let mut stt = soniox(&server, &delays);
+    assert_eq!(stt.transcribe(&[0.0], "pl").expect("transkrypcja"), "Witaj");
+    // Pierwsza wypowiedź wyczerpuje trzy przebiegi i czeka na czwarty (120 s).
+    wait_for_count(&server, "DELETE /v1/files/", 3);
+    assert_eq!(stt.transcribe(&[0.0], "pl").expect("transkrypcja"), "Witaj");
+    // Nowa wypowiedź dostaje swoje trzy przebiegi, mimo że pierwsza czeka.
+    wait_for_count(&server, "DELETE /v1/files/", 6);
+    // Adapter otwarty: wpis czekający 120 s nie dokłada żądań.
+    server.settled_connections();
+    assert_eq!(
+        count_prefix(&server.requests(), "DELETE /v1/files/"),
+        6,
+        "{:?}",
+        server.requests()
+    );
+    let started = Instant::now();
+    drop(stt);
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < Duration::from_millis(2500),
+        "Drop trwał {elapsed:?}"
+    );
+    // Po `Drop` znany adres każdego z dwóch wpisów jest ponawiany co 300 ms, najwyżej do
+    // terminu 2 s: co najmniej jedna ponowna próba, a na wpis nie więcej niż osiem prób.
+    let retried = count_prefix(&server.requests(), "DELETE /v1/files/");
+    assert!(
+        retried > 6 && retried <= 6 + 2 * 8,
+        "ponowienia po Drop: {retried}: {:?}",
+        server.requests()
+    );
+}
+
+/// Punkt 1: nieudane usunięcie nie jest porzucane przy zamknięciu adaptera.
+/// Produkcyjne opóźnienia przebiegów (5 s, 30 s, 120 s) nie mogą wyprzedzić
+/// terminu `Drop`: znane adresy są ponawiane, więc drugi `DELETE` pliku kończy
+/// sprawę, a `Drop` wraca przed 2,5 s.
+#[test]
+fn a_failed_known_delete_is_retried_after_drop() {
+    let server = Soniox {
+        delete_status: Box::new(|path, attempt| {
+            if attempt == 1 {
+                if path.starts_with("/v1/files/") {
+                    503
+                } else {
+                    409
+                }
+            } else {
+                200
+            }
+        }),
+        ..Soniox::ok()
+    }
+    .start();
+    let mut stt = SonioxStt::new(config(&server));
+    assert_eq!(stt.transcribe(&[0.0], "pl").expect("transkrypcja"), "Witaj");
+    let started = Instant::now();
+    drop(stt);
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < Duration::from_millis(2500),
+        "Drop trwał {elapsed:?}"
+    );
+    let requests = server.requests();
+    assert_eq!(
+        count_prefix(&requests, "DELETE /v1/transcriptions/"),
+        2,
+        "odrzucona transkrypcja ma być ponowiona po Drop: {requests:?}"
+    );
+    assert_eq!(
+        count_prefix(&requests, "DELETE /v1/files/"),
+        2,
+        "plik ma być usunięty przy ponowieniu po Drop: {requests:?}"
     );
 }

@@ -100,9 +100,10 @@ Bez `--env-file` zmienne z `.env` są puste i **build przerywa się błędem** (
 builda PB_SHA256”) — to jest zamierzone zachowanie, nie błąd konfiguracji.
 
 Wymagana zmienna: `PB_ENCRYPTION_KEY` — 32 znaki, szyfruje ustawienia PocketBase
-(m.in. dane SMTP) w katalogu danych. Wygeneruj: `openssl rand -base64 32`.
+(m.in. dane SMTP) w katalogu danych. Wygeneruj: `openssl rand -hex 16` (32 znaki;
+wartość base64 ma 44 znaki i entrypoint odrzuci start).
 Bez niej PocketBase wystartuje, ale ustawienia zostają **niezaszyfrowane** — na produkcji
-zmienna jest obowiązkowa.
+zmienna jest obowiązkowa. Rotacja: `docs/architecture/sekrety.md` § 4.2.
 
 `PB_ADMIN_EMAIL` i `PB_ADMIN_PASSWORD` służą wyłącznie do zakładania konta
 superadministratora przy pierwszym starcie — po utworzeniu konta usuń je ze środowiska.

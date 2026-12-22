@@ -29,6 +29,7 @@ export const makePilgrimage = createFactory<Pilgrimage>((seq) => {
     status: 'published',
     enrollmentOpen: true,
     collectPesel: false,
+    chatDisabled: false,
     retentionMonths: 12,
     contactEmail: `organizator${seq}@example.com`,
   }

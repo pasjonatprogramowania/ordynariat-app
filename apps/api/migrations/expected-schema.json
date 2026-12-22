@@ -821,6 +821,7 @@
       "type": "base",
       "fields": {
         "capacity": "number",
+        "chat_disabled": "bool",
         "collect_pesel": "bool",
         "contact_email": "email",
         "contact_name": "text",

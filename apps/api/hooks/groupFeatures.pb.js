@@ -30,17 +30,47 @@ const groupFeatureRecordGuard = (e) => {
       auth = null
     }
   }
-  if (lib.isFeatureBlocked($app, auth, feature)) throw new ForbiddenError(lib.DENIED_MESSAGE)
+  if (lib.isFeatureBlocked($app, auth, feature))
+    throw new ForbiddenError(lib.denialMessageFor($app, auth, feature))
   return e.next()
 }
 
-const groupFeatureCollections = require(`${__hooks}/lib/groupFeatures.js`).FEATURE_COLLECTIONS
+const groupFeatureLib = require(`${__hooks}/lib/groupFeatures.js`)
+const groupFeatureCollections = groupFeatureLib.FEATURE_COLLECTIONS
 onRecordsListRequest(groupFeatureRecordGuard, ...groupFeatureCollections)
 onRecordViewRequest(groupFeatureRecordGuard, ...groupFeatureCollections)
 onRecordCreateRequest(groupFeatureRecordGuard, ...groupFeatureCollections)
 onRecordUpdateRequest(groupFeatureRecordGuard, ...groupFeatureCollections)
 onRecordDeleteRequest(groupFeatureRecordGuard, ...groupFeatureCollections)
 onFileDownloadRequest(groupFeatureRecordGuard, ...groupFeatureCollections)
+
+// ADR-0117: wyłączony czat pielgrzymki blokuje tworzenie treści czatu każdej roli,
+// także superadminowi. Odczyt, aktualizacje preferencji i usuwanie zostają dozwolone.
+const chatPilgrimageCreateGuard = (e) => {
+  const lib = require(`${__hooks}/lib/groupFeatures.js`)
+  if (lib.isChatCreateBlocked($app, e.collection && e.collection.name, e.record)) {
+    throw new ForbiddenError(lib.CHAT_OFF_MESSAGE)
+  }
+  return e.next()
+}
+onRecordCreateRequest(chatPilgrimageCreateGuard, ...groupFeatureLib.CHAT_CREATE_COLLECTIONS)
+
+// ADR-0117: wyłączenie czatu pielgrzymki czyści niewysłane powiadomienia push jej pokoi.
+// Najpierw reszta łańcucha; błąd czyszczenia nie może przerwać zapisu pielgrzymki.
+onRecordAfterUpdateSuccess((e) => {
+  e.next()
+  try {
+    const lib = require(`${__hooks}/lib/groupFeatures.js`)
+    const record = e.record
+    const original = typeof record.original === 'function' ? record.original() : null
+    const wasDisabled = original ? !!original.getBool('chat_disabled') : false
+    if (!wasDisabled && record.getBool('chat_disabled')) {
+      lib.deleteUnsentChatPushForPilgrimage($app, String(record.id || ''))
+    }
+  } catch (_err) {
+    /* czyszczenie kolejki nie może blokować zapisu pielgrzymki */
+  }
+}, 'pilgrimages')
 
 // Realtime: odmowa subskrypcji tematu kolekcji wyłączonej funkcji. Subskrypcja założona
 // przed wyłączeniem funkcji trwa do ponownego połączenia (ADR-0095, konsekwencje).
@@ -50,7 +80,7 @@ onRealtimeSubscribeRequest((e) => {
   for (let i = 0; i < topics.length; i++) {
     const feature = lib.featureForTopic(topics[i])
     if (feature && lib.isFeatureBlocked($app, e.auth, feature)) {
-      throw new ForbiddenError(lib.DENIED_MESSAGE)
+      throw new ForbiddenError(lib.denialMessageFor($app, e.auth, feature))
     }
   }
   return e.next()

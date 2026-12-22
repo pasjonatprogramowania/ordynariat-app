@@ -4,7 +4,7 @@ console.log('HOOKLOAD chatAttendance.pb.js')
 routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
   const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
   if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
-    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
+    throw new ForbiddenError(groupFeatures.denialMessageFor($app, e.auth, 'chat'))
   var helpers = require(__hooks + '/lib/chatHelpers.js')
   var att = require(__hooks + '/lib/chatAttendance.js')
   var info = null
@@ -47,6 +47,8 @@ routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
   } catch (_e) {
     return e.json(404, { code: 'room_not_found', message: 'Nie znaleziono pokoju czatu.' })
   }
+  if (groupFeatures.isPilgrimageChatDisabled($app, String(room.getString('pilgrimage') || '')))
+    throw new ForbiddenError(groupFeatures.CHAT_OFF_MESSAGE)
   try {
     if (!att.staffAllowed(auth, room)) {
       return e.json(403, { code: 'forbidden', message: 'Brak uprawnień do sprawdzania obecności.' })
@@ -170,19 +172,23 @@ routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
     }
     // Powiadomienie push do wyznaczonych uczestników o starcie sprawdzania obecności.
     try {
-      var outboxCol = $app.findCollectionByNameOrId('chat_push_outbox')
-      for (var n = 0; n < filteredIds.length; n++) {
-        var uid = String(filteredIds[n] || '')
-        if (!uid || uid === authId) continue
-        var outRow = new Record(outboxCol, {
-          user: uid,
-          room: roomId,
-          title: 'Sprawdzenie obecności: ' + title,
-          body: 'Zaznacz obecność w pokoju ' + String(room.getString('name') || 'Czat'),
-          url: '/chat/' + roomId,
-          attempts: 0,
-        })
-        $app.save(outRow)
+      if (!groupFeatures.isPilgrimageChatDisabled($app, pgId)) {
+        var offUsers = groupFeatures.chatOffRecipientIds($app, pgId, filteredIds)
+        var outboxCol = $app.findCollectionByNameOrId('chat_push_outbox')
+        for (var n = 0; n < filteredIds.length; n++) {
+          var uid = String(filteredIds[n] || '')
+          if (!uid || uid === authId) continue
+          if (offUsers[uid]) continue
+          var outRow = new Record(outboxCol, {
+            user: uid,
+            room: roomId,
+            title: 'Sprawdzenie obecności: ' + title,
+            body: 'Zaznacz obecność w pokoju ' + String(room.getString('name') || 'Czat'),
+            url: '/chat/' + roomId,
+            attempts: 0,
+          })
+          $app.save(outRow)
+        }
       }
     } catch (_e3) {
       /* outbox opcjonalny */
@@ -199,7 +205,7 @@ routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
 routerAdd('GET', '/api/ordynariat/chat/attendance', (e) => {
   const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
   if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
-    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
+    throw new ForbiddenError(groupFeatures.denialMessageFor($app, e.auth, 'chat'))
   var helpers = require(__hooks + '/lib/chatHelpers.js')
   var att = require(__hooks + '/lib/chatAttendance.js')
   var info = null
@@ -267,7 +273,7 @@ routerAdd('GET', '/api/ordynariat/chat/attendance', (e) => {
 routerAdd('POST', '/api/ordynariat/chat/attendance/{id}/confirm', (e) => {
   const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
   if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
-    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
+    throw new ForbiddenError(groupFeatures.denialMessageFor($app, e.auth, 'chat'))
   var att = require(__hooks + '/lib/chatAttendance.js')
   var qr = require(__hooks + '/lib/attendanceQr.js')
   var info = null
@@ -290,6 +296,17 @@ routerAdd('POST', '/api/ordynariat/chat/attendance/{id}/confirm', (e) => {
   } catch (_e) {
     return e.json(404, { code: 'check_not_found' })
   }
+  var checkPg = String(check.getString('pilgrimage') || '')
+  if (!checkPg) {
+    try {
+      checkPg = String(
+        $app.findRecordById('chat_rooms', String(check.getString('room') || '')).getString('pilgrimage') ||
+          '',
+      )
+    } catch (_e3) {}
+  }
+  if (groupFeatures.isPilgrimageChatDisabled($app, checkPg))
+    throw new ForbiddenError(groupFeatures.CHAT_OFF_MESSAGE)
   if (String(check.get('status') || 'open') !== 'open') return e.json(409, { code: 'check_closed' })
   if (Date.parse(String(check.get('deadline') || '')) < Date.now())
     return e.json(409, { code: 'deadline_passed' })
