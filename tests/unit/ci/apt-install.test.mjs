@@ -8,9 +8,13 @@ import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import YAML from 'yaml'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const SCRIPT = join(ROOT, 'scripts', 'ci', 'apt-install.sh')
+const CI_PATH = join(ROOT, '.github', 'workflows', 'ci.yml')
+// Zapas po limicie, zanim timeout wyśle SIGKILL (-k 5).
+const KILL_GRACE_SECONDS = 5
 
 const FAKE_SUDO = `#!/usr/bin/env bash
 echo "sudo: $*" >> "$FAKE_LOG"
@@ -39,6 +43,10 @@ exec "$@"
 
 const FAKE_APT_GET = `#!/usr/bin/env bash
 echo "apt-get: $*" >> "$FAKE_LOG"
+# Update może zjeść większość limitu - tak sprawdzamy, ile zostaje instalacji.
+if [[ "$*" == *" update" ]]; then
+  sleep "\${FAKE_UPDATE_SLEEP:-0}"
+fi
 count_file="$FAKE_STATE/apt.count"
 count=$(cat "$count_file" 2>/dev/null || echo 0)
 count=$((count + 1))
@@ -168,12 +176,27 @@ test('przerwana próba (timeout) naprawia dpkg przed następną próbą', (t) =>
   const result = runScript(env, ['sqlite3'])
   assert.equal(result.status, 0, result.stderr)
   const calls = readLog(log)
-  const timeouts = calls
-    .map((line, index) => (line.startsWith('timeout:') ? index : -1))
-    .filter((index) => index >= 0)
+  const firstTimeout = calls.findIndex((line) => line.startsWith('timeout:'))
   const repair = calls.findIndex((line) => line.startsWith('dpkg: --configure -a'))
-  assert.ok(timeouts.length >= 2, 'oczekiwano co najmniej dwóch wywołań timeout')
-  assert.ok(repair > timeouts[0] && repair < timeouts[1], 'dpkg ma być naprawiony między próbami')
+  const nextUpdate = calls.findIndex(
+    (line, index) => index > repair && line.startsWith('apt-get:') && line.endsWith(' update'),
+  )
+  assert.ok(firstTimeout >= 0 && repair > firstTimeout, 'dpkg ma być naprawiony po przerwanej próbie')
+  assert.ok(nextUpdate > repair, 'naprawa dpkg ma być przed następną próbą')
+  // Naprawa też ma limit - inaczej zawieszony dpkg trzyma cały job.
+  assert.match(calls.join('\n'), /timeout: -k 5 \d+ env DEBIAN_FRONTEND=noninteractive dpkg --configure -a/)
+})
+
+test('install dostaje resztę limitu próby, a nie pełny limit', (t) => {
+  const { env, log } = createFakes(t, { APT_ATTEMPT_SECONDS: '5', FAKE_UPDATE_SLEEP: '4' })
+  const result = runScript(env, ['ffmpeg'])
+  assert.equal(result.status, 0, result.stderr)
+  const limits = readLog(log)
+    .filter((line) => line.startsWith('timeout:') && line.includes('apt-get'))
+    .map((line) => Number(line.split(' ')[3]))
+  assert.equal(limits.length, 2)
+  assert.equal(limits[0], 5)
+  assert.equal(limits[1], 1, 'install ma dostać resztę limitu, nie pełne 5 s')
 })
 
 test('trzy nieudane próby: ::error:: i kod wyjścia 1', (t) => {
@@ -204,8 +227,42 @@ test('nieprawidłowa nazwa pakietu jest odrzucana bez uruchamiania apt', (t) => 
   assert.deepEqual(readLog(log), [])
 })
 
-test('ci.yml nie instaluje już pakietów bezpośrednio przez apt-get install', () => {
-  const ci = readFileSync(join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8')
-  assert.doesNotMatch(ci, /apt-get\s+install/)
-  assert.match(ci, /scripts\/ci\/apt-install\.sh/)
+test('ci.yml nie wywołuje apt-get bezpośrednio', () => {
+  const ci = readFileSync(CI_PATH, 'utf8')
+  assert.doesNotMatch(ci, /apt-get/, 'pakiety instaluje tylko scripts/ci/apt-install.sh')
+})
+
+test('ci.yml: krok apt-install.sh po checkout, z timeoutem w budżecie i poniżej limitu joba', () => {
+  const script = readFileSync(SCRIPT, 'utf8')
+  const attemptMatch = /APT_ATTEMPT_SECONDS:-(\d+)/.exec(script)
+  const repairMatch = /REPAIR_TIMEOUT_SECONDS=(\d+)/.exec(script)
+  assert.ok(attemptMatch, 'skrypt ma domyślny APT_ATTEMPT_SECONDS')
+  assert.ok(repairMatch, 'skrypt ma limit naprawy dpkg w stałej')
+  const attempt = Number(attemptMatch[1])
+  const repair = Number(repairMatch[1])
+  const ci = YAML.parse(readFileSync(CI_PATH, 'utf8'))
+  const jobs = Object.entries(ci.jobs).filter(([, job]) =>
+    (job.steps ?? []).some((step) => /scripts\/ci\/apt-install\.sh/.test(String(step.run ?? ''))),
+  )
+  const ids = jobs.map(([id]) => id)
+  assert.ok(ids.includes('test'), 'job test ma instalować pakiety przez apt-install.sh')
+  assert.ok(
+    ids.includes('integration-shards'),
+    'shardy integracyjne mają instalować pakiety przez apt-install.sh',
+  )
+  // Najgorszy przypadek: 3 próby (update + install) i 2 naprawy dpkg, każda z zapasem na SIGKILL.
+  const worstCase = 3 * (attempt + KILL_GRACE_SECONDS) + 2 * (repair + KILL_GRACE_SECONDS)
+  for (const [id, job] of jobs) {
+    const steps = job.steps ?? []
+    const aptIndex = steps.findIndex((step) => /scripts\/ci\/apt-install\.sh/.test(String(step.run ?? '')))
+    const checkoutIndex = steps.findIndex((step) => /actions\/checkout/.test(String(step.uses ?? '')))
+    assert.ok(checkoutIndex >= 0 && aptIndex > checkoutIndex, `${id}: apt-install.sh ma być po checkout`)
+    const stepLimit = steps[aptIndex]['timeout-minutes']
+    assert.equal(typeof stepLimit, 'number', `${id}: krok apt-install.sh musi mieć timeout-minutes`)
+    assert.ok(
+      worstCase <= stepLimit * 60,
+      `${id}: najgorszy czas ${worstCase}s przekracza timeout kroku ${stepLimit} min`,
+    )
+    assert.ok(stepLimit < job['timeout-minutes'], `${id}: timeout kroku musi być niższy niż timeout joba`)
+  }
 })

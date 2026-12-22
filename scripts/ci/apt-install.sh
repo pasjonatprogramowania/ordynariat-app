@@ -9,6 +9,8 @@ set -euo pipefail
 
 readonly MAX_ATTEMPTS=3
 readonly ATTEMPT_SECONDS="${APT_ATTEMPT_SECONDS:-100}"
+# Limit naprawy dpkg - jedyne polecenie poza run_apt, które mogłoby się zawiesić.
+readonly REPAIR_TIMEOUT_SECONDS=15
 
 if [[ $# -eq 0 ]]; then
   echo "Użycie: $0 PAKIET..." >&2
@@ -77,7 +79,8 @@ for (( attempt = 1; attempt <= MAX_ATTEMPTS; attempt++ )); do
   if (( attempt < MAX_ATTEMPTS )); then
     echo "Próba ${attempt}/${MAX_ATTEMPTS} nie powiodła się - naprawiam dpkg i próbuję ponownie..." >&2
     # Przerwany w połowie dpkg zostaje w stanie częściowej konfiguracji.
-    "${SUDO[@]}" dpkg --configure -a || true
+    # timeout nie obejmuje dpkg, które apt uruchamia we własnej sesji; kolejna próba czeka wtedy na blokadę przez DPkg::Lock::Timeout.
+    "${SUDO[@]}" timeout -k 5 "$REPAIR_TIMEOUT_SECONDS" env DEBIAN_FRONTEND=noninteractive dpkg --configure -a || true
   fi
 done
 
