@@ -875,6 +875,16 @@ curl -sS "$BASE/api/collections/chat_key_backups/records?perPage=1" \
   -H "Authorization: $TOKEN"
 ```
 
+### chat_device_pairings
+
+```bash
+# api-example: chat-device-pairings-list
+# expected: 200
+# Parowanie nowego urządzenia kodem weryfikacyjnym (ADR-0060); wiersze tworzy i domyka backend, właściciel widzi własne.
+curl -sS "$BASE/api/collections/chat_device_pairings/records?perPage=1" \
+  -H "Authorization: $TOKEN"
+```
+
 ### chat_room_keys
 
 ```bash
