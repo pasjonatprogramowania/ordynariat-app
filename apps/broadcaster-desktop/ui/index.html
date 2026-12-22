@@ -248,11 +248,49 @@
               <option value="pl" selected>polski</option>
             </select>
           </label>
-          <label class="field" for="online-voice">
-            <span id="online-voice-label">Głos (opcjonalnie)</span>
-            <input id="online-voice" name="voice" type="text" autocomplete="off" maxlength="80" />
-          </label>
-          <p id="online-voice-hint" class="hint field-hint">Puste pole = domyślny głos usługi.</p>
+          <div class="voice-field" data-voice="gemini">
+            <label class="field" for="online-voice-gemini">
+              <span>Głos Gemini</span>
+              <select
+                id="online-voice-gemini"
+                name="online_voice_gemini"
+                aria-describedby="online-voice-gemini-hint"
+              >
+                <option value="">Domyślny</option>
+              </select>
+            </label>
+            <p id="online-voice-gemini-hint" class="hint field-hint">
+              „Domyślny” oznacza głos wybrany przez aplikację.
+            </p>
+          </div>
+          <div class="voice-field" data-voice="google_cloud" hidden>
+            <label class="field" for="online-voice-google-cloud">
+              <span>Głos Google Cloud</span>
+              <input
+                id="online-voice-google-cloud"
+                name="online_voice_google_cloud"
+                type="text"
+                autocomplete="off"
+                aria-describedby="online-voice-google-cloud-hint"
+              />
+            </label>
+            <p id="online-voice-google-cloud-hint" class="hint field-hint">
+              Puste pole = domyślny głos polski.
+            </p>
+          </div>
+          <div class="voice-field" data-voice="inworld" hidden>
+            <label class="field" for="online-voice-inworld">
+              <span>Głos Inworld</span>
+              <input
+                id="online-voice-inworld"
+                name="online_voice_inworld"
+                type="text"
+                autocomplete="off"
+                aria-describedby="online-voice-inworld-hint"
+              />
+            </label>
+            <p id="online-voice-inworld-hint" class="hint field-hint">Inworld wymaga nazwy głosu.</p>
+          </div>
         </fieldset>
 
         <fieldset id="local-models-section" hidden>

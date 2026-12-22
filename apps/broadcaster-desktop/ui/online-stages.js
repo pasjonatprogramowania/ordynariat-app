@@ -4,6 +4,40 @@
 /** Kolejność języków jak w oknie (te same kody co `SUPPORTED_LANGUAGES`). */
 export const LANGUAGES = ['fr', 'it', 'es', 'pt', 'de', 'en', 'pl']
 
+/** Gotowe głosy Gemini (te same nazwy co `GEMINI_VOICES` w Rust). */
+export const GEMINI_VOICES = [
+  'Zephyr',
+  'Puck',
+  'Charon',
+  'Kore',
+  'Fenrir',
+  'Leda',
+  'Orus',
+  'Aoede',
+  'Callirrhoe',
+  'Autonoe',
+  'Enceladus',
+  'Iapetus',
+  'Umbriel',
+  'Algieba',
+  'Despina',
+  'Erinome',
+  'Algenib',
+  'Rasalgethi',
+  'Laomedeia',
+  'Achernar',
+  'Alnilam',
+  'Schedar',
+  'Gacrux',
+  'Pulcherrima',
+  'Achird',
+  'Zubenelgenubi',
+  'Vindemiatrix',
+  'Sadachbia',
+  'Sadaltager',
+  'Sulafat',
+]
+
 /** Providerzy rozpoznawania mowy. */
 export const STT_PROVIDERS = ['gemini', 'google_cloud', 'soniox']
 
@@ -35,6 +69,15 @@ function pick(allowed, value, fallback) {
   return allowed.includes(value) ? value : fallback
 }
 
+/** Głosy każdego providera jako tekst (stary settings.json dostaje puste). */
+function normalizeVoices(voices = {}) {
+  return {
+    gemini: String(voices?.gemini ?? ''),
+    google_cloud: String(voices?.google_cloud ?? ''),
+    inworld: String(voices?.inworld ?? ''),
+  }
+}
+
 /** Ustawienia z formularza z domyślnymi wartościami (także dla starego settings.json). */
 function normalize(values = {}) {
   return {
@@ -44,7 +87,7 @@ function normalize(values = {}) {
     tts: pick(TTS_PROVIDERS, values.tts, 'gemini'),
     source_lang: pick(LANGUAGES, values.source_lang, 'fr'),
     target_lang: pick(LANGUAGES, values.target_lang, 'pl'),
-    voice: String(values.voice ?? ''),
+    voices: normalizeVoices(values.voices),
     workers_ai_account_id: String(values.workers_ai_account_id ?? ''),
   }
 }
@@ -74,12 +117,27 @@ export function visibleKeyFields(values) {
   return [...new Set([STT_KEYS[stages.stt], MT_KEYS[stages.mt], TTS_KEYS[stages.tts]])]
 }
 
-/** Etykieta i podpowiedź pola głosu dla efektywnej syntezy mowy. */
-export function voiceField(values) {
-  if (effectiveStages(values).tts === 'inworld') {
-    return { label: 'Głos', hint: 'Inworld wymaga nazwy głosu.' }
+/** Pola głosu widoczne w oknie: tylko provider efektywnej syntezy mowy. */
+export function visibleVoiceFields(values) {
+  const { tts } = effectiveStages(values)
+  return TTS_PROVIDERS.filter((provider) => provider === tts)
+}
+
+/** Podpowiedź pola głosu providera; Google Cloud zależy od języka docelowego. */
+export function voiceHint(values, provider) {
+  const settings = normalize(values)
+  if (provider === 'inworld') return 'Inworld wymaga nazwy głosu.'
+  if (provider === 'google_cloud') {
+    return settings.target_lang === 'pl'
+      ? 'Puste pole = domyślny głos polski.'
+      : 'Dla tego języka nazwa głosu jest wymagana.'
   }
-  return { label: 'Głos (opcjonalnie)', hint: 'Puste pole = domyślny głos usługi.' }
+  return '„Domyślny” oznacza głos wybrany przez aplikację.'
+}
+
+/** Czy widoczne wiersze kluczy trzeba przestawić (kolejność różni się od wybranej). */
+export function needsReorder(current, desired) {
+  return desired.some((key, index) => current[index] !== key)
 }
 
 /** Ustawienia online z formularza: dokładnie pola `OnlineStages`. */

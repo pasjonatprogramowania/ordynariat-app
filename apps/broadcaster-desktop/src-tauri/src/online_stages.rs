@@ -31,6 +31,40 @@ const INWORLD_KEY: &str = "inworld_api_key";
 /// Języki obsługiwane przez transmisję (te same we wszystkich silnikach).
 pub const SUPPORTED_LANGUAGES: &[&str] = &["fr", "it", "es", "pt", "de", "en", "pl"];
 
+/// Gotowe głosy Gemini TTS; pusty wybór = domyślny głos modelu.
+pub const GEMINI_VOICES: &[&str] = &[
+    "Zephyr",
+    "Puck",
+    "Charon",
+    "Kore",
+    "Fenrir",
+    "Leda",
+    "Orus",
+    "Aoede",
+    "Callirrhoe",
+    "Autonoe",
+    "Enceladus",
+    "Iapetus",
+    "Umbriel",
+    "Algieba",
+    "Despina",
+    "Erinome",
+    "Algenib",
+    "Rasalgethi",
+    "Laomedeia",
+    "Achernar",
+    "Alnilam",
+    "Schedar",
+    "Gacrux",
+    "Pulcherrima",
+    "Achird",
+    "Zubenelgenubi",
+    "Vindemiatrix",
+    "Sadachbia",
+    "Sadaltager",
+    "Sulafat",
+];
+
 /// Adresy produkcyjne usług (używane, gdy [`Endpoints`] nie podaje innego).
 const DEFAULT_GEMINI_URL: &str = "https://generativelanguage.googleapis.com";
 const DEFAULT_GOOGLE_CLOUD_SPEECH_URL: &str = "https://europe-west4-speech.googleapis.com";
@@ -102,12 +136,46 @@ pub struct OnlineStages {
     /// Język docelowy transmisji.
     #[serde(default = "default_target_lang")]
     pub target_lang: String,
-    /// Głos TTS; pusty = domyślny głos providera.
+    /// Głosy TTS per provider; pusty = domyślny głos providera.
     #[serde(default)]
-    pub voice: String,
+    pub voices: OnlineVoices,
     /// Identyfikator konta Cloudflare dla Workers AI.
     #[serde(default)]
     pub workers_ai_account_id: String,
+}
+
+/// Głosy syntezy mowy: każdy provider dostaje tylko swój.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OnlineVoices {
+    /// Głos Gemini (jedna z [`GEMINI_VOICES`]).
+    #[serde(default)]
+    pub gemini: String,
+    /// Głos Google Cloud (np. `pl-PL-Wavenet-A`).
+    #[serde(default)]
+    pub google_cloud: String,
+    /// Głos Inworld.
+    #[serde(default)]
+    pub inworld: String,
+}
+
+impl OnlineVoices {
+    /// Głos wskazanego providera syntezy.
+    fn for_tts(&self, provider: TtsProvider) -> &str {
+        match provider {
+            TtsProvider::Gemini => &self.gemini,
+            TtsProvider::GoogleCloud => &self.google_cloud,
+            TtsProvider::Inworld => &self.inworld,
+        }
+    }
+
+    /// Miejsce na głos wskazanego providera syntezy.
+    fn for_tts_mut(&mut self, provider: TtsProvider) -> &mut String {
+        match provider {
+            TtsProvider::Gemini => &mut self.gemini,
+            TtsProvider::GoogleCloud => &mut self.google_cloud,
+            TtsProvider::Inworld => &mut self.inworld,
+        }
+    }
 }
 
 /// Domyślny język źródłowy.
@@ -129,7 +197,7 @@ impl Default for OnlineStages {
             tts: TtsProvider::Gemini,
             source_lang: default_source_lang(),
             target_lang: default_target_lang(),
-            voice: String::new(),
+            voices: OnlineVoices::default(),
             workers_ai_account_id: String::new(),
         }
     }
@@ -248,21 +316,105 @@ impl OnlineStages {
         problems
     }
 
-    /// Walidacja przed zapisem: tylko to, co groźne; niedokończony formularz zapisze się.
-    pub fn validate_for_save(&self) -> Result<(), String> {
-        let mut problems = self.language_problems();
-        let account = self.workers_ai_account_id.trim();
-        if !account.is_empty() && !is_account_id(account) {
-            problems.push(account_problem());
+    /// Przygotowuje ustawienia do zapisu: użyte pola waliduje, nieużywane czyści.
+    ///
+    /// Pole nieużywane przez efektywny wybór i tryb (np. głos Google Cloud przy
+    /// syntezie Gemini) nie blokuje zapisu: wartość, która nie przechodzi walidacji,
+    /// jest usuwana (może to być wklejony klucz API), a reszta się zapisuje.
+    /// Języki poza trybem online: obsługiwany kod zostaje, inny wraca do domyślnego.
+    pub fn prepare_for_save(&self, online: bool) -> Result<OnlineStages, String> {
+        let mut settings = self.clone();
+        let mut problems = Vec::new();
+        if online {
+            problems.extend(settings.language_problems());
+            settings.source_lang = settings.source_lang.trim().to_string();
+            settings.target_lang = settings.target_lang.trim().to_string();
+        } else {
+            settings.source_lang = keep_or_default(&settings.source_lang, default_source_lang());
+            settings.target_lang = keep_or_default(&settings.target_lang, default_target_lang());
         }
-        if let Some(problem) = voice_format_problem(&self.voice) {
-            problems.push(problem);
+
+        let account = settings.workers_ai_account_id.trim().to_string();
+        if online && settings.effective_mt() == MtProvider::WorkersAi {
+            if !account.is_empty() && !is_account_id(&account) {
+                problems.push(account_problem());
+            }
+            settings.workers_ai_account_id = account;
+        } else if is_account_id(&account) {
+            settings.workers_ai_account_id = account;
+        } else {
+            settings.workers_ai_account_id.clear();
         }
+
+        let tts = settings.effective_tts();
+        for provider in [
+            TtsProvider::Gemini,
+            TtsProvider::GoogleCloud,
+            TtsProvider::Inworld,
+        ] {
+            let voice = settings.voices.for_tts(provider).trim().to_string();
+            let problem = voice_problem(provider, &voice);
+            if online && provider == tts {
+                if let Some(problem) = problem {
+                    problems.push(problem);
+                }
+                *settings.voices.for_tts_mut(provider) = voice;
+            } else if problem.is_some() {
+                settings.voices.for_tts_mut(provider).clear();
+            } else {
+                *settings.voices.for_tts_mut(provider) = voice;
+            }
+        }
+
         if problems.is_empty() {
-            Ok(())
+            Ok(settings)
         } else {
             Err(problems.join(" "))
         }
+    }
+
+    /// Głosy i konto równe zapisanemu sekretowi: pole w użyciu blokuje zapis, nieużywane
+    /// jest czyszczone po cichu, bo plik ustawień nie może zawierać klucza. `online` mówi,
+    /// czy tryb używa etapów online. Komunikat nie powtarza wartości.
+    pub fn without_stored_secrets(
+        &self,
+        online: bool,
+        is_secret: impl Fn(&str) -> bool,
+    ) -> Result<OnlineStages, String> {
+        let mut settings = self.clone();
+        let tts = settings.effective_tts();
+        for provider in [
+            TtsProvider::Gemini,
+            TtsProvider::GoogleCloud,
+            TtsProvider::Inworld,
+        ] {
+            let voice = settings.voices.for_tts(provider).trim();
+            if voice.is_empty() || !is_secret(voice) {
+                continue;
+            }
+            if online && provider == tts {
+                return Err(VOICE_IS_SECRET.to_string());
+            }
+            settings.voices.for_tts_mut(provider).clear();
+        }
+        let account = settings.workers_ai_account_id.trim();
+        if !account.is_empty() && is_secret(account) {
+            if online && settings.effective_mt() == MtProvider::WorkersAi {
+                return Err(ACCOUNT_IS_SECRET.to_string());
+            }
+            settings.workers_ai_account_id.clear();
+        }
+        Ok(settings)
+    }
+}
+
+/// Obsługiwany kod języka zostaje, inny wraca do domyślnego (tryby bez tłumaczenia online).
+fn keep_or_default(value: &str, default: String) -> String {
+    let value = value.trim();
+    if SUPPORTED_LANGUAGES.contains(&value) {
+        value.to_string()
+    } else {
+        default
     }
 }
 
@@ -316,8 +468,29 @@ pub fn required_secret_keys(stages: &OnlineStages) -> Vec<&'static str> {
     keys
 }
 
-/// Maksymalna długość nazwy głosu TTS.
-const VOICE_MAX_CHARS: usize = 80;
+/// Maksymalna długość nazwy głosu Inworld.
+///
+/// Własne identyfikatory klonów głosu mają postać
+/// `your_workspace_id__my_voice_clone_demo_20260218_223134z` (55 znaków).
+const INWORLD_VOICE_MAX_CHARS: usize = 128;
+
+/// Najdłuższy ciąg liter i cyfr bez separatora.
+fn longest_alnum_run(value: &str) -> usize {
+    let mut best = 0;
+    let mut run = 0;
+    for c in value.chars() {
+        if c.is_alphanumeric() {
+            run += 1;
+            best = best.max(run);
+        } else {
+            run = 0;
+        }
+    }
+    best
+}
+
+/// Prefiksy znanych kluczy API (małe litery) rozpoznawane w polu głosu.
+const KEY_PREFIXES: &[&str] = &["aiza", "sk-", "sk_", "ghp_", "gsk_", "bearer"];
 
 /// Czy identyfikator konta Cloudflare ma dokładnie 32 znaki hex (0-9, a-f).
 fn is_account_id(value: &str) -> bool {
@@ -334,23 +507,73 @@ fn account_problem() -> String {
     "Workers AI: identyfikator konta to 32 znaki 0-9 i a-f (nie klucz API).".to_string()
 }
 
-/// Problem z formatem nazwy głosu (bez powtarzania wartości).
-///
-/// Pusty głos jest dozwolony; provider może go wymagać dopiero przy starcie.
-fn voice_format_problem(voice: &str) -> Option<String> {
+/// Komunikat o głosie równym zapisanemu sekretowi (bez powtarzania wartości).
+const VOICE_IS_SECRET: &str = "Głos nie może być kluczem API zapisanym w aplikacji.";
+
+/// Komunikat o koncie Workers AI równym zapisanemu sekretowi (bez powtarzania wartości).
+const ACCOUNT_IS_SECRET: &str =
+    "Identyfikator konta nie może być kluczem API zapisanym w aplikacji.";
+
+/// Problem z głosem providera syntezy (bez powtarzania wartości).
+fn voice_problem(provider: TtsProvider, voice: &str) -> Option<String> {
+    match provider {
+        TtsProvider::Gemini => gemini_voice_problem(voice),
+        TtsProvider::GoogleCloud => google_cloud_voice_problem(voice),
+        TtsProvider::Inworld => inworld_voice_problem(voice),
+    }
+}
+
+/// Gemini przyjmuje tylko gotowe nazwy głosów z [`GEMINI_VOICES`]; pusty = domyślny.
+fn gemini_voice_problem(voice: &str) -> Option<String> {
+    let voice = voice.trim();
+    if voice.is_empty() || GEMINI_VOICES.contains(&voice) {
+        return None;
+    }
+    Some("Gemini: wybierz głos z listy gotowych głosów.".to_string())
+}
+
+/// Czy nazwa głosu Google Cloud zaczyna się od BCP-47 (`ll-CC-…`) i ma dozwolone znaki.
+fn is_google_cloud_voice(voice: &str) -> bool {
+    let mut parts = voice.split('-');
+    let language = parts.next().unwrap_or_default();
+    let region = parts.next().unwrap_or_default();
+    let name = parts.next().unwrap_or_default();
+    language.len() == 2
+        && language.chars().all(|c| c.is_ascii_lowercase())
+        && region.len() == 2
+        && region.chars().all(|c| c.is_ascii_uppercase())
+        && !name.is_empty()
+        && voice
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+}
+
+/// Google Cloud wymaga nazwy głosu z prefiksem języka; pusty = domyślny polski głos.
+fn google_cloud_voice_problem(voice: &str) -> Option<String> {
+    let voice = voice.trim();
+    if voice.is_empty() || is_google_cloud_voice(voice) {
+        return None;
+    }
+    Some("Google Cloud: nazwa głosu zaczyna się od kodu języka, np. pl-PL-Wavenet-A.".to_string())
+}
+
+/// Inworld: najwyżej 128 znaków; wklejony klucz API nie jest nazwą głosu.
+fn inworld_voice_problem(voice: &str) -> Option<String> {
     let voice = voice.trim();
     if voice.is_empty() {
         return None;
     }
-    let allowed = voice
-        .chars()
-        .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | ' '));
-    if allowed && voice.chars().count() <= VOICE_MAX_CHARS {
-        return None;
+    let lower = voice.to_ascii_lowercase();
+    if KEY_PREFIXES.iter().any(|prefix| lower.starts_with(prefix)) || longest_alnum_run(voice) > 24
+    {
+        return Some("Inworld: to wygląda na klucz API, a nie nazwę głosu.".to_string());
     }
-    Some(format!(
-        "Głos: dozwolone są litery, cyfry, myślnik, podkreślenie i spacja (maksymalnie {VOICE_MAX_CHARS} znaków)."
-    ))
+    if voice.chars().count() > INWORLD_VOICE_MAX_CHARS {
+        return Some(format!(
+            "Inworld: nazwa głosu ma najwyżej {INWORLD_VOICE_MAX_CHARS} znaków."
+        ));
+    }
+    None
 }
 
 /// Sprawdza ustawienia przed startem: brakujące klucze, języki, konto Workers AI
@@ -389,8 +612,12 @@ pub fn validate(stages: &OnlineStages, has_secret: impl Fn(&str) -> bool) -> Res
             problems.push(account_problem());
         }
     }
-    let voice = stages.voice.trim();
-    match stages.effective_tts() {
+    let tts = stages.effective_tts();
+    let voice = stages.voices.for_tts(tts).trim();
+    if let Some(problem) = voice_problem(tts, voice) {
+        problems.push(problem);
+    }
+    match tts {
         TtsProvider::Inworld if voice.is_empty() => {
             problems.push("Inworld: wpisz nazwę głosu.".to_string());
         }
@@ -477,8 +704,9 @@ pub fn build_engines(
         )),
     };
 
-    let voice = stages.voice.trim();
-    let tts: Box<dyn Tts + Send> = match stages.effective_tts() {
+    let tts_provider = stages.effective_tts();
+    let voice = stages.voices.for_tts(tts_provider).trim();
+    let tts: Box<dyn Tts + Send> = match tts_provider {
         TtsProvider::Gemini => {
             let mut config = GeminiConfig::tts(key(GEMINI_KEY));
             config.base_url = endpoints.gemini_url();
@@ -558,7 +786,7 @@ mod tests {
         assert_eq!(stages.tts, TtsProvider::Gemini);
         assert_eq!(stages.source_lang, "fr");
         assert_eq!(stages.target_lang, "pl");
-        assert_eq!(stages.voice, "");
+        assert_eq!(stages.voices, OnlineVoices::default());
         assert_eq!(stages.workers_ai_account_id, "");
 
         let json = serde_json::to_value(OnlineStages::default()).expect("JSON");
@@ -566,6 +794,16 @@ mod tests {
         assert_eq!(json["stt"], "gemini");
         assert_eq!(json["source_lang"], "fr");
         assert_eq!(json["target_lang"], "pl");
+        assert_eq!(
+            json["voices"],
+            serde_json::json!({ "gemini": "", "google_cloud": "", "inworld": "" })
+        );
+
+        let voices: OnlineStages =
+            serde_json::from_str(r#"{"voices":{"inworld":"Ana"}}"#).expect("głosy");
+        assert_eq!(voices.voices.inworld, "Ana");
+        assert_eq!(voices.voices.gemini, "");
+        assert_eq!(voices.voices.google_cloud, "");
     }
 
     #[test]
@@ -639,7 +877,10 @@ mod tests {
             stt: SttProvider::Soniox,
             mt: MtProvider::WorkersAi,
             tts: TtsProvider::Inworld,
-            voice: "Ana".to_string(),
+            voices: OnlineVoices {
+                inworld: "Ana".to_string(),
+                ..OnlineVoices::default()
+            },
             workers_ai_account_id: ACCOUNT_ID.to_string(),
             ..OnlineStages::default()
         };
@@ -728,7 +969,7 @@ mod tests {
             mt: MtProvider::WorkersAi,
             ..OnlineStages::default()
         };
-        assert!(unfinished.validate_for_save().is_ok());
+        assert!(unfinished.prepare_for_save(true).is_ok());
         assert!(validate(&unfinished, |_| false).is_err());
 
         let bad_account = OnlineStages {
@@ -736,7 +977,7 @@ mod tests {
             ..unfinished
         };
         let error = bad_account
-            .validate_for_save()
+            .prepare_for_save(true)
             .expect_err("znaki spoza listy");
         assert!(error.contains("32 znaki"), "{error}");
 
@@ -744,7 +985,33 @@ mod tests {
             source_lang: "xx".to_string(),
             ..OnlineStages::default()
         };
-        assert!(bad_language.validate_for_save().is_err());
+        assert!(bad_language.prepare_for_save(true).is_err());
+    }
+
+    #[test]
+    fn languages_outside_online_mode_do_not_block_saving() {
+        // Tryb głosu tłumacza / modele lokalne nie używają języków online.
+        let unsupported = OnlineStages {
+            source_lang: "xx".to_string(),
+            target_lang: "tajny-klucz".to_string(),
+            ..OnlineStages::default()
+        };
+        let saved = unsupported
+            .prepare_for_save(false)
+            .expect("poza trybem online zapis nie blokuje");
+        assert_eq!(saved.source_lang, default_source_lang());
+        assert_eq!(saved.target_lang, default_target_lang());
+
+        let same = OnlineStages {
+            source_lang: "pl".to_string(),
+            target_lang: "pl".to_string(),
+            ..OnlineStages::default()
+        };
+        let saved = same
+            .prepare_for_save(false)
+            .expect("ten sam język to nie błąd");
+        assert_eq!(saved.source_lang, "pl");
+        assert_eq!(saved.target_lang, "pl");
     }
 
     #[test]
@@ -775,7 +1042,9 @@ mod tests {
             ..OnlineStages::default()
         };
         for error in [
-            stages.validate_for_save().expect_err("klucz zamiast konta"),
+            stages
+                .prepare_for_save(true)
+                .expect_err("klucz zamiast konta"),
             validate(&stages, |_| true).expect_err("klucz zamiast konta"),
         ] {
             assert!(error.contains("32 znaki"), "{error}");
@@ -797,7 +1066,10 @@ mod tests {
             preset: OnlinePreset::Custom,
             tts: TtsProvider::GoogleCloud,
             target_lang: "tajny-klucz".to_string(),
-            voice: "pl-PL-Wavenet-A".to_string(),
+            voices: OnlineVoices {
+                google_cloud: "pl-PL-Wavenet-A".to_string(),
+                ..OnlineVoices::default()
+            },
             ..OnlineStages::default()
         };
         let error = validate(&google, |_| true).expect_err("język docelowy spoza listy");
@@ -814,12 +1086,15 @@ mod tests {
         let error = validate(&stages, |_| true).expect_err("brak głosu Inworld");
         assert!(error.contains("Inworld: wpisz nazwę głosu."), "{error}");
         assert!(
-            stages.validate_for_save().is_ok(),
+            stages.prepare_for_save(true).is_ok(),
             "zapis bez głosu jest dozwolony"
         );
 
         let with_voice = OnlineStages {
-            voice: "Ana".to_string(),
+            voices: OnlineVoices {
+                inworld: "Ana".to_string(),
+                ..OnlineVoices::default()
+            },
             ..stages
         };
         assert!(validate(&with_voice, |_| true).is_ok());
@@ -850,7 +1125,10 @@ mod tests {
         );
 
         let wrong_voice = OnlineStages {
-            voice: "pl-PL-Wavenet-A".to_string(),
+            voices: OnlineVoices {
+                google_cloud: "pl-PL-Wavenet-A".to_string(),
+                ..OnlineVoices::default()
+            },
             ..french.clone()
         };
         let error = validate(&wrong_voice, |_| true).expect_err("głos nie pasuje do języka");
@@ -858,31 +1136,133 @@ mod tests {
         assert!(!error.contains("pl-PL-Wavenet-A"), "{error}");
 
         let right_voice = OnlineStages {
-            voice: "fr-FR-Wavenet-A".to_string(),
+            voices: OnlineVoices {
+                google_cloud: "fr-FR-Wavenet-A".to_string(),
+                ..OnlineVoices::default()
+            },
             ..french
         };
         assert!(validate(&right_voice, |_| true).is_ok());
     }
 
+    /// Ustawienia z jednym głosem efektywnej syntezy mowy.
+    fn with_voice(provider: TtsProvider, voice: &str) -> OnlineStages {
+        let stages = OnlineStages {
+            preset: OnlinePreset::Custom,
+            tts: provider,
+            ..OnlineStages::default()
+        };
+        let mut voices = OnlineVoices::default();
+        *voices.for_tts_mut(provider) = voice.to_string();
+        OnlineStages { voices, ..stages }
+    }
+
     #[test]
-    fn voice_field_refuses_invalid_values_on_save_without_quoting_them() {
-        let too_long = "a".repeat(81);
-        for bad in ["zły głos!", "głos/1", too_long.as_str()] {
-            let stages = OnlineStages {
-                voice: bad.to_string(),
-                ..OnlineStages::default()
-            };
-            let error = stages.validate_for_save().expect_err("zły głos");
+    fn voice_formats_are_checked_per_provider_without_quoting_them() {
+        // Gemini: tylko gotowe nazwy z listy.
+        assert!(
+            with_voice(TtsProvider::Gemini, "Kore")
+                .prepare_for_save(true)
+                .is_ok()
+        );
+        assert!(
+            with_voice(TtsProvider::Gemini, "")
+                .prepare_for_save(true)
+                .is_ok()
+        );
+        let bad = "wklejony-klucz-123";
+        let error = with_voice(TtsProvider::Gemini, bad)
+            .prepare_for_save(true)
+            .expect_err("głos spoza listy Gemini");
+        assert!(error.contains("Gemini"), "{error}");
+        assert!(!error.contains(bad), "{error}");
+
+        // Google Cloud: prefiks BCP-47.
+        for good in ["", "pl-PL-Wavenet-A", "fr-FR-Chirp3-HD-Achernar"] {
+            assert!(
+                with_voice(TtsProvider::GoogleCloud, good)
+                    .prepare_for_save(true)
+                    .is_ok(),
+                "{good}"
+            );
+        }
+        for bad in ["abc", "pl-pl-Wavenet-A", "pl-PL-Wavenet A", "AIzaSyKlucz"] {
+            let error = with_voice(TtsProvider::GoogleCloud, bad)
+                .prepare_for_save(true)
+                .expect_err("zła nazwa głosu Google Cloud");
+            assert!(error.contains("Google Cloud"), "{bad}: {error}");
+            assert!(!error.contains(bad), "{bad}: {error}");
+        }
+        assert!(
+            with_voice(TtsProvider::GoogleCloud, "pl-PL-")
+                .prepare_for_save(true)
+                .is_err()
+        );
+
+        // Inworld: limit długości i rozpoznanie wklejonego klucza.
+        for good in [
+            "",
+            "Ana",
+            "Dennis",
+            "voice_1 2",
+            // Własny identyfikator klonu głosu (55 znaków).
+            "your_workspace_id__my_voice_clone_demo_20260218_223134z",
+        ] {
+            assert!(
+                with_voice(TtsProvider::Inworld, good)
+                    .prepare_for_save(true)
+                    .is_ok(),
+                "{good}"
+            );
+        }
+        let long = "a_".repeat(65);
+        let run = "a".repeat(25);
+        for bad in [
+            long.as_str(),
+            run.as_str(),
+            "AIzaSy0123456789",
+            "sk-live-0123456789",
+            "sk_test_0123456789",
+            "ghp_0123456789",
+            "gsk_0123456789",
+            "Bearer 0123456789",
+        ] {
+            let error = with_voice(TtsProvider::Inworld, bad)
+                .prepare_for_save(true)
+                .expect_err("klucz zamiast głosu");
+            assert!(error.contains("Inworld"), "{bad}: {error}");
             assert!(!error.contains(bad), "głos w komunikacie: {error}");
-            assert!(error.contains("Głos"), "{error}");
         }
-        for good in ["", "pl-PL-Wavenet-A", "Ana", "Kore", "voice_1 2"] {
-            let stages = OnlineStages {
-                voice: good.to_string(),
-                ..OnlineStages::default()
-            };
-            assert!(stages.validate_for_save().is_ok(), "{good}");
-        }
+    }
+
+    #[test]
+    fn unused_voice_or_account_does_not_block_saving() {
+        // Preset Gemini: efektywna synteza to Gemini, więc obce głosy są nieużywane.
+        let stages = OnlineStages {
+            preset: OnlinePreset::Gemini,
+            voices: OnlineVoices {
+                gemini: "Kore".to_string(),
+                google_cloud: "AIzaSy-wklejony-klucz".to_string(),
+                inworld: "ghp_0123456789".to_string(),
+            },
+            workers_ai_account_id: "sk-live-0123456789".to_string(),
+            ..OnlineStages::default()
+        };
+        let saved = stages
+            .prepare_for_save(true)
+            .expect("nieużywane pola nie blokują zapisu");
+        assert_eq!(saved.voices.gemini, "Kore");
+        assert_eq!(saved.voices.google_cloud, "");
+        assert_eq!(saved.voices.inworld, "");
+        assert_eq!(saved.workers_ai_account_id, "");
+
+        // Ten sam nieużywany głos, ale synteza Google Cloud: teraz blokuje zapis.
+        let used = OnlineStages {
+            preset: OnlinePreset::Custom,
+            tts: TtsProvider::GoogleCloud,
+            ..stages
+        };
+        assert!(used.prepare_for_save(true).is_err());
     }
 
     #[test]
@@ -912,10 +1292,13 @@ mod tests {
                         mt,
                         tts,
                         // Inworld nie ma domyślnego głosu; Google Cloud domyślnie mówi po polsku.
-                        voice: if tts == TtsProvider::Inworld {
-                            "Ana".to_string()
-                        } else {
-                            String::new()
+                        voices: OnlineVoices {
+                            inworld: if tts == TtsProvider::Inworld {
+                                "Ana".to_string()
+                            } else {
+                                String::new()
+                            },
+                            ..OnlineVoices::default()
                         },
                         workers_ai_account_id: ACCOUNT_ID.to_string(),
                         ..OnlineStages::default()
@@ -1122,5 +1505,346 @@ mod tests {
                 "klucz w ścieżce URL: {request_line}"
             );
         }
+    }
+
+    // -----------------------------------------------------------------------
+    // Okablowanie providerów: każdy etap wysyła WŁASNY klucz, model, język i głos
+    // -----------------------------------------------------------------------
+
+    /// Ustawienia z ręcznym wyborem etapów.
+    fn custom_stages(stt: SttProvider, mt: MtProvider, tts: TtsProvider) -> OnlineStages {
+        OnlineStages {
+            preset: OnlinePreset::Custom,
+            stt,
+            mt,
+            tts,
+            ..OnlineStages::default()
+        }
+    }
+
+    /// Nagłówki i ciało jedynego żądania (błąd, gdy żądań jest więcej).
+    fn only_request(server: &MockServer) -> (String, String) {
+        let requests = server.requests();
+        assert_eq!(requests.len(), 1, "oczekiwano jednego żądania");
+        let (headers, body) = &requests[0];
+        (headers.clone(), String::from_utf8_lossy(body).into_owned())
+    }
+
+    /// Pierwsza linia żądania (metoda i ścieżka).
+    fn request_line(headers: &str) -> &str {
+        headers.lines().next().unwrap_or_default()
+    }
+
+    /// Wartość nagłówka HTTP bez względu na wielkość liter nazwy.
+    fn header_value(headers: &str, name: &str) -> Option<String> {
+        headers.lines().find_map(|line| {
+            let (key, value) = line.split_once(':')?;
+            key.eq_ignore_ascii_case(name)
+                .then(|| value.trim().to_string())
+        })
+    }
+
+    fn assert_header(headers: &str, name: &str, expected: &str) {
+        assert_eq!(
+            header_value(headers, name).as_deref(),
+            Some(expected),
+            "nagłówek {name} w: {headers}"
+        );
+    }
+
+    /// Dodatkowy fragment nazwy serwera HTTP w ścieżce i ciele żądania.
+    fn assert_mentions(where_: &str, haystack: &str, needle: &str) {
+        assert!(
+            haystack.contains(needle),
+            "{where_}: brak {needle:?} w {haystack}"
+        );
+    }
+
+    #[test]
+    fn stt_providers_send_their_own_key_model_and_language() {
+        let secrets = MemorySecrets::all();
+        let source = "fr";
+
+        // Gemini: model STT w ścieżce, klucz Gemini w nagłówku, język w poleceniu.
+        let server = MockServer::start(vec![gemini_text("Bonjour")]);
+        let endpoints = Endpoints {
+            gemini: Some(server.url()),
+            ..Endpoints::default()
+        };
+        let stages = custom_stages(SttProvider::Gemini, MtProvider::Gemini, TtsProvider::Gemini);
+        let mut engines =
+            build_engines(&stages, |key| secrets.get(key), &endpoints).expect("silniki");
+        engines.stt.transcribe(&[0.1; 160], source).expect("STT");
+        let (headers, body) = only_request(&server);
+        assert_mentions(
+            "Gemini STT",
+            request_line(&headers),
+            "/v1beta/models/gemini-transcribe-1:generateContent",
+        );
+        assert_header(&headers, "x-goog-api-key", SECRET);
+        assert_mentions("Gemini STT", &body, r#""languageCodes":["fr-FR"]"#);
+
+        // Google Cloud: ścieżka recognize, klucz Google Cloud, język BCP-47.
+        let server = MockServer::start(vec![
+            r#"{"results":[{"alternatives":[{"transcript":"Bonjour"}]}]}"#.to_string(),
+        ]);
+        let endpoints = Endpoints {
+            google_cloud_speech: Some(server.url()),
+            ..Endpoints::default()
+        };
+        let stages = custom_stages(
+            SttProvider::GoogleCloud,
+            MtProvider::Gemini,
+            TtsProvider::Gemini,
+        );
+        let mut engines =
+            build_engines(&stages, |key| secrets.get(key), &endpoints).expect("silniki");
+        engines.stt.transcribe(&[0.1; 160], source).expect("STT");
+        let (headers, body) = only_request(&server);
+        assert_mentions(
+            "Google Cloud STT",
+            request_line(&headers),
+            "/v1/speech:recognize",
+        );
+        assert_header(&headers, "x-goog-api-key", "google-cloud-klucz");
+        assert_mentions("Google Cloud STT", &body, "fr-FR");
+
+        // Soniox: model i język w ciele utworzenia transkrypcji, klucz Soniox.
+        let server = MockServer::start(vec![
+            r#"{"id":"file-1"}"#.to_string(),
+            r#"{"id":"transcription-1"}"#.to_string(),
+            r#"{"status":"completed"}"#.to_string(),
+            r#"{"text":"Bonjour"}"#.to_string(),
+            // Sprzątanie w tle: usunięcie transkrypcji i pliku.
+            "{}".to_string(),
+            "{}".to_string(),
+        ]);
+        let endpoints = Endpoints {
+            soniox: Some(server.url()),
+            ..Endpoints::default()
+        };
+        let stages = custom_stages(SttProvider::Soniox, MtProvider::Gemini, TtsProvider::Gemini);
+        let mut engines =
+            build_engines(&stages, |key| secrets.get(key), &endpoints).expect("silniki");
+        assert_eq!(
+            engines.stt.transcribe(&[0.1; 160], source).expect("STT"),
+            "Bonjour"
+        );
+        let requests = server.requests();
+        let (headers, body) = &requests[1];
+        let body = String::from_utf8_lossy(body);
+        assert_mentions("Soniox STT", request_line(headers), "/v1/transcriptions");
+        assert_header(headers, "authorization", "Bearer soniox-klucz");
+        assert_mentions("Soniox STT", &body, r#""model":"stt-async-v6""#);
+        assert_mentions("Soniox STT", &body, r#""language_hints":["fr"]"#);
+    }
+
+    #[test]
+    fn mt_providers_send_their_own_key_model_and_language() {
+        let secrets = MemorySecrets::all();
+        let (source, target) = ("fr", "pl");
+
+        // Gemini: model MT w ścieżce, klucz Gemini, języki w poleceniu.
+        let server = MockServer::start(vec![gemini_text("Dzień dobry")]);
+        let endpoints = Endpoints {
+            gemini: Some(server.url()),
+            ..Endpoints::default()
+        };
+        let stages = custom_stages(SttProvider::Gemini, MtProvider::Gemini, TtsProvider::Gemini);
+        let mut engines =
+            build_engines(&stages, |key| secrets.get(key), &endpoints).expect("silniki");
+        engines
+            .translator
+            .translate("Bonjour", source, target)
+            .expect("MT");
+        let (headers, body) = only_request(&server);
+        assert_mentions(
+            "Gemini MT",
+            request_line(&headers),
+            "/v1beta/models/gemini-3.5-flash-lite:generateContent",
+        );
+        assert_header(&headers, "x-goog-api-key", SECRET);
+        assert_mentions("Gemini MT", &body, "Translate from fr to pl");
+        assert_mentions("Gemini MT", &body, r#""thinkingLevel":"minimal""#);
+
+        // OpenRouter: ścieżka czatu, klucz OpenRouter, model i języki w ciele.
+        let server = MockServer::start(vec![
+            r#"{"choices":[{"message":{"content":"Dzień dobry"}}]}"#.to_string(),
+        ]);
+        let endpoints = Endpoints {
+            openrouter: Some(server.url()),
+            ..Endpoints::default()
+        };
+        let stages = custom_stages(
+            SttProvider::Gemini,
+            MtProvider::OpenRouter,
+            TtsProvider::Gemini,
+        );
+        let mut engines =
+            build_engines(&stages, |key| secrets.get(key), &endpoints).expect("silniki");
+        engines
+            .translator
+            .translate("Bonjour", source, target)
+            .expect("MT");
+        let (headers, body) = only_request(&server);
+        assert_mentions("OpenRouter MT", request_line(&headers), "/chat/completions");
+        assert_header(&headers, "authorization", "Bearer openrouter-klucz");
+        assert_mentions(
+            "OpenRouter MT",
+            &body,
+            r#""model":"google/gemini-2.5-flash-lite""#,
+        );
+        assert_mentions("OpenRouter MT", &body, "from fr to pl");
+
+        // Workers AI: konto i model w ścieżce, klucz Workers AI, języki w ciele.
+        let server = MockServer::start(vec![
+            r#"{"result":{"translated_text":"Dzień dobry"}}"#.to_string(),
+        ]);
+        let endpoints = Endpoints {
+            workers_ai: Some(server.url()),
+            ..Endpoints::default()
+        };
+        let stages = OnlineStages {
+            workers_ai_account_id: ACCOUNT_ID.to_string(),
+            ..custom_stages(
+                SttProvider::Gemini,
+                MtProvider::WorkersAi,
+                TtsProvider::Gemini,
+            )
+        };
+        let mut engines =
+            build_engines(&stages, |key| secrets.get(key), &endpoints).expect("silniki");
+        engines
+            .translator
+            .translate("Bonjour", source, target)
+            .expect("MT");
+        let (headers, body) = only_request(&server);
+        assert_mentions(
+            "Workers AI MT",
+            request_line(&headers),
+            &format!("/client/v4/accounts/{ACCOUNT_ID}/ai/run/@cf/meta/m2m100-1.2b"),
+        );
+        assert_header(&headers, "authorization", "Bearer workers-ai-klucz");
+        assert_mentions("Workers AI MT", &body, r#""source_lang":"fr""#);
+        assert_mentions("Workers AI MT", &body, r#""target_lang":"pl""#);
+    }
+
+    #[test]
+    fn tts_providers_send_their_own_key_language_and_voice() {
+        let secrets = MemorySecrets::all();
+        // Celowo inny głos niż domyślny: pominięcie wyboru musi zmienić żądanie.
+        let gemini_voice = "Sulafat";
+        let google_voice = "fr-FR-Wavenet-B";
+        let inworld_voice = "Ana";
+        let target = "fr";
+
+        // Gemini: model TTS w ścieżce, klucz Gemini, tekst i głos w ciele.
+        let server = MockServer::start(vec![gemini_audio()]);
+        let endpoints = Endpoints {
+            gemini: Some(server.url()),
+            ..Endpoints::default()
+        };
+        let stages = OnlineStages {
+            source_lang: "it".to_string(),
+            target_lang: target.to_string(),
+            voices: OnlineVoices {
+                gemini: gemini_voice.to_string(),
+                ..OnlineVoices::default()
+            },
+            ..custom_stages(SttProvider::Gemini, MtProvider::Gemini, TtsProvider::Gemini)
+        };
+        let mut engines =
+            build_engines(&stages, |key| secrets.get(key), &endpoints).expect("silniki");
+        engines.tts.synthesize("Dzień dobry", target).expect("TTS");
+        let (headers, body) = only_request(&server);
+        assert_mentions(
+            "Gemini TTS",
+            request_line(&headers),
+            "/v1beta/models/gemini-3.8-flash-lite-tts:generateContent",
+        );
+        assert_header(&headers, "x-goog-api-key", SECRET);
+        assert_mentions("Gemini TTS", &body, "Dzień dobry");
+        assert!(!body.contains("Read"), "polecenie w tekście TTS: {body}");
+        assert_mentions("Gemini TTS", &body, &format!(r#""voice":"{gemini_voice}""#));
+
+        // Google Cloud: ścieżka syntezy, klucz Google Cloud, język BCP-47 i głos.
+        let server = MockServer::start(vec![format!(
+            r#"{{"audioContent":"{}"}}"#,
+            base64_encode(&encode_pcm16_mono(&Mono {
+                sample_rate: SAMPLE_RATE,
+                samples: vec![0.1; 320],
+            }))
+        )]);
+        let endpoints = Endpoints {
+            google_cloud_tts: Some(server.url()),
+            ..Endpoints::default()
+        };
+        let stages = OnlineStages {
+            source_lang: "it".to_string(),
+            target_lang: target.to_string(),
+            voices: OnlineVoices {
+                google_cloud: google_voice.to_string(),
+                ..OnlineVoices::default()
+            },
+            ..custom_stages(
+                SttProvider::Gemini,
+                MtProvider::Gemini,
+                TtsProvider::GoogleCloud,
+            )
+        };
+        let mut engines =
+            build_engines(&stages, |key| secrets.get(key), &endpoints).expect("silniki");
+        engines.tts.synthesize("Dzień dobry", target).expect("TTS");
+        let (headers, body) = only_request(&server);
+        assert_mentions(
+            "Google Cloud TTS",
+            request_line(&headers),
+            "/v1/text:synthesize",
+        );
+        assert_header(&headers, "x-goog-api-key", "google-cloud-klucz");
+        assert_mentions("Google Cloud TTS", &body, "fr-FR");
+        assert_mentions(
+            "Google Cloud TTS",
+            &body,
+            &format!(r#""name":"{google_voice}""#),
+        );
+
+        // Inworld: ścieżka głosu, klucz Inworld (Basic), język i głos w ciele.
+        let server = MockServer::start(vec![format!(
+            r#"{{"audioContent":"{}"}}"#,
+            base64_encode(&encode_pcm16_mono(&Mono {
+                sample_rate: SAMPLE_RATE,
+                samples: vec![0.1; 320],
+            }))
+        )]);
+        let endpoints = Endpoints {
+            inworld: Some(server.url()),
+            ..Endpoints::default()
+        };
+        let stages = OnlineStages {
+            source_lang: "it".to_string(),
+            target_lang: target.to_string(),
+            voices: OnlineVoices {
+                inworld: inworld_voice.to_string(),
+                ..OnlineVoices::default()
+            },
+            ..custom_stages(
+                SttProvider::Gemini,
+                MtProvider::Gemini,
+                TtsProvider::Inworld,
+            )
+        };
+        let mut engines =
+            build_engines(&stages, |key| secrets.get(key), &endpoints).expect("silniki");
+        engines.tts.synthesize("Dzień dobry", target).expect("TTS");
+        let (headers, body) = only_request(&server);
+        assert_mentions("Inworld TTS", request_line(&headers), "/tts/v1/voice");
+        assert_header(&headers, "authorization", "Basic inworld-klucz");
+        assert_mentions("Inworld TTS", &body, r#""language":"fr""#);
+        assert_mentions(
+            "Inworld TTS",
+            &body,
+            &format!(r#""voiceId":"{inworld_voice}""#),
+        );
     }
 }
