@@ -230,6 +230,52 @@ describe('liveMass store - trwały odtwarzacz (#617)', () => {
     expect(harness.repos.liveMass.status).toHaveBeenCalledTimes(3)
   })
 
+  it('visibilitychange: po zwolnieniu pollingu powrót do karty nie odpytuje statusu', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const liveMass = createStore()
+    liveMass.ensureStatusPolling()
+    liveMass.releaseStatusPolling()
+
+    setHidden(true)
+    document.dispatchEvent(new Event('visibilitychange'))
+    setHidden(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(harness.repos.liveMass.status).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(harness.repos.liveMass.status).not.toHaveBeenCalled()
+  })
+
+  it('visibilitychange: bez żądania pollingu powrót do karty nie odpytuje statusu', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    createStore()
+
+    setHidden(true)
+    document.dispatchEvent(new Event('visibilitychange'))
+    setHidden(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(harness.repos.liveMass.status).not.toHaveBeenCalled()
+  })
+
+  it('visibilitychange: żądanie pollingu zgłoszone w ukrytej karcie startuje po powrocie', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const liveMass = createStore()
+    setHidden(true)
+    liveMass.ensureStatusPolling()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(harness.repos.liveMass.status).not.toHaveBeenCalled()
+
+    setHidden(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(harness.repos.liveMass.status).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(harness.repos.liveMass.status).toHaveBeenCalledTimes(2)
+  })
+
   it('powrót do karty ponawia przerwane połączenie bez podwójnego reconnectu', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
     const liveMass = createStore()
