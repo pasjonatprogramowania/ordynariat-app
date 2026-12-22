@@ -82,16 +82,17 @@ Reguła przeliczenia: `GOMEMLIMIT = PB_MEM_LIMIT × 0,75` (przy 512m → 384MiB)
 ## Uruchomienie
 
 Plik `.env` leży w **katalogu głównym repozytorium**. Compose ładuje `.env` z katalogu
-pliku compose, więc podaj go jawnie:
+pliku compose, więc podaj go jawnie. Polecenia uruchamiaj z katalogu głównego
+repozytorium — wtedy `--env-file .env` wskazuje właściwy plik:
 
 ```bash
-# produkcja / CI
-docker compose --env-file ../../.env -f infra/docker/docker-compose.yml build api
-docker compose --env-file ../../.env -f infra/docker/docker-compose.yml up -d
-docker compose --env-file ../../.env -f infra/docker/docker-compose.yml ps
+# produkcja / CI (z katalogu głównego repozytorium)
+docker compose --env-file .env -f infra/docker/docker-compose.yml build api
+docker compose --env-file .env -f infra/docker/docker-compose.yml up -d
+docker compose --env-file .env -f infra/docker/docker-compose.yml ps
 
 # dev (dodatkowo publikuje port 8090)
-docker compose --env-file ../../.env \
+docker compose --env-file .env \
   -f infra/docker/docker-compose.yml \
   -f infra/docker/docker-compose.override.yml up -d
 ```
@@ -105,8 +106,12 @@ wartość base64 ma 44 znaki i entrypoint odrzuci start).
 Bez niej PocketBase wystartuje, ale ustawienia zostają **niezaszyfrowane** — na produkcji
 zmienna jest obowiązkowa. Rotacja: `docs/architecture/sekrety.md` § 4.2.
 
-`PB_ADMIN_EMAIL` i `PB_ADMIN_PASSWORD` służą wyłącznie do zakładania konta
-superadministratora przy pierwszym starcie — po utworzeniu konta usuń je ze środowiska.
+`PB_ADMIN_EMAIL` i `PB_ADMIN_PASSWORD` zostają w `.env` serwera: compose wymaga
+ich przy każdym starcie, a entrypoint przy każdym starcie aktualizuje konto
+superadministratora z tych wartości. Zmiana hasła tylko w panelu `/_/` jest
+cofana przy następnym starcie. Rotacja: nowa wartość w `.env` i w menedżerze
+haseł, potem `docker compose --env-file .env -f infra/docker/docker-compose.yml up -d --wait api`
+([sekrety.md § 4.1](../../docs/architecture/sekrety.md#41-hasło-superusera-pocketbase)).
 
 ## Testy negatywne
 
@@ -199,7 +204,7 @@ nie logujemy kodow OTP (ADR-0010).
 | -------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------- |
 | `IMAGE_TAG`                            | tag obrazow w `ghcr.io` (na prod konkretna wersja, nie `latest`)         | czytelny blad compose                   |
 | `APP_ADDRESS`                          | adres serwisu (`http://localhost` lokalnie, `https://<domena>` na prod)  | czytelny blad compose                   |
-| `PB_ADMIN_EMAIL` / `PB_ADMIN_PASSWORD` | konto superadministratora przy pierwszym starcie                         | blad, nigdy konto z pustym haslem       |
+| `PB_ADMIN_EMAIL` / `PB_ADMIN_PASSWORD` | konto superadministratora (upsert przy kazdym starcie)                   | blad, nigdy konto z pustym haslem       |
 | `VITE_PB_URL`                          | publiczny adres API widziany przez przegladarke (ARG buildu, nie sekret) | domyslnie `http://localhost:8080` w dev |
 
 Sekrety wylacznie ze srodowiska (`.env` nie wchodzi do obrazu ani do repo).

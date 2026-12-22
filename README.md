@@ -132,8 +132,9 @@ Copy-Item .env.example .env   # PowerShell
 Oczekiwany wynik: plik `.env` obok `.env.example`.
 Uzupełnij w nim:
 
-- `PB_ADMIN_EMAIL`, `PB_ADMIN_PASSWORD` - konto superadministratora
-  do pierwszego uruchomienia (potem zmień hasło i usuń tę linię).
+- `PB_ADMIN_EMAIL`, `PB_ADMIN_PASSWORD` - konto superadministratora.
+  Zostają w `.env`: compose wymaga ich przy każdym starcie. Hasło zmieniaj
+  w `.env` (i w menedżerze haseł), nie w panelu `/_/`.
 - `PB_MEDIA_WORKER_EMAIL`, `PB_MEDIA_WORKER_PASSWORD` - konto techniczne
   konwersji nagrań; bez niego `media-worker` kończy start, a nagrania zostają
   w statusie `pending`.

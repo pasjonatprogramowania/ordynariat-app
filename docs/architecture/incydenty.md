@@ -50,20 +50,22 @@ przez tunel SSH i do menedżera haseł.
 Cel: zatrzymać dalszy wyciek, nie niszcząc dowodów.
 
 ```bash
+DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
+
 # 1. Zatrzymaj ruch, jeśli wyciek trwa (Caddy jest jedynym wejściem publicznym)
-docker compose stop caddy
+$DC stop caddy
 
 # 2. Alternatywa punktowa: zablokuj podejrzany adres IP na firewallu
 #    (reguła zależy od konfiguracji serwera — nie zgaduj, użyj runbooka hostingu)
 
-# 3. Zablokuj podejrzane konto w panelu /_/ przez tunel SSH
-ssh -L 8090:127.0.0.1:8090 deploy@<serwer>
-# w przeglądarce: http://localhost:8090/_/
-
-# 4. Unieważnij wszystkie sesje przez rotację klucza podpisu tokenów
+# 3. Unieważnij wszystkie sesje przez rotację klucza podpisu tokenów
 #    Procedura: docs/architecture/sekrety.md § 4.3
-docker compose up -d --force-recreate api
+$DC up -d --force-recreate api
 ```
+
+Panel `/_/` przy zablokowanym koncie otwiera się przez tunel SSH:
+[`operacje.md` § 8](operacje.md#8-dostęp-awaryjny-do-bazy) (port 8090 nie jest
+wystawiony na hoście).
 
 Jeśli podejrzany jest sekret (klucz API, hasło SMTP, klucz wdrożeniowy), wykonaj
 rotację awaryjną z [`sekrety.md`](sekrety.md) § 6. Nie czekaj na okno serwisowe.
@@ -74,19 +76,24 @@ rotację awaryjną z [`sekrety.md`](sekrety.md) § 6. Nie czekaj na okno serwiso
 
 Cel: zamrozić stan, zanim cokolwiek zostanie zmienione.
 
+Cały krok wykonuj jako root: zaloguj się raz `sudo -i`, potem `cd /srv/ordynariat`
+(katalog repozytorium). Katalog dowodów tworzy root, więc zwykłe konto nie zapisze do niego.
+
 ```bash
+DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
 export EVID="/var/evidence/$(date -u +%Y%m%dT%H%M%SZ)"
-sudo mkdir -p "$EVID"
+mkdir -p "$EVID"
 
 # Logi kontenerów (Caddy i API) — pełne okno podejrzenia
-docker logs --since 48h api   > "$EVID/api.log"   2>&1
-docker logs --since 48h caddy > "$EVID/caddy.log" 2>&1
+$DC logs --since 48h api   > "$EVID/api.log"   2>&1
+$DC logs --since 48h caddy > "$EVID/caddy.log" 2>&1
 
-# Spójna kopia bazy (mimo działającego serwera)
-sqlite3 /srv/ordynariat/pb_data/data.db ".backup '$EVID/data.db'"
+# Spójna kopia bazy z wolumenu pb_data (tylko odczyt; ta sama metoda co backup.sh)
+# Wolumen pb_data na hoście to /var/lib/docker/volumes/pb_data/_data.
+sqlite3 /var/lib/docker/volumes/pb_data/_data/data.db ".backup '$EVID/data.db'"
 
-# Rejestr dostępu do danych osobowych
-sqlite3 /srv/ordynariat/pb_data/data.db \
+# Rejestr dostępu do danych osobowych — z kopii, nie z żywej bazy
+sqlite3 "$EVID/data.db" \
   "SELECT created, user, pilgrimage, action, record_count FROM access_logs ORDER BY created DESC LIMIT 5000;" \
   > "$EVID/access_logs.csv"
 
