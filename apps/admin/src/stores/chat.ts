@@ -93,7 +93,21 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     })
     return e2eeEngine
   }
-  const e2ee = useChatE2ee(getE2ee, { onRoomReady: (roomId) => void loadMessages(roomId) })
+  // Trwały magazyn chroni klucze E2E przed wyczyszczeniem; brak zgody nie blokuje czatu.
+  const requestStoragePersistence = async (): Promise<boolean> => {
+    try {
+      const storage = typeof navigator === 'undefined' ? undefined : navigator.storage
+      if (!storage?.persist) return false
+      if (await storage.persisted()) return true
+      return await storage.persist()
+    } catch {
+      return false
+    }
+  }
+  const e2ee = useChatE2ee(getE2ee, {
+    onRoomReady: (roomId) => void loadMessages(roomId),
+    requestStoragePersistence,
+  })
   const e2eeLocked = {
     ok: false as const,
     error: {
@@ -835,6 +849,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     stopRealtime,
     resetState,
     e2eeIdentity: e2ee.identity,
+    e2eeStoragePersisted: e2ee.storagePersisted,
     e2eeRecoveryCode: e2ee.recoveryCode,
     e2eeRecoveryRequest: e2ee.recoveryRequest,
     e2eeRoomState: e2ee.roomState,

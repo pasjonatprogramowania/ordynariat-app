@@ -12,6 +12,7 @@ import {
 import { useChatE2ee } from '@ordynariat/ui/composables/useChatE2ee'
 import { writeQueue } from '@/app/queue'
 import { notifyLater } from '@/app/notifyLater'
+import { requestPersistentStorage } from '@/app/storagePersistence'
 import {
   buildPinExpiresAt,
   toChatMessage,
@@ -103,21 +104,32 @@ export const useChatStore = defineStore('chat', () => {
     })
     return e2eeEngine
   }
+  /**
+   * ADR-0117: useChatE2ee połyka błędy silnika, więc odmowę czatu rozpoznajemy tutaj,
+   * przy źródle - inaczej 403 z `chat_user_keys` wygląda jak brak sieci albo klucza.
+   * Proxy przekazuje każdą metodę silnika (także dodane później), z `this` silnika.
+   */
+  const guardedEngine = (engine: ChatE2ee): ChatE2ee =>
+    new Proxy(engine, {
+      get(target, prop) {
+        if (prop === 'init') return () => guardChatOff(target.init())
+        if (prop === 'prepareRoom') return (room: string) => guardChatOff(target.prepareRoom(room))
+        const value = Reflect.get(target, prop)
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+
   const e2ee = useChatE2ee(
     () => {
       const engine = getE2ee()
-      if (!engine) return null
-      // ADR-0117: useChatE2ee połyka błędy silnika, więc odmowę czatu rozpoznajemy tutaj,
-      // przy źródle - inaczej 403 z `chat_user_keys` wygląda jak brak sieci albo klucza.
-      return {
-        init: () => guardChatOff(engine.init()),
-        setup: () => engine.setup(),
-        recover: (code: string) => engine.recover(code),
-        resetIdentity: () => engine.resetIdentity(),
-        prepareRoom: (room: string) => guardChatOff(engine.prepareRoom(room)),
-      }
+      return engine ? guardedEngine(engine) : null
     },
-    { onRoomReady: (roomId) => void loadMessages(roomId) },
+    {
+      onRoomReady: (roomId) => void loadMessages(roomId),
+      // Klucze E2E żyją w IndexedDB obok cache wiadomości: bez trwałego magazynu
+      // przeglądarka może je usunąć przy braku miejsca, a wtedy czat trzeba odblokować kodem.
+      requestStoragePersistence: requestPersistentStorage,
+    },
   )
   const E2EE_LOCKED_MESSAGE = 'Czat jest odblokowywany. Poczekaj chwilę i spróbuj ponownie.'
   const e2eeError = (retryable: boolean) => ({
@@ -1158,6 +1170,7 @@ export const useChatStore = defineStore('chat', () => {
     clearCache,
     resetState,
     e2eeIdentity: e2ee.identity,
+    e2eeStoragePersisted: e2ee.storagePersisted,
     e2eeRecoveryCode: e2ee.recoveryCode,
     e2eeRecoveryRequest: e2ee.recoveryRequest,
     e2eeRoomState: e2ee.roomState,
