@@ -21,7 +21,12 @@ test('czat E2E: klucze, członkostwo, rotacja i brak jawnej treści (PB 0.40.5)'
   try {
     server = await ensureTestServer({
       port: 8096,
-      env: { SMTP_HOST: '127.0.0.1', SMTP_PORT: '1041', SMTP_TLS: 'false' },
+      env: {
+        SMTP_HOST: '127.0.0.1',
+        SMTP_PORT: '1041',
+        SMTP_TLS: 'false',
+        CHAT_RECOVERY_KEY: 'k'.repeat(32),
+      },
     })
     const base = server.base
     const su = await superToken(base)
@@ -107,6 +112,56 @@ test('czat E2E: klucze, członkostwo, rotacja i brak jawnej treści (PB 0.40.5)'
     assert.equal(bobSeesBackups.body.items.length, 0, 'cudza kopia klucza jest niewidoczna')
     const aliceBackups = await api('GET', '/api/collections/chat_key_backups/records', alice.token)
     assert.equal(aliceBackups.body.items.length, 1)
+
+    // --- auto-odzysk: reset tożsamości czyści stare warstwy odzysku (#743) ---
+    const seal = (token, payload) =>
+      api('POST', '/api/ordynariat/chat/e2ee/auto-recovery/seal', token, { payload })
+    const unseal = (token) => api('POST', '/api/ordynariat/chat/e2ee/auto-recovery/unseal', token, {})
+    const ownBackup = async (token) =>
+      (await api('GET', '/api/collections/chat_key_backups/records', token)).body.items[0]
+
+    assert.equal((await seal(alice.token, 'opakowany-kod')).status, 200)
+    let bkRow = await ownBackup(alice.token)
+    assert.equal(bkRow.auto_recovery_enabled, true)
+    assert.ok(bkRow.auto_blob, 'kod zapieczętowany pod KEK serwera')
+
+    // Aktualizacja tylko pól passkey nie rusza auto-odzysku.
+    const passkeyPatch = await api(
+      'PATCH',
+      `/api/collections/chat_key_backups/records/${bkRow.id}`,
+      alice.token,
+      { passkey_blob: 'passkey-blob-1', passkey_credential_id: 'cred-1' },
+    )
+    assert.equal(passkeyPatch.status, 200, JSON.stringify(passkeyPatch.body))
+    bkRow = await ownBackup(alice.token)
+    assert.equal(bkRow.auto_recovery_enabled, true, 'passkey nie czyści auto-odzysku')
+    assert.ok(bkRow.auto_blob)
+    assert.equal(bkRow.passkey_blob, 'passkey-blob-1')
+
+    // Reset tożsamości = nowy blob: stare warstwy odzysku znikają w tym samym zapisie.
+    const resetPatch = await api(
+      'PATCH',
+      `/api/collections/chat_key_backups/records/${bkRow.id}`,
+      alice.token,
+      { blob: '{"v":1,"ct":"NOWY-KLUCZ"}' },
+    )
+    assert.equal(resetPatch.status, 200, JSON.stringify(resetPatch.body))
+    bkRow = await ownBackup(alice.token)
+    assert.equal(bkRow.auto_recovery_enabled, false, 'status auto-odzysku wyłączony')
+    assert.equal(bkRow.auto_blob, '')
+    assert.equal(bkRow.failed_unseal_attempts, 0)
+    assert.equal(bkRow.unseal_locked_until, '')
+    assert.equal(bkRow.passkey_blob, '', 'kopia passkey starej tożsamości usunięta')
+    assert.equal(bkRow.passkey_credential_id, '')
+    const unsealAfterReset = await unseal(alice.token)
+    assert.equal(unsealAfterReset.status, 404, 'po resecie nie ma czego odpieczętować')
+    assert.deepEqual(unsealAfterReset.body, { code: 'backup_not_found' })
+
+    // Ponowne zapieczętowanie kodu nowej tożsamości po resecie działa.
+    assert.equal((await seal(alice.token, 'opakowany-kod-2')).status, 200)
+    bkRow = await ownBackup(alice.token)
+    assert.equal(bkRow.auto_recovery_enabled, true)
+    assert.ok(bkRow.auto_blob)
 
     // --- wiadomość jawna jest odrzucona (zanim powstanie klucz) --------------
     const plain = await api('POST', '/api/collections/chat_messages/records', alice.token, {

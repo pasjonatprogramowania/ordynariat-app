@@ -49,6 +49,21 @@ export interface E2eeEngine {
 const RETRY_MS = 10_000
 const MAX_RETRIES = 30
 
+/** Komunikaty błędów odblokowania znane użytkownikowi; reszta to nie jego wina. */
+const RECOVER_ERROR_TEXT: Record<string, string> = {
+  bad_passphrase: 'Niepoprawny kod odzyskiwania. Sprawdź kod i spróbuj ponownie.',
+  invalid_key:
+    'Klucz czatu zmienił się na innym urządzeniu. Spróbuj ponownie, a jeśli to nie pomoże, wybierz „Nie mam kodu”.',
+}
+
+const recoverErrorMessage = (e: unknown): string => {
+  const code =
+    typeof e === 'object' && e !== null && 'code' in e && typeof e.code === 'string' ? e.code : undefined
+  const known = code ? RECOVER_ERROR_TEXT[code] : undefined
+  if (known) return known
+  return `Nie udało się odblokować czatu${code ? ` (${code})` : ''}. Sprawdź połączenie i spróbuj ponownie.`
+}
+
 export const useChatE2ee = (
   getEngine: () => E2eeEngine | null,
   opts: {
@@ -214,13 +229,7 @@ export const useChatE2ee = (
         void ensureStoragePersistence()
         void refreshBackupStatus()
       },
-      (e) => {
-        const code = (e as { code?: string } | null)?.code
-        // Zły kod to jedyna awaria, którą użytkownik naprawi sam; reszta (sieć, brak kopii) to nie jego wina.
-        return code === 'bad_passphrase'
-          ? 'Niepoprawny kod odzyskiwania. Sprawdź kod i spróbuj ponownie.'
-          : `Nie udało się odblokować czatu${code ? ` (${code})` : ''}. Sprawdź połączenie i spróbuj ponownie.`
-      },
+      (e) => recoverErrorMessage(e),
     )
 
   const resetIdentity = (): Promise<boolean> =>

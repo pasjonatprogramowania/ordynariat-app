@@ -217,6 +217,7 @@ export class ChatE2ee {
     const privateKey = await restoreIdentity(blob, code)
     const publicKey = await this.deps.transport.getPublicKey()
     if (!publicKey) throw new ChatCryptoError('unsupported', 'Brak klucza publicznego na serwerze.')
+    await this.assertIdentityPair(publicKey, privateKey)
     const identity = { publicKey, privateKey }
     await this.deps.store.putIdentity(this.userId, identity)
     this.identity = identity
@@ -230,9 +231,27 @@ export class ChatE2ee {
     const privateKey = await restoreIdentityFromPrf(backup.passkeyBlob, prfSecret, this.userId)
     const publicKey = await this.deps.transport.getPublicKey()
     if (!publicKey) throw new ChatCryptoError('unsupported', 'Brak klucza publicznego na serwerze.')
+    await this.assertIdentityPair(publicKey, privateKey)
     const identity = { publicKey, privateKey }
     await this.deps.store.putIdentity(this.userId, identity)
     this.identity = identity
+  }
+
+  /**
+   * Dowód, że klucz prywatny z kopii to para klucza publicznego z serwera: opakowuje
+   * losowy klucz pod klucz publiczny i rozpakowuje go kluczem prywatnym. Crypto nie ma
+   * funkcji wyprowadzającej klucz publiczny z prywatnego, więc dowodzimy parę wymianą
+   * ECDH na losowych danych. Niezgodna para = `invalid_key` (bez zapisu tożsamości).
+   */
+  private async assertIdentityPair(publicKey: string, privateKey: CryptoKey): Promise<void> {
+    const ctx = { room: 'identity-check', version: 1 }
+    const probe = await generateRoomKey()
+    const wrapped = await wrapRoomKey(probe, publicKey, ctx)
+    try {
+      await unwrapRoomKey(wrapped, privateKey, ctx)
+    } catch {
+      throw new ChatCryptoError('invalid_key', 'Klucz z kopii nie pasuje do klucza publicznego na serwerze.')
+    }
   }
 
   /** Wyłącza auto-odzysk po stronie serwera (kod odzyskiwania działa dalej ręcznie). */
