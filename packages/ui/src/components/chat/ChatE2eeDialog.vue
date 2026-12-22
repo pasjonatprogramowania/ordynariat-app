@@ -55,7 +55,7 @@ watch(
       // Nowy kod (np. po resecie) wymaga ponownego potwierdzenia zapisania.
       if (recoveryCode !== previous?.[0]) ackConfirmed.value = false
     }
-    if (request) confirmReset.value = request === 'reset'
+    confirmReset.value = request === 'reset'
   },
 )
 

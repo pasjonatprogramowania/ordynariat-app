@@ -1269,6 +1269,7 @@ zabroniony; zmiany wchodzą wyłącznie przez Pull Request.
 
 Wymagane checki (dokładnie nazwy jobów z .github/workflows/ci.yml):
 
+- `changes` — wykrywanie PR-ów czysto dokumentacyjnych (pomija ciężkie joby)
 - `docs`
 - `api-docs`
 - `lint`
@@ -1278,8 +1279,10 @@ Wymagane checki (dokładnie nazwy jobów z .github/workflows/ci.yml):
 - `build`
 - `android-build` — [LEGACY] (kod Android/Cordova zachowany, weryfikacja samego artefaktu www)
 - `docker`
-- `integration`
-- `e2e`
+- `integration-shards` — równoległe shardy testów integracyjnych (4)
+- `integration` — agregator shardów testów integracyjnych
+- `e2e-shards` — równoległe shardy testów E2E Playwright (4)
+- `e2e` — agregator shardów E2E i bramka `check-e2e-required.mjs`
 - `lighthouse`
 - `commits`
 

@@ -216,7 +216,7 @@ test('deploy.sh i rollback.sh odrzucają złośliwy tag przed czytaniem .env', (
 })
 
 test('ci.yml: testy DR (backup, restore, monitoring) są w CI', () => {
-  const text = stepText(ciConfig.jobs.integration)
+  const text = stepText(ciConfig.jobs['integration-shards'])
   assert.match(text, /tests\/integration\/backup\.test\.mjs/)
   assert.match(text, /tests\/integration\/backup-encryption\.test\.mjs/)
   assert.match(text, /tests\/integration\/monitoring\.test\.mjs/)
