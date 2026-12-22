@@ -541,7 +541,7 @@
 
 **Testy (obowiązkowe):**
 - `apps/web/src/app/performance/__tests__/firstRender.spec.ts` (zamockowane `performance`): (a) poprawne znaczniki dają obiekt z czterema liczbami; (b) brak `first-contentful-paint` → pole `null`, brak wyjątku; (c) zapis ogranicza tablicę do 50 wpisów (najstarszy wypada).
-- `tests/lighthouse/__tests__/report.spec.ts`: raport z LCP gorszym o 20% kończy się kodem 1; lepszym o 5% — kodem 0.
+- `tests/lighthouse/__tests__/report.spec.ts`: raport z LCP ponad limit z `wydajnosc.md` kończy się kodem 1; lepszym o 5% — kodem 0.
 - Test negatywny: w `ordynariat:perf` nie ma żadnych pól identyfikujących użytkownika (asercja na klucze obiektu).
 - Komenda: `npm run test -w @ordynariat/web -- firstRender`, `node tests/lighthouse/report.mjs`.
 

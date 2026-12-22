@@ -846,7 +846,7 @@ z medianą z 5 przebiegów.
 1. Job `lighthouse` mierzy artefakt `dist-web` (statyczny shell `/plan` bez API) z throttlingiem mobile 4G.
 2. `lighthouserc.json` egzekwuje progi liczbowe (`aggregationMethod: "median"`), w tym `resource-summary:font:size` i `resource-summary:image:size` (ADR-0100).
 3. `report.mjs` porównuje bieżący raport z `baseline.json` per trasa i publikuje tabelę w komentarzu PR.
-4. Baseline aktualizuje się świadomym commitem (mediana z CI), nigdy po to, żeby przepuścić regresję.
+4. Baseline aktualizuje się świadomym commitem (wartości z CI według `wydajnosc.md`), nigdy po to, żeby przepuścić regresję.
 
 **Kryteria akceptacji:**
 - [x] LCP, CLS, TBT, TTI, score i rozmiary zasobów są mierzone na `/plan`.
