@@ -135,7 +135,10 @@ test('seal -> unseal zwraca payload, zeruje liczniki, loguje i wysyła alert, OT
 // --- okno świeżego OTP --------------------------------------------------------
 
 test('OTP starsze niż 5 minut daje 403 fresh_otp_required i wpis denied', () => {
-  const record = backup('user-a', { auto_blob: cryptoAdapter.encrypt('x', RECOVERY_KEY), auto_recovery_enabled: true })
+  const record = backup('user-a', {
+    auto_blob: cryptoAdapter.encrypt('x', RECOVERY_KEY),
+    auto_recovery_enabled: true,
+  })
   const deps = makeDeps([record])
 
   // Granica okna: dokładnie 5 min jeszcze przechodzi, 5 min + 1 ms już nie.

@@ -34,6 +34,9 @@ onRecordAuthRequest((e) => {
 })
 
 routerAdd('POST', '/api/ordynariat/chat/e2ee/auto-recovery/seal', (e) => {
+  const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
+  if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
+    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
   const lib = require(__hooks + '/lib/chatAutoRecovery.js')
   try {
     e.response.header().set('Cache-Control', 'no-store')
@@ -65,6 +68,9 @@ routerAdd('POST', '/api/ordynariat/chat/e2ee/auto-recovery/seal', (e) => {
 })
 
 routerAdd('POST', '/api/ordynariat/chat/e2ee/auto-recovery/unseal', (e) => {
+  const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
+  if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
+    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
   const lib = require(__hooks + '/lib/chatAutoRecovery.js')
   try {
     e.response.header().set('Cache-Control', 'no-store')
@@ -138,6 +144,9 @@ routerAdd('POST', '/api/ordynariat/chat/e2ee/auto-recovery/unseal', (e) => {
 })
 
 routerAdd('DELETE', '/api/ordynariat/chat/e2ee/auto-recovery', (e) => {
+  const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
+  if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
+    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
   const lib = require(__hooks + '/lib/chatAutoRecovery.js')
   try {
     e.response.header().set('Cache-Control', 'no-store')
