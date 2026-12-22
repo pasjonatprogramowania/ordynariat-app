@@ -55,6 +55,15 @@ const modelsProgressFill = modelsProgress.querySelector('.meter-fill')
 const modelsProgressText = document.querySelector('#models-progress-text')
 const translationPauseBox = document.querySelector('#translation-pause')
 const toggleTranslationPause = document.querySelector('#toggle-translation-pause')
+const updaterVersion = document.querySelector('#updater-version')
+const checkUpdates = document.querySelector('#check-updates')
+const installUpdate = document.querySelector('#install-update')
+const updateStatus = document.querySelector('#update-status')
+const updateNotes = document.querySelector('#update-notes')
+const updateDialog = document.querySelector('#update-dialog')
+const updateDialogText = document.querySelector('#update-dialog-text')
+const updateDialogInstall = document.querySelector('#update-dialog-install')
+const updateDialogCancel = document.querySelector('#update-dialog-cancel')
 
 const TOKEN_KEY = 'broadcaster_token'
 const SECRET_KEYS = [
@@ -84,6 +93,9 @@ let audioDevices = []
 let audioTestTimer = null
 let modelsRefreshTimer = null
 let translationPaused = false
+let availableUpdate = null
+let updateInstalling = false
+let updateCheckDisabled = false
 
 function setStatus(text) {
   status.textContent = text
@@ -290,6 +302,7 @@ function applyStatus(result) {
   }
   syncTranslationPause()
   refreshPairing()
+  syncUpdateControls()
 }
 
 async function saveSettings() {
@@ -531,6 +544,108 @@ function applyModelProgress(progress) {
   scheduleModelsRefresh()
 }
 
+// Aktualizacje (ADR-0118): sprawdzanie w tle i instalacja tylko po potwierdzeniu.
+// Release notes z manifestu są niezaufane: wyłącznie textContent, nigdy innerHTML.
+function syncUpdateControls() {
+  const live = broadcastState.dataset.state === 'live'
+  checkUpdates.disabled = updateInstalling || updateCheckDisabled
+  installUpdate.disabled = updateInstalling || live
+  installUpdate.title = live ? 'Nie można instalować podczas transmisji.' : ''
+  if (updateInstalling) installUpdate.title = 'Instalacja aktualizacji trwa.'
+}
+
+function renderUpdateCheck(result) {
+  updateCheckDisabled = result.state === 'disabled'
+  availableUpdate = result.state === 'available' ? result : null
+  installUpdate.hidden = !availableUpdate
+  updateNotes.hidden = true
+  updateNotes.textContent = ''
+  if (availableUpdate) {
+    updateStatus.textContent = `Dostępna jest wersja ${result.version}.`
+    installUpdate.textContent = `Zainstaluj wersję ${result.version}`
+    if (result.notes) {
+      updateNotes.textContent = result.notes
+      updateNotes.hidden = false
+    }
+    syncUpdateControls()
+    return
+  }
+  if (result.state === 'manual') {
+    updateStatus.textContent = 'Ta instalacja aktualizuje się ręcznie. Pobierz nową wersję ze strony wydań.'
+  } else if (result.state === 'none') {
+    updateStatus.textContent = 'Masz najnowszą wersję.'
+  } else {
+    updateStatus.textContent = 'Aktualizacje są niedostępne w tej wersji aplikacji.'
+  }
+  syncUpdateControls()
+}
+
+async function checkForUpdate({ silent = false } = {}) {
+  if (!invoke || updateInstalling) return
+  if (!silent) {
+    checkUpdates.disabled = true
+    updateStatus.textContent = 'Sprawdzanie aktualizacji…'
+  }
+  try {
+    renderUpdateCheck(await invoke('check_for_update'))
+  } catch (error) {
+    // Ciche sprawdzenie przy starcie nie pokazuje błędu; użytkownik może spróbować ręcznie.
+    if (silent) return
+    updateStatus.textContent = String(error)
+  } finally {
+    syncUpdateControls()
+  }
+}
+
+checkUpdates.addEventListener('click', () => checkForUpdate())
+
+function openInstallDialog() {
+  if (!invoke || !availableUpdate || updateInstalling) return
+  updateDialogText.textContent = `Zainstalować wersję ${availableUpdate.version}? Aplikacja uruchomi się ponownie.`
+  updateDialog.showModal()
+}
+
+// Postęp pobierania z Rusta (zdarzenie broadcast://update-progress): procent albo MB bez rozmiaru.
+function applyUpdateProgress(progress) {
+  if (!updateInstalling) return
+  const downloaded = Number(progress.downloaded) || 0
+  const total = Number(progress.total) || 0
+  updateStatus.textContent =
+    total > 0
+      ? `Pobieranie aktualizacji: ${Math.min(100, Math.round((downloaded / total) * 100))}%`
+      : `Pobieranie aktualizacji: ${formatBytes(downloaded)}`
+}
+
+async function runInstall() {
+  if (!invoke || updateInstalling) return
+  updateInstalling = true
+  syncUpdateControls()
+  updateStatus.textContent = 'Pobieranie i instalacja aktualizacji…'
+  try {
+    await invoke('install_update')
+    updateStatus.textContent = 'Aktualizacja zainstalowana. Uruchamianie nowej wersji…'
+  } catch (error) {
+    updateStatus.textContent = String(error)
+  } finally {
+    updateInstalling = false
+    syncUpdateControls()
+  }
+}
+
+installUpdate.addEventListener('click', openInstallDialog)
+
+updateDialogInstall.addEventListener('click', () => {
+  updateDialog.close()
+  runInstall()
+})
+
+updateDialogCancel.addEventListener('click', () => updateDialog.close())
+
+// Escape zamyka okno natywnie; fokus wraca do przycisku instalacji.
+updateDialog.addEventListener('close', () => {
+  if (!updateInstalling) installUpdate.focus()
+})
+
 form.addEventListener('change', async (event) => {
   if (!invoke || !event.target.name) return
 
@@ -768,6 +883,7 @@ if (invoke) {
   invoke('version')
     .then((value) => {
       version.textContent = value
+      updaterVersion.textContent = value
     })
     .catch(() => {
       // Wersja z Rusta jest tylko informacją; brak nie blokuje ustawień.
@@ -782,12 +898,17 @@ window.__TAURI__?.event
   ?.listen?.('broadcast://model-progress', (event) => applyModelProgress(event.payload))
   ?.catch?.(() => {})
 
+window.__TAURI__?.event
+  ?.listen?.('broadcast://update-progress', (event) => applyUpdateProgress(event.payload))
+  ?.catch?.(() => {})
+
 async function init() {
   await Promise.all([loadSettings(), loadAudioDevices()])
   renderAudioDevices()
   refreshTokenStatus()
   loadBroadcastStatus()
   refreshPreview()
+  checkForUpdate({ silent: true })
 }
 
 init()

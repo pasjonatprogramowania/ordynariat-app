@@ -36,6 +36,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
 
+mod updater;
+
 /// Klucz tokenu nadawcy w magazynie sekretów.
 const BROADCASTER_TOKEN: &str = "broadcaster_token";
 
@@ -615,6 +617,42 @@ struct ModelDownloadState {
     running: bool,
 }
 
+/// Bramka między instalacją aktualizacji a startem transmisji i pobieraniem modeli.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InstallGate {
+    /// Nic nie trwa.
+    Idle,
+    /// Trwa uruchamianie transmisji (`start`).
+    Starting,
+    /// Trwa instalacja aktualizacji (`begin_install`).
+    Installing,
+}
+
+/// Komunikat startu transmisji w trakcie instalacji aktualizacji.
+const UPDATE_INSTALLING_START: &str = "Nie można rozpocząć transmisji podczas instalacji aktualizacji. Poczekaj na zakończenie instalacji.";
+
+/// Komunikat pobierania modeli w trakcie instalacji aktualizacji.
+const UPDATE_INSTALLING_MODELS: &str = "Nie można pobierać modeli podczas instalacji aktualizacji. Poczekaj na zakończenie instalacji.";
+
+/// Zwalnia bramkę przy każdym wyjściu (także błędzie): jedno miejsce resetu.
+pub(crate) struct GateGuard<'a> {
+    controller: &'a BroadcastController,
+    state: InstallGate,
+}
+
+impl Drop for GateGuard<'_> {
+    fn drop(&mut self) {
+        let mut gate = self
+            .controller
+            .install_gate
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if *gate == self.state {
+            *gate = InstallGate::Idle;
+        }
+    }
+}
+
 /// Jedna transmisja: gniazdo, serwer tunelu, proces cloudflared i stan.
 ///
 /// Sekrety są trzymane w [`SecretStore`] (systemowy pęk kluczy albo pamięć):
@@ -639,6 +677,8 @@ pub struct BroadcastController {
     engine_cancel: Mutex<Arc<AtomicBool>>,
     /// Flaga pauzy tłumaczenia („Wycisz tłumaczenie (pieśń/cisza)”), współdzielona z potokiem.
     translation_paused: Arc<AtomicBool>,
+    /// Bramka instalacji aktualizacji: wyklucza start transmisji i pobieranie modeli.
+    install_gate: Mutex<InstallGate>,
 }
 
 impl Default for BroadcastController {
@@ -660,6 +700,7 @@ impl Default for BroadcastController {
             engine_start: Mutex::new(()),
             engine_cancel: Mutex::new(Arc::new(AtomicBool::new(false))),
             translation_paused: Arc::new(AtomicBool::new(false)),
+            install_gate: Mutex::new(InstallGate::Idle),
         }
     }
 }
@@ -863,8 +904,16 @@ impl BroadcastController {
         state.status.clone()
     }
 
-    /// Rozpoczyna śledzenie pobierania modeli; `Err`, gdy już trwa.
+    /// Rozpoczyna śledzenie pobierania modeli; `Err`, gdy już trwa albo trwa instalacja aktualizacji.
     pub fn begin_model_download(&self) -> Result<Arc<AtomicBool>, String> {
+        // Ta sama bramka co instalacja: decyzja bez odstępu między sprawdzeniem a ustawieniem.
+        let gate = self
+            .install_gate
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if *gate == InstallGate::Installing {
+            return Err(UPDATE_INSTALLING_MODELS.to_string());
+        }
         let mut state = self
             .model_download
             .lock()
@@ -1005,6 +1054,22 @@ impl BroadcastController {
         mode: Distribution,
         cloudflared_bin: Option<&Path>,
     ) -> Result<BroadcastStatus, String> {
+        {
+            let mut gate = self
+                .install_gate
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            match *gate {
+                InstallGate::Installing => return Err(UPDATE_INSTALLING_START.to_string()),
+                InstallGate::Starting => return Err("Transmisja już się uruchamia.".to_string()),
+                InstallGate::Idle => *gate = InstallGate::Starting,
+            }
+        }
+        // Każde wyjście (także błąd) zwalnia bramkę startu.
+        let _starting = GateGuard {
+            controller: self,
+            state: InstallGate::Starting,
+        };
         let core_mode = to_core_mode(mode);
         if self.distribution.mode() != core_mode {
             self.distribution
@@ -1151,6 +1216,41 @@ impl BroadcastController {
         {
             std::thread::sleep(Duration::from_millis(50));
         }
+    }
+
+    /// Zajmuje bramkę instalacji aktualizacji; zwrócony guard zwalnia ją także po błędzie.
+    ///
+    /// Odrzuca instalację podczas transmisji, uruchamiania transmisji, pobierania modeli
+    /// i drugiej instalacji. Decyzja zapada pod tymi samymi blokadami, których używają
+    /// [`Self::start`] i [`Self::begin_model_download`] (kolejność: bramka → modele → transmisja).
+    pub(crate) fn begin_install(&self) -> Result<GateGuard<'_>, String> {
+        let mut gate = self
+            .install_gate
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        match *gate {
+            InstallGate::Installing => {
+                return Err("Instalacja aktualizacji już trwa.".to_string());
+            }
+            InstallGate::Starting => {
+                return Err(
+                    "Nie można zainstalować aktualizacji podczas uruchamiania transmisji."
+                        .to_string(),
+                );
+            }
+            InstallGate::Idle => {}
+        }
+        // Stała kolejność blokad: bramka → modele → transmisja (każda zwalniana przed następną).
+        let downloading_models = self.is_downloading_models();
+        let is_live = self.is_live();
+        if let Some(reason) = updater::install_block_reason(is_live, downloading_models) {
+            return Err(reason.to_string());
+        }
+        *gate = InstallGate::Installing;
+        Ok(GateGuard {
+            controller: self,
+            state: InstallGate::Installing,
+        })
     }
 
     /// Przechowuje uchwyt uruchomionych silników lokalnych (jeden zestaw naraz).
@@ -1339,8 +1439,24 @@ fn save_settings(
 }
 
 #[tauri::command]
-fn version() -> &'static str {
-    env!("CARGO_PKG_VERSION")
+fn version(app: tauri::AppHandle) -> String {
+    // Ta sama wersja, którą porównuje updater (package_info, nie CARGO_PKG_VERSION).
+    app.package_info().version.to_string()
+}
+
+/// Sprawdza dostępność nowszej wersji aplikacji (ADR-0118).
+#[tauri::command]
+async fn check_for_update(app: tauri::AppHandle) -> Result<updater::UpdateCheckDto, String> {
+    updater::check(&app).await
+}
+
+/// Instaluje potwierdzoną w UI aktualizację; odmawia podczas transmisji i pobierania modeli.
+#[tauri::command]
+async fn install_update(
+    app: tauri::AppHandle,
+    controller: tauri::State<'_, BroadcastController>,
+) -> Result<(), String> {
+    updater::install(&app, controller.inner()).await
 }
 
 #[tauri::command]
@@ -1750,6 +1866,7 @@ fn download_local_models(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(BroadcastController::with_os_keyring())
         .setup(|app| {
             let (tx, rx) = std::sync::mpsc::sync_channel::<BroadcastPreview>(16);
@@ -1767,6 +1884,8 @@ pub fn run() {
             load_settings,
             save_settings,
             version,
+            check_for_update,
+            install_update,
             list_audio_devices,
             set_secret,
             has_secret,
@@ -2532,5 +2651,47 @@ mod tests {
         assert!(controller.translation_paused());
         controller.stop();
         assert!(!controller.translation_paused());
+    }
+
+    #[test]
+    fn instalacja_blokuje_start_pobieranie_modeli_i_druga_instalacje() {
+        let controller = BroadcastController::new();
+        let install = controller.begin_install().expect("bramka wolna");
+
+        let start_error = controller.start(Distribution::Tunnel, None).unwrap_err();
+        assert!(start_error.contains("instalacji"), "{start_error}");
+        let download_error = controller.begin_model_download().unwrap_err();
+        assert!(download_error.contains("instalacji"), "{download_error}");
+        let second_error = controller.begin_install().err().expect("druga instalacja");
+        assert!(second_error.contains("Instalacja"), "{second_error}");
+
+        drop(install);
+        assert!(controller.begin_model_download().is_ok());
+        assert!(controller.start(Distribution::Tunnel, None).is_ok());
+        controller.stop();
+    }
+
+    #[test]
+    fn bramka_instalacji_zwalniana_po_bledzie() {
+        let controller = BroadcastController::new();
+        let attempt = || -> Result<(), String> {
+            let _install = controller.begin_install()?;
+            Err("błąd instalacji".to_string())
+        };
+        assert!(attempt().is_err());
+        assert!(controller.begin_install().is_ok());
+    }
+
+    #[test]
+    fn instalacja_odmawiana_podczas_transmisji() {
+        let controller = BroadcastController::new();
+        let transmission = controller.distribution.start().expect("start transmisji");
+        let error = controller
+            .begin_install()
+            .err()
+            .expect("blokada transmisji");
+        assert!(error.contains("transmisji"), "{error}");
+        drop(transmission);
+        assert!(controller.begin_install().is_ok());
     }
 }
