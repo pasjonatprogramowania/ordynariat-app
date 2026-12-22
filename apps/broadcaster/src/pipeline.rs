@@ -393,6 +393,8 @@ impl<S: Sink> Pipeline<S> {
                 .translate_with_context(&text, source, target, &self.context);
         let mt_end = self.clock.now();
         let translated_text = match translate {
+            // Silniki zwracają pusty tekst, gdy nie ma czego tłumaczyć.
+            Ok(translated) if translated.trim().is_empty() => return Step::Silent,
             Ok(translated) => {
                 if self.context.len() == CONTEXT_SENTENCES {
                     self.context.remove(0);
@@ -621,6 +623,31 @@ mod tests {
         p.push_audio(&utterance());
         assert_eq!(p.process_next(), Step::Silent);
         assert!(p.sink().chunks.is_empty());
+    }
+
+    struct EmptyTranslator;
+    impl Translator for EmptyTranslator {
+        fn translate(&mut self, _: &str, _: &str, _: &str) -> Result<String, EngineError> {
+            Ok(" ".into())
+        }
+    }
+
+    #[test]
+    fn empty_translation_is_silent_and_skips_tts() {
+        let mut p = pipeline(
+            Engines {
+                translator: Box::new(EmptyTranslator),
+                ..engines(Mode::Local)
+            },
+            4,
+        );
+        p.push_audio(&utterance());
+        assert_eq!(p.process_next(), Step::Silent);
+        assert!(p.sink().chunks.is_empty());
+        assert!(
+            p.context.is_empty(),
+            "puste tłumaczenie nie jest kontekstem"
+        );
     }
 
     struct MusicStt;

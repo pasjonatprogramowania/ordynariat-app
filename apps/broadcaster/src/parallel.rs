@@ -12,7 +12,9 @@
 //! Ograniczenie: [`Sink`] nie ma anulowania, więc `stop()` czeka, aż zablokowane
 //! wywołanie `send` wróci (np. [`crate::server_sink::ServerSink`] ponawia połączenie
 //! przez nawet 30 s na próbę). Przed każdą kolejną porcją sprawdzany jest stop, więc
-//! czeka co najwyżej jedno zablokowane wysłanie.
+//! czeka co najwyżej jedno zablokowane wysłanie. `stop()` czeka też na trwające
+//! wywołania silników (HTTP z ponowieniami, nawet kilkanaście sekund), więc nie wolno
+//! go wołać z wątku interfejsu.
 
 use crate::clock::{Clock, SystemClock};
 use crate::pacer::Pacer;

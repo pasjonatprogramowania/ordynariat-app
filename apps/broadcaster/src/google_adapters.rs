@@ -876,10 +876,9 @@ impl SpeechTranslator for GeminiSpeechTranslator {
             },
         });
         let text = gemini_text(&gemini_generate(&self.agent, &self.config, &request)?)?;
-        let parsed: SpeechTranslationJson = serde_json::from_str(&text).map_err(|error| {
-            EngineError::Failed(format!(
-                "nieprawidłowa odpowiedź JSON tłumaczenia mowy Gemini: {error}"
-            ))
+        let parsed: SpeechTranslationJson = serde_json::from_str(&text).map_err(|_| {
+            // Bez opisu serde: potrafi zacytować treść wypowiedzi.
+            EngineError::Failed("nieprawidłowa odpowiedź JSON tłumaczenia mowy Gemini".into())
         })?;
         // Brak mowy: model zwraca `null` (albo puste pola) - to nie jest błąd.
         Ok(SpeechTranslation {

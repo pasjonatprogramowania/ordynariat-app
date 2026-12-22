@@ -1082,6 +1082,22 @@ fn gemini_reuses_one_http_agent_between_requests() {
 }
 
 #[test]
+fn gemini_speech_json_error_does_not_quote_model_text() {
+    // Model odpowiada samym napisem JSON zamiast obiektu.
+    let server = MockServer::start(vec![Some(MockResponse::json(
+        200,
+        r#"{"candidates":[{"content":{"parts":[{"text":"\"Tajna wypowiedz\""}]}}]}"#,
+    ))]);
+    let mut speech = GeminiSpeechTranslator::new(gemini_config(&server));
+    let error = speech
+        .translate_speech(&[0.1], "fr", "pl", &[])
+        .expect_err("napis zamiast obiektu");
+    let text = format!("{error} {error:?}");
+    assert!(text.contains("nieprawidłowa odpowiedź JSON"), "{text}");
+    assert!(!text.contains("Tajna"), "treść wypowiedzi w błędzie");
+}
+
+#[test]
 fn http_429_retry_after_one_second_is_respected() {
     let server = MockServer::start(vec![
         Some(MockResponse::json(429, "{}").with_header("Retry-After", "1")),
