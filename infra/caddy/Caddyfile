@@ -11,6 +11,12 @@
 {
 	email {$CADDY_EMAIL:admin@example.com}
 	admin off
+	# Źródło mszy (ADR-0115) wysyła niekończący się PUT po HTTP/1.1. Bez pełnego
+	# dupleksu Caddy trzyma nagłówki odpowiedzi Icecasta (200/401), dopóki czyta
+	# ciało żądania, więc nadawca nigdy nie dowiaduje się, czy go wpuszczono.
+	servers {
+		enable_full_duplex
+	}
 }
 
 {$APP_ADDRESS:http://localhost} {
@@ -169,4 +175,22 @@
 	handle {
 		reverse_proxy web:8080
 	}
+}
+
+# Ingest transmisji mszy (ADR-0115): osobny host spoza proxy Cloudflare
+# (rekord DNS-only), przyjmuje tylko źródło Icecasta. Bez kompresji, stron
+# statusu i logu dostępu - nagłówek Authorization nie może trafić do dziennika.
+# Puste INGEST_ADDRESS daje ingest.localhost z certyfikatem wewnętrznym Caddy.
+{$INGEST_ADDRESS:ingest.localhost} {
+	@source {
+		method PUT
+		path /live/msza.mp3
+	}
+	handle @source {
+		uri strip_prefix /live
+		reverse_proxy icecast:8000 {
+			flush_interval -1
+		}
+	}
+	respond 404
 }

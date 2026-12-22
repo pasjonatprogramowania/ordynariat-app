@@ -4,27 +4,37 @@ Aplikacja organizatora na Windows, Linux i macOS ([ADR-0105](../../docs/adr/0105
 
 ## Stan
 
-Jest rdzeń w Rust z dwiema zależnościami (`ureq` do HTTPS, `sha2` do SHA-256), z testami:
+Jest rdzeń w Rust (zależności w `Cargo.toml`), z testami:
 
-| Moduł                  | Co robi                                                                                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `chunking.rs`          | VAD i cięcie na wypowiedzi — algorytm 1:1 z dawnego `liveTranslation.ts` (te same testy)                                                   |
-| `models.rs`            | pobieranie modeli i binarek silników z lustra / wydań GitHub (ADR-0106, ADR-0116): SHA-256, Range, anulowanie                              |
-| `pipeline.rs`          | interfejsy `Stt`, `Translator`, `Tts`, tryb lokalny / online, przełączanie bez restartu; flaga pauzy tłumaczenia (pieśń/cisza)             |
-| `transcript_filter.rs` | filtr transkryptu przed MT: znaczniki muzyki/ciszy, powtórzenia jednego słowa, halucynacje Whispera (#670)                                 |
-| `google_adapters.rs`   | silniki Google Cloud (STT/TTS) i Gemini API (STT/MT/TTS); klucz tylko w nagłówku HTTP (ADR-0110)                                           |
-| `queue.rs`             | kolejka z backpressure: przy zatorze pomija najstarszą wypowiedź i liczy pominięcia                                                        |
-| `session.rs`           | najwyżej jedna transmisja w aplikacji                                                                                                      |
-| `sink.rs`              | interfejs `Sink`, tryb `StreamMode` (`Ice-Genre`) i klient źródła Icecasta (`PUT`, token nadawcy z API jako hasło)                         |
-| `voice.rs`             | tryb głosu żywego tłumacza: porcje 200 ms, filtr górnoprzepustowy, bramka szumu, normalizacja, pauza i poziom                              |
-| `wav.rs`               | odczyt i zapis WAV PCM16 mono                                                                                                              |
-| `distribution.rs`      | wybór trybu dystrybucji (Serwer / Tunel); zmiana tylko przy zatrzymanej transmisji (ADR-0109)                                              |
-| `tunnel.rs`            | wbudowany serwer HTTP MP3 na `127.0.0.1`: token sesji w ścieżce, limit słuchaczy, nieblokujący fan-out per słuchacz, `HEAD`/`chunked`/CORS |
-| `mp3_sidecar.rs`       | długowieczny enkoder MP3 (`ffmpeg`/`lame`) na czas sesji + token sesji tunelu z CSPRNG                                                     |
-| `pacer.rs`             | pacing trybu maszynowego: TTS w tempie 1× real-time i cisza keep-alive w przerwach                                                         |
-| `cloudflared.rs`       | uruchomienie quick tunnel `cloudflared`, odczyt adresu HTTPS, timeout i zatrzymanie procesu potomnego                                      |
+| Moduł                  | Co robi                                                                                                                                             |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `chunking.rs`          | VAD i cięcie na wypowiedzi — algorytm 1:1 z dawnego `liveTranslation.ts` (te same testy)                                                            |
+| `models.rs`            | pobieranie modeli i binarek silników z lustra / wydań GitHub (ADR-0106, ADR-0116): SHA-256, Range, anulowanie                                       |
+| `pipeline.rs`          | interfejsy `Stt`, `Translator`, `Tts`, tryb lokalny / online, przełączanie bez restartu; flaga pauzy tłumaczenia (pieśń/cisza)                      |
+| `transcript_filter.rs` | filtr transkryptu przed MT: znaczniki muzyki/ciszy, powtórzenia jednego słowa, halucynacje Whispera (#670)                                          |
+| `google_adapters.rs`   | silniki Google Cloud (STT/TTS) i Gemini API (STT/MT/TTS); klucz tylko w nagłówku HTTP (ADR-0110)                                                    |
+| `queue.rs`             | kolejka z backpressure: przy zatorze pomija najstarszą wypowiedź i liczy pominięcia                                                                 |
+| `session.rs`           | najwyżej jedna transmisja w aplikacji                                                                                                               |
+| `sink.rs`              | interfejs `Sink`, tryb `StreamMode` (`Ice-Genre`) i klient źródła Icecasta (`PUT` po TLS do hosta ingest, token nadawcy z API jako hasło; ADR-0115) |
+| `voice.rs`             | tryb głosu żywego tłumacza: porcje 200 ms, filtr górnoprzepustowy, bramka szumu, normalizacja, pauza i poziom                                       |
+| `wav.rs`               | odczyt i zapis WAV PCM16 mono                                                                                                                       |
+| `distribution.rs`      | wybór trybu dystrybucji (Serwer / Tunel); zmiana tylko przy zatrzymanej transmisji (ADR-0109)                                                       |
+| `tunnel.rs`            | wbudowany serwer HTTP MP3 na `127.0.0.1`: token sesji w ścieżce, limit słuchaczy, nieblokujący fan-out per słuchacz, `HEAD`/`chunked`/CORS          |
+| `mp3_sidecar.rs`       | długowieczny enkoder MP3 (`ffmpeg`/`lame`) na czas sesji + token sesji tunelu z CSPRNG                                                              |
+| `pacer.rs`             | pacing trybu maszynowego: TTS w tempie 1× real-time i cisza keep-alive w przerwach                                                                  |
+| `cloudflared.rs`       | uruchomienie quick tunnel `cloudflared`, odczyt adresu HTTPS, timeout i zatrzymanie procesu potomnego                                               |
 
 `capture.rs` resample’uje dźwięk do 16 kHz; przy decymacji (48 / 44,1 kHz) przed interpolacją działa kaskada biquadów Butterwortha 4. rzędu z odcięciem 0,45 × 16 kHz, więc wysokie składowe nie aliasują się do pasma mowy (#670).
+
+## Transport źródła (ADR-0115)
+
+Nadawca łączy się z `https://<host ingest>` (TLS przez `native-tls`) i wysyła strumieniowy
+`PUT` z `Content-Length` — bez `Expect: 100-continue` i bez `Transfer-Encoding: chunked`
+(Icecast 2.4.4 nie dekoduje chunked dla źródła). `http://` jest dozwolony tylko dla
+localhost (testy i dev). Nieudane pierwsze
+połączenie od razu zwraca błąd z czytelnym komunikatem (`SinkError::user_message`). Po
+zerwaniu trwającej transmisji ponawiamy z backoffem 1 s, 2 s, 4 s… maks. 30 s, także przy
+`403` i `5xx`; tylko `401` kończy od razu.
 
 ## Silniki Google (ADR-0110)
 
@@ -88,7 +98,7 @@ cargo build --release
 cargo deny check licenses advisories
 ```
 
-Testy nie łączą się z siecią i nie potrzebują modeli: silniki to atrapy, a klient Icecasta rozmawia z lokalnym serwerem testowym na `127.0.0.1`. Fikstura `tests/fixtures/tones-16k.wav` to tony sinusoidalne i cisza (bez mowy, 5,4 s, 16 kHz mono).
+Testy nie łączą się z siecią i nie potrzebują modeli: silniki to atrapy, a klient Icecasta rozmawia z lokalnym serwerem testowym na `127.0.0.1`. Fikstura `tests/fixtures/tones-16k.wav` to tony sinusoidalne i cisza (bez mowy, 5,4 s, 16 kHz mono). Test TLS (`tests/tls_sink.rs`) używa self-signed certyfikatu z `tests/fixtures/tls/` (ważny 100 lat), a nie generowanego w locie (`rcgen` nie jest zależnością).
 
 Testy z prawdziwymi modelami będą tylko lokalne, oznaczone `#[ignore]`; modele i klucze API nigdy nie trafiają do repo ani do CI.
 
