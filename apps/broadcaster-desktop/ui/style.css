@@ -132,6 +132,18 @@ legend {
   font-weight: 600;
 }
 
+/* Zestaw usług: grupa wyboru wewnątrz sekcji usług chmurowych. */
+.stage-choice {
+  margin-top: 8px;
+  padding: 0 8px 4px;
+  border: 0;
+  background: transparent;
+}
+
+.stage-choice legend {
+  padding: 0;
+}
+
 .option {
   display: flex;
   gap: 12px;
