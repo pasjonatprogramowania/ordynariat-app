@@ -12,8 +12,9 @@
 
 version: 2
 updates:
-  # Jedna PR na tydzień dla npm (grupa obejmuje wszystkie aktualizacje;
-  # aktualizacje bezpieczeństwa Dependabot i tak dostarcza osobno).
+  # Minor i patch idą jedną PR; major osobno, w grupach wg ekosystemu (#751).
+  # pocketbase jest poza grupą: klient zmienia API między minorami i musi
+  # pasować do wersji serwera (ADR-0002), więc przychodzi jako osobna PR.
   - package-ecosystem: npm
     directory: '/'
     schedule:
@@ -23,9 +24,43 @@ updates:
       timezone: 'Europe/Warsaw'
     open-pull-requests-limit: 5
     groups:
-      npm-weekly:
+      npm-minor-patch:
         patterns:
           - '*'
+        update-types:
+          - minor
+          - patch
+        exclude-patterns:
+          - pocketbase
+      npm-eslint:
+        patterns:
+          - eslint
+          - '@eslint/*'
+          - eslint-*
+          - typescript-eslint
+          - vue-eslint-parser
+          - globals
+        update-types:
+          - major
+      npm-commitlint:
+        patterns:
+          - '@commitlint/*'
+        update-types:
+          - major
+      npm-build:
+        patterns:
+          - vite
+          - '@vitejs/*'
+          - '@quasar/vite-plugin'
+          - sass-embedded
+        update-types:
+          - major
+    ignore:
+      # Podnieś limit, gdy typescript-eslint wspiera nowszą wersję typescript
+      # (peerDependencies) — #751.
+      - dependency-name: typescript
+        versions:
+          - '>=6.1.0'
     commit-message:
       prefix: 'chore(deps)'
 
