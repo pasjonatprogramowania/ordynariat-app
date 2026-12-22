@@ -25,10 +25,11 @@ function revoke(db) {
     }
     db.exec('COMMIT')
   } catch (error) {
-    // SQLite mógł już sam wycofać transakcję; ważniejszy jest pierwotny błąd.
     try {
       db.exec('ROLLBACK')
-    } catch {}
+    } catch {
+      // SQLite mógł już sam wycofać transakcję; ważniejszy jest pierwotny błąd.
+    }
     throw error
   }
   return counts
