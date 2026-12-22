@@ -59,12 +59,13 @@ impl Cloudflared {
         local_url: &str,
         timeout: Duration,
     ) -> Result<Self, CloudflaredError> {
-        let mut child = Command::new(binary)
+        let mut command = Command::new(binary);
+        command
             .args(["tunnel", "--url", local_url, "--no-autoupdate"])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
+            .stderr(Stdio::piped());
+        let mut child = crate::child_guard::spawn_guarded(command)
             .map_err(|error| CloudflaredError::Spawn(error.to_string()))?;
         let Some(stderr) = child.stderr.take() else {
             let _ = child.kill();
