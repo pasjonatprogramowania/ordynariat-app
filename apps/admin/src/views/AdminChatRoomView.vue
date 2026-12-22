@@ -5,7 +5,7 @@ import ChatE2eeDialog from '@ordynariat/ui/ChatE2eeDialog.vue'
 import ChatRoomPanel from '@ordynariat/ui/ChatRoomPanel.vue'
 import { createChatFileDecryptor } from '@ordynariat/ui/composables/useChatFileDecryptor'
 import { getActivePinia } from 'pinia'
-import { Notify } from 'quasar'
+import { Notify, QBanner, QBtn, QIcon } from 'quasar'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAdminContextStore } from '@/stores/adminContext'
@@ -321,6 +321,20 @@ const handleOpenDirect = async (userId: string) => {
       }
     "
   />
+  <!-- Nieblokujące potwierdzenie: kopia zapieczętowana, więc kod nie jest potrzebny do odzysku. -->
+  <QBanner
+    v-if="chat.e2eeAutoProtectedNotice"
+    class="q-ma-sm rounded-borders"
+    data-testid="e2ee-auto-protected-notice"
+  >
+    <template #avatar>
+      <QIcon name="mdi-shield-lock-outline" color="primary" />
+    </template>
+    Twoje wiadomości są chronione. Odzyskasz je automatycznie po zalogowaniu.
+    <template #action>
+      <QBtn flat no-caps label="OK" style="min-height: 44px" @click="chat.dismissE2eeAutoProtectedNotice()" />
+    </template>
+  </QBanner>
   <ChatRoomPanel
     :room="room"
     :room-id="roomId"

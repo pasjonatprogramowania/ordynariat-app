@@ -44,6 +44,7 @@ export { default as ChatRoomPrefsDialog } from './components/chat/ChatRoomPrefsD
 export { default as ChatPinsManageDialog } from './components/chat/ChatPinsManageDialog.vue'
 export { default as ChatAnnouncementDialog } from './components/chat/ChatAnnouncementDialog.vue'
 export { default as ChatAttachmentList } from './components/chat/ChatAttachmentList.vue'
+export { default as ChatSecurityCard } from './components/chat/ChatSecurityCard.vue'
 export * from './utils/chat.js'
 export { default as PilgrimSongPreview } from './components/preview/PilgrimSongPreview.vue'
 export { default as PilgrimPrayerPreview } from './components/preview/PilgrimPrayerPreview.vue'
