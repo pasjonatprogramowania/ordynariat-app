@@ -38,10 +38,12 @@ export interface E2eeEngine {
   resetIdentity(): Promise<E2eeSetupResult>
   prepareRoom(room: string): Promise<{ state: E2eeRoomState; version: number }>
   /** Odblokowanie tożsamości odciskiem palca / FaceID (passkey z PRF). */
-  recoverWithPrf?(): Promise<void>
+  recoverWithPrf?(prfSecret: Uint8Array): Promise<void>
   /** Tryb ścisły: wyłącza automatyczny odzysk po zalogowaniu (kopia tylko pod kodem). */
   disableAutoRecovery?(): Promise<void>
   getBackupStatus?(): Promise<E2eeBackupStatus>
+  /** Kod awaryjny z lokalnego zaszyfrowanego magazynu (null na starszym urządzeniu). */
+  exportEmergencyCode?(): Promise<string | null>
 }
 
 const RETRY_MS = 10_000
@@ -64,8 +66,28 @@ export const useChatE2ee = (
   const autoProtectedNotice = ref(false)
   /** Trwały magazyn przeglądarki dla kluczy E2E: null = jeszcze nie pytano. */
   const storagePersisted = ref<boolean | null>(null)
+  /** Stan kopii i kanałów odzysku; starszy silnik bez `getBackupStatus` = wszystko wyłączone. */
+  const backupStatus = ref<E2eeBackupStatus>({
+    hasBackup: false,
+    autoRecoveryEnabled: false,
+    hasPasskey: false,
+  })
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
   let initPromise: Promise<void> | null = null
+
+  /** Odświeża stan kopii z silnika; błąd sieci zostawia poprzedni stan i nie rzuca. */
+  const refreshBackupStatus = async (): Promise<E2eeBackupStatus> => {
+    try {
+      backupStatus.value = (await getEngine()?.getBackupStatus?.()) ?? {
+        hasBackup: false,
+        autoRecoveryEnabled: false,
+        hasPasskey: false,
+      }
+    } catch {
+      // Brak sieci / starszy silnik: zostaje ostatni znany stan.
+    }
+    return backupStatus.value
+  }
 
   /**
    * Kod odzyskiwania pokazujemy tylko, gdy naprawdę jest potrzebny. Przy zapieczętowanej
@@ -96,8 +118,9 @@ export const useChatE2ee = (
     if (identity.value === 'ready') return
     initPromise ??= (async () => {
       identity.value = await engine.init()
-      if (identity.value === 'ready' && storagePersisted.value === null) {
-        void ensureStoragePersistence()
+      if (identity.value === 'ready') {
+        if (storagePersisted.value === null) void ensureStoragePersistence()
+        void refreshBackupStatus()
       }
       if (identity.value === 'needs_setup') {
         // Pierwsze użycie: klucze powstają automatycznie. Kod pokazujemy tylko, gdy nie ma
@@ -105,6 +128,7 @@ export const useChatE2ee = (
         applySetupResult(await engine.setup())
         identity.value = 'ready'
         void ensureStoragePersistence()
+        void refreshBackupStatus()
       }
     })().finally(() => {
       initPromise = null
@@ -162,6 +186,25 @@ export const useChatE2ee = (
     }
   }
 
+  /** Tryb ścisły: wyłącza auto-odzysk; kod awaryjny działa dalej ręcznie. */
+  const disableAutoRecovery = (): Promise<boolean> =>
+    run(
+      async () => {
+        await getEngine()?.disableAutoRecovery?.()
+        backupStatus.value = { ...backupStatus.value, autoRecoveryEnabled: false }
+      },
+      () => 'Nie udało się wyłączyć automatycznego odzysku. Spróbuj ponownie.',
+    )
+
+  /** Kod awaryjny z lokalnego magazynu; starsze urządzenie lub błąd odszyfrowania = null. */
+  const loadEmergencyCode = async (): Promise<string | null> => {
+    try {
+      return (await getEngine()?.exportEmergencyCode?.()) ?? null
+    } catch {
+      return null
+    }
+  }
+
   const recover = (code: string): Promise<boolean> =>
     run(
       async () => {
@@ -169,6 +212,7 @@ export const useChatE2ee = (
         identity.value = 'ready'
         recoveryRequest.value = null
         void ensureStoragePersistence()
+        void refreshBackupStatus()
       },
       (e) => {
         const code = (e as { code?: string } | null)?.code
@@ -187,6 +231,7 @@ export const useChatE2ee = (
         recoveryRequest.value = null
         roomState.value = {}
         void ensureStoragePersistence()
+        void refreshBackupStatus()
       },
       () => 'Nie udało się utworzyć nowych kluczy. Spróbuj ponownie.',
     )
@@ -221,6 +266,7 @@ export const useChatE2ee = (
     recoveryRequest.value = null
     roomState.value = {}
     error.value = ''
+    backupStatus.value = { hasBackup: false, autoRecoveryEnabled: false, hasPasskey: false }
   }
 
   return {
@@ -229,10 +275,14 @@ export const useChatE2ee = (
     recoveryCode,
     recoveryRequest,
     autoProtectedNotice,
+    backupStatus,
     roomState,
     busy,
     error,
     ensureRoom,
+    refreshBackupStatus,
+    disableAutoRecovery,
+    loadEmergencyCode,
     recover,
     resetIdentity,
     requestRecovery,

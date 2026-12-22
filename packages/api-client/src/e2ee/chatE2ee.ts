@@ -12,6 +12,7 @@ import {
   generatePassphrase,
   generateRoomKey,
   restoreIdentity,
+  restoreIdentityFromPrf,
   toNonExtractable,
   unwrapRoomKey,
   wrapRoomKey,
@@ -19,7 +20,7 @@ import {
   type MessageContent,
 } from '@ordynariat/shared'
 import { ApiError } from '../http.js'
-import type { KeyStore } from './keyStore.js'
+import type { KeyStore, SealedRecoverySecret } from './keyStore.js'
 
 export interface RoomKeyStatus {
   currentVersion: number
@@ -46,6 +47,20 @@ export interface ChatKeyTransport {
   publishPublicKey(publicKey: string): Promise<void>
   getBackup(): Promise<string | null>
   saveBackup(blob: string): Promise<void>
+  /** Opcjonalne: zapis kodu odzyskiwania pod KEK serwera (auto-odzysk po OTP). `false` = niedostępne. */
+  sealAutoRecovery?(payload: string): Promise<boolean>
+  /** Opcjonalne: kod odzyskiwania pod KEK serwera lub `null`, gdy auto-odzysk jest wyłączony/niedostępny. */
+  unsealAutoRecovery?(): Promise<string | null>
+  disableAutoRecovery?(): Promise<void>
+  savePasskeyBackup?(input: { passkeyBlob: string; credentialId: string }): Promise<void>
+  getPasskeyBackup?(): Promise<{ passkeyBlob: string; credentialId: string } | null>
+  getBackupStatus?(): Promise<BackupStatus>
+}
+
+export interface BackupStatus {
+  hasBackup: boolean
+  autoRecoveryEnabled: boolean
+  hasPasskey: boolean
 }
 
 export type IdentityState = 'ready' | 'needs_setup' | 'needs_recovery' | 'unavailable'
@@ -64,6 +79,30 @@ export interface CipherFields {
 }
 
 const MAX_WRAPS_PER_CALL = 100
+
+/**
+ * Zaszyfrowany lokalnie kod awaryjny: klucz opakowujący jest non-extractable i zostaje
+ * na urządzeniu, a sam kod nigdy nie trafia do magazynu w jawnej postaci.
+ */
+const sealLocalRecoveryCode = async (code: string): Promise<SealedRecoverySecret> => {
+  const wrapKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+    'encrypt',
+    'decrypt',
+  ])
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wrapKey, new TextEncoder().encode(code))
+  return { wrapKey, iv, ct }
+}
+
+const unsealLocalRecoveryCode = async (secret: SealedRecoverySecret): Promise<string | null> => {
+  try {
+    const iv = new Uint8Array(secret.iv)
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, secret.wrapKey, secret.ct)
+    return new TextDecoder().decode(plain)
+  } catch {
+    return null
+  }
+}
 
 interface DecryptInput {
   ciphertext?: string
@@ -110,23 +149,37 @@ export class ChatE2ee {
       return 'needs_recovery'
     }
     if (serverKey === undefined) return 'unavailable'
-    return serverKey ? 'needs_recovery' : 'needs_setup'
+    if (!serverKey) return 'needs_setup'
+    // Auto-odzysk: sesja OTP pozwala serwerowi oddać kod odzyskiwania pod KEK.
+    try {
+      const code = await this.deps.transport.unsealAutoRecovery?.()
+      if (code) {
+        await this.recover(code)
+        return 'ready'
+      }
+    } catch {
+      // Auto-odzysk niedostępny (wygasłe OTP, 503) — zostaje ręczne wpisanie kodu.
+    }
+    return 'needs_recovery'
   }
 
   /** Pierwsze uruchomienie: zwraca kod odzyskiwania, który UI pokazuje JEDEN raz. */
-  async setup(): Promise<{ recoveryCode: string }> {
+  async setup(): Promise<{ recoveryCode: string; autoRecoverySealed: boolean }> {
     return this.createIdentity()
   }
 
   /** Utrata kodu i urządzenia: nowa tożsamość; stare kopie kluczy pokoi są usuwane i opakowywane na nowo. */
-  async resetIdentity(): Promise<{ recoveryCode: string }> {
+  async resetIdentity(): Promise<{ recoveryCode: string; autoRecoverySealed: boolean }> {
     await this.deps.transport.deleteOwnRoomKeys()
     await this.deps.store.clear(this.userId)
     this.extractable.clear()
     return this.createIdentity()
   }
 
-  private async createIdentity(): Promise<{ recoveryCode: string }> {
+  private async createIdentity(): Promise<{
+    recoveryCode: string
+    autoRecoverySealed: boolean
+  }> {
     const fresh = await generateIdentity()
     const recoveryCode = generatePassphrase()
     const blob = await createRecoveryBlob(fresh.privateKey, recoveryCode)
@@ -134,10 +187,27 @@ export class ChatE2ee {
     // Najpierw kopia, potem klucz publiczny — nie ma stanu „klucz bez możliwości odzysku".
     await this.deps.transport.saveBackup(blob)
     await this.deps.transport.publishPublicKey(fresh.publicKey)
+    // Best effort: serwer bez skonfigurowanego KEK (503) nie może przerwać konfiguracji.
+    let autoRecoverySealed = false
+    try {
+      autoRecoverySealed = (await this.deps.transport.sealAutoRecovery?.(recoveryCode)) ?? false
+    } catch {
+      autoRecoverySealed = false
+    }
     const identity = { publicKey: fresh.publicKey, privateKey: locked }
     await this.deps.store.putIdentity(this.userId, identity)
     this.identity = identity
-    return { recoveryCode }
+    await this.sealRecoveryCode(recoveryCode)
+    return { recoveryCode, autoRecoverySealed }
+  }
+
+  /** Lokalna zaszyfrowana kopia kodu: najlepszy wysiłek, brak miejsca nie przerywa konfiguracji. */
+  private async sealRecoveryCode(code: string): Promise<void> {
+    try {
+      await this.deps.store.putRecoverySecret?.(this.userId, await sealLocalRecoveryCode(code))
+    } catch {
+      // Magazyn bez miejsca / bez IndexedDB: kod działa dalej z kopii odzyskiwania na serwerze.
+    }
   }
 
   /** Nowe urządzenie: odtwarza klucz prywatny z kopii na serwerze i kodu odzyskiwania. */
@@ -150,6 +220,41 @@ export class ChatE2ee {
     const identity = { publicKey, privateKey }
     await this.deps.store.putIdentity(this.userId, identity)
     this.identity = identity
+    await this.sealRecoveryCode(code)
+  }
+
+  /** Odzysk kluczem passkey (PRF): odtwarza tożsamość z kopii passkey i zapisuje ją lokalnie. */
+  async recoverWithPrf(prfSecret: Uint8Array): Promise<void> {
+    const backup = await this.deps.transport.getPasskeyBackup?.()
+    if (!backup) throw new ChatCryptoError('unsupported', 'Brak kopii klucza passkey na serwerze.')
+    const privateKey = await restoreIdentityFromPrf(backup.passkeyBlob, prfSecret, this.userId)
+    const publicKey = await this.deps.transport.getPublicKey()
+    if (!publicKey) throw new ChatCryptoError('unsupported', 'Brak klucza publicznego na serwerze.')
+    const identity = { publicKey, privateKey }
+    await this.deps.store.putIdentity(this.userId, identity)
+    this.identity = identity
+  }
+
+  /** Wyłącza auto-odzysk po stronie serwera (kod odzyskiwania działa dalej ręcznie). */
+  async disableAutoRecovery(): Promise<void> {
+    await this.deps.transport.disableAutoRecovery?.()
+  }
+
+  /** Stan kopii i kanałów odzysku; atrapa transportu bez tych metod = wszystko wyłączone. */
+  async getBackupStatus(): Promise<BackupStatus> {
+    return (
+      (await this.deps.transport.getBackupStatus?.()) ?? {
+        hasBackup: false,
+        autoRecoveryEnabled: false,
+        hasPasskey: false,
+      }
+    )
+  }
+
+  /** Zwraca 20-znakowy kod awaryjny z lokalnego zaszyfrowanego magazynu (lub null na starszym urządzeniu). */
+  async exportEmergencyCode(): Promise<string | null> {
+    const secret = await this.deps.store.getRecoverySecret?.(this.userId)
+    return secret ? unsealLocalRecoveryCode(secret) : null
   }
 
   private requireIdentity(): { publicKey: string; privateKey: CryptoKey } {
