@@ -38,7 +38,7 @@ export interface E2eeEngine {
   resetIdentity(): Promise<E2eeSetupResult>
   prepareRoom(room: string): Promise<{ state: E2eeRoomState; version: number }>
   /** Odblokowanie tożsamości odciskiem palca / FaceID (passkey z PRF). */
-  recoverWithPrf?(): Promise<void>
+  recoverWithPrf?(prfSecret: Uint8Array): Promise<void>
   /** Tryb ścisły: wyłącza automatyczny odzysk po zalogowaniu (kopia tylko pod kodem). */
   disableAutoRecovery?(): Promise<void>
   getBackupStatus?(): Promise<E2eeBackupStatus>
