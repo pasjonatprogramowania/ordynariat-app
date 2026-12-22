@@ -27,6 +27,40 @@ env:
   NODE_VERSION: 22
 
 jobs:
+  changes:
+    name: Wykrywanie zakresu zmian
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.filter.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - name: Klasyfikacja zmian
+        id: filter
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          FILES="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
+          if [ -z "$FILES" ]; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if echo "$FILES" | grep -vqE '^(docs/|.*\.md$)'; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          elif echo "$FILES" | grep -qE '^docs/architecture/api\.md$'; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          fi
+
   docs:
     name: Dokumentacja (linki, komendy, diagramy, ERD)
     runs-on: ubuntu-latest
@@ -36,9 +70,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
-      # Testy `apps/media-worker` (w `test:unit`) używają prawdziwego ffmpeg.
-      - name: ffmpeg dla testów konwersji nagrań
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Kontrole dokumentacji
         run: npm run docs:check
       - name: Przykłady API aktualne
@@ -46,7 +77,7 @@ jobs:
           node scripts/extract-api-examples.mjs
           git diff --exit-code -- tests/integration/docs/generated-examples.json
       - name: Testy skryptów dokumentacyjnych
-        run: npm run test:unit
+        run: npx vitest run --config vitest.docs.config.ts && node --test "tests/unit/**/*.test.mjs"
 
   api-docs:
     name: Wykonywalne przykłady API
@@ -57,11 +88,20 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
+      - name: Cache binarki PB 0.40.5
+        id: pb-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pb
+          key: pocketbase-0.40.5-linux-amd64
       - name: Pobierz PocketBase 0.40.5 (weryfikacja sumy)
+        if: steps.pb-cache.outputs.cache-hit != 'true'
         run: |
-          curl -fsSL -o pb.zip https://github.com/pocketbase/pocketbase/releases/download/v0.40.5/pocketbase_0.40.5_linux_amd64.zip
-          echo "1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4  pb.zip" | sha256sum -c -
-          unzip -o pb.zip -d "$RUNNER_TEMP/pb"
+          mkdir -p "$RUNNER_TEMP/pb"
+          curl -fsSL -o "$RUNNER_TEMP/pb/pb.zip" https://github.com/pocketbase/pocketbase/releases/download/v0.40.5/pocketbase_0.40.5_linux_amd64.zip
+          echo "1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4  $RUNNER_TEMP/pb/pb.zip" | sha256sum -c -
+          unzip -o "$RUNNER_TEMP/pb/pb.zip" -d "$RUNNER_TEMP/pb"
+          rm -f "$RUNNER_TEMP/pb/pb.zip"
           chmod +x "$RUNNER_TEMP/pb/pocketbase"
       - name: Uruchom przykłady curl przeciwko PocketBase
         env:
@@ -105,11 +145,12 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       # Testy `apps/media-worker` (w `test:unit`) używają prawdziwego ffmpeg.
       - name: ffmpeg dla testów konwersji nagrań
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - name: Testy
-        run: npm run test
-      - name: Pokrycie z progiem 70% (T-15)
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
+      # Jeden przebieg Vitest (z pokryciem) zamiast podwójnego `npm run test` + `npm run test:coverage`.
+      - name: Testy z pokryciem (próg 70%, T-15)
         run: npm run test:coverage
+      - name: Testy jednostkowe Node i dokumentacji
+        run: npm run test:unit
       - name: Rejestr treści i proweniencja (ADR-0018)
         run: npm run content:validate
       - name: Raport pokrycia
@@ -129,13 +170,23 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
+      - name: Cache binarki PB 0.40.5
+        id: pb-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pb
+          key: pocketbase-0.40.5-linux-amd64
       # PocketBase poza /tmp: binarka z os.TempDir() włącza tryb dev (logi SQL ~1 MB na run), #504.
       - name: PocketBase 0.40.5 (bramka migracji)
         run: |
-          mkdir -p "$RUNNER_TEMP/pb"
-          curl -fsSL -o "$RUNNER_TEMP/pb/pb.zip" https://github.com/pocketbase/pocketbase/releases/download/v0.40.5/pocketbase_0.40.5_linux_amd64.zip
-          unzip -q "$RUNNER_TEMP/pb/pb.zip" -d "$RUNNER_TEMP/pb"
-          chmod +x "$RUNNER_TEMP/pb/pocketbase"
+          if [ "${{ steps.pb-cache.outputs.cache-hit }}" != "true" ]; then
+            mkdir -p "$RUNNER_TEMP/pb"
+            curl -fsSL -o "$RUNNER_TEMP/pb/pb.zip" https://github.com/pocketbase/pocketbase/releases/download/v0.40.5/pocketbase_0.40.5_linux_amd64.zip
+            echo "1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4  $RUNNER_TEMP/pb/pb.zip" | sha256sum -c -
+            unzip -q "$RUNNER_TEMP/pb/pb.zip" -d "$RUNNER_TEMP/pb"
+            rm -f "$RUNNER_TEMP/pb/pb.zip"
+            chmod +x "$RUNNER_TEMP/pb/pocketbase"
+          fi
           echo "PB_BIN=$RUNNER_TEMP/pb/pocketbase" >> "$GITHUB_ENV"
       - name: Migracje na czystej bazie (B-13)
         run: node scripts/check-migrations.mjs
@@ -194,6 +245,8 @@ jobs:
   # niezmienione dla zgodności z ochroną gałęzi (branch-protection.test.mjs).
   android-build:
     name: '[LEGACY] Android www + artefakt (bez Gradle)'
+    needs: [changes]
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -219,7 +272,8 @@ jobs:
 
   docker:
     name: Build obrazów (bez pushu)
-    needs: build
+    needs: [changes, build]
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -230,6 +284,8 @@ jobs:
       - name: Build obrazów
         run: docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml -f infra/docker/docker-compose.e2e.yml build
         env:
+          DOCKER_BUILDKIT: '1'
+          COMPOSE_DOCKER_CLI_BUILD: '1'
           PB_VERSION: 0.40.5
           PB_SHA256: 1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4
           PB_ADMIN_EMAIL: ci@example.com
@@ -239,34 +295,50 @@ jobs:
           VITE_PB_URL: http://localhost:8080
           IMAGE_TAG: ci
 
-  integration:
-    name: Testy integracyjne (PocketBase)
+  integration-shards:
+    name: Testy integracyjne (shard ${{ matrix.shard }}/4)
+    needs: [changes]
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
-    # Pełny zestaw serialnie: pomiar CI 11 min 35 s (2026-12-15), zapas do 20 min.
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Narzędzia backupu i ffmpeg (age, sqlite3, rsync, ffmpeg)
-        run: sudo apt-get update && sudo apt-get install -y age sqlite3 rsync ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends age sqlite3 rsync ffmpeg
+      - name: Cache binarki PB 0.40.5
+        id: pb-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pb
+          key: pocketbase-0.40.5-linux-amd64
       - name: Pobierz PocketBase 0.40.5 (linux amd64)
         run: |
-          mkdir -p "$RUNNER_TEMP/pb"
-          curl -fsSL -o "$RUNNER_TEMP/pb/pb.zip" "https://github.com/pocketbase/pocketbase/releases/download/v0.40.5/pocketbase_0.40.5_linux_amd64.zip"
-          unzip -o "$RUNNER_TEMP/pb/pb.zip" -d "$RUNNER_TEMP/pb"
-          chmod +x "$RUNNER_TEMP/pb/pocketbase"
+          if [ "${{ steps.pb-cache.outputs.cache-hit }}" != "true" ]; then
+            mkdir -p "$RUNNER_TEMP/pb"
+            curl -fsSL -o "$RUNNER_TEMP/pb/pb.zip" "https://github.com/pocketbase/pocketbase/releases/download/v0.40.5/pocketbase_0.40.5_linux_amd64.zip"
+            echo "1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4  $RUNNER_TEMP/pb/pb.zip" | sha256sum -c -
+            unzip -o "$RUNNER_TEMP/pb/pb.zip" -d "$RUNNER_TEMP/pb"
+            rm -f "$RUNNER_TEMP/pb/pb.zip"
+            chmod +x "$RUNNER_TEMP/pb/pocketbase"
+          fi
           echo "PB_BIN=$RUNNER_TEMP/pb/pocketbase" >> "$GITHUB_ENV"
-      # Pełny zestaw testów (#394): run-all stawia jeden PocketBase na porcie 8091
-      # i uruchamia pliki seryjnie, bo PocketBase limituje auth per IP.
-      - name: Testy integracyjne (pełny zestaw)
+      # Każdy shard stawia własny PocketBase na porcie 8091 i uruchamia 1/4 plików seryjnie.
+      - name: Testy integracyjne (shard ${{ matrix.shard }}/4)
         run: npm run test:integration
         env:
+          INTEGRATION_SHARD: ${{ matrix.shard }}/4
           PB_ADMIN_EMAIL: test@example.com
           PB_ADMIN_PASSWORD: test-not-a-secret
           SMTP_TLS: 'false'
       - name: Testy DR (backup, restore, monitoring)
+        if: matrix.shard == 4
         run: |
           # Testy skryptów DR nie potrzebują PocketBase - sprawdzają backup.sh,
           # restore-test.sh i healthcheck.sh na atrapach (age, sqlite3, stub HTTP).
@@ -287,20 +359,45 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: integration-logs
+          name: integration-logs-${{ matrix.shard }}
           path: integration-logs
           retention-days: 7
           if-no-files-found: ignore
 
-  e2e:
-    name: E2E Playwright (docker compose)
-    needs: build
+  integration:
+    name: Testy integracyjne (PocketBase)
+    needs: [changes, integration-shards]
+    if: always() && !cancelled()
     runs-on: ubuntu-latest
-    # Instalacja zależności Playwright (apt) bywa długa na współdzielonych runnerach.
-    timeout-minutes: 60
+    timeout-minutes: 5
+    steps:
+      - name: Podsumowanie shardów integracyjnych
+        run: |
+          if [ "${{ needs.changes.outputs.docs_only }}" = "true" ]; then
+            echo "Zmiana dotyczy wyłącznie dokumentacji — testy integracyjne pominięte."
+            exit 0
+          fi
+          if [ "${{ needs.integration-shards.result }}" != "success" ]; then
+            echo "Shard integracyjny nie przeszedł: ${{ needs.integration-shards.result }}"
+            exit 1
+          fi
+          echo "Wszystkie shardy integracyjne (4/4) zakończone sukcesem."
+
+  e2e-shards:
+    name: E2E Playwright (shard ${{ matrix.shard }}/4)
+    needs: [changes]
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     # Zmienne na poziomie joba - dotyczą też kroków logów i sprzątania,
     # które inaczej nie interpolation compose (wymagane IMAGE_TAG itd.).
     env:
+      DOCKER_BUILDKIT: '1'
+      COMPOSE_DOCKER_CLI_BUILD: '1'
       PB_VERSION: 0.40.5
       PB_SHA256: 1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4
       PB_ADMIN_EMAIL: ci@example.com
@@ -332,10 +429,21 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
+      - name: Cache Chromium (Playwright)
+        id: pw-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       # Chromium w CI: instalacja zależności WebKit przekracza limit joba.
       # WebKit i iPhone 13 działają osobno w e2e-webkit.yml (cron, etykieta test:webkit).
       - name: Instaluj przeglądarki Playwright
-        run: npx playwright install --with-deps chromium
+        run: |
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" = "true" ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
       - name: Sprawdź porty przed startem (A-16)
         run: node scripts/check-ports.mjs
       - name: Podnieś stos (docker compose)
@@ -396,13 +504,17 @@ jobs:
           PB_URL: http://localhost:8090
           PB_ADMIN_EMAIL: ${{ env.PB_ADMIN_EMAIL }}
           PB_ADMIN_PASSWORD: ${{ env.PB_ADMIN_PASSWORD }}
-      - name: Testy E2E (Playwright, Chromium)
-        run: npx playwright test --project=chromium
-      # Pominięty test daje kod 0 - wymagane scenariusze (czat E2EE, OTP, offline,
-      # admin, bezpieczeństwo) muszą być wykonane, inaczej job jest czerwony (#395).
-      - name: Bramka wymaganych scenariuszy E2E
-        run: node scripts/check-e2e-required.mjs test-results/playwright.json
+      - name: Testy E2E (Playwright, Chromium, shard ${{ matrix.shard }}/4)
+        run: npx playwright test --project=chromium --shard=${{ matrix.shard }}/4
+      - name: Raport JSON sharda (dla check-e2e-required)
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-json-${{ matrix.shard }}
+          path: test-results/playwright.json
+          retention-days: 1
       - name: Testy E2E (Playwright, Pixel 7)
+        if: matrix.shard == 1
         run: npx playwright test --project=pixel-7 tests/e2e/mobile.spec.ts tests/e2e/smoke.spec.ts
       - name: Zbierz logi compose (przy niepowodzeniu)
         if: failure()
@@ -411,7 +523,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report
             test-results
@@ -422,9 +534,41 @@ jobs:
         if: always()
         run: docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml -f infra/docker/docker-compose.e2e.yml down -v
 
+  e2e:
+    name: E2E Playwright (docker compose)
+    needs: [changes, e2e-shards]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Podsumowanie shardów E2E
+        run: |
+          if [ "${{ needs.changes.outputs.docs_only }}" = "true" ]; then
+            echo "Zmiana dotyczy wyłącznie dokumentacji — testy E2E pominięte."
+            exit 0
+          fi
+          if [ "${{ needs.e2e-shards.result }}" != "success" ]; then
+            echo "Shard E2E nie przeszedł: ${{ needs.e2e-shards.result }}"
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.changes.outputs.docs_only != 'true' && needs.e2e-shards.result == 'success'
+      - name: Pobierz raporty JSON shardów
+        if: needs.changes.outputs.docs_only != 'true' && needs.e2e-shards.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: playwright-json-*
+          path: e2e-reports
+      # Pominięty test daje kod 0 - wymagane scenariusze (czat E2EE, OTP, offline,
+      # admin, bezpieczeństwo) muszą być wykonane w którymkolwiek shardzie (#395).
+      - name: Bramka wymaganych scenariuszy E2E
+        if: needs.changes.outputs.docs_only != 'true' && needs.e2e-shards.result == 'success'
+        run: node scripts/check-e2e-required.mjs e2e-reports/playwright-json-*/playwright.json
+
   lighthouse:
     name: Lighthouse CI (mobile 4G)
-    needs: build
+    needs: [changes, build]
+    if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
