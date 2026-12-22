@@ -253,6 +253,7 @@ dependencies = [
  "cpal",
  "getrandom 0.4.4",
  "keyring",
+ "native-tls",
  "serde",
  "serde_json",
  "sha2",

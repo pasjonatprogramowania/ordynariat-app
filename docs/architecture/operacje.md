@@ -277,14 +277,26 @@ zwraca `503` przy wydawaniu tokenu):
 | `ICECAST_SOURCE_PASSWORD` | hasło źródła Icecasta (nadawca) |
 | `ICECAST_RELAY_PASSWORD` | hasło przekazywania (relew) |
 | `ICECAST_ADMIN_PASSWORD` | hasło panelu administracyjnego Icecasta |
+| `INGEST_ADDRESS` | host ingest źródła, np. `ingest.<domena>` (DNS-only, bez proxy Cloudflare) — ADR-0115 |
 
 Sekrety ustawia się wyłącznie w `.env` na serwerze; w repo i w `.env.example`
 są tylko puste klucze. Rotacja `LIVE_MASS_SECRET` unieważnia wszystkie bilety
 i tokeny nadawcy — trzeba jej dokonać poza transmisją.
 
+**Ingest źródła (ADR-0115):** nadawca łączy się po HTTPS z `INGEST_ADDRESS`
+(rekord DNS **bez proxy Cloudflare**, „szara chmurka”), a Caddy kończy TLS
+i przekazuje tylko `PUT /live/msza.mp3` do `icecast:8000` z `flush_interval -1`.
+Dzięki temu strumień nie przechodzi przez Cloudflare (brak limitu 100 MB treści
+żądania i buforowania). Witryna ingestu nie ma kompresji, stron statusu ani logu
+dostępu (nagłówek `Authorization` z tokenem nadawcy nie trafia do dziennika).
+Pusty `INGEST_ADDRESS` daje `ingest.localhost` z certyfikatem wewnętrznym Caddy
+(tylko dev). W aplikacji nadawcy adres wpisuje się w polu „Adres serwera
+nadawczego”; token nadawcy zostaje w magazynie sekretów systemu.
+
 **Porty:** Icecast słucha w sieci Dockera na `icecast:8000` (panel administracyjny
-też na 8000, ale nie jest wystawiony). Publicznie nic nie jest wystawione; Caddy
-proxuje `/live/msza.mp3` z `flush_interval -1` (bez buforowania). Strony statusu
+też na 8000, ale nie jest wystawiony). Publicznie nic nie jest wystawione poza
+Caddy (80/443); Caddy proxuje `/live/msza.mp3` dla słuchaczy z `flush_interval -1`
+(bez buforowania) i przyjmuje źródło na `INGEST_ADDRESS`. Strony statusu
 i panel Icecasta są niedostępne (`/live/*` poza strumieniem → `404`). Stos E2E
 (`docker-compose.e2e.yml`) publikuje Icecast na `127.0.0.1:18000`, żeby test
 mógł wysłać źródło — to port wyłącznie testowy.

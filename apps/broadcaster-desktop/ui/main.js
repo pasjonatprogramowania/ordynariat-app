@@ -15,6 +15,7 @@ const tunnelBox = document.querySelector('#tunnel-box')
 const tunnelUrl = document.querySelector('#tunnel-url')
 const copyTunnel = document.querySelector('#copy-tunnel')
 const appUrl = document.querySelector('#app-url')
+const serverUrl = document.querySelector('#server-url')
 const pairingQr = document.querySelector('#pairing-qr')
 const pairingQrLarge = document.querySelector('#pairing-qr-large')
 const pairingHint = document.querySelector('#pairing-hint')
@@ -267,6 +268,7 @@ async function saveSettings() {
     selected_device_id: audioDevice.disabled ? null : audioDevice.value || null,
     online_provider: onlineProvider.value || 'soniox',
     app_url: appUrl.value.trim() || null,
+    server_url: serverUrl.value.trim() || null,
   }
   try {
     await invoke('save_settings', { settings })
@@ -300,6 +302,7 @@ async function loadSettings() {
     }
     if (currentSettings.online_provider) onlineProvider.value = currentSettings.online_provider
     appUrl.value = currentSettings.app_url ?? ''
+    serverUrl.value = currentSettings.server_url ?? ''
     previousDistribution = currentDistribution()
     syncTranslationSections()
     setStatus('Ustawienia zapisane na tym komputerze.')
