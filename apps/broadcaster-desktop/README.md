@@ -15,6 +15,17 @@ Okno Tauri 2 do ustawiania transmisji tłumaczenia mszy (ADR-0109, część E za
 
 Potok (przechwytywanie dźwięku, silniki, strumień) jest w budowie — kolejne issues części E.
 
+## Usługi chmurowe (tryb online)
+
+W sekcji „Usługi chmurowe” wybierasz zestaw:
+
+- **Gemini - wszystko jednym kluczem (zalecane)**: jedno pole „Klucz Gemini” obsługuje rozpoznawanie mowy, tłumaczenie i syntezę mowy (Gemini API, ADR-0110).
+- **Własny wybór usług**: osobny provider dla każdego etapu — rozpoznawanie mowy: Gemini, Google Cloud, Soniox; tłumaczenie: Gemini, OpenRouter, Cloudflare Workers AI; synteza mowy: Gemini, Google Cloud, Inworld. Przy Cloudflare Workers AI podaj też identyfikator konta (32 znaki 0-9 i a-f, nie klucz API). Pola kluczy pojawiają się tylko dla wybranych usług; ukryte klucze zostają w magazynie.
+
+Język mszy i język tłumaczenia wybierasz zawsze. Głos wybiera się osobno dla każdej syntezy mowy i widać tylko pole wybranej usługi: Gemini ma listę gotowych głosów („Domyślny” albo nazwa), Google Cloud przyjmuje nazwę z prefiksem języka (np. `pl-PL-Wavenet-A`; puste pole = domyślny głos polski, inny język tłumaczenia wymaga nazwy głosu), a Inworld wymaga nazwy głosu (najwyżej 128 znaków). Pole głosu odrzuca wklejony klucz API, a adres serwera albo aplikacji równy zapisanemu kluczowi lub tokenowi blokuje zapis w każdym trybie. Zapis nie blokuje się na nieużywanych polach: zła wartość ukrytego głosu albo identyfikatora konta jest usuwana, a nieużywany głos równy zapisanemu kluczowi znika po cichu. Start transmisji czeka na trwający zapis i nie rusza, gdy zapis został odrzucony. Zmiana trybu na żywo sprawdza to samo co start, zanim zatrzyma transmisję; odmowa zostawia transmisję bez zmian.
+
+Klucze API są zapisywane w systemowym magazynie kluczy (Keychain / Credential Manager / Secret Service), nie w `settings.json`. Prawdziwa ścieżka audio transmisji online pojawi się w #661.
+
 ## Aktualizacje
 
 Aplikacja sprawdza w tle przy starcie, czy jest nowsza wersja, a wynik pokazuje w sekcji „Aktualizacje” ustawień (z bieżącą wersją). Nową wersję instalujesz przyciskiem „Zainstaluj wersję X”; potwierdzenie to okno w aplikacji (działa też w webview macOS), a pobieranie pokazuje postęp w procentach lub MB. Po instalacji aplikacja uruchomi się ponownie. Instalacja jest zablokowana podczas transmisji, uruchamiania transmisji i pobierania modeli, a wybór trybu lokalnego przed instalacją zatrzymuje silniki lokalne.

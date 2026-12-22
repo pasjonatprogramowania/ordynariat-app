@@ -52,4 +52,8 @@ regexes = [
   '''ordynariat-e2e-api-1''',
   # Zmyślone wartości tokenKey w teście unieważniania sesji (tests/unit/revoke-all-sessions.test.mjs, #739).
   '''stary-klucz-(1|2|s1|pw1|mw1)\b''',
+  # Atrapy kluczy w testach „klucz wklejony w złe pole” (apps/broadcaster-desktop/src-tauri/src, #667).
+  '''sk-live-0123456789abcdef0123456789abcdef\b''',
+  '''\bsk_test_0123456789\b''',
+  '''"0123456789abcdef0123456789abcdef"''',
 ]
