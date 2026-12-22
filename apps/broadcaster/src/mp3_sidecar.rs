@@ -181,18 +181,18 @@ struct EncoderSession {
 
 impl EncoderSession {
     fn spawn(config: &Mp3SidecarConfig) -> Result<Self, SinkError> {
-        let mut child = Command::new(&config.binary)
+        let mut command = Command::new(&config.binary);
+        command
             .args(build_args(config))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|error| {
-                SinkError::Io(format!(
-                    "nie można uruchomić enkodera MP3 {}: {error}",
-                    config.binary.display()
-                ))
-            })?;
+            .stderr(Stdio::piped());
+        let mut child = crate::child_guard::spawn_guarded(command).map_err(|error| {
+            SinkError::Io(format!(
+                "nie można uruchomić enkodera MP3 {}: {error}",
+                config.binary.display()
+            ))
+        })?;
         let stdin = child.stdin.take();
         let stdout = child.stdout.take();
         let stderr_pipe = child.stderr.take();

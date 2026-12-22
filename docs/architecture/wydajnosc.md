@@ -105,14 +105,20 @@ zalogowany `/plan` z seedowanym API przekracza twarde limity
 (5,38 s > 3,5 s); poprawa wymaga osobnego zadania wydajnościowego.
 Pomiar to **mediana z 3 przebiegów** na trasę (`aggregationMethod: "median"`) -
 4 trasy × 3 = 12 przebiegów plus rozgrzewka mieszczą się w `timeout-minutes: 20`;
-pojedynczy przebieg na zajętej maszynie potrafi wahać się o ±50 ms TBT. Regresja LCP > 15%
-względem [`baseline.json`](../../tests/lighthouse/baseline.json) też blokuje merge.
+pojedynczy przebieg na zajętej maszynie potrafi wahać się o ±50 ms TBT. Regresja LCP
+względem [`baseline.json`](../../tests/lighthouse/baseline.json) blokuje merge, gdy
+**najniższe LCP** wszystkich przebiegów trasy przekroczy
+`max(baseline × 1,15, baseline + 175 ms)`: symulowany LCP jest kwantowany przez RTT
+(150 ms), więc szum tylko wydłuża przebiegi, a prawdziwa regresja podnosi wszystkie;
+175 ms to jedno RTT plus margines. Świadomy koszt: stałe pogorszenie o jedno RTT
+(do 175 ms) nie blokuje już merge'a, widać je tylko w tabeli i w wypisanym najniższym LCP. Tabela pokazuje przebieg reprezentatywny (medianę),
+a raport wypisuje najniższe LCP i dopuszczalny limit.
 
 ### Baseline regresji
 
 [`baseline.json`](../../tests/lighthouse/baseline.json) trzyma pomiary **per
-trasa** (`routes["/plan"]`): LCP, CLS, TBT, start JS i datę pomiaru. To mediana
-przebiegów w CI w tym samym środowisku co bramka (statyczny shell `/plan`,
+trasa** (`routes["/plan"]`): LCP, CLS, TBT, start JS i datę pomiaru. To pomiar
+z CI w tym samym środowisku co bramka (statyczny shell `/plan`,
 mobile 4G), nie budżet - budżety są w `lighthouserc.json`. Baseline starszy niż
 **90 dni** kończy `report.mjs` kodem 1, żeby bramka nie porównywała do
 nieaktualnego pomiaru. Baseline z pomiarem 2026-12-15 traci ważność 2027-03-15
@@ -120,8 +126,9 @@ nieaktualnego pomiaru. Baseline z pomiarem 2026-12-15 traci ważność 2027-03-1
 `measuredAt` + 90 dni.
 
 Aktualizacja: uruchom job `lighthouse` w CI, odczytaj z jego logu (krok „Raport
-porównawczy z bazą”, kolumna „bieżąco”) wartości dla `/plan` i wpisz je do
-`baseline.json` z datą `measuredAt`. Baseline aktualizuj w tym samym PR co
+porównawczy z bazą”) wartości dla `/plan` i wpisz je do `baseline.json` z datą
+`measuredAt`: LCP z linii „najniższe z przebiegów”, pozostałe z kolumny „bieżąco”.
+Mediana LCP potrafi zawierać dodatkowe RTT i zawyżyłaby limit. Baseline aktualizuj w tym samym PR co
 świadoma zmiana progów (nowy ADR) albo gdy pomiar przekroczy 90 dni - nigdy po
 to, żeby przepuścić regresję.
 
@@ -199,7 +206,7 @@ node scripts/check-pwa-build.mjs
 # 3. Lighthouse na zbudowanej aplikacji (mobile 4G, 4 trasy × 3 przebiegi)
 npx lhci autorun --config tests/lighthouse/lighthouserc.json
 
-# 4. Porównanie z bazą (LCP > +15% = kod wyjścia 1)
+# 4. Porównanie z bazą (regresja LCP = kod wyjścia 1)
 node tests/lighthouse/report.mjs
 ```
 
