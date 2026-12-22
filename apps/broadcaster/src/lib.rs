@@ -4,6 +4,7 @@
 //! a testy używają atrap.
 
 pub mod capture;
+pub mod child_guard;
 pub mod chunking;
 pub mod clock;
 pub mod cloudflared;
