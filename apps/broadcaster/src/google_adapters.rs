@@ -268,7 +268,7 @@ fn encode_request(request: &serde_json::Value) -> Result<Vec<u8>, EngineError> {
 }
 
 /// PCM `f32` potoku na surowe LINEAR16 LE (`i16`).
-fn linear16_le(pcm: &[f32]) -> Vec<u8> {
+pub(crate) fn linear16_le(pcm: &[f32]) -> Vec<u8> {
     let mut out = Vec::with_capacity(pcm.len() * 2);
     for sample in pcm {
         let value = (sample.clamp(-1.0, 1.0) * 32767.0).round() as i16;

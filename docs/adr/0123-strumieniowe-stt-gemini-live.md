@@ -1,9 +1,9 @@
-# ADR-0122: Strumieniowe rozpoznawanie mowy Gemini Live
+# ADR-0123: Strumieniowe rozpoznawanie mowy Gemini Live
 
 - **Status:** Proponowany
 - **Data:** 2026-12-22
 - **Decydenci:** właściciel (wybór `gemini-transcribe-live-1` i klucza w nagłówku, #671), agent (kształt kontraktu i biblioteka WebSocket, do akceptacji w PR)
-- **Zmienia:** [ADR-0121](0121-modele-gemini-w-presecie-nadawcy.md) w części o domyślnym STT presetu Gemini; `gemini-transcribe-1` zostaje trybem zapasowym
+- **Zmienia:** [ADR-0122](0122-modele-gemini-w-presecie-nadawcy.md) w części o domyślnym STT presetu Gemini; `gemini-transcribe-1` zostaje trybem zapasowym
 - **Dotyczy:** `apps/broadcaster`, `apps/broadcaster-desktop`, issues #671, #672
 
 ## Kontekst
@@ -17,7 +17,7 @@ W `apps/broadcaster` nie ma dziś klienta WebSocket.
 
 ## Decyzja
 
-1. Preset Gemini używa domyślnie `gemini-transcribe-live-1`. Tłumaczenie i synteza zostają jak w ADR-0121.
+1. Preset Gemini używa domyślnie `gemini-transcribe-live-1`. Tłumaczenie i synteza zostają jak w ADR-0122.
 2. Powstaje osobny kontrakt `StreamingStt`: przyjmuje kolejne porcje dźwięku i oddaje zdarzenia (tekst cząstkowy,
    tekst końcowy, błąd). Nie blokuje wątku dźwięku. Istniejący kontrakt `Stt` pozostaje bez zmian.
 3. Tekst końcowy przechodzi przez `transcript_filter` i trafia do kolejki tłumaczenia. Etapy MT, TTS i wyjście są te same.
@@ -27,7 +27,8 @@ W `apps/broadcaster` nie ma dziś klienta WebSocket.
    Stara sesja dostaje `audioStreamEnd` i oddaje pozostały tekst przed tekstem z nowej.
    Porcje z czasu łączenia czekają w buforze do 30 s; starsze wypadają, a licznik to pokazuje.
 6. Gdy sesji nie da się otworzyć przez 5 s, nadawca przechodzi na rozpoznawanie fragmentami (`gemini-transcribe-1`)
-   i co 30 s próbuje wrócić. Odrzucony klucz pokazuje błąd w oknie i nie jest ponawiany w pętli.
+   i co 30 s próbuje wrócić. Zegar tych 5 s startuje od utraty połączenia (albo od pierwszej próby), nie od początku pracy klienta;
+   utrata sesji, która żyła krócej niż 5 s, nie zeruje zegara, bo seria szybkich zerwań to jedna przerwa. Odrzucony klucz pokazuje błąd w oknie i nie jest ponawiany w pętli.
 7. Klucz idzie wyłącznie w nagłówku `x-goog-api-key`. Nie trafia do adresu, logów, błędów ani stanu okna.
    Adres serwera można podmienić tylko w testach.
 8. Klient WebSocket to `tungstenite` (synchroniczny, MIT/Apache-2.0) z `native-tls`, tak jak obecny klient HTTP i źródło Icecasta.

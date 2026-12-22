@@ -9,6 +9,7 @@ pub mod chunking;
 pub mod clock;
 pub mod cloudflared;
 pub mod distribution;
+pub mod gemini_live;
 pub mod google_adapters;
 pub mod http_retry;
 pub mod live;
