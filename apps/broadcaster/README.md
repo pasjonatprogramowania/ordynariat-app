@@ -59,7 +59,17 @@ z magazynu systemu):
 - **Soniox STT** — asynchroniczny REST: `POST /v1/files` (multipart, pole `file`),
   `POST /v1/transcriptions` (`file_id`, `model`, `language_hints`), polling
   `GET /v1/transcriptions/{id}` po `status`, `GET …/transcript`, sprzątanie
-  `DELETE` transkrypcji i pliku. Domyślny model: `stt-async-v6`.
+  `DELETE` transkrypcji i pliku; każda wypowiedź niesie to samo
+  `client_reference_id` przy uploadzie i utworzeniu transkrypcji. Po niepewnej
+  odpowiedzi (5xx, timeout, zerwane połączenie) tło zamiata osierocone kopie po
+  tym odniesieniu w przebiegach o rosnących opóźnieniach (od razu, 5 s, 30 s,
+  120 s); nieudane usunięcie znanego zasobu jest ponawiane w kolejnych
+  przebiegach. Po ostatnim przebiegu (ok. 155 s od pierwszego) odniesienie jest
+  porzucane; Soniox sam usuwa asynchroniczne pliki i transkrypcje po 30 dniach
+  (https://docs.soniox.com/stt/async/limits-and-quotas.mdx). Zamknięcie adaptera
+  czeka najwyżej 2 s: znane usunięcia, także te z późniejszym terminem, są
+  ponawiane co 0,3 s, listowanie w toku ma limit 1 s przycięty do tego terminu,
+  a odniesienie bez znanego zasobu wygasa. Domyślny model: `stt-async-v6`.
 - **Inworld TTS** — `POST /tts/v1/voice`, `Authorization: Basic <klucz>` (klucz
   z panelu jest już base64, przekazywany bez zmian), odpowiedź JSON z
   `audioContent` (base64, WAV `LINEAR16` 16 kHz).
