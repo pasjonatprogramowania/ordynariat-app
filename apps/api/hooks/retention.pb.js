@@ -16,6 +16,7 @@ $app.cron().add('retention-daily', '0 3 * * *', () => {
     let chatOutboxDeleted = 0
     let pushOutboxDeleted = 0
     let chatPinsDeleted = 0
+    let chatPairingsDeleted = 0
     try {
       chatOutboxDeleted = retention.cleanupChatPushOutbox ? retention.cleanupChatPushOutbox(Date.now()) : 0
     } catch (_e) {
@@ -31,6 +32,13 @@ $app.cron().add('retention-daily', '0 3 * * *', () => {
     } catch (_e) {
       chatPinsDeleted = 0
     }
+    try {
+      chatPairingsDeleted = retention.cleanupExpiredChatDevicePairings
+        ? retention.cleanupExpiredChatDevicePairings(Date.now())
+        : 0
+    } catch (_e) {
+      chatPairingsDeleted = 0
+    }
     console.log(
       'retention: rekordy=' +
         result.recordCount +
@@ -41,7 +49,9 @@ $app.cron().add('retention-daily', '0 3 * * *', () => {
         ' pushOutbox=' +
         pushOutboxDeleted +
         ' chatPins=' +
-        chatPinsDeleted,
+        chatPinsDeleted +
+        ' chatPairings=' +
+        chatPairingsDeleted,
     )
   } catch (err) {
     console.log('retention: zadanie nieudane: ' + (err && err.message ? err.message : 'blad'))
