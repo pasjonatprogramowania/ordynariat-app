@@ -18,6 +18,35 @@ const TTS_CHUNK_BYTES: usize = 4000;
 /// Domyślna częstotliwość odpowiedzi TTS Gemini (PCM 24 kHz).
 const GEMINI_TTS_SAMPLE_RATE: u32 = 24_000;
 
+/// Domyślny adres Gemini API.
+const GEMINI_BASE_URL: &str = "https://generativelanguage.googleapis.com";
+/// Domyślne modele Gemini (ADR-0122): transkrypcja, MT i tłumaczenie mowy.
+const GEMINI_STT_MODEL: &str = "gemini-transcribe-1";
+const GEMINI_MT_MODEL: &str = "gemini-3.5-flash-lite";
+const GEMINI_SPEECH_MODEL: &str = "gemini-3.5-flash-lite";
+const GEMINI_TTS_MODEL: &str = "gemini-3.8-flash-lite-tts";
+/// Domyślny głos TTS Gemini.
+const GEMINI_TTS_VOICE: &str = "Kore";
+
+/// Domyślny adres Speech-to-Text Google Cloud (region UE).
+const GOOGLE_CLOUD_SPEECH_URL: &str = "https://europe-west4-speech.googleapis.com";
+/// Domyślny adres Text-to-Speech Google Cloud.
+const GOOGLE_CLOUD_TTS_URL: &str = "https://texttospeech.googleapis.com";
+/// Domyślny głos TTS Google Cloud.
+const GOOGLE_CLOUD_TTS_VOICE: &str = "pl-PL-Wavenet-A";
+
+/// Klucz API ze środowiska (brak = pusty klucz, silnik zgłosi brak klucza).
+fn env_api_key(name: &str) -> ApiKey {
+    ApiKey::new(std::env::var(name).unwrap_or_default())
+}
+
+/// Opcjonalny glosariusz liturgiczny ze środowiska.
+fn env_glossary() -> Option<String> {
+    std::env::var("GEMINI_GLOSSARY")
+        .ok()
+        .filter(|glossary| !glossary.trim().is_empty())
+}
+
 // ---------------------------------------------------------------------------
 // base64 (RFC 4648, standard z paddingiem)
 // ---------------------------------------------------------------------------
@@ -131,6 +160,31 @@ pub fn map_bcp47(lang: &str) -> String {
         _ => lang,
     }
     .to_string()
+}
+
+/// Kody języków dla STT Gemini (BCP-47); pusta lista = automatyczne wykrywanie.
+///
+/// Warianty regionalne są takie, jakie wymienia usługa Gemini: hiszpański tylko
+/// `es-419` i `es-US` (brak `es-ES`), więc `es` daje `es-419`; portugalski `pt-BR`.
+/// Pełny kod (z `-`) zostaje bez zmian, a nieznany krótki kod daje pustą listę.
+pub fn gemini_language_codes(lang: &str) -> Vec<String> {
+    let lang = lang.trim();
+    if lang.is_empty() {
+        return Vec::new();
+    }
+    if lang.contains('-') {
+        return vec![lang.to_string()];
+    }
+    match lang.to_ascii_lowercase().as_str() {
+        "fr" => vec!["fr-FR".into()],
+        "it" => vec!["it-IT".into()],
+        "es" => vec!["es-419".into()],
+        "pt" => vec!["pt-BR".into()],
+        "de" => vec!["de-DE".into()],
+        "en" => vec!["en-US".into()],
+        "pl" => vec!["pl-PL".into()],
+        _ => Vec::new(),
+    }
 }
 
 /// Agent HTTP z limitami czasu i statusami HTTP jako zwykłą odpowiedzią.
@@ -305,18 +359,22 @@ pub struct GoogleCloudSttConfig {
 }
 
 impl GoogleCloudSttConfig {
-    /// Konfiguracja z `GOOGLE_CLOUD_API_KEY` i opcjonalnego `GOOGLE_CLOUD_SPEECH_URL`.
-    pub fn from_env() -> Self {
+    /// Konfiguracja z jawnym kluczem API (adres produkcyjny, bez odczytu środowiska).
+    pub fn with_key(api_key: ApiKey) -> Self {
         Self {
-            base_url: env_or(
-                "GOOGLE_CLOUD_SPEECH_URL",
-                "https://europe-west4-speech.googleapis.com",
-            ),
-            api_key: ApiKey::new(std::env::var("GOOGLE_CLOUD_API_KEY").unwrap_or_default()),
+            base_url: GOOGLE_CLOUD_SPEECH_URL.to_string(),
+            api_key,
             timeout: Duration::from_secs(10),
             max_retries: 2,
             enable_punctuation: true,
         }
+    }
+
+    /// Konfiguracja z `GOOGLE_CLOUD_API_KEY` i opcjonalnego `GOOGLE_CLOUD_SPEECH_URL`.
+    pub fn from_env() -> Self {
+        let mut config = Self::with_key(env_api_key("GOOGLE_CLOUD_API_KEY"));
+        config.base_url = env_or("GOOGLE_CLOUD_SPEECH_URL", GOOGLE_CLOUD_SPEECH_URL);
+        config
     }
 }
 
@@ -413,19 +471,25 @@ pub struct GoogleCloudTtsConfig {
 }
 
 impl GoogleCloudTtsConfig {
-    /// Konfiguracja z `GOOGLE_CLOUD_API_KEY` i opcjonalnych zmiennych TTS.
-    pub fn from_env() -> Self {
+    /// Konfiguracja z jawnym kluczem API (adres produkcyjny, bez odczytu środowiska).
+    pub fn with_key(api_key: ApiKey) -> Self {
         Self {
-            base_url: env_or(
-                "GOOGLE_CLOUD_TTS_URL",
-                "https://texttospeech.googleapis.com",
-            ),
-            api_key: ApiKey::new(std::env::var("GOOGLE_CLOUD_API_KEY").unwrap_or_default()),
-            voice_name: env_or("GOOGLE_CLOUD_TTS_VOICE", "pl-PL-Wavenet-A"),
+            base_url: GOOGLE_CLOUD_TTS_URL.to_string(),
+            api_key,
+            voice_name: GOOGLE_CLOUD_TTS_VOICE.to_string(),
             sample_rate_hz: SAMPLE_RATE,
             timeout: Duration::from_secs(10),
             max_retries: 2,
         }
+    }
+
+    /// Konfiguracja z `GOOGLE_CLOUD_API_KEY` i opcjonalnych zmiennych TTS.
+    pub fn from_env() -> Self {
+        let mut config = Self::with_key(env_api_key("GOOGLE_CLOUD_API_KEY"));
+        config.base_url = env_or("GOOGLE_CLOUD_TTS_URL", GOOGLE_CLOUD_TTS_URL);
+        let voice = env_or("GOOGLE_CLOUD_TTS_VOICE", &config.voice_name);
+        config.voice_name = voice;
+        config
     }
 }
 
@@ -573,14 +637,12 @@ pub struct GeminiConfig {
 }
 
 impl GeminiConfig {
-    fn from_env(model_env: &str, default_model: &str) -> Self {
+    /// Wspólna konfiguracja z jawnym kluczem API, bez odczytu środowiska.
+    fn with_key(api_key: ApiKey, model: &str) -> Self {
         Self {
-            base_url: env_or(
-                "GEMINI_API_URL",
-                "https://generativelanguage.googleapis.com",
-            ),
-            api_key: ApiKey::new(std::env::var("GEMINI_API_KEY").unwrap_or_default()),
-            model: env_or(model_env, default_model),
+            base_url: GEMINI_BASE_URL.to_string(),
+            api_key,
+            model: model.to_string(),
             voice_name: String::new(),
             glossary: None,
             timeout: Duration::from_secs(10),
@@ -588,18 +650,47 @@ impl GeminiConfig {
         }
     }
 
+    /// Konfiguracja STT z jawnym kluczem API.
+    pub fn stt(api_key: ApiKey) -> Self {
+        Self::with_key(api_key, GEMINI_STT_MODEL)
+    }
+
+    /// Konfiguracja MT z jawnym kluczem API.
+    pub fn mt(api_key: ApiKey) -> Self {
+        Self::with_key(api_key, GEMINI_MT_MODEL)
+    }
+
+    /// Konfiguracja tłumaczenia mowy (STT + MT w jednym kroku) z jawnym kluczem API.
+    pub fn speech(api_key: ApiKey) -> Self {
+        Self::with_key(api_key, GEMINI_SPEECH_MODEL)
+    }
+
+    /// Konfiguracja TTS z jawnym kluczem API i domyślnym głosem.
+    pub fn tts(api_key: ApiKey) -> Self {
+        Self {
+            voice_name: GEMINI_TTS_VOICE.to_string(),
+            ..Self::with_key(api_key, GEMINI_TTS_MODEL)
+        }
+    }
+
+    /// Wspólny odczyt środowiska: adres API i podmiana modelu.
+    fn with_env(mut config: Self, model_env: &str) -> Self {
+        config.base_url = env_or("GEMINI_API_URL", GEMINI_BASE_URL);
+        let model = env_or(model_env, &config.model);
+        config.model = model;
+        config
+    }
+
     /// Konfiguracja STT z `GEMINI_API_KEY`, `GEMINI_API_URL` i `GEMINI_STT_MODEL`.
     pub fn stt_from_env() -> Self {
-        Self::from_env("GEMINI_STT_MODEL", "gemini-2.5-flash")
+        Self::with_env(Self::stt(env_api_key("GEMINI_API_KEY")), "GEMINI_STT_MODEL")
     }
 
     /// Konfiguracja MT z `GEMINI_MT_MODEL` i opcjonalnym `GEMINI_GLOSSARY`.
     pub fn mt_from_env() -> Self {
         Self {
-            glossary: std::env::var("GEMINI_GLOSSARY")
-                .ok()
-                .filter(|glossary| !glossary.trim().is_empty()),
-            ..Self::from_env("GEMINI_MT_MODEL", "gemini-2.5-flash")
+            glossary: env_glossary(),
+            ..Self::with_env(Self::mt(env_api_key("GEMINI_API_KEY")), "GEMINI_MT_MODEL")
         }
     }
 
@@ -607,19 +698,21 @@ impl GeminiConfig {
     /// i opcjonalnym `GEMINI_GLOSSARY`.
     pub fn speech_from_env() -> Self {
         Self {
-            glossary: std::env::var("GEMINI_GLOSSARY")
-                .ok()
-                .filter(|glossary| !glossary.trim().is_empty()),
-            ..Self::from_env("GEMINI_SPEECH_MODEL", "gemini-2.5-flash")
+            glossary: env_glossary(),
+            ..Self::with_env(
+                Self::speech(env_api_key("GEMINI_API_KEY")),
+                "GEMINI_SPEECH_MODEL",
+            )
         }
     }
 
     /// Konfiguracja TTS z `GEMINI_TTS_MODEL` i `GEMINI_TTS_VOICE`.
     pub fn tts_from_env() -> Self {
-        Self {
-            voice_name: env_or("GEMINI_TTS_VOICE", "Kore"),
-            ..Self::from_env("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts")
-        }
+        let mut config =
+            Self::with_env(Self::tts(env_api_key("GEMINI_API_KEY")), "GEMINI_TTS_MODEL");
+        let voice = env_or("GEMINI_TTS_VOICE", &config.voice_name);
+        config.voice_name = voice;
+        config
     }
 }
 
@@ -657,12 +750,46 @@ fn gemini_generate(
     parse_json(&bytes, "Gemini")
 }
 
-/// Pierwszy fragment tekstu odpowiedzi Gemini, jeśli jest.
+/// Pierwszy fragment tekstu odpowiedzi Gemini, jeśli jest (pomija części „myśli").
 fn gemini_text_opt(value: &serde_json::Value) -> Option<String> {
     value
-        .pointer("/candidates/0/content/parts/0/text")
-        .and_then(serde_json::Value::as_str)
+        .pointer("/candidates/0/content/parts")
+        .and_then(serde_json::Value::as_array)?
+        .iter()
+        .filter(|part| part.get("thought").and_then(serde_json::Value::as_bool) != Some(true))
+        .find_map(|part| part.get("text").and_then(serde_json::Value::as_str))
         .map(str::to_owned)
+}
+
+/// Tekst transkrypcji Gemini: wszystkie części sklejone spacją, przycięte.
+///
+/// Każda część ma `text`, a gdy go brakuje, `audioTranscription.text`.
+/// Brak części albo tekstu = brak rozpoznanej mowy (pusty napis, nie błąd).
+fn gemini_transcript(value: &serde_json::Value) -> String {
+    let joined = value
+        .pointer("/candidates/0/content/parts")
+        .and_then(serde_json::Value::as_array)
+        .map(|parts| {
+            parts
+                .iter()
+                .filter_map(|part| {
+                    part.get("text")
+                        .and_then(serde_json::Value::as_str)
+                        .or_else(|| {
+                            part.pointer("/audioTranscription/text")
+                                .and_then(serde_json::Value::as_str)
+                        })
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .unwrap_or_default();
+    joined.trim().to_string()
+}
+
+/// `thinkingConfig` z minimalnym myśleniem; seria `gemini-2.*` nie zna tego pola.
+fn thinking_config(model: &str) -> Option<serde_json::Value> {
+    (!model.starts_with("gemini-2.")).then(|| serde_json::json!({ "thinkingLevel": "minimal" }))
 }
 
 /// Pierwszy fragment tekstu odpowiedzi Gemini; brak tekstu to błąd.
@@ -671,7 +798,9 @@ fn gemini_text(value: &serde_json::Value) -> Result<String, EngineError> {
         .ok_or_else(|| EngineError::Failed("brak tekstu w odpowiedzi silnika Gemini".into()))
 }
 
-/// STT Gemini: WAV PCM16 16 kHz mono w `inlineData` + polecenie transkrypcji.
+/// STT Gemini: WAV PCM16 16 kHz mono w `inlineData`; język w `generationConfig`.
+///
+/// Żądanie nie ma części tekstowej: model transkrybuje samo audio (ADR-0122).
 pub struct GeminiStt {
     config: GeminiConfig,
     agent: ureq::Agent,
@@ -701,11 +830,19 @@ impl Stt for GeminiStt {
         });
         let request = serde_json::json!({
             "contents": [{ "parts": [
-                { "text": format!("Transcribe the audio in {lang}. Return only the transcription, no comments.") },
                 { "inlineData": { "mimeType": "audio/wav", "data": base64_encode(&wav) } },
             ]}],
+            "generationConfig": {
+                "audioTranscriptionConfig": {
+                    "languageCodes": gemini_language_codes(lang),
+                },
+            },
         });
-        gemini_text(&gemini_generate(&self.agent, &self.config, &request)?)
+        Ok(gemini_transcript(&gemini_generate(
+            &self.agent,
+            &self.config,
+            &request,
+        )?))
     }
 }
 
@@ -764,9 +901,12 @@ impl GeminiTranslator {
             }
             None => prompt.push_str(&format!("\n\n{text}")),
         }
-        let request = serde_json::json!({
+        let mut request = serde_json::json!({
             "contents": [{ "parts": [{ "text": prompt }] }],
         });
+        if let Some(thinking) = thinking_config(&self.config.model) {
+            request["generationConfig"] = serde_json::json!({ "thinkingConfig": thinking });
+        }
         // Brak tekstu w odpowiedzi MT = puste tłumaczenie (potok pokaże `Silent`).
         Ok(
             gemini_text_opt(&gemini_generate(&self.agent, &self.config, &request)?)
@@ -858,7 +998,7 @@ impl SpeechTranslator for GeminiSpeechTranslator {
             prompt.push_str(&block);
             prompt.push_str("\n\nTranslate ONLY the speech in the audio that follows.");
         }
-        let request = serde_json::json!({
+        let mut request = serde_json::json!({
             "contents": [{ "parts": [
                 { "text": prompt },
                 { "inlineData": { "mimeType": "audio/wav", "data": base64_encode(&wav) } },
@@ -875,6 +1015,9 @@ impl SpeechTranslator for GeminiSpeechTranslator {
                 },
             },
         });
+        if let Some(thinking) = thinking_config(&self.config.model) {
+            request["generationConfig"]["thinkingConfig"] = thinking;
+        }
         let text = gemini_text(&gemini_generate(&self.agent, &self.config, &request)?)?;
         let parsed: SpeechTranslationJson = serde_json::from_str(&text).map_err(|_| {
             // Bez opisu serde: potrafi zacytować treść wypowiedzi.
@@ -911,20 +1054,19 @@ impl std::fmt::Debug for GeminiTts {
 }
 
 impl Tts for GeminiTts {
-    fn synthesize(&mut self, text: &str, lang: &str) -> Result<Vec<f32>, EngineError> {
+    fn synthesize(&mut self, text: &str, _lang: &str) -> Result<Vec<f32>, EngineError> {
         if text.trim().is_empty() {
             return Err(EngineError::Failed("pusty tekst do syntezy".into()));
         }
+        // Model czyta `text` dosłownie: bez polecenia i bez nazwy języka. Nawiasy
+        // kątowe byłyby znacznikami wokalnymi (<laugh>), więc zamieniamy je na spacje.
+        let spoken = text.replace(['<', '>'], " ");
         let request = serde_json::json!({
-            "contents": [{ "parts": [
-                { "text": format!("Read the following text aloud in {lang}:\n{text}") },
-            ]}],
+            "contents": [{ "parts": [{ "text": spoken }] }],
             "generationConfig": {
                 "responseModalities": ["AUDIO"],
                 "speechConfig": {
-                    "voiceConfig": {
-                        "prebuiltVoiceConfig": { "voiceName": self.config.voice_name },
-                    },
+                    "voiceConfig": { "voice": self.config.voice_name },
                 },
             },
         });

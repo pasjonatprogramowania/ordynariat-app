@@ -4,7 +4,7 @@ use broadcaster::chunking::{SAMPLE_RATE, Vad};
 use broadcaster::google_adapters::{
     GeminiConfig, GeminiSpeechTranslator, GeminiStt, GeminiTranslator, GeminiTts, GoogleCloudStt,
     GoogleCloudSttConfig, GoogleCloudTts, GoogleCloudTtsConfig, base64_decode, base64_encode,
-    map_bcp47, split_text_chunks,
+    gemini_language_codes, map_bcp47, split_text_chunks,
 };
 use broadcaster::online_adapters::ApiKey;
 use broadcaster::parallel::ParallelPipeline;
@@ -364,7 +364,7 @@ fn gemini_config(server: &MockServer) -> GeminiConfig {
     GeminiConfig {
         base_url: server.url(),
         api_key: ApiKey::new(SECRET),
-        model: "gemini-2.5-flash".into(),
+        model: "gemini-3.5-flash-lite".into(),
         voice_name: "Kore".into(),
         glossary: None,
         timeout: Duration::from_secs(2),
@@ -470,6 +470,25 @@ fn bcp47_maps_short_codes_and_keeps_full_codes() {
     assert_eq!(map_bcp47("  pl  "), "pl-PL");
     assert_eq!(map_bcp47(""), "en-US");
     assert_eq!(map_bcp47("xx"), "xx");
+}
+
+#[test]
+fn gemini_language_codes_map_app_codes_and_detect_unknown() {
+    // Warianty regionalne usługi Gemini: es-419 (bo usługa wymienia tylko es-419 i es-US) i pt-BR.
+    assert_eq!(gemini_language_codes("fr"), vec!["fr-FR"]);
+    assert_eq!(gemini_language_codes("it"), vec!["it-IT"]);
+    assert_eq!(gemini_language_codes("es"), vec!["es-419"]);
+    assert_eq!(gemini_language_codes("pt"), vec!["pt-BR"]);
+    assert_eq!(gemini_language_codes("de"), vec!["de-DE"]);
+    assert_eq!(gemini_language_codes("en"), vec!["en-US"]);
+    assert_eq!(gemini_language_codes("pl"), vec!["pl-PL"]);
+    // Pełny kod zostaje bez zmian (także regionalny wariant spoza tabeli).
+    assert_eq!(gemini_language_codes("pl-PL"), vec!["pl-PL"]);
+    assert_eq!(gemini_language_codes("es-US"), vec!["es-US"]);
+    assert_eq!(gemini_language_codes("  fr  "), vec!["fr-FR"]);
+    // Nieznany albo pusty kod = pusta lista (automatyczne wykrywanie języka).
+    assert_eq!(gemini_language_codes("xx"), Vec::<String>::new());
+    assert_eq!(gemini_language_codes(""), Vec::<String>::new());
 }
 
 // ---------------------------------------------------------------------------
@@ -625,7 +644,10 @@ const GEMINI_STT_RESPONSE: &str =
 #[test]
 fn gemini_stt_sends_wav_inline_data() {
     let server = MockServer::start(vec![Some(MockResponse::json(200, GEMINI_STT_RESPONSE))]);
-    let mut stt = GeminiStt::new(gemini_config(&server));
+    let mut stt = GeminiStt::new(GeminiConfig {
+        base_url: server.url(),
+        ..GeminiConfig::stt(ApiKey::new(SECRET))
+    });
     let text = stt.transcribe(&[0.0, 0.25], "pl").expect("transkrypcja");
     assert_eq!(text, "Transkrypcja");
 
@@ -633,7 +655,7 @@ fn gemini_stt_sends_wav_inline_data() {
     assert_eq!(requests.len(), 1);
     let (headers, body) = &requests[0];
     assert!(
-        headers.starts_with("POST /v1beta/models/gemini-2.5-flash:generateContent HTTP/1.1"),
+        headers.starts_with("POST /v1beta/models/gemini-transcribe-1:generateContent HTTP/1.1"),
         "{headers}"
     );
     assert_api_key_header(headers, SECRET);
@@ -641,21 +663,49 @@ fn gemini_stt_sends_wav_inline_data() {
 
     let json: serde_json::Value = serde_json::from_slice(body).expect("JSON żądania");
     let parts = json["contents"][0]["parts"].as_array().expect("parts");
-    let inline = parts
-        .iter()
-        .find_map(|part| part.get("inlineData"))
-        .expect("inlineData");
+    assert_eq!(parts.len(), 1, "samo audio, bez polecenia tekstowego");
+    assert!(parts.iter().all(|part| part.get("text").is_none()));
+    let inline = parts[0].get("inlineData").expect("inlineData");
     assert_eq!(inline["mimeType"], "audio/wav");
     let wav = base64_decode(inline["data"].as_str().unwrap()).expect("WAV");
     let parsed = broadcaster::wav::parse_pcm16_mono(&wav).expect("WAV w żądaniu");
     assert_eq!(parsed.sample_rate, SAMPLE_RATE);
     assert_eq!(parsed.samples.len(), 2);
-    let prompt = parts
-        .iter()
-        .find_map(|part| part.get("text"))
-        .and_then(serde_json::Value::as_str)
-        .expect("prompt");
-    assert!(prompt.contains("pl"), "{prompt}");
+    assert_eq!(
+        json["generationConfig"]["audioTranscriptionConfig"]["languageCodes"],
+        serde_json::json!(["pl-PL"])
+    );
+}
+
+#[test]
+fn gemini_stt_unknown_language_lets_the_service_detect_it() {
+    let server = MockServer::start(vec![Some(MockResponse::json(200, GEMINI_STT_RESPONSE))]);
+    let mut stt = GeminiStt::new(gemini_config(&server));
+    stt.transcribe(&[0.1], "xx").expect("transkrypcja");
+    let json: serde_json::Value =
+        serde_json::from_slice(&server.requests()[0].1).expect("JSON żądania");
+    assert_eq!(
+        json["generationConfig"]["audioTranscriptionConfig"]["languageCodes"],
+        serde_json::json!([])
+    );
+}
+
+#[test]
+fn gemini_stt_joins_all_parts_and_missing_speech_is_silence() {
+    let server = MockServer::start(vec![Some(MockResponse::json(
+        200,
+        r#"{"candidates":[{"content":{"parts":[{"text":"Witaj"},{"audioTranscription":{"text":"świecie"}}]}}]}"#,
+    ))]);
+    let mut stt = GeminiStt::new(gemini_config(&server));
+    assert_eq!(
+        stt.transcribe(&[0.1], "fr").expect("transkrypcja"),
+        "Witaj świecie"
+    );
+
+    // Brak części albo tekstu = brak rozpoznanej mowy, nie błąd (potok pokaże ciszę).
+    let server = MockServer::start(vec![Some(MockResponse::json(200, r#"{"candidates":[]}"#))]);
+    let mut stt = GeminiStt::new(gemini_config(&server));
+    assert_eq!(stt.transcribe(&[0.1], "fr").expect("brak mowy"), "");
 }
 
 #[test]
@@ -738,6 +788,44 @@ fn gemini_mt_without_context_keeps_the_old_prompt() {
         json["contents"][0]["parts"][0]["text"],
         "Translate from fr to pl. Return only the translation.\n\nBonjour"
     );
+    assert_eq!(
+        json["generationConfig"]["thinkingConfig"]["thinkingLevel"],
+        "minimal"
+    );
+}
+
+#[test]
+fn gemini_2_series_model_omits_thinking_config() {
+    // Starsza seria nadpisana zmienną środowiskową nie zna `thinkingConfig`.
+    let server = MockServer::start(vec![Some(MockResponse::json(200, GEMINI_STT_RESPONSE))]);
+    let mut translator = GeminiTranslator::new(GeminiConfig {
+        model: "gemini-2.5-flash".into(),
+        ..gemini_config(&server)
+    });
+    translator
+        .translate("Bonjour", "fr", "pl")
+        .expect("tłumaczenie");
+    let json: serde_json::Value =
+        serde_json::from_slice(&server.requests()[0].1).expect("JSON żądania");
+    assert!(
+        json["generationConfig"].get("thinkingConfig").is_none(),
+        "{json}"
+    );
+}
+
+#[test]
+fn gemini_mt_skips_thought_parts() {
+    let server = MockServer::start(vec![Some(MockResponse::json(
+        200,
+        r#"{"candidates":[{"content":{"parts":[{"text":"myśl wewnętrzna","thought":true},{"text":"Dzień dobry"}]}}]}"#,
+    ))]);
+    let mut translator = GeminiTranslator::new(gemini_config(&server));
+    assert_eq!(
+        translator
+            .translate("Bonjour", "fr", "pl")
+            .expect("tłumaczenie"),
+        "Dzień dobry"
+    );
 }
 
 #[test]
@@ -775,7 +863,10 @@ fn gemini_tts_decodes_24khz_pcm_and_resamples() {
         }}]}}],
     });
     let server = MockServer::start(vec![Some(MockResponse::json(200, &response.to_string()))]);
-    let mut tts = GeminiTts::new(gemini_config(&server));
+    let mut tts = GeminiTts::new(GeminiConfig {
+        base_url: server.url(),
+        ..GeminiConfig::tts(ApiKey::new(SECRET))
+    });
     let samples = tts.synthesize("Witaj", "pl").expect("synteza");
     assert!(
         (samples.len() as i64 - 1600).abs() <= 2,
@@ -786,12 +877,61 @@ fn gemini_tts_decodes_24khz_pcm_and_resamples() {
 
     let requests = server.requests();
     let (headers, body) = &requests[0];
+    assert!(
+        headers
+            .starts_with("POST /v1beta/models/gemini-3.8-flash-lite-tts:generateContent HTTP/1.1"),
+        "{headers}"
+    );
     assert_api_key_header(headers, SECRET);
     let json: serde_json::Value = serde_json::from_slice(body).expect("JSON żądania");
     assert_eq!(json["generationConfig"]["responseModalities"][0], "AUDIO");
     assert_eq!(
-        json["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"],
+        json["generationConfig"]["speechConfig"]["voiceConfig"]["voice"],
         "Kore"
+    );
+}
+
+#[test]
+fn gemini_tts_sends_only_the_text_without_instruction() {
+    let raw = raw_s16le(&[100, 200]);
+    let response = serde_json::json!({
+        "candidates": [{ "content": { "parts": [{ "inlineData": {
+            "data": base64_encode(&raw),
+        }}]}}],
+    });
+    let server = MockServer::start(vec![Some(MockResponse::json(200, &response.to_string()))]);
+    let mut tts = GeminiTts::new(gemini_config(&server));
+    tts.synthesize("Witaj <świecie>", "pl").expect("synteza");
+
+    let body = String::from_utf8_lossy(&server.requests()[0].1).into_owned();
+    let json: serde_json::Value = serde_json::from_str(&body).expect("JSON żądania");
+    // Model czyta pole `text` dosłownie: bez polecenia i bez nazwy języka.
+    assert_eq!(json["contents"][0]["parts"][0]["text"], "Witaj  świecie ");
+    assert!(!body.contains("Read"), "{body}");
+    assert!(
+        !body.contains('<'),
+        "nawiasy kątowe to znaczniki wokalne: {body}"
+    );
+}
+
+#[test]
+fn gemini_tts_decodes_wav_reply() {
+    let wav = broadcaster::wav::encode_pcm16_mono(&Mono {
+        sample_rate: 24_000,
+        samples: (0..2400).map(|n| 0.3 * (n as f32 * 0.05).sin()).collect(),
+    });
+    let response = serde_json::json!({
+        "candidates": [{ "content": { "parts": [{ "inlineData": {
+            "data": base64_encode(&wav),
+        }}]}}],
+    });
+    let server = MockServer::start(vec![Some(MockResponse::json(200, &response.to_string()))]);
+    let mut tts = GeminiTts::new(gemini_config(&server));
+    let samples = tts.synthesize("Witaj", "pl").expect("synteza");
+    assert!(
+        (samples.len() as i64 - 1600).abs() <= 2,
+        "długość {}",
+        samples.len()
     );
 }
 
@@ -801,13 +941,6 @@ fn gemini_empty_response_is_error() {
     let mut tts = GeminiTts::new(gemini_config(&server));
     assert!(matches!(
         tts.synthesize("Witaj", "pl"),
-        Err(EngineError::Failed(_))
-    ));
-
-    let server = MockServer::start(vec![Some(MockResponse::json(200, r#"{"candidates":[]}"#))]);
-    let mut stt = GeminiStt::new(gemini_config(&server));
-    assert!(matches!(
-        stt.transcribe(&[0.1], "pl"),
         Err(EngineError::Failed(_))
     ));
 }
@@ -853,7 +986,7 @@ fn gemini_speech_translation_is_one_request_with_both_texts() {
     assert_eq!(requests.len(), 1, "dokładnie jedno żądanie HTTP");
     let (headers, body) = &requests[0];
     assert!(
-        headers.starts_with("POST /v1beta/models/gemini-2.5-flash:generateContent HTTP/1.1"),
+        headers.starts_with("POST /v1beta/models/gemini-3.5-flash-lite:generateContent HTTP/1.1"),
         "{headers}"
     );
     assert_api_key_header(headers, SECRET);
@@ -863,6 +996,10 @@ fn gemini_speech_translation_is_one_request_with_both_texts() {
     assert_eq!(
         json["generationConfig"]["responseMimeType"],
         "application/json"
+    );
+    assert_eq!(
+        json["generationConfig"]["thinkingConfig"]["thinkingLevel"],
+        "minimal"
     );
     let properties = &json["generationConfig"]["responseSchema"]["properties"];
     assert_eq!(properties["source_text"]["type"], "STRING");
@@ -1344,4 +1481,67 @@ fn gemini_https_request_fails_cleanly_instead_of_panicking() {
     }));
     let result = result.expect("żądanie https nie może panikować");
     assert!(result.is_err(), "oczekiwany błąd sieci, jest {result:?}");
+}
+
+// ---------------------------------------------------------------------------
+// Konstruktory z jawnym kluczem (#667)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn explicit_key_constructors_use_production_defaults() {
+    let stt = GeminiConfig::stt(ApiKey::new(SECRET));
+    assert_eq!(stt.base_url, "https://generativelanguage.googleapis.com");
+    assert_eq!(stt.model, "gemini-transcribe-1");
+    assert!(stt.voice_name.is_empty());
+    assert_eq!(stt.glossary, None);
+
+    assert_eq!(
+        GeminiConfig::mt(ApiKey::new(SECRET)).model,
+        "gemini-3.5-flash-lite"
+    );
+    assert_eq!(
+        GeminiConfig::speech(ApiKey::new(SECRET)).model,
+        "gemini-3.5-flash-lite"
+    );
+    let tts = GeminiConfig::tts(ApiKey::new(SECRET));
+    assert_eq!(tts.model, "gemini-3.8-flash-lite-tts");
+    assert_eq!(tts.voice_name, "Kore");
+
+    let cloud_stt = GoogleCloudSttConfig::with_key(ApiKey::new(SECRET));
+    assert_eq!(
+        cloud_stt.base_url,
+        "https://europe-west4-speech.googleapis.com"
+    );
+    assert!(cloud_stt.enable_punctuation);
+    let cloud_tts = GoogleCloudTtsConfig::with_key(ApiKey::new(SECRET));
+    assert_eq!(cloud_tts.base_url, "https://texttospeech.googleapis.com");
+    assert_eq!(cloud_tts.voice_name, "pl-PL-Wavenet-A");
+    assert_eq!(cloud_tts.sample_rate_hz, SAMPLE_RATE);
+}
+
+#[test]
+fn gemini_explicit_key_constructor_sends_the_key_header() {
+    let server = MockServer::start(vec![Some(gemini_text_response("Dzień dobry"))]);
+    let mut translator = GeminiTranslator::new(GeminiConfig {
+        base_url: server.url(),
+        ..GeminiConfig::mt(ApiKey::new(SECRET))
+    });
+    assert_eq!(
+        translator
+            .translate("Bonjour", "fr", "pl")
+            .expect("tłumaczenie"),
+        "Dzień dobry"
+    );
+    assert_api_key_header(&server.requests()[0].0, SECRET);
+}
+
+#[test]
+fn cloud_explicit_key_constructor_sends_the_key_header() {
+    let server = MockServer::start(vec![Some(MockResponse::json(200, r#"{"results":[]}"#))]);
+    let mut stt = GoogleCloudStt::new(GoogleCloudSttConfig {
+        base_url: server.url(),
+        ..GoogleCloudSttConfig::with_key(ApiKey::new(SECRET))
+    });
+    assert_eq!(stt.transcribe(&[0.1], "pl").expect("transkrypcja"), "");
+    assert_api_key_header(&server.requests()[0].0, SECRET);
 }

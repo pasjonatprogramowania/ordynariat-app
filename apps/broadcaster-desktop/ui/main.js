@@ -1,3 +1,15 @@
+import {
+  GEMINI_VOICES,
+  formFromSettings,
+  needsReorder,
+  needsWorkersAccount,
+  settingsFromForm,
+  showsCustomStages,
+  visibleKeyFields,
+  visibleVoiceFields,
+  voiceHint,
+} from './online-stages.js'
+
 const invoke = window.__TAURI__?.core?.invoke
 
 const form = document.querySelector('#settings')
@@ -44,7 +56,32 @@ const audioTestFill = document.querySelector('#audio-test-fill')
 const onlineKeysSection = document.querySelector('#online-keys-section')
 const localModelsSection = document.querySelector('#local-models-section')
 const keyringWarning = document.querySelector('#keyring-warning')
-const onlineProvider = document.querySelector('#online-provider')
+const customStages = document.querySelector('#custom-stages')
+const onlineStt = document.querySelector('#online-stt')
+const onlineMt = document.querySelector('#online-mt')
+const onlineTts = document.querySelector('#online-tts')
+const workersAccountId = document.querySelector('#workers-account-id')
+const onlineSecrets = document.querySelector('#online-secrets')
+const sourceLang = document.querySelector('#source-lang')
+const targetLang = document.querySelector('#target-lang')
+const voiceInputs = {
+  gemini: document.querySelector('#online-voice-gemini'),
+  google_cloud: document.querySelector('#online-voice-google-cloud'),
+  inworld: document.querySelector('#online-voice-inworld'),
+}
+const voiceHints = {
+  gemini: document.querySelector('#online-voice-gemini-hint'),
+  google_cloud: document.querySelector('#online-voice-google-cloud-hint'),
+  inworld: document.querySelector('#online-voice-inworld-hint'),
+}
+
+// Lista głosów Gemini z jednego miejsca (online-stages.js); „Domyślny” jest w HTML.
+for (const name of GEMINI_VOICES) {
+  const option = document.createElement('option')
+  option.value = name
+  option.textContent = name
+  voiceInputs.gemini.append(option)
+}
 const gpuStatus = document.querySelector('#gpu-status')
 const modelsList = document.querySelector('#models-list')
 const modelsTotal = document.querySelector('#models-total')
@@ -64,6 +101,10 @@ const updateDialog = document.querySelector('#update-dialog')
 const updateDialogText = document.querySelector('#update-dialog-text')
 const updateDialogInstall = document.querySelector('#update-dialog-install')
 const updateDialogCancel = document.querySelector('#update-dialog-cancel')
+const distributionDialog = document.querySelector('#distribution-dialog')
+const distributionDialogText = document.querySelector('#distribution-dialog-text')
+const distributionDialogConfirm = document.querySelector('#distribution-dialog-confirm')
+const distributionDialogCancel = document.querySelector('#distribution-dialog-cancel')
 
 const TOKEN_KEY = 'broadcaster_token'
 const SECRET_KEYS = [
@@ -88,6 +129,10 @@ const STATE_LABELS = {
 }
 
 let previousDistribution = 'server'
+// Tryb, na który trwa zmiana w transmisji (okno pyta albo sekwencja biegnie); null = nic nie trwa.
+let distributionSwitchTo = null
+// Rozstrzygnięcie otwartego okna zmiany trybu: true tylko po „Zmień tryb”.
+let resolveDistributionChoice = null
 let currentSettings = null
 let audioDevices = []
 let audioTestTimer = null
@@ -96,6 +141,8 @@ let translationPaused = false
 let availableUpdate = null
 let updateInstalling = false
 let updateCheckDisabled = false
+// Ostatni zapis formularza: start transmisji czeka na niego (patrz startBroadcast).
+let pendingSave = Promise.resolve(true)
 
 function setStatus(text) {
   status.textContent = text
@@ -160,6 +207,54 @@ function currentTranslation() {
   return form.querySelector('input[name="translation"]:checked')?.value ?? 'machine_online'
 }
 
+/** Bieżące wartości wyboru usług online (te same nazwy pól co OnlineStages). */
+function onlineValues() {
+  return {
+    preset: form.querySelector('input[name="online_preset"]:checked')?.value ?? 'gemini',
+    stt: onlineStt.value,
+    mt: onlineMt.value,
+    tts: onlineTts.value,
+    source_lang: sourceLang.value,
+    target_lang: targetLang.value,
+    voices: {
+      gemini: voiceInputs.gemini.value,
+      google_cloud: voiceInputs.google_cloud.value,
+      inworld: voiceInputs.inworld.value,
+    },
+    workers_ai_account_id: workersAccountId.value,
+  }
+}
+
+// Widoczność pól zależy od wyboru usług; ukryte pola zachowują swoje wartości.
+// Widoczne klucze idą w kolejności etapów zaraz po wyborze.
+function syncOnlineSections() {
+  const values = onlineValues()
+  customStages.hidden = !showsCustomStages(values.preset)
+  workersAccountId.closest('.field').hidden = !needsWorkersAccount(values)
+  syncSecretRows(visibleKeyFields(values))
+  const voices = visibleVoiceFields(values)
+  for (const [provider, input] of Object.entries(voiceInputs)) {
+    input.closest('.voice-field').hidden = !voices.includes(provider)
+    voiceHints[provider].textContent = voiceHint(values, provider)
+  }
+}
+
+// Kolejność wierszy kluczy zmienia tylko kolejność widocznych.
+// Przenoszenie węzłów DOM (append) przy każdej synchronizacji gubiło klik „Zapisz”,
+// bo blur pola wywoływał change tuż przed kliknięciem.
+function syncSecretRows(keys) {
+  const rows = keys.map(secretRow).filter(Boolean)
+  const visible = [...onlineSecrets.querySelectorAll('.secret')]
+    .filter((row) => keys.includes(row.dataset.key))
+    .map((row) => row.dataset.key)
+  if (needsReorder(visible, keys)) {
+    for (const row of rows) onlineSecrets.append(row)
+  }
+  for (const row of onlineSecrets.querySelectorAll('.secret')) {
+    row.hidden = !keys.includes(row.dataset.key)
+  }
+}
+
 function syncPreviewMode(mode = currentTranslation()) {
   const voice = mode === 'voice'
   previewMachine.hidden = voice
@@ -195,11 +290,22 @@ async function startLocalEngines() {
   }
 }
 
+/** Czy ustawienia są zapisane. Nieudany zapis ponawiamy raz: formularz mógł się poprawić. */
+async function settingsSaved() {
+  return (await pendingSave) || saveSettings()
+}
+
 /** Tryb lokalny: silniki muszą działać przed transmisją (działające zostają bez zmian). */
 async function startBroadcast(mode) {
+  // Zapis mógł zostać odrzucony (np. błędny identyfikator konta): nie startuj
+  // ze starymi ustawieniami z dysku, gdy okno pokazuje nowe. Wciąż błędny
+  // formularz pokaże błąd i nie wystartuje (nigdy ciche nic).
+  if (!(await settingsSaved())) return null
   if (currentTranslation() === 'machine_local') {
     setStatus('Uruchamianie silników lokalnych…')
     await invoke('start_local_engines')
+    // Formularz mógł być edytowany w czasie startu silników: zapis mógł zostać odrzucony.
+    if (!(await settingsSaved())) return null
     setStatus('Silniki lokalne uruchomione.')
   }
   return invoke('start_broadcast', { mode, cloudflaredBin: null })
@@ -305,24 +411,35 @@ function applyStatus(result) {
   syncUpdateControls()
 }
 
-async function saveSettings() {
-  if (!invoke) return
+/** Ustawienia z formularza (dokładnie pola `Settings` w Rust). */
+function formSettings() {
   const data = new FormData(form)
-  const settings = {
+  return {
     audio_source: data.get('audio_source') ?? 'microphone',
     translation: data.get('translation') ?? 'machine_online',
     distribution: data.get('distribution') ?? 'server',
     selected_device_id: audioDevice.disabled ? null : audioDevice.value || null,
-    online_provider: onlineProvider.value || 'soniox',
+    online: settingsFromForm(onlineValues()),
     app_url: appUrl.value.trim() || null,
     server_url: serverUrl.value.trim() || null,
   }
-  try {
-    await invoke('save_settings', { settings })
-    setStatus('Zapisano.')
-  } catch (error) {
-    setStatus(String(error))
-  }
+}
+
+/** Zapisuje formularz; zwraca fałsz, gdy Rust odrzucił ustawienia (błąd zostaje w statusie). */
+function saveSettings() {
+  if (!invoke) return Promise.resolve(true)
+  const settings = formSettings()
+  pendingSave = (async () => {
+    try {
+      await invoke('save_settings', { settings })
+      setStatus('Zapisano.')
+      return true
+    } catch (error) {
+      setStatus(String(error))
+      return false
+    }
+  })()
+  return pendingSave
 }
 
 async function refreshTokenStatus() {
@@ -347,10 +464,23 @@ async function loadSettings() {
       const input = form.querySelector(`input[name="${key}"][value="${currentSettings[key]}"]`)
       if (input) input.checked = true
     }
-    if (currentSettings.online_provider) onlineProvider.value = currentSettings.online_provider
+    const online = formFromSettings(currentSettings.online ?? {})
+    for (const input of form.querySelectorAll('input[name="online_preset"]')) {
+      input.checked = input.value === online.preset
+    }
+    onlineStt.value = online.stt
+    onlineMt.value = online.mt
+    onlineTts.value = online.tts
+    workersAccountId.value = online.workers_ai_account_id
+    sourceLang.value = online.source_lang
+    targetLang.value = online.target_lang
+    voiceInputs.gemini.value = online.voices.gemini
+    voiceInputs.google_cloud.value = online.voices.google_cloud
+    voiceInputs.inworld.value = online.voices.inworld
     appUrl.value = currentSettings.app_url ?? ''
     serverUrl.value = currentSettings.server_url ?? ''
     previousDistribution = currentDistribution()
+    syncOnlineSections()
     syncTranslationSections()
     setStatus('Ustawienia zapisane na tym komputerze.')
   } catch {
@@ -649,36 +779,115 @@ updateDialog.addEventListener('close', () => {
   if (!updateInstalling) installUpdate.focus()
 })
 
-form.addEventListener('change', async (event) => {
-  if (!invoke || !event.target.name) return
+// Okno zamiast natywnego potwierdzenia (webview macOS go nie obsługuje). Wynik daje tylko „Zmień tryb”;
+// Escape, „Anuluj” i każde inne zamknięcie to false. returnValue zerujemy przed otwarciem,
+// bo przeglądarka zostawia wartość z poprzedniego zamknięcia.
+function askDistributionSwitch(pause) {
+  return new Promise((resolve) => {
+    resolveDistributionChoice = resolve
+    distributionDialogText.textContent = `Zmiana trybu zatrzyma transmisję na ${pause} i uruchomi ją ponownie. Kontynuować?`
+    distributionDialog.returnValue = ''
+    try {
+      distributionDialog.showModal()
+    } catch {
+      // Webview bez obsługi okna (stary macOS): bez pytania nie ma zmiany.
+      resolveDistributionChoice = null
+      setStatus('Nie udało się otworzyć okna potwierdzenia. Tryb bez zmian.')
+      resolve(false)
+    }
+  })
+}
 
-  if (event.target.name === 'distribution' && broadcastState.dataset.state === 'live') {
-    const next = currentDistribution()
+distributionDialogConfirm.addEventListener('click', () => distributionDialog.close('confirm'))
+distributionDialogCancel.addEventListener('click', () => distributionDialog.close('cancel'))
+distributionDialog.addEventListener('close', () => {
+  const resolve = resolveDistributionChoice
+  resolveDistributionChoice = null
+  resolve?.(distributionDialog.returnValue === 'confirm')
+})
+
+function distributionInput(mode) {
+  return form.querySelector(`input[name="distribution"][value="${mode}"]`)
+}
+
+/** Zmiana trybu w transmisji: okno, potem to samo co dotąd (sprawdzenie, zatrzymanie, zmiana, zapis, start). */
+async function switchDistributionLive(next) {
+  distributionSwitchTo = next
+  toggleBroadcast.disabled = true
+  try {
     // Zatrzymanie transmisji zatrzymuje też silniki lokalne; ich ponowny start trwa dłużej.
     const pause = currentTranslation() === 'machine_local' ? 'kilkanaście sekund' : '1–2 s'
-    if (
-      !window.confirm(`Zmiana trybu zatrzyma transmisję na ${pause} i uruchomi ją ponownie. Kontynuować?`)
-    ) {
-      const previous = form.querySelector(`input[name="distribution"][value="${previousDistribution}"]`)
-      if (previous) previous.checked = true
+    if (!(await askDistributionSwitch(pause))) {
+      // Anulowanie (Escape, „Anuluj” albo inne zamknięcie): wraca tryb aktywny, nic nie jest wywoływane.
+      const active = distributionInput(previousDistribution)
+      if (active) active.checked = true
+      active?.focus()
       return
     }
+    // Fokus od razu: zmiana z silnikami lokalnymi trwa, a operator może przejść do innego pola.
+    const chosen = distributionInput(next)
+    chosen?.focus()
     try {
+      // Okno mogło być otwarte długo: transmisja mogła się w tym czasie zakończyć.
+      const current = await invoke('get_status')
+      if (current.state !== 'live') {
+        // Nic nie startujemy, zapisujemy tylko wybór (jak poza transmisją).
+        applyStatus({ ...current, mode: next })
+        await saveSettings()
+        return
+      }
+      // Najpierw to, co sprawdza start i zapis: odrzucenie zostawia transmisję bez zmian.
+      const settings = formSettings()
+      await invoke('validate_settings', { settings })
+      await invoke('check_start', { settings, mode: next })
       applyStatus(await invoke('stop_broadcast'))
       applyStatus(await invoke('switch_distribution', { mode: next }))
       await saveSettings()
-      applyStatus(await startBroadcast(next))
-      await refreshPreview()
+      const started = await startBroadcast(next)
+      if (started) {
+        applyStatus(started)
+        await refreshPreview()
+      } else {
+        // Start się nie uruchomił (np. zapis odrzucony po zatrzymaniu): stan z kontrolera.
+        applyStatus(await invoke('get_status'))
+      }
     } catch (error) {
       setStatus(String(error))
       applyStatus(await invoke('get_status'))
     }
+    const active = distributionInput(currentDistribution())
+    if (active !== chosen && document.activeElement === chosen) active?.focus()
+  } finally {
+    distributionSwitchTo = null
+    toggleBroadcast.disabled = false
+  }
+}
+
+form.addEventListener('change', async (event) => {
+  if (!invoke || !event.target.name) return
+
+  if (event.target.name === 'distribution' && distributionSwitchTo !== null) {
+    // Zmiana już trwa (okno albo sekwencja): druga nie startuje, a wybór wraca do pierwszego.
+    const pending = distributionInput(distributionSwitchTo)
+    if (pending) pending.checked = true
+    return
+  }
+
+  if (event.target.name === 'distribution' && broadcastState.dataset.state === 'live') {
+    await switchDistributionLive(currentDistribution())
     return
   }
 
   if (event.target.name === 'translation') {
     syncPreviewMode(event.target.value)
     syncTranslationSections({ toggleEngines: true })
+  }
+  if (
+    event.target.name.startsWith('online_') ||
+    event.target.name === 'workers_ai_account_id' ||
+    event.target.name === 'target_lang'
+  ) {
+    syncOnlineSections()
   }
   previousDistribution = currentDistribution()
   await saveSettings()
@@ -815,12 +1024,16 @@ clearToken.addEventListener('click', async () => {
 
 toggleBroadcast.addEventListener('click', async () => {
   if (!invoke) return
+  // Zmiana trybu w toku (okno albo sekwencja): Start/Stop nie wchodzi między jej kroki.
+  if (distributionSwitchTo !== null) return
   toggleBroadcast.disabled = true
+  setStatus('') // stary błąd nie może wisieć przy działającej transmisji
   try {
     const result =
       broadcastState.dataset.state === 'live'
         ? await invoke('stop_broadcast')
         : await startBroadcast(currentDistribution())
+    if (!result) return
     applyStatus(result)
     await refreshPreview()
   } catch (error) {
@@ -865,6 +1078,7 @@ toggleTheme.addEventListener('click', () => {
 
 syncThemeButton()
 renderTranslationPause()
+syncOnlineSections()
 
 enlargePairing.addEventListener('click', () => {
   if (pairingUrl.value) pairingDialog.showModal()
