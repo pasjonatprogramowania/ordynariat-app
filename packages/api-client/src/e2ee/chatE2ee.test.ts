@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { ChatCryptoError } from '@ordynariat/shared'
+import {
+  ChatCryptoError,
+  createPrfRecoveryBlob,
+  encryptMessage,
+  generateIdentity,
+  generateRoomKey,
+  wrapRoomKey,
+} from '@ordynariat/shared'
 import { ApiError } from '../http.js'
 import { ChatE2ee, type ChatKeyTransport, type RoomKeyStatus } from './chatE2ee.js'
 import { createMemoryKeyStore } from './keyStore.js'
@@ -11,6 +18,10 @@ class FakeServer {
     []
   pub = new Map<string, string>()
   backups = new Map<string, string>()
+  /** Włączane w testach auto-odzysku; domyślnie wyłączone, by stare scenariusze zostały bez zmian. */
+  autoRecoveryEnabled = false
+  sealedAuto = new Map<string, string>()
+  passkeys = new Map<string, { passkeyBlob: string; credentialId: string }>()
   offline = false
   log: string[] = []
 
@@ -91,6 +102,38 @@ class FakeServer {
         guard()
         this.backups.set(me, blob)
         this.log.push(blob)
+      },
+      sealAutoRecovery: async (payload) => {
+        guard()
+        if (!this.autoRecoveryEnabled) return false
+        this.sealedAuto.set(me, payload)
+        return true
+      },
+      unsealAutoRecovery: async () => {
+        guard()
+        if (!this.autoRecoveryEnabled) return null
+        return this.sealedAuto.get(me) ?? null
+      },
+      disableAutoRecovery: async () => {
+        guard()
+        this.sealedAuto.delete(me)
+        this.autoRecoveryEnabled = false
+      },
+      savePasskeyBackup: async (input) => {
+        guard()
+        this.passkeys.set(me, input)
+      },
+      getPasskeyBackup: async () => {
+        guard()
+        return this.passkeys.get(me) ?? null
+      },
+      getBackupStatus: async () => {
+        guard()
+        return {
+          hasBackup: this.backups.has(me),
+          autoRecoveryEnabled: this.autoRecoveryEnabled && this.sealedAuto.has(me),
+          hasPasskey: this.passkeys.has(me),
+        }
       },
     }
   }
@@ -374,5 +417,114 @@ describe('ChatE2ee (ADR-0060)', () => {
     expect(
       await alice.decrypt('room1', { ciphertext: '', iv: '', keyVersion: 0, author: 'x', body: 'jawna' }),
     ).toBe('jawna')
+  })
+})
+
+describe('ChatE2ee: łańcuch odzysku (auto-odzysk OTP, passkey, wyłączenie)', () => {
+  let server: FakeServer
+  beforeEach(() => {
+    server = new FakeServer()
+    server.members.room1 = ['alice', 'bob']
+  })
+
+  /** Klucz pokoju v1 opakowany pod `publicKey` + zaszyfrowana wiadomość (dowód, że tożsamość działa). */
+  const seedRoom = async (user: string, publicKey: string, text: string) => {
+    const roomKey = await generateRoomKey()
+    server.rows.push({
+      room: 'room1',
+      user,
+      version: 1,
+      wrapped: await wrapRoomKey(roomKey, publicKey, { room: 'room1', version: 1 }),
+      root: true,
+      by: 'alice',
+    })
+    return encryptMessage(roomKey, text, { room: 'room1', version: 1, author: 'alice' })
+  }
+
+  it('setup zapisuje kod odzyskiwania pod KEK serwera (auto-odzysk po OTP)', async () => {
+    server.autoRecoveryEnabled = true
+    const alice = mkClient(server, 'alice')
+    await alice.init()
+    const res = await alice.setup()
+    expect(res.autoRecoverySealed).toBe(true)
+    expect(server.sealedAuto.get('alice')).toBe(res.recoveryCode)
+  })
+
+  it('setup kończy się mimo niedostępnego auto-odzysku (brak KEK / 503)', async () => {
+    const alice = mkClient(server, 'alice')
+    await alice.init()
+    const res = await alice.setup()
+    expect(res.autoRecoverySealed).toBe(false)
+    expect(server.pub.get('alice')).toBeTruthy()
+    expect(server.backups.get('alice')).toBeTruthy()
+  })
+
+  it('init odzyskuje tożsamość przez auto-odzysk OTP bez wpisywania kodu', async () => {
+    server.autoRecoveryEnabled = true
+    const bob = mkClient(server, 'bob')
+    await bob.init()
+    await bob.setup()
+    const m = await seedRoom('bob', server.pub.get('bob')!, 'po auto-odzysku')
+
+    const bob2 = mkClient(server, 'bob')
+    expect(await bob2.init()).toBe('ready')
+    expect(await bob2.decrypt('room1', { ...m, keyVersion: 1, author: 'alice' })).toBe('po auto-odzysku')
+  })
+
+  it('init wraca do needs_recovery, gdy auto-odzysk nic nie zwraca', async () => {
+    server.autoRecoveryEnabled = true
+    const bob = mkClient(server, 'bob')
+    await bob.init()
+    await bob.setup()
+    server.sealedAuto.clear()
+    expect(await mkClient(server, 'bob').init()).toBe('needs_recovery')
+  })
+
+  it('init wraca do needs_recovery, gdy auto-odzysk zwraca zły kod', async () => {
+    server.autoRecoveryEnabled = true
+    const bob = mkClient(server, 'bob')
+    await bob.init()
+    await bob.setup()
+    server.sealedAuto.set('bob', 'AAAAA-AAAAA-AAAAA-AAAAA')
+    expect(await mkClient(server, 'bob').init()).toBe('needs_recovery')
+  })
+
+  it('recoverWithPrf odtwarza tożsamość z kopii passkey (zły PRF odrzucony)', async () => {
+    const prf = crypto.getRandomValues(new Uint8Array(32))
+    const fresh = await generateIdentity()
+    server.pub.set('bob', fresh.publicKey)
+    server.passkeys.set('bob', {
+      passkeyBlob: await createPrfRecoveryBlob(fresh.privateKey, prf, 'bob'),
+      credentialId: 'cred-1',
+    })
+    const m = await seedRoom('bob', fresh.publicKey, 'po passkey')
+
+    const bob = mkClient(server, 'bob')
+    await expect(bob.recoverWithPrf(crypto.getRandomValues(new Uint8Array(32)))).rejects.toMatchObject({
+      code: 'bad_passphrase',
+    })
+    await bob.recoverWithPrf(prf)
+    expect(await bob.decrypt('room1', { ...m, keyVersion: 1, author: 'alice' })).toBe('po passkey')
+  })
+
+  it('recoverWithPrf bez kopii passkey -> unsupported', async () => {
+    await expect(
+      mkClient(server, 'bob').recoverWithPrf(crypto.getRandomValues(new Uint8Array(32))),
+    ).rejects.toMatchObject({ code: 'unsupported' })
+  })
+
+  it('disableAutoRecovery usuwa zapisany kod, a getBackupStatus pokazuje stan', async () => {
+    server.autoRecoveryEnabled = true
+    const alice = mkClient(server, 'alice')
+    await alice.init()
+    await alice.setup()
+    expect(await alice.getBackupStatus()).toEqual({
+      hasBackup: true,
+      autoRecoveryEnabled: true,
+      hasPasskey: false,
+    })
+    await alice.disableAutoRecovery()
+    expect(server.sealedAuto.has('alice')).toBe(false)
+    expect((await alice.getBackupStatus()).autoRecoveryEnabled).toBe(false)
   })
 })
