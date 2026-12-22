@@ -41,6 +41,14 @@ cd apps/broadcaster-desktop
 npx @tauri-apps/cli@2 build
 ```
 
+## Ikona
+
+Znak pochodzi z ikony aplikacji pielgrzyma (`apps/web/assets/app-icon.svg`), a skrypt dodaje fale nadawania. Po zmianie znaku uruchom w katalogu głównym i zacommituj wynik:
+
+```bash
+node scripts/gen-broadcaster-icons.mjs
+```
+
 ## Testy
 
 ```bash
