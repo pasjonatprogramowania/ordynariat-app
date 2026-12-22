@@ -58,7 +58,9 @@ export const ackE2eeDialog = async (page: Page, timeoutMs = 4_000): Promise<stri
         () => null,
       ),
     ])
-    if (outcome !== 'code') return null
+    if (outcome === 'hidden') return null
+    // Ani kod, ani zamknięty dialog w 20 s: nie udawaj sukcesu, bo błąd wyskoczy dopiero później.
+    if (outcome !== 'code') throw new Error('okno szyfrowania nie zamknęło się po resecie')
   } else {
     await code.waitFor({ state: 'visible', timeout: 20_000 })
   }

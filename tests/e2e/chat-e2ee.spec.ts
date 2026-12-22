@@ -42,10 +42,16 @@ const requireDemo = <T>(value: T | null, what: string): T => {
   return value
 }
 
-/** Wyłącza auto-odzysk (ADR-0120), żeby scenariusz sprawdzał jednorazowy kod odzyskiwania. */
-const disableAutoRecoverySeal = async (page: Page): Promise<void> => {
-  await page.route('**/api/ordynariat/chat/e2ee/auto-recovery/seal', (route) => {
+/**
+ * Wyłącza auto-odzysk (ADR-0120), żeby scenariusz sprawdzał jednorazowy kod odzyskiwania.
+ * Zwraca licznik zablokowanych żądań zapieczętowania kopii - scenariusz dowodzi, że blokada zadziałała.
+ */
+const disableAutoRecoverySeal = async (page: Page): Promise<() => number> => {
+  let blocked = 0
+  // Żądanie wysyła service worker (NetworkOnly dla POST /api/), a page.route go nie widzi - context.route tak.
+  await page.context().route('**/api/ordynariat/chat/e2ee/auto-recovery/seal', (route) => {
     if (route.request().method() === 'POST') {
+      blocked += 1
       return route.fulfill({
         status: 503,
         contentType: 'application/json',
@@ -54,6 +60,7 @@ const disableAutoRecoverySeal = async (page: Page): Promise<void> => {
     }
     return route.continue()
   })
+  return () => blocked
 }
 
 const seedWebSession = async (page: Page, auth: DemoAuthResult, pilgrimageId: string): Promise<void> => {
@@ -256,9 +263,10 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     await page.setViewportSize({ width: 390, height: 844 })
 
     // 1. Pierwsze otwarcie pokoju: tworzy tożsamość i pokazuje kod odzyskiwania dokładnie raz.
-    await disableAutoRecoverySeal(page)
+    const sealBlocked = await disableAutoRecoverySeal(page)
     await openRoom(page, isolated.roomId)
     const recoveryCode = await ackE2eeDialog(page, 20_000)
+    await expect.poll(sealBlocked, { message: 'auto-odzysk zablokowany' }).toBeGreaterThanOrEqual(1)
     expect(recoveryCode, 'kod odzyskiwania pokazany przy pierwszej konfiguracji').toMatch(
       /^[A-HJ-NP-Z2-9]{5}(-[A-HJ-NP-Z2-9]{5}){3}$/,
     )
@@ -352,9 +360,10 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     cleanupRoom = isolated.cleanup
     await seedWebSession(page, auth, pilgrimageId)
     await page.setViewportSize({ width: 390, height: 844 })
-    await disableAutoRecoverySeal(page)
+    const sealBlocked = await disableAutoRecoverySeal(page)
     await openRoom(page, isolated.roomId)
     const firstCode = await ackE2eeDialog(page, 20_000)
+    await expect.poll(sealBlocked, { message: 'auto-odzysk zablokowany' }).toBeGreaterThanOrEqual(1)
     expect(firstCode).toMatch(/^[A-HJ-NP-Z2-9]{5}(-[A-HJ-NP-Z2-9]{5}){3}$/)
     await expect(page.getByTestId('chat-e2ee-note')).toContainText('Szyfrowane end-to-end', {
       timeout: 15_000,
@@ -369,6 +378,9 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
     await expect(page.getByTestId('e2ee-ack-confirm')).toBeVisible()
 
     const secondCode = await ackE2eeDialog(page, 20_000)
+    await expect
+      .poll(sealBlocked, { message: 'drugie zapieczętowanie też zablokowane' })
+      .toBeGreaterThanOrEqual(2)
     expect(secondCode).toMatch(/^[A-HJ-NP-Z2-9]{5}(-[A-HJ-NP-Z2-9]{5}){3}$/)
     expect(secondCode).not.toBe(firstCode)
     await expect(page.getByTestId('e2ee-dialog')).toHaveCount(0, { timeout: 15_000 })
