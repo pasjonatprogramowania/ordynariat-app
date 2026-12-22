@@ -9,6 +9,7 @@ const i18n = createI18n({ legacy: false, locale: 'pl', messages: { pl: {} } })
 const mountDialog = (props: {
   recoveryCode: string | null
   request?: 'recover' | 'reset' | null
+  error?: string
   canPasskey?: boolean
   canQrUnlock?: boolean
   canFreshOtp?: boolean
@@ -114,6 +115,119 @@ describe('ChatE2eeDialog', () => {
     await back!.trigger('click')
     expect(cancelled.emitted('reset')).toBeUndefined()
     cancelled.unmount()
+  })
+
+  it('po udanym resecie bez kodu (zapieczętowana kopia) dialog znika, gdy żądanie jest wyczyszczone', async () => {
+    const wrapper = mountDialog({ recoveryCode: null, request: 'recover' })
+    await flushPromises()
+    await wrapper.get('[data-testid="e2ee-no-code"]').trigger('click')
+    await wrapper.get('[data-testid="e2ee-reset"]').trigger('click')
+    expect(wrapper.emitted('reset')).toHaveLength(1)
+
+    await wrapper.setProps({ request: null })
+    await flushPromises()
+
+    expect(isOpen(wrapper)).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('nieudany reset zostawia dialog otwarty z komunikatem błędu', async () => {
+    const wrapper = mountDialog({ recoveryCode: null, request: 'recover' })
+    await flushPromises()
+    await wrapper.get('[data-testid="e2ee-no-code"]').trigger('click')
+    await wrapper.get('[data-testid="e2ee-reset"]').trigger('click')
+
+    await wrapper.setProps({ error: 'Nie udało się utworzyć nowych kluczy. Spróbuj ponownie.' })
+    await flushPromises()
+
+    expect(isOpen(wrapper)).toBe(true)
+    expect(wrapper.get('[data-testid="e2ee-reset-error"]').text()).toContain(
+      'Nie udało się utworzyć nowych kluczy',
+    )
+    wrapper.unmount()
+  })
+
+  it('błąd złego kodu nie pokazuje się na potwierdzeniu resetu przed próbą resetu', async () => {
+    const wrapper = mountDialog({ recoveryCode: null, request: 'recover' })
+    await flushPromises()
+    await wrapper.setProps({ error: 'Niepoprawny kod odzyskiwania.' })
+    await wrapper.get('[data-testid="e2ee-no-code"]').trigger('click')
+
+    expect(wrapper.find('[data-testid="e2ee-reset"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="e2ee-reset-error"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('błąd po nieudanym resecie jest widoczny z rolą alert', async () => {
+    const wrapper = mountDialog({ recoveryCode: null, request: 'recover' })
+    await flushPromises()
+    await wrapper.get('[data-testid="e2ee-no-code"]').trigger('click')
+    await wrapper.get('[data-testid="e2ee-reset"]').trigger('click')
+    await wrapper.setProps({ error: 'Nie udało się utworzyć nowych kluczy. Spróbuj ponownie.' })
+    await flushPromises()
+
+    const alert = wrapper.get('[data-testid="e2ee-reset-error"]')
+    expect(alert.attributes('role')).toBe('alert')
+    expect(alert.text()).toContain('Nie udało się utworzyć nowych kluczy')
+    wrapper.unmount()
+  })
+
+  it('„Wróć" i ponowne wejście w reset ukrywa stary błąd', async () => {
+    const wrapper = mountDialog({ recoveryCode: null, request: 'recover' })
+    await flushPromises()
+    await wrapper.get('[data-testid="e2ee-no-code"]').trigger('click')
+    await wrapper.get('[data-testid="e2ee-reset"]').trigger('click')
+    await wrapper.setProps({ error: 'Nie udało się utworzyć nowych kluczy. Spróbuj ponownie.' })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="e2ee-reset-error"]').exists()).toBe(true)
+
+    const back = wrapper.findAll('button').find((b) => b.text() === 'Wróć')
+    expect(back).toBeTruthy()
+    await back!.trigger('click')
+    await wrapper.get('[data-testid="e2ee-no-code"]').trigger('click')
+
+    expect(wrapper.find('[data-testid="e2ee-reset-error"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('po zamknięciu i ponownym otwarciu z żądaniem resetu stary błąd jest ukryty', async () => {
+    const wrapper = mountDialog({ recoveryCode: null, request: 'recover' })
+    await flushPromises()
+    await wrapper.setProps({ error: 'Niepoprawny kod odzyskiwania.' })
+    await wrapper.get('[data-testid="e2ee-later"]').trigger('click')
+    await wrapper.setProps({ request: 'reset' })
+    await flushPromises()
+
+    expect(isOpen(wrapper)).toBe(true)
+    expect(wrapper.find('[data-testid="e2ee-reset"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="e2ee-reset-error"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('kod odzyskiwania pokazuje się, gdy żądanie znika jednocześnie z kodem', async () => {
+    const wrapper = mountDialog({ recoveryCode: null, request: 'recover' })
+    await flushPromises()
+    await wrapper.get('[data-testid="e2ee-no-code"]').trigger('click')
+    await wrapper.get('[data-testid="e2ee-reset"]').trigger('click')
+
+    await wrapper.setProps({ request: null, recoveryCode: 'AAAAA-BBBBB-CCCCC-DDDDD' })
+    await flushPromises()
+
+    expect(isOpen(wrapper)).toBe(true)
+    expect(wrapper.get('[data-testid="e2ee-recovery-code"]').text()).toBe('AAAAA-BBBBB-CCCCC-DDDDD')
+    wrapper.unmount()
+  })
+
+  it('reset otwarty z menu pokoju zamyka się, gdy żądanie znika', async () => {
+    const wrapper = mountDialog({ recoveryCode: null, request: 'reset' })
+    await flushPromises()
+    expect(isOpen(wrapper)).toBe(true)
+
+    await wrapper.setProps({ request: null })
+    await flushPromises()
+
+    expect(isOpen(wrapper)).toBe(false)
+    wrapper.unmount()
   })
 
   it('bez prostszych opcji pole kodu jest widoczne od razu (kompatybilnie wstecz)', async () => {
