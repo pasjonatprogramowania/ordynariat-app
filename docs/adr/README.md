@@ -168,6 +168,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0119](0119-dostawca-poczty-otp.md) | Dostawca poczty dla kodów OTP: SadaSend do testów, Brevo na produkcji | Proponowany | 2026-12-22 |
 | [0120](0120-rownolegly-potok-tlumaczenia-nadawcy.md) | Równoległy potok tłumaczenia nadawcy | Proponowany | 2026-12-22 |
 | [0121](0121-modele-gemini-w-presecie-nadawcy.md) | Modele Gemini w presecie nadawcy | Proponowany | 2026-12-22 |
+| [0122](0122-strumieniowe-stt-gemini-live.md) | Strumieniowe rozpoznawanie mowy Gemini Live | Proponowany | 2026-12-22 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
