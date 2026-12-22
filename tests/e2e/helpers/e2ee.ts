@@ -74,6 +74,15 @@ export const ackE2eeDialog = async (page: Page, timeoutMs = 4_000): Promise<stri
   return value
 }
 
+export const openCodeInput = async (page: Page): Promise<void> => {
+  const expansion = page.getByTestId('e2ee-code-expansion')
+  const input = page.getByTestId('e2ee-code-input')
+  // Panel może się jeszcze renderować; bez prostszych dróg (passkey/QR/OTP) input jest widoczny od razu.
+  await expansion.or(input).first().waitFor({ state: 'visible', timeout: 15_000 })
+  if (!(await input.isVisible())) await expansion.click()
+  await expect(input).toBeVisible({ timeout: 15_000 })
+}
+
 /**
  * Konto demo admina to superadmin bez przypisania, a superadmin bez członkostwa nie dostaje kluczy
  * pokoi (ADR-0060). Przypisanie do pielgrzymki robi z niego sztab, czyli członka jej pokoi.

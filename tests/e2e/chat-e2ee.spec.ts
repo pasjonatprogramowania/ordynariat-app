@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { apiLogin, findPilgrimageId } from './helpers/auth'
-import { ackE2eeDialog, assignStaffToPilgrimage } from './helpers/e2ee'
+import { ackE2eeDialog, assignStaffToPilgrimage, openCodeInput } from './helpers/e2ee'
 // @ts-expect-error -- moduł workera push to czysty ESM bez typów
 import { chatPayload } from '../../apps/push-worker/src/index.mjs'
 
@@ -327,9 +327,7 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
       await expect(fresh.getByTestId('e2ee-recovery-banner')).toBeVisible({ timeout: 15_000 })
       await expect(fresh.getByTestId('e2ee-dialog')).toHaveCount(0)
       await fresh.getByTestId('e2ee-recover-open').click()
-      const codeExpansion = fresh.getByTestId('e2ee-code-expansion')
-      if (await codeExpansion.isVisible()) await codeExpansion.click()
-      await expect(fresh.getByTestId('e2ee-code-input')).toBeVisible({ timeout: 15_000 })
+      await openCodeInput(fresh)
       await expect(fresh.getByTestId('e2ee-recovery-code')).toHaveCount(0)
 
       await fresh.getByTestId('e2ee-code-input').fill('AAAAA-AAAAA-AAAAA-AAAAA')

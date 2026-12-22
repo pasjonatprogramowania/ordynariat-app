@@ -146,13 +146,13 @@ test('run-all: Vitest dostaje świeży PocketBase bez dziedziczonego limitu auth
 
 test('ci.yml: job integration uruchamia pełny zestaw przez npm run test:integration', () => {
   // Krok DR celowo wylicza trzy pliki (supply-chain pilnuje ich nazw), więc pomijamy go w tej asercji.
-  const steps = ci.jobs.integration.steps.filter((step) => !step.name?.startsWith('Testy DR'))
+  const steps = ci.jobs['integration-shards'].steps.filter((step) => !step.name?.startsWith('Testy DR'))
   const runs = steps.map((step) => step.run ?? '').join('\n')
   assert.match(runs, /npm run test:integration/)
   assert.doesNotMatch(runs, /for plik in/, 'lista plików w CI zamiast pełnego zestawu')
 })
 
 test('ci.yml: timeout integration ma zapas ponad zmierzone 11 min 35 s', () => {
-  const limit = ci.jobs.integration['timeout-minutes']
-  assert.equal(limit, 20)
+  const limit = ci.jobs['integration-shards']['timeout-minutes']
+  assert.ok(limit >= 15, `shard integracyjny ma mieć timeout >= 15 min, jest ${limit}`)
 })

@@ -10,7 +10,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { wrapPairingPayload } from '../../packages/shared/src/crypto/chatCrypto'
 import { findPilgrimageId, loginAs } from './helpers/auth'
-import { ackE2eeDialog, assignStaffToPilgrimage } from './helpers/e2ee'
+import { ackE2eeDialog } from './helpers/e2ee'
 
 interface DemoAuthResult {
   token: string
@@ -28,11 +28,11 @@ interface DemoAuthResult {
 
 const CODE_REGEX = /^[A-HJ-NP-Z2-9]{5}(-[A-HJ-NP-Z2-9]{5}){3}$/
 
-const demoEmail = (kind: 'user' | 'admin' = 'user'): string => ['demo', `${kind}.pl`].join('@')
+const demoEmail = (kind: 'user' | 'admin' | 'opiekun' = 'user'): string => ['demo', `${kind}.pl`].join('@')
 
 const demoLogin = async (
   request: APIRequestContext,
-  kind: 'user' | 'admin' = 'user',
+  kind: 'user' | 'admin' | 'opiekun' = 'user',
 ): Promise<DemoAuthResult | null> => {
   const res = await request.post('/api/ordynariat/demo-login', {
     data: { email: demoEmail(kind), code: '12345' },
@@ -48,6 +48,18 @@ const requireDemo = <T>(value: T | null, what: string): T => {
   return value
 }
 
+const serializeWebUser = (auth: DemoAuthResult): string =>
+  JSON.stringify({
+    id: auth.record.id,
+    email: auth.record.email,
+    role: auth.record.role,
+    name: auth.record.name || '',
+    isSuperadmin: Boolean(auth.record.is_superadmin),
+    assignedPilgrimage: auth.record.assigned_pilgrimage || '',
+    guardianGroup: auth.record.guardian_group || '',
+    demoAllPilgrimages: Boolean(auth.record.demo_all_pilgrimages),
+  })
+
 const seedWebSession = async (page: Page, auth: DemoAuthResult, pilgrimageId: string): Promise<void> => {
   await page.addInitScript(
     ([token, user, pgId]) => {
@@ -55,20 +67,20 @@ const seedWebSession = async (page: Page, auth: DemoAuthResult, pilgrimageId: st
       localStorage.setItem('ordynariat:web:user', user)
       localStorage.setItem('ordynariat:pilgrimage', pgId)
     },
-    [
-      auth.token,
-      JSON.stringify({
-        id: auth.record.id,
-        email: auth.record.email,
-        role: auth.record.role,
-        name: auth.record.name || '',
-        isSuperadmin: Boolean(auth.record.is_superadmin),
-        assignedPilgrimage: auth.record.assigned_pilgrimage || '',
-        guardianGroup: auth.record.guardian_group || '',
-        demoAllPilgrimages: Boolean(auth.record.demo_all_pilgrimages),
-      }),
-      pilgrimageId,
-    ] as const,
+    [auth.token, serializeWebUser(auth), pilgrimageId] as const,
+  )
+}
+
+/** Jednorazowy zapis sesji (bez addInitScript), żeby późniejsze wyczyszczenie storage faktycznie wylogowało. */
+const seedWebSessionOnce = async (page: Page, auth: DemoAuthResult, pilgrimageId: string): Promise<void> => {
+  await page.goto('/modlitwy')
+  await page.evaluate(
+    ([token, user, pgId]) => {
+      localStorage.setItem('ordynariat:web:token', token)
+      localStorage.setItem('ordynariat:web:user', user)
+      localStorage.setItem('ordynariat:pilgrimage', pgId)
+    },
+    [auth.token, serializeWebUser(auth), pilgrimageId] as const,
   )
 }
 
@@ -77,7 +89,7 @@ const createIsolatedRoom = async (
   request: APIRequestContext,
   user: DemoAuthResult,
   pilgrimageId: string,
-): Promise<{ roomId: string; cleanup: () => Promise<void> } | null> => {
+): Promise<{ roomId: string; groupId: string; cleanup: () => Promise<void> } | null> => {
   const admin = await demoLogin(request, 'admin')
   if (!admin) return null
   const headers = { Authorization: admin.token }
@@ -123,6 +135,7 @@ const createIsolatedRoom = async (
     .not.toBe('')
   return {
     roomId,
+    groupId: group.id,
     cleanup: async () => {
       await request.patch(`/api/collections/participants/records/${participant.id}`, {
         headers,
@@ -222,7 +235,7 @@ test.describe('Wielowarstwowy odzysk kluczy E2E i parowanie QR (ADR-0120, #724)'
     const secret = `E2EE-WIPE-${Date.now().toString(36)}`
 
     await page.setViewportSize({ width: 390, height: 844 })
-    await seedWebSession(page, auth, pilgrimageId)
+    await seedWebSessionOnce(page, auth, pilgrimageId)
     await openRoom(page, isolated.roomId)
     await ackE2eeDialog(page, 20_000)
     await expect(page.getByTestId('chat-e2ee-note')).toContainText('Szyfrowane end-to-end', {
@@ -250,17 +263,32 @@ test.describe('Wielowarstwowy odzysk kluczy E2E i parowanie QR (ADR-0120, #724)'
     test.slow()
     const userAuth = requireDemo(await demoLogin(request, 'user'), 'demo-login user')
     const adminAuth = requireDemo(await demoLogin(request, 'admin'), 'demo-login admin')
+    const opiekunAuth = requireDemo(await demoLogin(request, 'opiekun'), 'demo-login opiekun')
     const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
-    await assignStaffToPilgrimage(request, adminAuth, pilgrimageId)
     const isolated = requireDemo(
       await createIsolatedRoom(request, userAuth, pilgrimageId),
       'izolowany pokój E2EE',
     )
-    cleanupRoom = isolated.cleanup
+    const origAssigned = opiekunAuth.record.assigned_pilgrimage ?? ''
+    const origGroup = opiekunAuth.record.guardian_group ?? ''
+    const patchRes = await request.patch(`/api/collections/users/records/${opiekunAuth.record.id}`, {
+      headers: { Authorization: adminAuth.token },
+      data: { assigned_pilgrimage: pilgrimageId, guardian_group: isolated.groupId },
+    })
+    expect(patchRes.ok(), `przypisanie opiekuna do grupy testowej: ${patchRes.status()}`).toBe(true)
+    opiekunAuth.record.assigned_pilgrimage = pilgrimageId
+    opiekunAuth.record.guardian_group = isolated.groupId
+    cleanupRoom = async () => {
+      await request.patch(`/api/collections/users/records/${opiekunAuth.record.id}`, {
+        headers: { Authorization: adminAuth.token },
+        data: { assigned_pilgrimage: origAssigned, guardian_group: origGroup },
+      })
+      await isolated.cleanup()
+    }
     const secret = `E2EE-DEV2-${Date.now().toString(36)}`
 
     await page.setViewportSize({ width: 390, height: 844 })
-    await seedWebSession(page, adminAuth, pilgrimageId)
+    await seedWebSessionOnce(page, opiekunAuth, pilgrimageId)
     await openRoom(page, isolated.roomId)
     await ackE2eeDialog(page, 20_000)
     await expect(page.getByTestId('chat-e2ee-note')).toContainText('Szyfrowane end-to-end', {
@@ -271,7 +299,7 @@ test.describe('Wielowarstwowy odzysk kluczy E2E i parowanie QR (ADR-0120, #724)'
     const freshContext = await browser.newContext({ viewport: { width: 390, height: 844 } })
     try {
       const fresh = await freshContext.newPage()
-      await loginAs(fresh, demoEmail('admin'))
+      await loginAs(fresh, demoEmail('opiekun'))
       await fresh.evaluate((pid) => localStorage.setItem('ordynariat:pilgrimage', pid), pilgrimageId)
       await openRoom(fresh, isolated.roomId)
       await expect(fresh.getByTestId(`chat-msg-${stored.id}`)).toContainText(secret, { timeout: 20_000 })
@@ -299,7 +327,7 @@ test.describe('Wielowarstwowy odzysk kluczy E2E i parowanie QR (ADR-0120, #724)'
 
     // Kontekst A (zalogowany telefon z kluczem E2E)
     await page.setViewportSize({ width: 390, height: 844 })
-    await seedWebSession(page, auth, pilgrimageId)
+    await seedWebSessionOnce(page, auth, pilgrimageId)
     await openRoom(page, isolated.roomId)
     await ackE2eeDialog(page, 20_000)
     await expect(page.getByTestId('chat-e2ee-note')).toContainText('Szyfrowane end-to-end', {
@@ -377,7 +405,7 @@ test.describe('Wielowarstwowy odzysk kluczy E2E i parowanie QR (ADR-0120, #724)'
     const secret = `E2EE-STRICT-${Date.now().toString(36)}`
 
     await page.setViewportSize({ width: 390, height: 844 })
-    await seedWebSession(page, auth, pilgrimageId)
+    await seedWebSessionOnce(page, auth, pilgrimageId)
     await openRoom(page, isolated.roomId)
     await ackE2eeDialog(page, 20_000)
     await expect(page.getByTestId('chat-e2ee-note')).toContainText('Szyfrowane end-to-end', {
@@ -404,6 +432,7 @@ test.describe('Wielowarstwowy odzysk kluczy E2E i parowanie QR (ADR-0120, #724)'
       await openRoom(fresh, isolated.roomId)
       await expect(fresh.getByTestId('e2ee-recovery-banner')).toBeVisible({ timeout: 15_000 })
       await fresh.getByTestId('e2ee-recover-open').click()
+      await expect(fresh.getByTestId('e2ee-dialog')).toBeVisible({ timeout: 15_000 })
       const codeExpansion = fresh.getByTestId('e2ee-code-expansion')
       if (await codeExpansion.isVisible()) await codeExpansion.click()
       await expect(fresh.getByTestId('e2ee-code-input')).toBeVisible({ timeout: 15_000 })
