@@ -33,8 +33,10 @@ import { messageMentionsUser } from '@ordynariat/ui/utils/chat'
 import { makeChatThumbnail } from '@ordynariat/ui/utils/image'
 import { sessionClient, useSessionStore } from './session'
 import { usePilgrimageStore } from './pilgrimage'
+import { useGroupFeaturesStore } from './groupFeatures'
 import { chatUnreadTotal } from './chatUnread'
 import { loadRoomCache, saveRoomCache, clearAllChatCache } from '@/features/chat/cache'
+import { isChatOffError, isPilgrimageChatOffError, pilgrimageChatOffMessage } from '@/utils/chatAvailability'
 
 type MsgState = 'sending' | 'sent' | 'failed' | 'queued'
 export interface UiMessage extends ChatMessage {
@@ -45,6 +47,20 @@ export interface UiMessage extends ChatMessage {
 export const useChatStore = defineStore('chat', () => {
   const session = useSessionStore()
   const pilgrimageStore = usePilgrimageStore()
+  const groupFeatures = useGroupFeaturesStore()
+  const chatDisabled = (): boolean => groupFeatures.disabled.includes('chat')
+
+  /** ADR-0117: odmowa z powodu wyłączonego czatu pielgrzymki domyka czat (strażnik tras wyprowadza). */
+  const noteChatOff = (error: unknown): void => {
+    if (isPilgrimageChatOffError(error)) groupFeatures.setPilgrimageChatDisabled(true)
+  }
+
+  /** Jak `noteChatOff`, ale dla obietnic żądań: wynik i błąd lecą dalej bez zmian. */
+  const guardChatOff = <T>(work: Promise<T>): Promise<T> =>
+    work.catch((error: unknown) => {
+      noteChatOff(error)
+      throw error
+    })
 
   const rooms = ref<ChatRoom[]>([])
   const messagesByRoom = ref<Record<string, UiMessage[]>>({})
@@ -87,7 +103,22 @@ export const useChatStore = defineStore('chat', () => {
     })
     return e2eeEngine
   }
-  const e2ee = useChatE2ee(getE2ee, { onRoomReady: (roomId) => void loadMessages(roomId) })
+  const e2ee = useChatE2ee(
+    () => {
+      const engine = getE2ee()
+      if (!engine) return null
+      // ADR-0117: useChatE2ee połyka błędy silnika, więc odmowę czatu rozpoznajemy tutaj,
+      // przy źródle - inaczej 403 z `chat_user_keys` wygląda jak brak sieci albo klucza.
+      return {
+        init: () => guardChatOff(engine.init()),
+        setup: () => engine.setup(),
+        recover: (code: string) => engine.recover(code),
+        resetIdentity: () => engine.resetIdentity(),
+        prepareRoom: (room: string) => guardChatOff(engine.prepareRoom(room)),
+      }
+    },
+    { onRoomReady: (roomId) => void loadMessages(roomId) },
+  )
   const E2EE_LOCKED_MESSAGE = 'Czat jest odblokowywany. Poczekaj chwilę i spróbuj ponownie.'
   const e2eeError = (retryable: boolean) => ({
     ok: false as const,
@@ -113,7 +144,14 @@ export const useChatStore = defineStore('chat', () => {
     try {
       const res = await getRepos().rooms.listByPilgrimage(pid)
       if (res.ok) rooms.value = res.data
-      else error.value = res.error.message
+      else {
+        noteChatOff(res.error)
+        if (isChatOffError(res.error)) {
+          // Wyścig z wyłączeniem czatu: cisza zamiast błędu i pustej listy.
+          rooms.value = []
+          error.value = null
+        } else error.value = res.error.message
+      }
     } finally {
       loadingRooms.value = false
     }
@@ -141,6 +179,7 @@ export const useChatStore = defineStore('chat', () => {
       }
       if (typeof navigator !== 'undefined' && !navigator.onLine) return
       const res = await getRepos().messages.list(roomId, { perPage: 30, before: opts.before })
+      if (!res.ok) noteChatOff(res.error)
       if (res.ok) {
         const existing = messagesByRoom.value[roomId] || []
         const incoming = await decryptMessages(getE2ee(), roomId, (res.data.items as UiMessage[]).reverse()) // API returns desc
@@ -173,7 +212,10 @@ export const useChatStore = defineStore('chat', () => {
       return { ok: true, added: 0 }
     }
     const res = await getRepos().messages.list(roomId, { perPage: OLDER_PAGE, before: oldest.created })
-    if (!res.ok) return { ok: false, added: 0 }
+    if (!res.ok) {
+      noteChatOff(res.error)
+      return { ok: false, added: 0 }
+    }
     const items = res.data.items as UiMessage[]
     const incoming = await decryptMessages(getE2ee(), roomId, [...items].reverse())
     const current = messagesByRoom.value[roomId] || []
@@ -222,6 +264,13 @@ export const useChatStore = defineStore('chat', () => {
     }
     // ADR-0060: tekst nigdy nie opuszcza urządzenia jawnie — do kolejki i na serwer idzie szyfrogram.
     await e2ee.ensureRoom(roomId)
+    // ADR-0117: pielgrzymka wyłączyła czat - to nie brak sieci ani klucza, więc nie próbujemy szyfrować.
+    if (groupFeatures.pilgrimageChatDisabled) {
+      return {
+        ok: false as const,
+        error: { kind: 'forbidden' as const, message: pilgrimageChatOffMessage(), retryable: false },
+      }
+    }
     let cipher: Awaited<ReturnType<ChatE2ee['encrypt']>>
     try {
       const engine = getE2ee()
@@ -294,6 +343,15 @@ export const useChatStore = defineStore('chat', () => {
       replyTo: opts?.replyTo,
       mentions: opts?.mentions,
     })
+    if (!res.ok && isChatOffError(res.error)) {
+      // ADR-0117: odmowa nie jest sukcesem - kopia zostaje jako failed,
+      // a flaga pielgrzymki pozwala strażnikowi tras wyprowadzić z czatu.
+      noteChatOff(res.error)
+      const list = messagesByRoom.value[roomId] || []
+      const item = list.find((m) => m._tempId === tempId)
+      if (item) item._state = 'failed'
+      return res
+    }
     const list = messagesByRoom.value[roomId] || []
     const idx = list.findIndex((m) => m._tempId === tempId)
     const item = list[idx]
@@ -339,6 +397,13 @@ export const useChatStore = defineStore('chat', () => {
     // ADR-0062: pliki i podpis szyfrowane na urządzeniu; serwer dostaje tylko `file<i>.bin`,
     // a nazwy, typy i klucze plików są w kopercie szyfrogramu (rodzaj pliku też: `type` z koperty).
     await e2ee.ensureRoom(roomId)
+    // ADR-0117: pielgrzymka wyłączyła czat - odmowa zamiast pozornego problemu z kluczem.
+    if (groupFeatures.pilgrimageChatDisabled) {
+      return {
+        ok: false as const,
+        error: { kind: 'forbidden' as const, message: pilgrimageChatOffMessage(), retryable: false },
+      }
+    }
     let cipher: Awaited<ReturnType<ChatE2ee['encrypt']>>
     let sealed: Awaited<ReturnType<typeof sealAttachments>>
     try {
@@ -360,6 +425,7 @@ export const useChatStore = defineStore('chat', () => {
       mentions: opts?.mentions,
       files: sealed.uploads,
     })
+    if (!res.ok) noteChatOff(res.error)
     if (res.ok) {
       if (!messagesByRoom.value[roomId]) messagesByRoom.value[roomId] = []
       const exists = messagesByRoom.value[roomId].some((m) => m.id === res.data.id)
@@ -377,11 +443,21 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   const ensureRealtime = () => {
-    if (realtime) return
+    if (chatDisabled() || realtime) return
     realtime = new RealtimeClient({
       baseUrl: sessionClient.url,
       getToken: () => sessionClient.authToken,
-      onUnauthorized: () => session.logout(),
+      // ADR-0117: 403 (np. wyłączony czat) to brak dostępu, nie utrata sesji.
+      // Wylogowuje tylko 401; wygasły token i tak zgłosi zwykłe API.
+      onUnauthorized: (status: number) => {
+        if (status === 403) {
+          // Klient po 403 sam się zatrzymuje - zwalniamy referencję, żeby po
+          // ponownym włączeniu czatu `ensureRealtime` mógł zacząć od nowa.
+          realtime = null
+          return
+        }
+        session.logout()
+      },
       onStatusChange: (connected) => {
         realtimeConnected.value = connected
       },
@@ -539,7 +615,9 @@ export const useChatStore = defineStore('chat', () => {
       getRepos().polls.votes(pollId),
     ])
     if (pollRes.ok) polls.value[pollId] = pollRes.data
+    else noteChatOff(pollRes.error)
     if (votesRes.ok) votesByPoll.value[pollId] = votesRes.data
+    else noteChatOff(votesRes.error)
   }
 
   const votePoll = async (pollId: string, optionId: string) => {
@@ -561,6 +639,7 @@ export const useChatStore = defineStore('chat', () => {
     const res = existing
       ? await getRepos().polls.unvote(pollId, optionId, uid)
       : await getRepos().polls.vote(pollId, optionId, uid)
+    if (!res.ok) noteChatOff(res.error)
     if (!res.ok && res.error?.retryable) {
       try {
         await writeQueue.enqueue({
@@ -603,6 +682,7 @@ export const useChatStore = defineStore('chat', () => {
       multi,
     })
     if (!pollRes.ok) {
+      noteChatOff(pollRes.error)
       if (pollRes.error?.retryable) {
         try {
           await writeQueue.enqueue({ kind: 'chat.poll.create', payload, ownerId: session.userId ?? 'anon' })
@@ -620,6 +700,7 @@ export const useChatStore = defineStore('chat', () => {
         pilgrimage: room.pilgrimage,
         group: room.group || '',
       })
+      if (!msgRes.ok) noteChatOff(msgRes.error)
       if (msgRes.ok) {
         const roomIdKey = roomId
         // Realtime mógł już dodać tę wiadomość (SSE szybsze niż odpowiedź POST).

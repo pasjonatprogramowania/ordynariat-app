@@ -48,16 +48,34 @@ test('featureForTopic: temat realtime kolekcji, rekordu i z opcjami', () => {
 const record = (collection, fields) => ({
   id: fields.id || 'r' + Math.random().toString(36).slice(2, 8),
   collection: () => ({ name: collection }),
+  get: (k) => fields[k],
   getString: (k) => (fields[k] === undefined ? '' : String(fields[k])),
   getBool: (k) => fields[k] === true,
   getStringSlice: (k) => fields[k] || [],
 })
 
-const fakeApp = ({ participants = [], groups = {}, failGroups = false } = {}) => ({
+const groupFields = (id, entry) => {
+  if (Array.isArray(entry)) return { id, disabled_features: entry, pilgrimage: '' }
+  return {
+    id,
+    disabled_features: (entry && entry.disabled_features) || [],
+    pilgrimage: (entry && entry.pilgrimage) || '',
+  }
+}
+
+const fakeApp = ({
+  participants = [],
+  groups = {},
+  pilgrimages = {},
+  failGroups = false,
+  failPilgrimages = false,
+  failParticipants = false,
+} = {}) => ({
   calls: [],
   findRecordsByFilter(collection, filter, _sort, _limit, _offset, params) {
     this.calls.push({ collection, filter, params })
     assert.equal(collection, 'participants')
+    if (failParticipants) throw new Error('participants unavailable')
     return participants
       .filter(
         (p) =>
@@ -69,9 +87,21 @@ const fakeApp = ({ participants = [], groups = {}, failGroups = false } = {}) =>
       .map((p) => record('participants', p))
   },
   findRecordById(collection, id) {
-    assert.equal(collection, 'groups')
-    if (failGroups || !groups[id]) throw new Error('not found')
-    return record('groups', { id, disabled_features: groups[id] })
+    if (collection === 'groups') {
+      if (failGroups || !groups[id]) throw new Error('not found')
+      return record('groups', groupFields(id, groups[id]))
+    }
+    if (collection === 'pilgrimages') {
+      if (failPilgrimages || !Object.prototype.hasOwnProperty.call(pilgrimages, id)) {
+        throw new Error('not found')
+      }
+      const entry = pilgrimages[id]
+      return record('pilgrimages', {
+        id,
+        chat_disabled: entry === true || (entry && entry.chat_disabled === true),
+      })
+    }
+    throw new Error(`unexpected collection: ${collection}`)
   },
 })
 
@@ -159,6 +189,147 @@ test('disabledFeaturesFor: błąd odczytu grupy = wszystko włączone (ADR-0093:
   assert.deepEqual(lib.disabledFeaturesFor(app, guardian), [])
 })
 
+test('isPilgrimageChatDisabled: puste id lub błąd odczytu = czat włączony', () => {
+  const app = fakeApp({
+    pilgrimages: {
+      pOn: { chat_disabled: false },
+      pOff: { chat_disabled: true },
+    },
+  })
+  assert.equal(lib.isPilgrimageChatDisabled(app, ''), false)
+  assert.equal(lib.isPilgrimageChatDisabled(app, null), false)
+  assert.equal(lib.isPilgrimageChatDisabled(app, 'missing'), false)
+  assert.equal(lib.isPilgrimageChatDisabled(app, 'pOn'), false)
+  assert.equal(lib.isPilgrimageChatDisabled(app, 'pOff'), true)
+  const broken = fakeApp({ pilgrimages: { pOff: true }, failPilgrimages: true })
+  assert.equal(lib.isPilgrimageChatDisabled(broken, 'pOff'), false)
+})
+
+test('disabledFeaturesFor: pielgrzym bez grupy dostaje chat z assigned_pilgrimage', () => {
+  const app = fakeApp({
+    participants: [{ user: 'u1', pilgrimage: 'p1', status: 'confirmed', group: '' }],
+    pilgrimages: { p1: { chat_disabled: true } },
+  })
+  const pilgrim = record('users', { id: 'u1', role: 'user', assigned_pilgrimage: 'p1' })
+  assert.deepEqual(lib.disabledFeaturesFor(app, pilgrim), ['chat'])
+  assert.equal(lib.isFeatureBlocked(app, pilgrim, 'chat'), true)
+  assert.equal(lib.isPathBlocked(app, pilgrim, '/api/ordynariat/chat/directory'), true)
+})
+
+test('disabledFeaturesFor: flagi grupy i pielgrzymki sumują się, chat tylko raz', () => {
+  const app = fakeApp({
+    participants: [{ user: 'u1', pilgrimage: 'p1', status: 'confirmed', group: 'gA' }],
+    groups: { gA: { disabled_features: ['dysk', 'chat'], pilgrimage: 'p1' } },
+    pilgrimages: { p1: { chat_disabled: true } },
+  })
+  const pilgrim = record('users', { id: 'u1', role: 'user', assigned_pilgrimage: 'p1' })
+  assert.deepEqual(lib.disabledFeaturesFor(app, pilgrim), ['dysk', 'chat'])
+})
+
+test('disabledFeaturesFor: błąd jednego źródła nie gubi flag drugiego', () => {
+  const pilgrim = record('users', { id: 'u1', role: 'user', assigned_pilgrimage: 'p1' })
+  const groupFail = fakeApp({
+    participants: [{ user: 'u1', pilgrimage: 'p1', status: 'confirmed', group: 'gA' }],
+    groups: { gA: { disabled_features: ['dysk'], pilgrimage: 'p1' } },
+    pilgrimages: { p1: { chat_disabled: true } },
+    failGroups: true,
+  })
+  assert.deepEqual(lib.disabledFeaturesFor(groupFail, pilgrim), ['chat'])
+  const pgFail = fakeApp({
+    participants: [{ user: 'u1', pilgrimage: 'p1', status: 'confirmed', group: 'gA' }],
+    groups: { gA: { disabled_features: ['dysk'], pilgrimage: 'p1' } },
+    pilgrimages: { p1: { chat_disabled: true } },
+    failPilgrimages: true,
+  })
+  assert.deepEqual(lib.disabledFeaturesFor(pgFail, pilgrim), ['dysk'])
+  const participantsFail = fakeApp({
+    pilgrimages: { p1: { chat_disabled: true } },
+    failParticipants: true,
+  })
+  assert.deepEqual(lib.disabledFeaturesFor(participantsFail, pilgrim), ['chat'])
+})
+
+test('disabledFeaturesFor: opiekun bez grupy bierze assigned_pilgrimage, z grupą pielgrzymkę grupy', () => {
+  const noGroupApp = fakeApp({ pilgrimages: { pAssigned: { chat_disabled: true } } })
+  const noGroup = record('users', { id: 'o1', role: 'opiekun', assigned_pilgrimage: 'pAssigned' })
+  assert.deepEqual(lib.disabledFeaturesFor(noGroupApp, noGroup), ['chat'])
+
+  const groupApp = fakeApp({
+    groups: { gA: { disabled_features: ['dokumenty'], pilgrimage: 'pGroup' } },
+    pilgrimages: {
+      pGroup: { chat_disabled: true },
+      pAssigned: { chat_disabled: false },
+    },
+  })
+  const guardian = record('users', {
+    id: 'o1',
+    role: 'opiekun',
+    guardian_group: 'gA',
+    assigned_pilgrimage: 'pAssigned',
+  })
+  assert.deepEqual(lib.disabledFeaturesFor(groupApp, guardian), ['dokumenty', 'chat'])
+})
+
+test('disabledFeaturesFor: admin i superadmin bez flag nawet przy wyłączonym czacie pielgrzymki', () => {
+  const app = fakeApp({ pilgrimages: { p1: { chat_disabled: true } } })
+  const auths = [
+    record('users', { id: 'a1', role: 'admin', assigned_pilgrimage: 'p1' }),
+    record('users', { id: 'a1', role: 'user', is_superadmin: true, assigned_pilgrimage: 'p1' }),
+  ]
+  for (const auth of auths) {
+    assert.deepEqual(lib.disabledFeaturesFor(app, auth), [])
+    assert.equal(lib.isFeatureBlocked(app, auth, 'chat'), false)
+  }
+})
+
+test('CHAT_OFF_MESSAGE jest stałą biblioteki', () => {
+  assert.equal(lib.CHAT_OFF_MESSAGE, 'Czat jest wyłączony w tej pielgrzymce.')
+})
+
+test('denialMessageFor: wyłączona pielgrzymka mówi o pielgrzymce, flaga grupy o grupie', () => {
+  const app = fakeApp({ pilgrimages: { pOff: { chat_disabled: true }, pOn: { chat_disabled: false } } })
+  const pilgrim = record('users', { id: 'u1', role: 'user', assigned_pilgrimage: 'pOff' })
+  assert.equal(lib.denialMessageFor(app, pilgrim, 'chat'), lib.CHAT_OFF_MESSAGE)
+  assert.equal(
+    lib.denialMessageFor(
+      app,
+      record('users', { id: 'u1', role: 'user', assigned_pilgrimage: 'pOn' }),
+      'chat',
+    ),
+    lib.DENIED_MESSAGE,
+  )
+  assert.equal(
+    lib.denialMessageFor(
+      app,
+      record('users', { id: 'a1', role: 'admin', assigned_pilgrimage: 'pOff' }),
+      'chat',
+    ),
+    lib.CHAT_OFF_MESSAGE,
+    'admin dostaje komunikat o pielgrzymce, nie o grupie',
+  )
+  assert.equal(lib.denialMessageFor(app, pilgrim, 'nagrania'), lib.DENIED_MESSAGE, 'inne funkcje bez zmian')
+  assert.equal(lib.denialMessageFor(app, null, 'chat'), lib.DENIED_MESSAGE)
+})
+
+test('denialMessageFor: opiekun dostaje komunikat o pielgrzymce grupy', () => {
+  const app = fakeApp({
+    groups: { gA: { disabled_features: [], pilgrimage: 'pOff' } },
+    pilgrimages: { pOff: { chat_disabled: true }, pOn: { chat_disabled: false } },
+  })
+  const guardian = record('users', {
+    id: 'o1',
+    role: 'opiekun',
+    guardian_group: 'gA',
+    assigned_pilgrimage: 'pOn',
+  })
+  assert.equal(lib.denialMessageFor(app, guardian, 'chat'), lib.CHAT_OFF_MESSAGE)
+  const groupOnly = fakeApp({
+    groups: { gA: { disabled_features: ['chat'], pilgrimage: 'pOn' } },
+    pilgrimages: { pOn: { chat_disabled: false } },
+  })
+  assert.equal(lib.denialMessageFor(groupOnly, guardian, 'chat'), lib.DENIED_MESSAGE)
+})
+
 const ROOT = new URL('../../../', import.meta.url)
 
 const loadGroupFeatureHooks = (app) => {
@@ -180,6 +351,9 @@ const loadGroupFeatureHooks = (app) => {
     onRealtimeSubscribeRequest: noop,
     onRecordEnrich: (handler) => {
       handlers.enrich = handler
+    },
+    onRecordAfterUpdateSuccess: (handler, collection) => {
+      if (collection === 'pilgrimages') handlers.pilgrimageUpdated = handler
     },
   })
   return handlers

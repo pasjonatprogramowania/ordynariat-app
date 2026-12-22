@@ -10,12 +10,14 @@ import { useNetworkStatus } from '@/app/composables/useNetworkStatus'
 import { notifyLater } from '@/app/notifyLater'
 import { fileToWebP } from '@/features/chat/media'
 import { useChatStore } from '@/stores/chat'
+import { useGroupFeaturesStore } from '@/stores/groupFeatures'
 import { useLibraryStore } from '@/stores/library'
 import { sessionClient, useSessionStore } from '@/stores/session'
 
 const route = useRoute()
 const router = useRouter()
 const chat = useChatStore()
+const groupFeatures = useGroupFeaturesStore()
 const session = useSessionStore()
 const library = useLibraryStore()
 const { isOnline } = useNetworkStatus()
@@ -74,6 +76,8 @@ const loadExtra = () => {
 }
 
 const load = async () => {
+  // ADR-0117: przy wyłączonym czacie żadnego żądania ani startu realtime.
+  if (groupFeatures.disabled.includes('chat')) return
   // Załączniki czatu to pliki chronione - adresy wymagają tokenu plików. Bez czekania:
   // cache pokoju pokazujemy od razu (AGENTS.md § 8.4), adresy przeliczą się po tokenie.
   refreshFileToken()

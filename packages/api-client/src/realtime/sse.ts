@@ -13,7 +13,8 @@ export type RealtimeHandler = (event: RealtimeEvent) => void
 interface RealtimeClientOptions {
   baseUrl: string
   getToken: () => string
-  onUnauthorized?: () => void
+  /** Status odpowiedzi: 401 = utracona sesja, 403 = brak dostępu (np. wyłączony czat). */
+  onUnauthorized?: (status: number) => void
   onStatusChange?: (connected: boolean) => void
 }
 
@@ -120,7 +121,7 @@ export class RealtimeClient {
       })
       if (controller.signal.aborted || this.stopped) return
       if (res.status === 401 || res.status === 403) {
-        this.opts.onUnauthorized?.()
+        this.opts.onUnauthorized?.(res.status)
         this.stop()
         return
       }

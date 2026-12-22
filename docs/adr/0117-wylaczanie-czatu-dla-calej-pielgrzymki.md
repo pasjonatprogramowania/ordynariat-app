@@ -40,8 +40,9 @@ więc istniejące pielgrzymki działają bez zmian, a migracja nie zmienia danyc
 5. **Aplikacja pielgrzyma.** `groupFeatures.disabled` jest sumą flag grupy i flagi pielgrzymki. Istniejące
    ukrywanie zakładek i strażnik tras korzystają z tej listy; realtime czatu jest zatrzymywany, a licznik
    zerowany. Ostatni znany stan działa offline.
-   Wiadomości czekające w kolejce offline są po wyłączeniu czatu usuwane z niej z jednym spokojnym komunikatem,
-   zamiast wracać jako czerwony błąd wysyłki.
+   Wiadomość z kolejki offline, którą serwer odrzuci z powodu wyłączonego czatu, jest z niej usuwana z jednym
+   spokojnym komunikatem zamiast czerwonego błędu. Wpisy jeszcze niewysłane zostają: decyduje odpowiedź serwera,
+   a nie flaga zapisana w telefonie.
 6. **Panel.** Formularz pielgrzymki ma przełącznik „Czat pielgrzymki” (domyślnie włączony). Przy wyłączonym
    czacie znika pozycja menu i „Ogłoś na czacie”, a wejście z linku pokazuje informację zamiast błędu.
 7. **Brak kasowania.** Wyłączenie nie usuwa pokoi, wiadomości ani kluczy E2EE.

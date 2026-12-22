@@ -4,7 +4,7 @@ console.log('HOOKLOAD chatDirectory.pb.js')
 routerAdd('GET', '/api/ordynariat/chat/directory', (e) => {
   const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
   if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
-    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
+    throw new ForbiddenError(groupFeatures.denialMessageFor($app, e.auth, 'chat'))
   var helpers = require(__hooks + '/lib/chatHelpers.js')
   var dirLib = require(__hooks + '/lib/chatDirectory.js')
   var info = null
@@ -34,7 +34,7 @@ routerAdd('GET', '/api/ordynariat/chat/directory', (e) => {
 routerAdd('POST', '/api/ordynariat/chat/direct', (e) => {
   const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
   if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
-    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
+    throw new ForbiddenError(groupFeatures.denialMessageFor($app, e.auth, 'chat'))
   var helpers = require(__hooks + '/lib/chatHelpers.js')
   var dirLib = require(__hooks + '/lib/chatDirectory.js')
   var info = null
@@ -50,6 +50,8 @@ routerAdd('POST', '/api/ordynariat/chat/direct', (e) => {
   var recipientId = helpers.sanitizeText(body.recipientUserId || body.recipient || '')
   if (!pgId || !recipientId) return e.json(400, { code: 'missing_params' })
   if (recipientId === authId) return e.json(400, { code: 'cannot_dm_self' })
+  if (groupFeatures.isPilgrimageChatDisabled($app, pgId))
+    throw new ForbiddenError(groupFeatures.CHAT_OFF_MESSAGE)
 
   if (!dirLib.isPilgrimageMember($app, pgId, authId, auth)) {
     return e.json(403, { code: 'not_a_member' })
@@ -143,7 +145,7 @@ routerAdd('POST', '/api/ordynariat/chat/direct', (e) => {
 routerAdd('POST', '/api/ordynariat/chat/rooms/{id}/share-history', (e) => {
   const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
   if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
-    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
+    throw new ForbiddenError(groupFeatures.denialMessageFor($app, e.auth, 'chat'))
   var helpers = require(__hooks + '/lib/chatHelpers.js')
   var info = null
   try {
@@ -167,6 +169,8 @@ routerAdd('POST', '/api/ordynariat/chat/rooms/{id}/share-history', (e) => {
   } catch (_e) {
     return e.json(404, { code: 'room_not_found' })
   }
+  if (groupFeatures.isPilgrimageChatDisabled($app, String(room.get('pilgrimage') || '')))
+    throw new ForbiddenError(groupFeatures.CHAT_OFF_MESSAGE)
 
   var role = String(auth.get('role') || 'user')
   var isSU = auth.get('is_superadmin') === true

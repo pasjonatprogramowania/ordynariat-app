@@ -98,9 +98,11 @@ w rekordzie użytkownika. Jedno źródło prawdy.
 | `collect_pesel` | bool | tak (domyślnie `false`) | czy zbierać PESEL (patrz ADR-0010 § 2) |
 | `retention_months` | number | nie (domyślnie `0`) | przesunięcie czystki danych w miesiącach (0–12) ponad `end_date` + 14 dni (ADR-0085) |
 | `ical_token` | text (unikalny) | nie | nieodgadywalny token (min. 32 znaki) do publicznego feedu ICS — kalendarze w telefonach nie obsługują logowania OTP (zadanie C-01) |
+| `chat_disabled` | bool | nie (domyślnie `false`) | wyłącza czat całej pielgrzymki: pielgrzymi i opiekunowie tracą dostęp, admin tylko czyta historię, tworzenie treści i push są wstrzymane (ADR-0117) |
 
 > `status` decyduje o publicznym widoku treści. `enrollment_open` **i** okno dat
 > decydują o możliwości zapisu. Pielgrzymka bez `end_date` nie może zostać zarchiwizowana.
+> `chat_disabled = true` nie kasuje pokoi, wiadomości ani kluczy E2EE — po ponownym włączeniu historia wraca (ADR-0117).
 
 ### 3.3 `groups`
 
@@ -549,7 +551,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji 92629bf1 2026-12-20 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 7603ebea 2026-12-22 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -948,6 +950,7 @@ erDiagram
     }
     pilgrimages {
         number capacity
+        bool chat_disabled
         bool collect_pesel
         email contact_email
         text contact_name
@@ -1510,6 +1513,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | pilgrimage_documents.sort_order | number | nie | brak danych osobowych |
 | pilgrimage_documents.updated | autodate | nie | brak danych osobowych |
 | pilgrimages.capacity | number | nie | brak danych osobowych |
+| pilgrimages.chat_disabled | bool | nie | brak danych osobowych |
 | pilgrimages.collect_pesel | bool | nie | brak danych osobowych |
 | pilgrimages.contact_email | email | tak | okres pielgrzymki + 14 dni |
 | pilgrimages.contact_name | text | tak | okres pielgrzymki + 14 dni |

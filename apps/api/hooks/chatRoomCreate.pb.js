@@ -15,7 +15,7 @@ console.log('HOOKLOAD chatRoomCreate.pb.js')
 routerAdd('POST', '/api/ordynariat/chat/rooms', (e) => {
   const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
   if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
-    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
+    throw new ForbiddenError(groupFeatures.denialMessageFor($app, e.auth, 'chat'))
   var helpers = require(__hooks + '/lib/chatHelpers.js')
   var roomsLib = require(__hooks + '/lib/chatRooms.js')
   var info = null
@@ -57,6 +57,8 @@ routerAdd('POST', '/api/ordynariat/chat/rooms', (e) => {
     if (String(groupRecords[p].get('pilgrimage') || '') !== pgId)
       return e.json(400, { code: 'groups_mixed_pilgrimage' })
   }
+  if (groupFeatures.isPilgrimageChatDisabled($app, pgId))
+    throw new ForbiddenError(groupFeatures.CHAT_OFF_MESSAGE)
 
   var role = String(auth.get('role') || 'user')
   var isSU = (function () {

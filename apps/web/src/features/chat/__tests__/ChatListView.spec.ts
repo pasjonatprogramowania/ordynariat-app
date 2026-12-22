@@ -5,7 +5,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { Quasar } from 'quasar'
 import { createI18n } from 'vue-i18n'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive, ref } from 'vue'
 import pl from '@/locales/pl.json'
 import ChatListView from '@/views/ChatListView.vue'
@@ -69,6 +69,8 @@ vi.mock('@/stores/session', () => ({
   useSessionStore: () => ({ userId: 'u-me', user: { id: 'u-me', role: 'user' } }),
 }))
 vi.mock('@/stores/chat', () => ({ useChatStore: () => chatState }))
+const groupState = reactive({ disabled: [] as string[] })
+vi.mock('@/stores/groupFeatures', () => ({ useGroupFeaturesStore: () => groupState }))
 vi.mock('@/stores/pilgrimage', () => ({
   usePilgrimageStore: () => ({ active: { id: 'pg1', name: 'Pielgrzymka' } }),
 }))
@@ -77,6 +79,23 @@ vi.mock('@/features/chat/cache', () => ({ loadRoomCache: vi.fn(async () => null)
 const i18n = createI18n({ legacy: false, locale: 'pl', messages: { pl } })
 
 describe('ChatListView: wyszukiwanie i filtry pokoi', () => {
+  beforeEach(() => {
+    groupState.disabled = []
+    vi.mocked(chatState.loadRooms).mockClear()
+    vi.mocked(chatState.ensureRealtime).mockClear()
+  })
+
+  it('przy wyłączonym czacie nie ładuje pokoi ani nie startuje realtime (ADR-0117)', async () => {
+    groupState.disabled = ['chat']
+    mount(ChatListView, {
+      global: { plugins: [Quasar, i18n], stubs: { RouterLink: true } },
+    })
+    await flushPromises()
+
+    expect(chatState.loadRooms).not.toHaveBeenCalled()
+    expect(chatState.ensureRealtime).not.toHaveBeenCalled()
+  })
+
   it('filtruje listę rozmów wg wyszukiwarki i pigułek filtrów', async () => {
     const wrapper = mount(ChatListView, {
       global: {

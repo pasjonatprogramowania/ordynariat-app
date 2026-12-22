@@ -185,6 +185,7 @@ onRecordAfterCreateSuccess((e) => {
   // last_message_at + push outbox - best effort, nie blokuje
   try {
     var helpers = require(__hooks + '/lib/chatHelpers.js')
+    var groupFeatures = require(__hooks + '/lib/groupFeatures.js')
     var rec = e.record
     var roomId = String(rec.get('room') || '')
     var authorId = String(rec.get('author') || '')
@@ -206,6 +207,7 @@ onRecordAfterCreateSuccess((e) => {
 
     try {
       var pgId = String(room.get('pilgrimage') || '')
+      if (groupFeatures.isPilgrimageChatDisabled($app, pgId)) return
       var gId = String(room.get('group') || '')
       var roomType = helpers.getRoomType(room)
       var roomName =
@@ -255,10 +257,12 @@ onRecordAfterCreateSuccess((e) => {
         /* ignore */
       }
 
+      var offUsers = groupFeatures.chatOffRecipientIds($app, pgId)
       var recipientIds = []
       var addRecipient = function (uid) {
         if (!uid || uid === authorId) return
         if (mutedMap[uid]) return
+        if (offUsers[uid]) return
         if (recipientIds.indexOf(uid) === -1) recipientIds.push(uid)
       }
 

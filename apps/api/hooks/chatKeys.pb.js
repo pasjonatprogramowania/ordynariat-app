@@ -72,7 +72,7 @@ onRecordCreateRequest((e) => {
 routerAdd('GET', '/api/ordynariat/chat/rooms/{id}/keys/status', (e) => {
   const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
   if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
-    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
+    throw new ForbiddenError(groupFeatures.denialMessageFor($app, e.auth, 'chat'))
   var helpers = require(__hooks + '/lib/chatHelpers.js')
   var lib = require(__hooks + '/lib/chatE2ee.js')
   var info = null

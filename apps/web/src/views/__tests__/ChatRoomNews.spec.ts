@@ -88,6 +88,7 @@ vi.mock('@/stores/session', () => ({
   sessionClient: { fileUrl: () => '', ensureFileToken: () => fileToken.ensure() },
 }))
 vi.mock('@/stores/library', () => ({ useLibraryStore: () => ({ mapPoints: [] }) }))
+vi.mock('@/stores/groupFeatures', () => ({ useGroupFeaturesStore: () => ({ disabled: [] }) }))
 vi.mock('@/app/composables/useNetworkStatus', () => ({
   useNetworkStatus: () => ({ isOnline: ref(true) }),
 }))

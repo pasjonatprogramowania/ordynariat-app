@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { Quasar } from 'quasar'
+import { Notify, Quasar } from 'quasar'
 import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   loadDirectory: vi.fn(async () => undefined),
   loadRoomPrefs: vi.fn(async () => undefined),
   ensureRealtime: vi.fn(),
+  stopRealtime: vi.fn(),
   markRead: vi.fn(),
   shareHistory: vi.fn(async () => ({ ok: true })),
   openGroupRoom: vi.fn(async () => ({ id: 'r-new', name: 'Grupa Biała' })),
@@ -23,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   })),
   newsCreate: vi.fn(async (_payload?: Record<string, unknown>) => ({ ok: true, data: { id: 'n-new' } })),
   sendText: vi.fn(async () => ({ ok: true })),
+  contextActive: { id: 'pg1', name: 'Pielgrzymka Wojskowa 2026', chatDisabled: false },
 }))
 
 vi.mock('quasar', async (importOriginal) => {
@@ -93,6 +95,7 @@ vi.mock('@/stores/chat', () => ({
     loadDirectory: mocks.loadDirectory,
     loadRoomPrefs: mocks.loadRoomPrefs,
     ensureRealtime: mocks.ensureRealtime,
+    stopRealtime: mocks.stopRealtime,
     markRead: mocks.markRead,
     shareHistory: mocks.shareHistory,
     openGroupRoom: mocks.openGroupRoom,
@@ -103,7 +106,7 @@ vi.mock('@/stores/chat', () => ({
 vi.mock('@/stores/adminContext', () => ({
   useAdminContextStore: () => ({
     activeId: 'pg1',
-    active: { id: 'pg1', name: 'Pielgrzymka Wojskowa 2026' },
+    active: mocks.contextActive,
   }),
 }))
 
@@ -132,6 +135,7 @@ const makeRouter = () =>
     routes: [
       { path: '/komunikacja', name: 'admin-chat', component: { template: '<div />' } },
       { path: '/komunikacja/:roomId', name: 'admin-chat-room', component: { template: '<div />' } },
+      { path: '/pielgrzymki', name: 'admin-pilgrimages', component: { template: '<div />' } },
       { path: '/punkty', name: 'admin-map-points', component: { template: '<div />' } },
     ],
   })
@@ -139,6 +143,7 @@ const makeRouter = () =>
 describe('AdminChatViews', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.contextActive.chatDisabled = false
   })
 
   it('AdminChatListView wyświetla wszystkie grupy pielgrzymki na współdzielonym ChatListPanel', async () => {
@@ -286,6 +291,70 @@ describe('AdminChatViews', () => {
 
     const dialog = document.body.querySelector('[data-testid="admin-chat-new-group"]')
     expect(dialog?.textContent).toContain('Brak grup w tej pielgrzymce')
+    wrapper.unmount()
+  })
+
+  it('wyłączony czat pielgrzymki: lista pokazuje komunikat, nie ładuje pokoi ani realtime', async () => {
+    mocks.contextActive.chatDisabled = true
+    const router = makeRouter()
+    await router.push('/komunikacja')
+    await router.isReady()
+
+    const wrapper = mount(AdminChatListView, {
+      global: {
+        plugins: [Quasar, i18n, router],
+        stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Czat jest wyłączony w tej pielgrzymce')
+    expect(wrapper.findAll('[data-testid^="chat-room-"]')).toHaveLength(0)
+    expect(mocks.loadRooms).not.toHaveBeenCalled()
+    expect(mocks.ensureRealtime).not.toHaveBeenCalled()
+    expect(Notify.create).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('wyłączony czat pielgrzymki: pokój nie ładuje wiadomości, pokazuje komunikat', async () => {
+    mocks.contextActive.chatDisabled = true
+    const router = makeRouter()
+    await router.push('/komunikacja/r-g1')
+    await router.isReady()
+
+    const wrapper = mount(AdminChatRoomView, {
+      global: {
+        plugins: [Quasar, i18n, router],
+        stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Czat jest wyłączony w tej pielgrzymce')
+    expect(wrapper.find('[data-testid="chat-room-info-trigger"]').exists()).toBe(false)
+    expect(mocks.loadMessages).not.toHaveBeenCalled()
+    expect(mocks.ensureRealtime).not.toHaveBeenCalled()
+    expect(Notify.create).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('wyłączony czat: przycisk prowadzi do listy pielgrzymek', async () => {
+    mocks.contextActive.chatDisabled = true
+    const router = makeRouter()
+    await router.push('/komunikacja')
+    await router.isReady()
+
+    const wrapper = mount(AdminChatListView, {
+      global: {
+        plugins: [Quasar, i18n, router],
+        stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+      },
+    })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="chat-disabled-go-pilgrimages"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('admin-pilgrimages')
     wrapper.unmount()
   })
 })
