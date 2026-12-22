@@ -44,7 +44,7 @@ const requireDemo = <T>(value: T | null, what: string): T => {
 
 /** Wyłącza auto-odzysk (ADR-0120), żeby scenariusz sprawdzał jednorazowy kod odzyskiwania. */
 const disableAutoRecoverySeal = async (page: Page): Promise<void> => {
-  await page.route('**/api/ordynariat/chat/e2ee/auto-recovery', (route) => {
+  await page.route('**/api/ordynariat/chat/e2ee/auto-recovery/seal', (route) => {
     if (route.request().method() === 'POST') {
       return route.fulfill({
         status: 503,
