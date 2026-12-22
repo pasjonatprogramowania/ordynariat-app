@@ -92,7 +92,7 @@ const confirmDisable = (): void => {
   <QCard flat bordered class="chat-security-card" data-testid="chat-security-card">
     <QCardSection>
       <div class="row items-center q-gutter-sm">
-        <QIcon name="mdi-shield-lock-outline" color="primary" size="28px" />
+        <QIcon name="mdi-account-lock-outline" color="primary" size="28px" />
         <div class="text-subtitle1 text-weight-bold">
           {{ t('chatSecurity.title', 'Bezpieczeństwo czatu') }}
         </div>
@@ -166,7 +166,7 @@ const confirmDisable = (): void => {
         outline
         no-caps
         color="primary"
-        icon="mdi-key-outline"
+        icon="mdi-eye-outline"
         class="full-width q-mt-sm chat-security-touch"
         :label="t('chatSecurity.code', 'Awaryjny kod odzyskiwania')"
         data-testid="chat-security-code-btn"
@@ -190,7 +190,7 @@ const confirmDisable = (): void => {
       </div>
 
       <QExpansionItem
-        icon="mdi-tune"
+        icon="mdi-cog-outline"
         :label="t('chatSecurity.advanced', 'Zaawansowane (tryb ścisły)')"
         class="q-mt-sm"
         data-testid="chat-security-advanced"
@@ -208,7 +208,7 @@ const confirmDisable = (): void => {
             flat
             no-caps
             color="negative"
-            icon="mdi-lock-alert-outline"
+            icon="mdi-alert-circle-outline"
             class="chat-security-touch"
             :label="t('chatSecurity.disable', 'Wyłącz automatyczny odzysk')"
             :disable="busy"
@@ -371,7 +371,7 @@ const confirmDisable = (): void => {
 
 .chat-security-code {
   font-family: monospace;
-  font-size: clamp(16px, 4.4vw, 20px);
+  font-size: var(--fs-md);
   letter-spacing: 0.5px;
   border: 1px solid var(--q-border, currentColor);
   border-radius: 12px;

@@ -346,7 +346,7 @@ const handleOpenDirect = async (userId: string) => {
     data-testid="e2ee-auto-protected-notice"
   >
     <template #avatar>
-      <QIcon name="mdi-shield-lock-outline" color="primary" />
+      <QIcon name="mdi-account-lock-outline" color="primary" />
     </template>
     Twoje wiadomości są chronione. Odzyskasz je automatycznie po zalogowaniu.
     <template #action>
