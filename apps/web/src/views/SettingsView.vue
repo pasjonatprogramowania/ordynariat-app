@@ -3,7 +3,9 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import ChatSecurityCard from '@ordynariat/ui/ChatSecurityCard.vue'
 import { notifyLater } from '@/app/notifyLater'
+import { useChatStore } from '@/stores/chat'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
 import { FONT_SCALES, MAP_HEIGHT_DEFAULT, MAP_HEIGHT_MAX, MAP_HEIGHT_MIN, useUiStore } from '@/stores/ui'
@@ -17,6 +19,7 @@ const router = useRouter()
 const ui = useUiStore()
 const pilgrimage = usePilgrimageStore()
 const session = useSessionStore()
+const chat = useChatStore()
 /** W APK push webowy nie działa - karta z samym tytułem byłaby martwa (A-11). */
 const pushAvailable = isPushSupported()
 const fontOptions = FONT_SCALES.map((value) => ({ label: `${value}%`, value }))
@@ -43,6 +46,17 @@ const confirmLogoutAll = async (): Promise<void> => {
   } finally {
     logoutAllBusy.value = false
   }
+}
+
+// Silnik czatu nie ma jeszcze passkey ani skanera QR — mówimy wprost zamiast martwego przycisku.
+const onSetupPasskey = (): void => {
+  notifyLater({ type: 'info', message: t('chatSecurity.passkeyUnavailable') })
+}
+const onOpenQrScanner = (): void => {
+  notifyLater({ type: 'info', message: t('chatSecurity.qrUnavailable') })
+}
+const onDisableAutoRecovery = (): void => {
+  notifyLater({ type: 'info', message: t('chatSecurity.autoRecoveryAlreadyOff') })
 }
 </script>
 
@@ -130,6 +144,17 @@ const confirmLogoutAll = async (): Promise<void> => {
         :privacy-policy-url="pilgrimage.active.privacyPolicyUrl"
       />
     </q-card>
+
+    <ChatSecurityCard
+      v-if="session.isAuthenticated"
+      class="q-mt-md"
+      :auto-recovery-enabled="false"
+      :has-passkey="false"
+      :storage-persistent="chat.e2eeStoragePersisted"
+      @setup-passkey="onSetupPasskey"
+      @open-qr-scanner="onOpenQrScanner"
+      @disable-auto-recovery="onDisableAutoRecovery"
+    />
 
     <q-card v-if="session.isAuthenticated" flat bordered class="q-pa-md q-mt-md">
       <div class="row items-center q-gutter-md">

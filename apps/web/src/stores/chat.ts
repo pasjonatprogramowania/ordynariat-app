@@ -1183,5 +1183,7 @@ export const useChatStore = defineStore('chat', () => {
     requestE2eeReset: e2ee.requestReset,
     closeE2eeRecoveryDialog: e2ee.closeRecoveryDialog,
     ackE2eeRecoveryCode: e2ee.ackRecoveryCode,
+    e2eeAutoProtectedNotice: e2ee.autoProtectedNotice,
+    dismissE2eeAutoProtectedNotice: e2ee.dismissAutoProtectedNotice,
   }
 })

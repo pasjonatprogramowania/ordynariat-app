@@ -74,6 +74,7 @@ const chatState = reactive({
   toggleMute: vi.fn(async () => undefined),
   shareHistory: vi.fn(async () => undefined),
   openDirectRoom: vi.fn(async () => null),
+  e2eeAutoProtectedNotice: false,
 })
 
 const sessionState = {
@@ -88,7 +89,8 @@ vi.mock('@/stores/session', () => ({
   sessionClient: { fileUrl: () => '', ensureFileToken: () => fileToken.ensure() },
 }))
 vi.mock('@/stores/library', () => ({ useLibraryStore: () => ({ mapPoints: [] }) }))
-vi.mock('@/stores/groupFeatures', () => ({ useGroupFeaturesStore: () => ({ disabled: [] }) }))
+const groupFeaturesState = { disabled: [] as string[] }
+vi.mock('@/stores/groupFeatures', () => ({ useGroupFeaturesStore: () => groupFeaturesState }))
 vi.mock('@/app/composables/useNetworkStatus', () => ({
   useNetworkStatus: () => ({ isOnline: ref(true) }),
 }))
@@ -304,5 +306,23 @@ describe('ChatRoomView - aktualności i obecność', () => {
       message: 'Czat jest wyłączony dla Twojej grupy. Wiadomość nie została wysłana.',
     })
     wrapper.unmount()
+  })
+
+  it('banner E2E nie pokazuje się przy wyłączonym czacie pielgrzymki', async () => {
+    chatState.e2eeAutoProtectedNotice = true
+    groupFeaturesState.disabled = ['chat']
+    const disabled = mountView()
+    await flushPromises()
+
+    expect(disabled.find('[data-testid="e2ee-auto-protected-notice"]').exists()).toBe(false)
+    disabled.unmount()
+
+    groupFeaturesState.disabled = []
+    const enabled = mountView()
+    await flushPromises()
+
+    expect(enabled.find('[data-testid="e2ee-auto-protected-notice"]').exists()).toBe(true)
+    enabled.unmount()
+    chatState.e2eeAutoProtectedNotice = false
   })
 })
