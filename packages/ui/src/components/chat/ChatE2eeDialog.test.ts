@@ -180,4 +180,19 @@ describe('ChatE2eeDialog', () => {
     expect(wrapper.find('[data-testid="e2ee-fresh-otp-btn"]').exists()).toBe(false)
     wrapper.unmount()
   })
+
+  it('zamyka dialog po resecie, gdy recoveryCode i request wracają na null (auto-odzysk zapieczętowany)', async () => {
+    const wrapper = mountDialog({ recoveryCode: null, request: 'recover' })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="e2ee-no-code"]').trigger('click')
+    await flushPromises()
+    expect(isOpen(wrapper)).toBe(true)
+
+    await wrapper.setProps({ recoveryCode: null, request: null })
+    await flushPromises()
+
+    expect(isOpen(wrapper)).toBe(false)
+    wrapper.unmount()
+  })
 })

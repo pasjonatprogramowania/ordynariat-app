@@ -225,6 +225,13 @@ export class PocketBaseClient {
       '/api/collections/users/auth-with-otp',
       { method: 'POST', body },
     )
+    // Świeże OTP odblokowuje auto-odzysk klucza czatu (jednorazowy grant po stronie API).
+    try {
+      if (typeof sessionStorage !== 'undefined')
+        sessionStorage.setItem('ordynariat_fresh_otp_at', String(Date.now()))
+    } catch {
+      // Prywatny tryb / zablokowany storage: auto-odzysk po prostu nie zadziała.
+    }
     return { token: response.token, record: response.record }
   }
 

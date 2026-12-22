@@ -397,8 +397,7 @@
     "disableWarning": "Po wyłączeniu czat nie odzyska się sam po zalogowaniu na nowym telefonie. Jeśli zgubisz awaryjny kod, nieodwracalnie stracisz dostęp do starszych wiadomości. Tej zmiany nie cofniesz bez nowego kodu.",
     "disableConfirm": "Wyłącz mimo to",
     "passkeyUnavailable": "Odblokowanie odciskiem palca pojawi się, gdy czat będzie je obsługiwał na tym urządzeniu.",
-    "qrUnavailable": "Skanowanie kodu QR z komputera pojawi się w kolejnej wersji czatu.",
-    "autoRecoveryAlreadyOff": "Automatyczny odzysk jest już wyłączony. Czat odblokujesz awaryjnym kodem."
+    "autoRecoveryDisabled": "Automatyczny odzysk został wyłączony."
   },
   "auth": {
     "title": "Logowanie kodem",
