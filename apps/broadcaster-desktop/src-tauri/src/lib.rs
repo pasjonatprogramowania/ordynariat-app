@@ -2248,6 +2248,7 @@ mod tests {
             dropped: 1,
             failed: 2,
             sink_errors: 4,
+            ..Stats::default()
         };
         let preview = preview_from_step(
             TranslationMode::MachineOnline,
@@ -2419,6 +2420,7 @@ mod tests {
                 dropped: 2,
                 failed: 1,
                 sink_errors: 3,
+                ..Stats::default()
             },
             1,
         );
