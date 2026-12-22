@@ -160,3 +160,18 @@ routerAdd('DELETE', '/api/ordynariat/chat/e2ee/auto-recovery', (e) => {
   const res = lib.handleDisable({ authId: authId, app: $app })
   return e.json(res.status, res.body)
 })
+
+// #743: reset tożsamości czatu zapisuje nowy `blob` kopii klucza. Stare warstwy
+// odzysku (auto_blob pod KEK serwera, kopia passkey, licznik/blokada unseal)
+// dotyczą poprzedniego klucza - czyścimy je w tym samym zapisie.
+onRecordUpdateRequest((e) => {
+  const lib = require(__hooks + '/lib/chatAutoRecovery.js')
+  try {
+    const record = e.record
+    const original = record && typeof record.original === 'function' ? record.original() : null
+    lib.clearStaleRecoveryOnBlobChange(record, original)
+  } catch (err) {
+    console.log('chat_auto_recovery_reset_cleanup_failed')
+  }
+  e.next()
+}, 'chat_key_backups')

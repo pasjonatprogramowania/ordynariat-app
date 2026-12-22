@@ -121,6 +121,8 @@ export interface Pilgrimage {
   contactEmail?: string
   privacyPolicyUrl?: string
   collectPesel: boolean
+  /** Czat wyłączony dla całej pielgrzymki (ADR-0117); brak wartości = włączony. */
+  chatDisabled: boolean
   retentionMonths: number
   icalToken?: string
   /** Wersja rekordu - wykrywanie konfliktu edycji (A-15). */

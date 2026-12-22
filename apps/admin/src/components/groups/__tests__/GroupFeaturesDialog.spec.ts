@@ -34,6 +34,7 @@ const {
   updateNews,
   listDays,
   updateDay,
+  contextAvailable,
 } = vi.hoisted(() => ({
   updateDisabledFeatures: vi.fn(),
   listLinks: vi.fn(),
@@ -44,6 +45,7 @@ const {
   updateNews: vi.fn(),
   listDays: vi.fn(),
   updateDay: vi.fn(),
+  contextAvailable: [{ id: 'p1', name: 'Pielgrzymka A', chatDisabled: false }],
 }))
 
 vi.mock('quasar', async (importOriginal) => {
@@ -61,6 +63,13 @@ vi.mock('@/stores/adminSession', () => ({
   },
 }))
 
+vi.mock('@/stores/adminContext', () => ({
+  useAdminContextStore: () => ({
+    available: contextAvailable,
+    active: contextAvailable[0],
+  }),
+}))
+
 const i18n = createI18n({
   legacy: false,
   locale: 'pl',
@@ -73,6 +82,7 @@ const i18n = createI18n({
         saveFailed: 'Nie udało się zapisać.',
         dataSaveFailed: 'Nie udało się zapisać {count} pozycji.',
         noItems: 'Brak pozycji.',
+        chatDisabledByPilgrimage: 'Czat wyłączony dla całej pielgrzymki',
         features: {
           msza: 'Msza na żywo',
           chat: 'Czat',
@@ -110,9 +120,9 @@ afterAll(() => {
   Element.prototype.animate = nativeAnimate
 })
 
-const mountDialog = () =>
+const mountDialog = (dialogGroup: Group = group) =>
   mount(GroupFeaturesDialog, {
-    props: { modelValue: true, group, pilgrimageId: 'p1' },
+    props: { modelValue: true, group: dialogGroup, pilgrimageId: 'p1' },
     global: {
       plugins: [Quasar, i18n],
       components: {
@@ -154,6 +164,7 @@ beforeEach(() => {
 
 afterEach(() => {
   document.body.innerHTML = ''
+  contextAvailable[0]!.chatDisabled = false
   vi.clearAllMocks()
 })
 
@@ -201,6 +212,25 @@ describe('GroupFeaturesDialog', () => {
     expect(wrapper.emitted('saved')).toHaveLength(1)
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
+  it('przy wyłączonym czacie pielgrzymki blokuje przełącznik czatu i zachowuje flagę grupy', async () => {
+    contextAvailable[0]!.chatDisabled = true
+    updateDisabledFeatures.mockResolvedValue({ ok: true, data: group })
+    const wrapper = mountDialog({ ...group, disabledFeatures: ['msza', 'chat'] })
+    await flushPromises()
+
+    expect(toggle('chat').className).toContain('disabled')
+    expect(document.body.textContent ?? '').toContain('Czat wyłączony dla całej pielgrzymki')
+
+    // Klik w zablokowany przełącznik nic nie zmienia - własna flaga grupy zostaje.
+    toggle('chat').click()
+    await flushPromises()
+    save().click()
+    await flushPromises()
+
+    expect(updateDisabledFeatures).toHaveBeenCalledWith('g1', ['msza', 'chat'], '2026-12-14 10:00:00.000Z')
+    wrapper.unmount()
+  })
+
   it('przypisuje grupę do pozycji danych i zapisuje z wersją rekordu', async () => {
     updateDisabledFeatures.mockResolvedValue({ ok: true, data: group })
     listLinks.mockResolvedValue({

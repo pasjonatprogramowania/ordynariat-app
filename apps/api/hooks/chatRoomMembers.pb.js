@@ -6,7 +6,7 @@ console.log('HOOKLOAD chatRoomMembers.pb.js')
 routerAdd('POST', '/api/ordynariat/chat/rooms/{id}/members', (e) => {
   const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
   if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
-    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
+    throw new ForbiddenError(groupFeatures.denialMessageFor($app, e.auth, 'chat'))
   var att = require(__hooks + '/lib/chatAttendance.js')
   var info = null
   try {

@@ -133,7 +133,9 @@ export class ChatE2ee {
     let serverKey: string | null | undefined
     try {
       serverKey = await this.deps.transport.getPublicKey()
-    } catch {
+    } catch (e) {
+      // 403 to odmowa dostępu (np. wyłączony czat), nie brak sieci - nie udajemy trybu offline.
+      if (e instanceof ApiError && e.status === 403) throw e
       serverKey = undefined // brak sieci
     }
     if (local) {
@@ -215,6 +217,7 @@ export class ChatE2ee {
     const privateKey = await restoreIdentity(blob, code)
     const publicKey = await this.deps.transport.getPublicKey()
     if (!publicKey) throw new ChatCryptoError('unsupported', 'Brak klucza publicznego na serwerze.')
+    await this.assertIdentityPair(publicKey, privateKey)
     const identity = { publicKey, privateKey }
     await this.deps.store.putIdentity(this.userId, identity)
     this.identity = identity
@@ -228,9 +231,27 @@ export class ChatE2ee {
     const privateKey = await restoreIdentityFromPrf(backup.passkeyBlob, prfSecret, this.userId)
     const publicKey = await this.deps.transport.getPublicKey()
     if (!publicKey) throw new ChatCryptoError('unsupported', 'Brak klucza publicznego na serwerze.')
+    await this.assertIdentityPair(publicKey, privateKey)
     const identity = { publicKey, privateKey }
     await this.deps.store.putIdentity(this.userId, identity)
     this.identity = identity
+  }
+
+  /**
+   * Dowód, że klucz prywatny z kopii to para klucza publicznego z serwera: opakowuje
+   * losowy klucz pod klucz publiczny i rozpakowuje go kluczem prywatnym. Crypto nie ma
+   * funkcji wyprowadzającej klucz publiczny z prywatnego, więc dowodzimy parę wymianą
+   * ECDH na losowych danych. Niezgodna para = `invalid_key` (bez zapisu tożsamości).
+   */
+  private async assertIdentityPair(publicKey: string, privateKey: CryptoKey): Promise<void> {
+    const ctx = { room: 'identity-check', version: 1 }
+    const probe = await generateRoomKey()
+    const wrapped = await wrapRoomKey(probe, publicKey, ctx)
+    try {
+      await unwrapRoomKey(wrapped, privateKey, ctx)
+    } catch {
+      throw new ChatCryptoError('invalid_key', 'Klucz z kopii nie pasuje do klucza publicznego na serwerze.')
+    }
   }
 
   /** Wyłącza auto-odzysk po stronie serwera (kod odzyskiwania działa dalej ręcznie). */
@@ -318,7 +339,12 @@ export class ChatE2ee {
     try {
       status = await this.deps.transport.getRoomStatus(room)
     } catch (e) {
-      if (e instanceof ApiError && e.status === 403) return { state: 'no_access', version: 0 }
+      if (e instanceof ApiError && e.status === 403) {
+        // 403 bez wyjaśnienia = brak członkostwa. Z wyjaśnieniem (np. wyłączony czat)
+        // nie udajemy braku dostępu do pokoju - oddajemy błąd wołającemu.
+        if (!e.serverMessage) return { state: 'no_access', version: 0 }
+        throw e
+      }
       const v = await this.deps.store.getLatestRoomVersion(this.userId, room)
       return v > 0 ? { state: 'ready', version: v } : { state: 'offline_no_key', version: 0 }
     }
