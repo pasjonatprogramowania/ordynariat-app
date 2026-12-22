@@ -444,18 +444,12 @@ export const wrapPairingPayload = async (
   }
   try {
     const info = pairInfo(ctx)
-    const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, [
-      'deriveBits',
-    ])
+    const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
     const ephPub = new Uint8Array(await crypto.subtle.exportKey('raw', eph.publicKey))
     const key = await deriveAesKey(eph.privateKey, recipientRaw, info, ephPub, 'encrypt')
     const iv = randomBytes(IV_BYTES)
     const ct = new Uint8Array(
-      await crypto.subtle.encrypt(
-        { name: 'AES-GCM', iv, additionalData: info },
-        key,
-        enc.encode(payload),
-      ),
+      await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: info }, key, enc.encode(payload)),
     )
     const out = new Uint8Array(EC_PUB_BYTES + IV_BYTES + ct.length)
     out.set(ephPub, 0)
@@ -482,11 +476,7 @@ export const unwrapPairingPayload = async (
     const ct = all.slice(EC_PUB_BYTES + IV_BYTES)
     const info = pairInfo(ctx)
     const key = await deriveAesKey(privateKey, ephPub, info, ephPub, 'decrypt')
-    const plain = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv, additionalData: info },
-      key,
-      ct,
-    )
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: info }, key, ct)
     return dec.decode(plain)
   } catch {
     throw new ChatCryptoError('unwrap_failed', 'Nie można odszyfrować danych parowania.')

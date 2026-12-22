@@ -346,9 +346,7 @@ describe('createChatKeyTransport: auto-odzysk i passkey', () => {
 
   it('unsealAutoRecovery zwraca payload z odpowiedzi', async () => {
     const client = makeClient()
-    const postSpy = vi
-      .spyOn(client, 'post')
-      .mockResolvedValueOnce({ payload: 'CODE', kekVersion: 1 })
+    const postSpy = vi.spyOn(client, 'post').mockResolvedValueOnce({ payload: 'CODE', kekVersion: 1 })
     const transport = createChatKeyTransport(client, 'user-1')
 
     expect(await transport.unsealAutoRecovery!()).toBe('CODE')
@@ -364,9 +362,9 @@ describe('createChatKeyTransport: auto-odzysk i passkey', () => {
   it('unsealAutoRecovery rzuca dla 500', async () => {
     const client = makeClient()
     vi.spyOn(client, 'post').mockRejectedValueOnce(new ApiError('Błąd serwera', 500))
-    await expect(
-      createChatKeyTransport(client, 'user-1').unsealAutoRecovery!(),
-    ).rejects.toBeInstanceOf(ApiError)
+    await expect(createChatKeyTransport(client, 'user-1').unsealAutoRecovery!()).rejects.toBeInstanceOf(
+      ApiError,
+    )
   })
 
   it('disableAutoRecovery wysyła DELETE na endpoint z tokenem', async () => {

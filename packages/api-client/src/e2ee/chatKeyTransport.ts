@@ -122,9 +122,9 @@ export const createChatKeyTransport = (client: PocketBaseClient, userId: string)
       }),
 
     getPasskeyBackup: async () => {
-      const row = await findOwn<
-        IdRecord & { passkey_blob?: string; passkey_credential_id?: string }
-      >(COLLECTIONS.chatKeyBackups)
+      const row = await findOwn<IdRecord & { passkey_blob?: string; passkey_credential_id?: string }>(
+        COLLECTIONS.chatKeyBackups,
+      )
       if (!row?.passkey_blob || !row.passkey_credential_id) return null
       return { passkeyBlob: row.passkey_blob, credentialId: row.passkey_credential_id }
     },

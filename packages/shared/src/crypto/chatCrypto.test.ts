@@ -247,7 +247,13 @@ describe('chatCrypto: odzysk passkey (PRF -> HKDF-SHA256 -> AES-GCM)', () => {
     ['zły kdf', JSON.stringify({ v: 1, kdf: 'PBKDF2-SHA256', salt: 'AA', iv: 'AA', ct: 'AA' })],
     [
       'zła długość soli',
-      JSON.stringify({ v: 1, kdf: 'HKDF-SHA256', salt: b64(new Uint8Array(8)), iv: b64(new Uint8Array(12)), ct: 'AA' }),
+      JSON.stringify({
+        v: 1,
+        kdf: 'HKDF-SHA256',
+        salt: b64(new Uint8Array(8)),
+        iv: b64(new Uint8Array(12)),
+        ct: 'AA',
+      }),
     ],
   ])('nieobsługiwany format (%s) -> unsupported', async (_name, blob) => {
     await expect(restoreIdentityFromPrf(blob, prfSecret(), 'bob')).rejects.toMatchObject({
@@ -299,9 +305,9 @@ describe('chatCrypto: parowanie QR (ECIES P-256 + HKDF + AES-GCM)', () => {
     const bob = await generateIdentity()
     const raw = Buffer.from(await wrapPairingPayload(payload, bob.publicKey, pairCtx), 'base64')
     raw[raw.length - 1] = raw[raw.length - 1]! ^ 1
-    await expect(
-      unwrapPairingPayload(raw.toString('base64'), bob.privateKey, pairCtx),
-    ).rejects.toMatchObject({ code: 'unwrap_failed' })
+    await expect(unwrapPairingPayload(raw.toString('base64'), bob.privateKey, pairCtx)).rejects.toMatchObject(
+      { code: 'unwrap_failed' },
+    )
   })
 
   it('niepoprawny klucz publiczny odbiorcy -> invalid_key', async () => {
