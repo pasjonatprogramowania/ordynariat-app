@@ -11,6 +11,10 @@ const esc = (v: string): string => String(v).replace(/\\/g, '\\\\').replace(/"/g
 
 const AUTO_RECOVERY_PATH = '/api/ordynariat/chat/e2ee/auto-recovery'
 
+/** Znacznik świeżego loginu OTP (sessionStorage) i okno ważności grantu (5 min). */
+const FRESH_OTP_KEY = 'ordynariat_fresh_otp_at'
+const FRESH_OTP_WINDOW_MS = 5 * 60 * 1000
+
 interface IdRecord {
   id: string
 }
@@ -99,8 +103,31 @@ export const createChatKeyTransport = (client: PocketBaseClient, userId: string)
     },
 
     unsealAutoRecovery: async () => {
+      // Bez przeglądarki (Node) nie ma znacznika OTP — zachowujemy dotychczasowe wywołanie.
+      const hasSession = typeof sessionStorage !== 'undefined'
+      let freshOtp = false
+      if (hasSession) {
+        try {
+          const raw = sessionStorage.getItem(FRESH_OTP_KEY)
+          const ts = raw === null ? Number.NaN : Number(raw)
+          freshOtp =
+            raw !== null && raw.trim() !== '' && Number.isFinite(ts) && Date.now() - ts <= FRESH_OTP_WINDOW_MS
+        } catch {
+          freshOtp = false
+        }
+        // Brak/nieświeży grant: żądanie dostałoby 403 (fresh_otp_required) i zaśmieciło konsolę.
+        if (!freshOtp) return null
+      }
       try {
         const res = await client.post<{ payload?: string }>(`${AUTO_RECOVERY_PATH}/unseal`, {})
+        if (hasSession) {
+          try {
+            // Grant OTP jest jednorazowy.
+            sessionStorage.removeItem(FRESH_OTP_KEY)
+          } catch {
+            // zablokowany storage — nic więcej nie da się zrobić
+          }
+        }
         return res?.payload ?? null
       } catch (e) {
         if (isUnavailable(e, [403, 404, 429, 503])) return null

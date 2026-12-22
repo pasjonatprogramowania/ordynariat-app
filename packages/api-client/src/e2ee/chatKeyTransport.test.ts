@@ -345,6 +345,7 @@ describe('createChatKeyTransport: auto-odzysk i passkey', () => {
   })
 
   it('unsealAutoRecovery zwraca payload z odpowiedzi', async () => {
+    sessionStorage.setItem('ordynariat_fresh_otp_at', String(Date.now()))
     const client = makeClient()
     const postSpy = vi.spyOn(client, 'post').mockResolvedValueOnce({ payload: 'CODE', kekVersion: 1 })
     const transport = createChatKeyTransport(client, 'user-1')
@@ -354,17 +355,47 @@ describe('createChatKeyTransport: auto-odzysk i passkey', () => {
   })
 
   it.each([403, 404, 429, 503])('unsealAutoRecovery zwraca null dla %i', async (status) => {
+    sessionStorage.setItem('ordynariat_fresh_otp_at', String(Date.now()))
     const client = makeClient()
     vi.spyOn(client, 'post').mockRejectedValueOnce(new ApiError('niedostępne', status))
     expect(await createChatKeyTransport(client, 'user-1').unsealAutoRecovery!()).toBeNull()
   })
 
   it('unsealAutoRecovery rzuca dla 500', async () => {
+    sessionStorage.setItem('ordynariat_fresh_otp_at', String(Date.now()))
     const client = makeClient()
     vi.spyOn(client, 'post').mockRejectedValueOnce(new ApiError('Błąd serwera', 500))
     await expect(createChatKeyTransport(client, 'user-1').unsealAutoRecovery!()).rejects.toBeInstanceOf(
       ApiError,
     )
+  })
+
+  it('unsealAutoRecovery bez świeżego OTP w sessionStorage nie wysyła żądania', async () => {
+    const client = makeClient()
+    const postSpy = vi.spyOn(client, 'post')
+    const transport = createChatKeyTransport(client, 'user-1')
+
+    sessionStorage.removeItem('ordynariat_fresh_otp_at')
+    expect(await transport.unsealAutoRecovery!()).toBeNull()
+
+    sessionStorage.setItem('ordynariat_fresh_otp_at', String(Date.now() - 5 * 60 * 1000 - 1))
+    expect(await transport.unsealAutoRecovery!()).toBeNull()
+
+    sessionStorage.setItem('ordynariat_fresh_otp_at', 'nie-liczba')
+    expect(await transport.unsealAutoRecovery!()).toBeNull()
+
+    expect(postSpy).not.toHaveBeenCalled()
+  })
+
+  it('unsealAutoRecovery ze świeżym OTP woła serwer i czyści znacznik po sukcesie', async () => {
+    sessionStorage.setItem('ordynariat_fresh_otp_at', String(Date.now()))
+    const client = makeClient()
+    const postSpy = vi.spyOn(client, 'post').mockResolvedValueOnce({ payload: 'CODE' })
+    const transport = createChatKeyTransport(client, 'user-1')
+
+    expect(await transport.unsealAutoRecovery!()).toBe('CODE')
+    expect(postSpy).toHaveBeenCalledTimes(1)
+    expect(sessionStorage.getItem('ordynariat_fresh_otp_at')).toBeNull()
   })
 
   it('disableAutoRecovery wysyła DELETE na endpoint z tokenem', async () => {
