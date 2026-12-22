@@ -8,8 +8,8 @@
  * Tutaj sesja powstaje jeden raz i trafia do cache w tmp, który `apiLogin`
  * odczytuje w każdym specu.
  *
- * Gdy logowanie się nie uda, przebieg nie jest przerywany: specy spróbują same,
- * a ich błąd pozostaje widoczny w raporcie.
+ * Gdy logowanie nie uda się we wszystkich próbach, `globalSetup` rzuca błąd
+ * z ostatnim powodem (bez e-maila, kodu OTP i tokenu), przerywając przebieg.
  */
 import type { FullConfig } from '@playwright/test'
 import { request } from '@playwright/test'
@@ -19,21 +19,37 @@ const ATTEMPTS = 2
 /** Cooldown OTP na adres z zapasem (domyślnie 60 s w `onRecordRequestOTPRequest.pb.js`). */
 const COOLDOWN_MS = 65_000
 
+/** Pierwsza linia błędu bez e-maila, kodu OTP i tokenu — trafia do logu i raportu. */
+const describeFailure = (error: unknown): string => {
+  const line = String(error).split('\n')[0]?.trim() || 'nieznany błąd'
+  return line
+    .replace(/[A-Za-z0-9._%+*'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[e-mail]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [token]')
+    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, '[token]')
+    .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '[token]')
+    .replace(
+      /(?<![A-Za-z0-9_-])((?:token|password|code|otp|kod|hasło)["']?\s*[:=]\s*["']?)[^\s"',}]+/gi,
+      '$1[ukryte]',
+    )
+    .replace(/\b\d{6}\b/g, '[kod]')
+}
+
 export default async function globalSetup(config: FullConfig): Promise<void> {
   const email = process.env.E2E_ADMIN_EMAIL ?? ''
   if (!email) return
 
   const context = await request.newContext({ baseURL: config.projects[0]?.use.baseURL })
   const started = Date.now()
+  let lastReason = 'nieznany błąd'
   try {
     for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
       try {
         await apiLogin(context, email)
         return
       } catch (error) {
-        const reason = String(error).split('\n')[0]
+        lastReason = describeFailure(error)
         process.stderr.write(
-          `globalSetup: logowanie admina, próba ${attempt}/${ATTEMPTS} nieudana: ${reason}\n`,
+          `globalSetup: logowanie admina, próba ${attempt}/${ATTEMPTS} nieudana: ${lastReason}\n`,
         )
         // Cooldown liczy się od pierwszego request-otp, nie od końca nieudanej próby,
         // więc przed kolejnym podejściem czekamy, aż minie. To czekanie na limit, nie sen na flaky.
@@ -43,6 +59,9 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
         }
       }
     }
+    throw new Error(
+      `globalSetup: nie utworzono współdzielonej sesji admina po ${ATTEMPTS} próbach; ostatni powód: ${lastReason}`,
+    )
   } finally {
     await context.dispose()
   }

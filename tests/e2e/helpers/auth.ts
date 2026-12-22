@@ -77,7 +77,7 @@ const fetchLastOtp = async (request: APIRequestContext, email: string): Promise<
         body = (await response.json()) as { code?: unknown }
         return typeof body.code === 'string' ? 'ok' : 'brak kodu'
       },
-      { timeout: 60_000 },
+      { message: 'last-otp: kod OTP nie dotarł w 60 s', timeout: 60_000 },
     )
     .toBe('ok')
   return body.code as string
@@ -105,10 +105,24 @@ const readCachedSession = async (request: APIRequestContext, email: string): Pro
   }
 }
 
+/**
+ * Wydłuża timeout bieżącego testu tylko wtedy, gdy trwa test lub hook.
+ * Poza testem (np. w `globalSetup`) `test.info()` rzuca — wtedy nic nie robimy.
+ * Wywołanie `test.setTimeout` jest poza `try`, żeby nie połykać jego błędów.
+ */
+const extendTestTimeout = (ms: number): void => {
+  try {
+    test.info()
+  } catch {
+    return
+  }
+  test.setTimeout(ms)
+}
+
 export const apiLogin = async (request: APIRequestContext, email: string): Promise<TestSession> => {
   // Poll OTP ma budżet 60 s, a domyślny timeout testu to 30 s — podnieś go, żeby
   // wolna dostawa kodu nie kończyła testu przed końcem pollu.
-  test.setTimeout(180_000)
+  extendTestTimeout(180_000)
   const cached = await readCachedSession(request, email)
   if (cached) return cached
 
@@ -142,14 +156,16 @@ export const apiLogin = async (request: APIRequestContext, email: string): Promi
  * Ponawiamy co najmniej co 5 s, łącznie około minuty.
  */
 const requestOtp = async (request: APIRequestContext, email: string) => {
+  let status = 0
   for (let attempt = 0; attempt < 12; attempt += 1) {
     const response = await request.post('/api/collections/users/request-otp', { data: { email } })
     if (response.ok()) return response
-    if (response.status() !== 429) break
+    status = response.status()
+    if (status !== 429) break
     const retryAfter = Number(response.headers()['retry-after'] ?? 0)
     await new Promise((resolve) => setTimeout(resolve, Math.max(retryAfter * 1000, 5000)))
   }
-  throw new Error('request-otp: limit żądań OTP nie pozwolił wysłać kodu')
+  throw new Error(`request-otp: kod nie został wysłany (HTTP ${status})`)
 }
 
 /** Odtwarza sesję w przeglądarce (klucze `SessionStore`, bez ponownego OTP). */
