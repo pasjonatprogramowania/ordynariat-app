@@ -64,7 +64,7 @@ describe('sw', () => {
       tag: 'plan-p1',
       data: { url: '/plan/e1' },
       icon: '/icons/icon-192.png',
-      badge: '/icons/icon-96.png',
+      badge: '/icons/badge-96.png',
     })
   })
 
@@ -79,7 +79,7 @@ describe('sw', () => {
       tag: 'plan',
       data: { url: '/plan' },
       icon: '/icons/icon-192.png',
-      badge: '/icons/icon-96.png',
+      badge: '/icons/badge-96.png',
     })
   })
 
