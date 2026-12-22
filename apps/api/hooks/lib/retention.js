@@ -344,4 +344,37 @@ function cleanupExpiredChatPins(nowMs) {
   return deleted
 }
 
-module.exports = { runRetention, cleanupChatPushOutbox, cleanupPushOutbox, cleanupExpiredChatPins }
+function cleanupExpiredChatDevicePairings(nowMs) {
+  var now = typeof nowMs === 'number' ? nowMs : Date.now()
+  // Wygasłe, zużyte i unieważnione parowania urządzeń nie mają już wartości;
+  // data ze spacją, bo tak PocketBase zapisuje daty (jak w cleanupExpiredChatPins).
+  var nowIso = new Date(now).toISOString().replace('T', ' ')
+  var deleted = 0
+  try {
+    var rows = $app.findRecordsByFilter(
+      'chat_device_pairings',
+      'expires_at < {:now} || status = "consumed" || status = "expired"',
+      'expires_at',
+      500,
+      0,
+      { now: nowIso },
+    )
+    for (var i = 0; i < (rows || []).length; i++) {
+      try {
+        $app.delete(rows[i])
+        deleted++
+      } catch (_e) {}
+    }
+  } catch (_e) {
+    // kolekcja może nie istnieć w starszych bazach
+  }
+  return deleted
+}
+
+module.exports = {
+  runRetention,
+  cleanupChatPushOutbox,
+  cleanupPushOutbox,
+  cleanupExpiredChatPins,
+  cleanupExpiredChatDevicePairings,
+}

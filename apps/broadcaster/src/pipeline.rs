@@ -44,16 +44,53 @@ pub trait Stt {
     fn transcribe(&mut self, pcm: &[f32], lang: &str) -> Result<String, EngineError>;
 }
 
+/// Ile poprzednich zdań źródłowych tłumacz dostaje jako kontekst.
+pub const CONTEXT_SENTENCES: usize = 2;
+
 /// Tłumaczenie tekstu.
 pub trait Translator {
     /// Tłumaczenie `text` z `from` na `to`.
     fn translate(&mut self, text: &str, from: &str, to: &str) -> Result<String, EngineError>;
+
+    /// Tłumaczenie z kontekstem poprzednich zdań źródłowych (spójna terminologia).
+    ///
+    /// Domyślnie kontekst jest ignorowany; tłumacze oparci na promptach nadpisują.
+    fn translate_with_context(
+        &mut self,
+        text: &str,
+        from: &str,
+        to: &str,
+        _previous: &[String],
+    ) -> Result<String, EngineError> {
+        self.translate(text, from, to)
+    }
 }
 
 /// Synteza mowy.
 pub trait Tts {
     /// Próbki mono tłumaczenia.
     fn synthesize(&mut self, text: &str, lang: &str) -> Result<Vec<f32>, EngineError>;
+}
+
+/// Wynik tłumaczenia mowy w jednym kroku (audio → oba teksty).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpeechTranslation {
+    /// Transkrypcja wypowiedzi w języku źródłowym.
+    pub source_text: String,
+    /// Tłumaczenie na język docelowy.
+    pub translated_text: String,
+}
+
+/// Tłumaczenie mowy w jednym kroku: audio → tekst docelowy, bez osobnego STT i MT.
+pub trait SpeechTranslator {
+    /// Przetwarza wypowiedź (16 kHz mono); `previous` to kontekst poprzednich zdań źródłowych.
+    fn translate_speech(
+        &mut self,
+        pcm: &[f32],
+        from: &str,
+        to: &str,
+        previous: &[String],
+    ) -> Result<SpeechTranslation, EngineError>;
 }
 
 /// Tryb pracy nadawcy.
@@ -124,6 +161,8 @@ pub enum Step {
     Skipped(EngineError),
     /// Wyjście (sieć) zawiodło; wypowiedź utracona, potok działa dalej.
     SinkFailed(SinkError),
+    /// Silnik etapu uległ panice; potok zakończony i nie wznowi pracy.
+    Aborted(&'static str),
 }
 
 /// Liczniki do UI.
@@ -137,6 +176,8 @@ pub struct Stats {
     pub failed: u64,
     /// Utracone przez błąd wyjścia.
     pub sink_errors: u64,
+    /// Próbki mowy pominięte przez pacer (limit bufora albo pauza).
+    pub pacer_dropped: u64,
 }
 
 /// Potok jednej transmisji.
@@ -154,6 +195,8 @@ pub struct Pipeline<S: Sink> {
     preprocessor: Option<Box<dyn Preprocessor + Send>>,
     paused: Arc<AtomicBool>,
     pacer: Option<Pacer>,
+    /// Ostatnie zdania źródłowe przetłumaczone z sukcesem (kontekst MT).
+    context: Vec<String>,
 }
 
 impl<S: Sink> Pipeline<S> {
@@ -178,6 +221,7 @@ impl<S: Sink> Pipeline<S> {
             preprocessor: None,
             paused: Arc::new(AtomicBool::new(false)),
             pacer: None,
+            context: Vec::new(),
         }
     }
 
@@ -319,6 +363,8 @@ impl<S: Sink> Pipeline<S> {
             return Step::Idle;
         };
         if self.paused.load(Ordering::Relaxed) {
+            // Kontekst nie może przeciekać przez pauzę (pieśń/cisza).
+            self.context.clear();
             return Step::Paused;
         }
         let started = self.clock.now();
@@ -341,10 +387,21 @@ impl<S: Sink> Pipeline<S> {
             return Step::Silent;
         }
         let mt_start = self.clock.now();
-        let translate = self.engines.translator.translate(&text, source, target);
+        let translate =
+            self.engines
+                .translator
+                .translate_with_context(&text, source, target, &self.context);
         let mt_end = self.clock.now();
         let translated_text = match translate {
-            Ok(translated) => translated,
+            // Silniki zwracają pusty tekst, gdy nie ma czego tłumaczyć.
+            Ok(translated) if translated.trim().is_empty() => return Step::Silent,
+            Ok(translated) => {
+                if self.context.len() == CONTEXT_SENTENCES {
+                    self.context.remove(0);
+                }
+                self.context.push(text.clone());
+                translated
+            }
             Err(error) => {
                 self.stats.failed += 1;
                 return Step::Skipped(error);
@@ -566,6 +623,31 @@ mod tests {
         p.push_audio(&utterance());
         assert_eq!(p.process_next(), Step::Silent);
         assert!(p.sink().chunks.is_empty());
+    }
+
+    struct EmptyTranslator;
+    impl Translator for EmptyTranslator {
+        fn translate(&mut self, _: &str, _: &str, _: &str) -> Result<String, EngineError> {
+            Ok(" ".into())
+        }
+    }
+
+    #[test]
+    fn empty_translation_is_silent_and_skips_tts() {
+        let mut p = pipeline(
+            Engines {
+                translator: Box::new(EmptyTranslator),
+                ..engines(Mode::Local)
+            },
+            4,
+        );
+        p.push_audio(&utterance());
+        assert_eq!(p.process_next(), Step::Silent);
+        assert!(p.sink().chunks.is_empty());
+        assert!(
+            p.context.is_empty(),
+            "puste tłumaczenie nie jest kontekstem"
+        );
     }
 
     struct MusicStt;

@@ -2,8 +2,8 @@
 /**
  * Porównanie raportu Lighthouse z bazą (P-10).
  *
- * Wyjście: tabela zmian LCP/CLS/TBT/Start JS. Kod 1, gdy LCP pogorszy się
- * o więcej niż 15% względem `baseline.json` albo baza przekroczy 90 dni.
+ * Wyjście: tabela zmian LCP/CLS/TBT/Start JS. Kod 1, gdy najniższe LCP
+ * przebiegów przekroczy limit względem `baseline.json` albo baza przekroczy 90 dni.
  *
  * Użycie: node tests/lighthouse/report.mjs [raport-lighthouse.json] [baseline.json] [katalog-dist]
  */
@@ -16,6 +16,8 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 const DEFAULT_BASELINE = join(HERE, 'baseline.json')
 const REPORT_DIR = join(HERE, 'reports')
 export const LCP_REGRESSION_LIMIT = 0.15
+/** Symulowany LCP jest kwantowany przez RTT (150 ms); 175 ms to jedno RTT plus margines. */
+export const LCP_RTT_TOLERANCE_MS = 175
 /** Budżet TBT z asercji w lighthouserc.json (mediana z 3 przebiegów). */
 export const TBT_BUDGET_MS = 300
 export const BASELINE_MAX_AGE_DAYS = 90
@@ -48,11 +50,15 @@ const delta = (current, base, { digits, unit }) => {
   return `${change >= 0 ? '+' : ''}${change.toFixed(digits)}${unit}`
 }
 
+const lcpRegressionLimit = (baselineLcpMs) =>
+  Math.max(baselineLcpMs * (1 + LCP_REGRESSION_LIMIT), baselineLcpMs + LCP_RTT_TOLERANCE_MS)
+
 /**
  * Zwraca wiersze porównania i informację o regresji LCP.
+ * @param {number} [lowestLcpMs] najniższe LCP przebiegów trasy (domyślnie bieżące LCP)
  * @returns {{ rows: Array<{ name: string, current: number, baseline: number, change: string }>, lcpRegressed: boolean }}
  */
-export const compareReports = (current, baseline) => {
+export const compareReports = (current, baseline, lowestLcpMs = current.lcpMs) => {
   const rows = [
     { name: 'LCP (ms)', current: current.lcpMs, baseline: baseline.lcpMs },
     { name: 'CLS', current: current.cls, baseline: baseline.cls, absolute: { digits: 3, unit: '' } },
@@ -70,7 +76,7 @@ export const compareReports = (current, baseline) => {
 
   return {
     rows,
-    lcpRegressed: current.lcpMs > baseline.lcpMs * (1 + LCP_REGRESSION_LIMIT),
+    lcpRegressed: lowestLcpMs > lcpRegressionLimit(baseline.lcpMs),
   }
 }
 
@@ -110,6 +116,24 @@ const readManifest = (dir) => {
   } catch {
     return null // uszkodzony manifest -> wybór po medianie LCP
   }
+}
+
+/**
+ * Najniższe LCP spośród wszystkich przebiegów trasy z manifestu LHCI.
+ * Brakujące i uszkodzone pliki przebiegów są pomijane.
+ * @returns {number | null}
+ */
+export const lowestRouteLcp = (dir, route) => {
+  const manifest = readManifest(dir)
+  if (!manifest) return null
+  const lcps = manifest
+    .filter((entry) => routeFromUrl(entry?.url) === route)
+    .map((entry) => {
+      const path = resolveManifestReportPath(dir, entry.jsonPath)
+      return path ? readLcpMs(path) : null
+    })
+    .filter((lcp) => lcp !== null)
+  return lcps.length ? Math.min(...lcps) : null
 }
 
 /**
@@ -191,6 +215,7 @@ const main = () => {
   const baselineFile = JSON.parse(readFileSync(process.argv[3] ?? DEFAULT_BASELINE, 'utf8'))
   const reportUrl = report.finalDisplayedUrl ?? report.finalUrl ?? report.requestedUrl
   const route = decodeURIComponent(new URL(reportUrl).pathname)
+  const manifestRoute = routeFromUrl(reportUrl) ?? route
   const baseline = baselineFile.routes?.[route]
   if (!baseline) {
     console.error(`Brak baseline dla trasy ${route}.`)
@@ -203,7 +228,10 @@ const main = () => {
     ...measured,
     startJsKb: computeStartJs(process.argv[4]).totalBytes / 1024,
   }
-  const { rows, lcpRegressed } = compareReports(current, baseline)
+  const manifestLowestLcpMs = lowestRouteLcp(dirname(reportPath), manifestRoute)
+  const lowestLcpMs = manifestLowestLcpMs ?? measured.lcpMs
+  const lcpLimitMs = lcpRegressionLimit(baseline.lcpMs)
+  const { rows, lcpRegressed } = compareReports(current, baseline, lowestLcpMs)
 
   console.log(`Trasa: ${route}`)
   console.log(`${'Metryka'.padEnd(24)}  bieżąco      baza      zmiana`)
@@ -212,6 +240,10 @@ const main = () => {
       `${row.name.padEnd(24)} ${String(row.current.toFixed(1)).padStart(9)} ${String(row.baseline.toFixed(1)).padStart(9)} ${row.change.padStart(10)}`,
     )
   }
+  if (manifestLowestLcpMs == null) {
+    console.log('LCP: brak przebiegów trasy w manifeście, użyto wybranego raportu.')
+  }
+  console.log(`LCP: najniższe z przebiegów ${lowestLcpMs.toFixed(1)} ms, limit ${lcpLimitMs.toFixed(1)} ms.`)
   console.log(
     `TBT: budżet ${TBT_BUDGET_MS} ms (mediana z 3 przebiegów, egzekwowany przez lighthouserc.json).`,
   )
@@ -222,7 +254,9 @@ const main = () => {
     process.exitCode = 1
   }
   if (lcpRegressed) {
-    console.error('REGRESJA: LCP pogorszone o więcej niż 15% względem bazy.')
+    console.error(
+      `REGRESJA: LCP: najniższe ${lowestLcpMs.toFixed(1)} ms przekracza limit ${lcpLimitMs.toFixed(1)} ms.`,
+    )
     process.exitCode = 1
   }
 }

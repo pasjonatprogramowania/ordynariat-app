@@ -3,7 +3,10 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
+import ChatSecurityCard from '@ordynariat/ui/ChatSecurityCard.vue'
+import ChatE2eeQrApproveDialog from '@ordynariat/ui/ChatE2eeQrApproveDialog.vue'
 import { notifyLater } from '@/app/notifyLater'
+import { useChatStore } from '@/stores/chat'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
 import { FONT_SCALES, MAP_HEIGHT_DEFAULT, MAP_HEIGHT_MAX, MAP_HEIGHT_MIN, useUiStore } from '@/stores/ui'
@@ -17,11 +20,16 @@ const router = useRouter()
 const ui = useUiStore()
 const pilgrimage = usePilgrimageStore()
 const session = useSessionStore()
+const chat = useChatStore()
 /** W APK push webowy nie działa - karta z samym tytułem byłaby martwa (A-11). */
 const pushAvailable = isPushSupported()
 const fontOptions = FONT_SCALES.map((value) => ({ label: `${value}%`, value }))
 const logoutAllDialogOpen = ref(false)
 const logoutAllBusy = ref(false)
+const qrApproveOpen = ref(false)
+
+// Status zabezpieczeń czatu jest aktualny dopiero po zapytaniu silnika E2E.
+if (session.isAuthenticated) void chat.refreshE2eeBackupStatus()
 
 /** Suwak emituje null, gdy nie ma wartości - wtedy zostaje zapisana wysokość (#366). */
 const onMapHeightInput = (value: number | null): void => {
@@ -42,6 +50,22 @@ const confirmLogoutAll = async (): Promise<void> => {
     await router?.replace({ name: 'logowanie' })
   } finally {
     logoutAllBusy.value = false
+  }
+}
+
+// Silnik czatu nie ma jeszcze passkey — mówimy wprost zamiast martwego przycisku.
+const onSetupPasskey = (): void => {
+  notifyLater({ type: 'info', message: t('chatSecurity.passkeyUnavailable') })
+}
+const onOpenQrScanner = (): void => {
+  qrApproveOpen.value = true
+}
+const onDisableAutoRecovery = async (): Promise<void> => {
+  if (await chat.disableE2eeAutoRecovery()) {
+    notifyLater({
+      type: 'positive',
+      message: t('chatSecurity.autoRecoveryDisabled', 'Automatyczny odzysk wyłączony.'),
+    })
   }
 }
 </script>
@@ -130,6 +154,20 @@ const confirmLogoutAll = async (): Promise<void> => {
         :privacy-policy-url="pilgrimage.active.privacyPolicyUrl"
       />
     </q-card>
+
+    <ChatSecurityCard
+      v-if="session.isAuthenticated"
+      class="q-mt-md"
+      :auto-recovery-enabled="chat.e2eeBackupStatus?.autoRecoveryEnabled ?? false"
+      :has-passkey="chat.e2eeBackupStatus?.hasPasskey ?? false"
+      :storage-persistent="chat.e2eeStoragePersisted"
+      :busy="chat.e2eeBusy"
+      :load-emergency-code="chat.loadE2eeEmergencyCode"
+      @setup-passkey="onSetupPasskey"
+      @open-qr-scanner="onOpenQrScanner"
+      @disable-auto-recovery="onDisableAutoRecovery"
+    />
+    <ChatE2eeQrApproveDialog v-model="qrApproveOpen" :approve-pairing="chat.approveE2eeQrPairing" />
 
     <q-card v-if="session.isAuthenticated" flat bordered class="q-pa-md q-mt-md">
       <div class="row items-center q-gutter-md">

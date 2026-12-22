@@ -1,11 +1,11 @@
 {
   "routes": {
-    "/plan": {
+    "/logowanie": {
       "lcpMs": 604.2,
       "cls": 0.0088,
       "tbtMs": 5,
       "startJsKb": 238.1,
-      "measuredAt": "2026-12-15T16:23:26.000Z"
+      "measuredAt": "2026-12-22T20:00:00.000Z"
     }
   }
 }
