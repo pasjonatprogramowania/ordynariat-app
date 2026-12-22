@@ -4,14 +4,20 @@
  */
 import { COLLECTIONS } from '@ordynariat/shared'
 import type { PocketBaseClient } from '../client.js'
-import { ApiError } from '../http.js'
-import type { ChatKeyTransport, RoomKeyStatus } from './chatE2ee.js'
+import { ApiError, request } from '../http.js'
+import type { BackupStatus, ChatKeyTransport, RoomKeyStatus } from './chatE2ee.js'
 
 const esc = (v: string): string => String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+
+const AUTO_RECOVERY_PATH = '/api/ordynariat/chat/e2ee/auto-recovery'
 
 interface IdRecord {
   id: string
 }
+
+/** 4xx i 503 = świadomie niedostępna funkcja serwera (brak KEK, wygasłe OTP, limit prób). */
+const isUnavailable = (e: unknown, statuses: readonly number[]): boolean =>
+  e instanceof ApiError && statuses.includes(e.status)
 
 export const createChatKeyTransport = (client: PocketBaseClient, userId: string): ChatKeyTransport => {
   const ownFilter = `user = "${esc(userId)}"`
@@ -21,10 +27,10 @@ export const createChatKeyTransport = (client: PocketBaseClient, userId: string)
     return res.items[0] ?? null
   }
 
-  const upsertOwn = async (collection: string, field: string, value: string): Promise<void> => {
+  const upsertOwn = async (collection: string, data: Record<string, unknown>): Promise<void> => {
     const existing = await findOwn(collection)
-    if (existing) await client.update(collection, existing.id, { [field]: value })
-    else await client.create(collection, { user: userId, [field]: value })
+    if (existing) await client.update(collection, existing.id, data)
+    else await client.create(collection, { user: userId, ...data })
   }
 
   return {
@@ -77,9 +83,61 @@ export const createChatKeyTransport = (client: PocketBaseClient, userId: string)
 
     getPublicKey: async () =>
       (await findOwn<IdRecord & { public_key: string }>(COLLECTIONS.chatUserKeys))?.public_key ?? null,
-    publishPublicKey: (publicKey) => upsertOwn(COLLECTIONS.chatUserKeys, 'public_key', publicKey),
+    publishPublicKey: (publicKey) => upsertOwn(COLLECTIONS.chatUserKeys, { public_key: publicKey }),
     getBackup: async () =>
       (await findOwn<IdRecord & { blob: string }>(COLLECTIONS.chatKeyBackups))?.blob ?? null,
-    saveBackup: (blob) => upsertOwn(COLLECTIONS.chatKeyBackups, 'blob', blob),
+    saveBackup: (blob) => upsertOwn(COLLECTIONS.chatKeyBackups, { blob }),
+
+    sealAutoRecovery: async (payload) => {
+      try {
+        await client.post(`${AUTO_RECOVERY_PATH}/seal`, { payload })
+        return true
+      } catch (e) {
+        if (isUnavailable(e, [400, 401, 403, 404, 409, 422, 429, 503])) return false
+        throw e
+      }
+    },
+
+    unsealAutoRecovery: async () => {
+      try {
+        const res = await client.post<{ payload?: string }>(`${AUTO_RECOVERY_PATH}/unseal`, {})
+        return res?.payload ?? null
+      } catch (e) {
+        if (isUnavailable(e, [403, 404, 429, 503])) return null
+        throw e
+      }
+    },
+
+    disableAutoRecovery: async () => {
+      await request(client.url, AUTO_RECOVERY_PATH, {
+        method: 'DELETE',
+        token: client.authToken,
+      })
+    },
+
+    savePasskeyBackup: (input) =>
+      upsertOwn(COLLECTIONS.chatKeyBackups, {
+        passkey_blob: input.passkeyBlob,
+        passkey_credential_id: input.credentialId,
+      }),
+
+    getPasskeyBackup: async () => {
+      const row = await findOwn<
+        IdRecord & { passkey_blob?: string; passkey_credential_id?: string }
+      >(COLLECTIONS.chatKeyBackups)
+      if (!row?.passkey_blob || !row.passkey_credential_id) return null
+      return { passkeyBlob: row.passkey_blob, credentialId: row.passkey_credential_id }
+    },
+
+    getBackupStatus: async (): Promise<BackupStatus> => {
+      const row = await findOwn<
+        IdRecord & { blob?: string; passkey_blob?: string; auto_recovery_enabled?: boolean }
+      >(COLLECTIONS.chatKeyBackups)
+      return {
+        hasBackup: Boolean(row?.blob),
+        autoRecoveryEnabled: row?.auto_recovery_enabled === true,
+        hasPasskey: Boolean(row?.passkey_blob),
+      }
+    },
   }
 }
