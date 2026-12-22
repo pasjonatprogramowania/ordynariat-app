@@ -13,6 +13,7 @@ import { useGroupFeaturesStore } from '@/stores/groupFeatures'
 import { useSessionStore } from '@/stores/session'
 import { useUserPointsStore } from '@/stores/userPoints'
 import { useChatStore } from '@/stores/chat'
+import { chatUnreadTotal } from '@/stores/chatUnread'
 import { markSessionReady, writeQueue } from '@/app/queue'
 import { subscribeNetworkStatus } from '@/app/networkEvents'
 import { requestPersistentStorage } from '@/app/storagePersistence'
@@ -95,6 +96,7 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
     else await library.load(activeId)
     if (session.isAuthenticated) {
       // ADR-0093: błąd sieci zostawia ostatnią znaną listę wyłączonych funkcji.
+      // ADR-0117: flaga czatu pielgrzymki wchodzi w skład listy.
       void groupFeatures.refresh(activeId).catch(() => undefined)
       await loadPersonalData(activeId)
     }
@@ -233,6 +235,18 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
       }
     },
   )
+  // ADR-0117: wyłączenie czatu w trakcie sesji kończy realtime i czyści stan,
+  // żeby nie został znaczek, dźwięk ani powiadomienie. Ponowne włączenie
+  // startuje czat jak zwykłe wejście (widoki wołają `ensureRealtime`).
+  const stopChatFeature = watch(
+    () => groupFeatures.disabled.includes('chat'),
+    (chatOff) => {
+      if (!chatOff) return
+      chat.stopRealtime()
+      if ('resetState' in chat && typeof chat.resetState === 'function') chat.resetState()
+      chatUnreadTotal.value = 0
+    },
+  )
 
   const unsubscribeNetwork = subscribeNetworkStatus(onReconnect)
   document.addEventListener('visibilitychange', onVisibility)
@@ -256,6 +270,7 @@ export const initAppData = (onLastUpdated: (value: string | null, stale: boolean
     stopLastUpdated()
     stopAuth()
     stopPilgrimage()
+    stopChatFeature()
     unsubscribeNetwork()
     document.removeEventListener('visibilitychange', onVisibility)
     document.removeEventListener('pause', onPause)

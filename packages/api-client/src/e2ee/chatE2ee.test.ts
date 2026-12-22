@@ -410,6 +410,43 @@ describe('ChatE2ee (ADR-0060)', () => {
     expect(await outsider.prepareRoom('room1')).toMatchObject({ state: 'no_access', version: 0 })
   })
 
+  // ADR-0117: 403 z wyjaśnieniem (wyłączony czat) nie jest brakiem sieci ani brakiem członkostwa.
+  it('403 przy odczycie klucza publicznego leci do wołającego zamiast udawać brak sieci', async () => {
+    const transport = server.transportFor('alice')
+    transport.getPublicKey = async () => {
+      throw new ApiError(
+        'Brak uprawnień do tej operacji.',
+        403,
+        'forbidden',
+        0,
+        '',
+        'Czat jest wyłączony w tej pielgrzymce.',
+      )
+    }
+    const client = new ChatE2ee({ userId: 'alice', transport, store: createMemoryKeyStore() })
+
+    await expect(client.init()).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('403 z wyjaśnieniem przy synchronizacji kluczy pokoju leci do wołającego', async () => {
+    const transport = server.transportFor('alice')
+    transport.getRoomStatus = async () => {
+      throw new ApiError(
+        'Brak uprawnień do tej operacji.',
+        403,
+        'forbidden',
+        0,
+        '',
+        'Czat jest wyłączony w tej pielgrzymce.',
+      )
+    }
+    const client = new ChatE2ee({ userId: 'alice', transport, store: createMemoryKeyStore() })
+    await client.init()
+    await client.setup()
+    // Po `setup` tożsamość jest gotowa, więc prepareRoom dochodzi do żądania statusu kluczy.
+    await expect(client.prepareRoom('room1')).rejects.toMatchObject({ status: 403 })
+  })
+
   it('wiadomość sprzed szyfrowania (keyVersion 0) zwraca jawne body', async () => {
     const alice = mkClient(server, 'alice')
     await alice.init()
@@ -511,6 +548,48 @@ describe('ChatE2ee: łańcuch odzysku (auto-odzysk OTP, passkey, wyłączenie)',
     await expect(
       mkClient(server, 'bob').recoverWithPrf(crypto.getRandomValues(new Uint8Array(32))),
     ).rejects.toMatchObject({ code: 'unsupported' })
+  })
+
+  it('recover odrzuca klucz, który nie pasuje do klucza publicznego serwera (nic nie zapisuje)', async () => {
+    const bob = mkClient(server, 'bob')
+    await bob.init()
+    const { recoveryCode } = await bob.setup()
+    const store = createMemoryKeyStore()
+    const bob2 = new ChatE2ee({ userId: 'bob', transport: server.transportFor('bob'), store })
+    // Reset tożsamości na innym urządzeniu: serwer ma już inny klucz publiczny.
+    server.pub.set('bob', (await generateIdentity()).publicKey)
+
+    await expect(bob2.recover(recoveryCode)).rejects.toMatchObject({ code: 'invalid_key' })
+    expect(await store.getIdentity('bob')).toBeNull()
+  })
+
+  it('init wraca do needs_recovery, gdy auto-odzysk zwraca klucz niepasujący do serwera', async () => {
+    server.autoRecoveryEnabled = true
+    const bob = mkClient(server, 'bob')
+    await bob.init()
+    await bob.setup()
+    server.pub.set('bob', (await generateIdentity()).publicKey)
+    const store = createMemoryKeyStore()
+    const bob2 = new ChatE2ee({ userId: 'bob', transport: server.transportFor('bob'), store })
+
+    expect(await bob2.init()).toBe('needs_recovery')
+    expect(await store.getIdentity('bob')).toBeNull()
+  })
+
+  it('recoverWithPrf odrzuca klucz, który nie pasuje do klucza publicznego serwera', async () => {
+    const prf = crypto.getRandomValues(new Uint8Array(32))
+    const fresh = await generateIdentity()
+    server.pub.set('bob', fresh.publicKey)
+    server.passkeys.set('bob', {
+      passkeyBlob: await createPrfRecoveryBlob(fresh.privateKey, prf, 'bob'),
+      credentialId: 'cred-1',
+    })
+    const store = createMemoryKeyStore()
+    const bob = new ChatE2ee({ userId: 'bob', transport: server.transportFor('bob'), store })
+    server.pub.set('bob', (await generateIdentity()).publicKey)
+
+    await expect(bob.recoverWithPrf(prf)).rejects.toMatchObject({ code: 'invalid_key' })
+    expect(await store.getIdentity('bob')).toBeNull()
   })
 
   it('disableAutoRecovery usuwa zapisany kod, a getBackupStatus pokazuje stan', async () => {

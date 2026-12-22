@@ -80,6 +80,13 @@ export const AUTH_API_PATTERN =
 
 const WRITE_METHODS = ['POST', 'PATCH', 'PUT', 'DELETE'] as const
 
+/**
+ * ADR-0117: świeży odczyt (`fetch` z `cache: 'no-store'`) nie może dostać
+ * odpowiedzi z cache NetworkFirst - inaczej stara flaga czatu wraca jako sukces.
+ */
+export const noStoreApiRequest = (url: URL, cache: RequestCache): boolean =>
+  cache === 'no-store' && CACHEABLE_API_PATTERN.test(url.pathname)
+
 const writeRules: RuntimeCaching[] = WRITE_METHODS.map((method) => ({
   urlPattern: /\/api\//,
   method,
@@ -99,6 +106,12 @@ export const runtimeCachingOptions: RuntimeCaching[] = [
   },
   // 3. Zapis nigdy nie jest cache'owany - jawne reguły dokumentują decyzję.
   ...writeRules,
+  // 3b. Świeży odczyt (`cache: no-store`) omija cache także dla kolekcji
+  // cache'owalnych - przed regułą NetworkFirst (ADR-0117).
+  {
+    urlPattern: ({ url, request }) => noStoreApiRequest(url, request.cache),
+    handler: 'NetworkOnly',
+  },
   // 4. Konfiguracja pielgrzymki: sieć do 2 s, potem odpowiedź z cache.
   {
     urlPattern: CACHEABLE_API_PATTERN,

@@ -101,18 +101,19 @@ export const decideFeatureGuard = (routeName: unknown, disabled: readonly string
 export const installFeatureGuard = (
   router: Router,
   getDisabled: () => readonly string[],
-  onBlocked: () => void,
+  onBlocked: (tabId: string | null) => void,
 ): (() => void) => {
   router.beforeEach((to) => {
     const decision = decideFeatureGuard(to.name, getDisabled())
     if (!decision) return true
-    onBlocked()
+    onBlocked(tabIdForRoute(to.name))
     return decision
   })
   return () => {
-    const decision = decideFeatureGuard(router.currentRoute.value.name, getDisabled())
+    const route = router.currentRoute.value
+    const decision = decideFeatureGuard(route.name, getDisabled())
     if (!decision) return
-    onBlocked()
+    onBlocked(tabIdForRoute(route.name))
     void router.replace(decision)
   }
 }
