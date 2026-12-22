@@ -39,7 +39,7 @@ const large =
   layer('sky') +
   layer('hill') +
   `<g transform="translate(33.3 5.2) scale(.87)">${layer('mark')}</g>` +
-  waves(34, wave(144, 156, 34) + wave(144, 214, 34))
+  waves(34, wave(144, 156, 34) + wave(144, 214, 30))
 // Do 32 px dwie fale się zlewają: zostaje jedna, grubsza, a znak ma pełny rozmiar.
 const small = layer('sky') + layer('hill') + layer('mark') + waves(43, wave(160, 192, 38))
 
@@ -84,7 +84,6 @@ try {
   save('32x32.png', await png(32))
   save('128x128.png', await png(128))
   save('128x128@2x.png', await png(256))
-  save('icon.png', await png(512))
   save('icon.ico', encodeIco(await images([16, 24, 32, 48, 64, 256])))
   save('icon.icns', encodeIcns(await images([32, 64, 128, 256, 512, 1024], 50)))
 } finally {
