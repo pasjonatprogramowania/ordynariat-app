@@ -30,6 +30,7 @@
     "./ChatPinsManageDialog.vue": "./src/components/chat/ChatPinsManageDialog.vue",
     "./ChatAnnouncementDialog.vue": "./src/components/chat/ChatAnnouncementDialog.vue",
     "./ChatAttachmentList.vue": "./src/components/chat/ChatAttachmentList.vue",
+    "./ChatSecurityCard.vue": "./src/components/chat/ChatSecurityCard.vue",
     "./PilgrimSongPreview.vue": "./src/components/preview/PilgrimSongPreview.vue",
     "./PilgrimPrayerPreview.vue": "./src/components/preview/PilgrimPrayerPreview.vue",
     "./PilgrimPlanPreview.vue": "./src/components/preview/PilgrimPlanPreview.vue",

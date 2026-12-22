@@ -8,13 +8,16 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { Notify } from 'quasar'
+import ChatSecurityCard from '@ordynariat/ui/ChatSecurityCard.vue'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
+import { useAdminChatStore } from '@/stores/chat'
 import { useAdminViewModeStore } from '@/stores/viewMode'
 
 const { t } = useI18n()
 const router = useRouter()
 const session = useAdminSessionStore()
 const viewMode = useAdminViewModeStore()
+const chat = useAdminChatStore()
 
 const name = ref('')
 const phone = ref('')
@@ -76,6 +79,17 @@ const confirmLogoutAll = async (): Promise<void> => {
     logoutAllBusy.value = false
   }
 }
+
+// Silnik czatu nie ma jeszcze passkey ani skanera QR — mówimy wprost zamiast martwego przycisku.
+const onSetupPasskey = (): void => {
+  Notify.create({ type: 'info', message: t('chatSecurity.passkeyUnavailable') })
+}
+const onOpenQrScanner = (): void => {
+  Notify.create({ type: 'info', message: t('chatSecurity.qrUnavailable') })
+}
+const onDisableAutoRecovery = (): void => {
+  Notify.create({ type: 'info', message: t('chatSecurity.autoRecoveryAlreadyOff') })
+}
 </script>
 
 <template>
@@ -127,6 +141,17 @@ const confirmLogoutAll = async (): Promise<void> => {
         @click="save"
       />
     </div>
+
+    <ChatSecurityCard
+      v-if="session.isAuthenticated"
+      class="q-mt-lg"
+      :auto-recovery-enabled="false"
+      :has-passkey="false"
+      :storage-persistent="chat.e2eeStoragePersisted"
+      @setup-passkey="onSetupPasskey"
+      @open-qr-scanner="onOpenQrScanner"
+      @disable-auto-recovery="onDisableAutoRecovery"
+    />
 
     <q-card v-if="session.isAuthenticated" flat bordered class="q-pa-md q-mt-lg">
       <div class="text-subtitle1 text-weight-medium">{{ t('accountAdmin.logoutAllTitle') }}</div>

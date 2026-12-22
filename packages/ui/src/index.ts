@@ -44,6 +44,7 @@ export { default as ChatRoomPrefsDialog } from './components/chat/ChatRoomPrefsD
 export { default as ChatPinsManageDialog } from './components/chat/ChatPinsManageDialog.vue'
 export { default as ChatAnnouncementDialog } from './components/chat/ChatAnnouncementDialog.vue'
 export { default as ChatAttachmentList } from './components/chat/ChatAttachmentList.vue'
+export { default as ChatSecurityCard } from './components/chat/ChatSecurityCard.vue'
 export * from './utils/chat.js'
 export { default as ChatE2eeQrUnlockDialog } from './components/chat/ChatE2eeQrUnlockDialog.vue'
 export { default as ChatE2eeQrApproveDialog } from './components/chat/ChatE2eeQrApproveDialog.vue'
