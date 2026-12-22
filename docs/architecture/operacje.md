@@ -342,7 +342,7 @@ sami (do 5 prób co 3 s). Nie restartuj Icecasta w trakcie mszy.
    i widać „Na żywo” na `/msza` w aplikacji pielgrzyma.
 3. Testowe odsłuchanie na telefonie z sieci komórkowej (nie tylko Wi-Fi):
    dźwięk gra, po zgaszeniu ekranu nie przerywa.
-4. `docker compose logs --tail=20 icecast` — bez błędów `stream_auth`/`listener_add`.
+4. `docker compose --env-file .env -f infra/docker/docker-compose.yml logs --tail=20 icecast` — bez błędów `stream_auth`/`listener_add`.
 5. Zapasowe łącze albo hot-spot: transmisja idzie z jednego miejsca, awaria
    tamtejszego internetu zatrzymuje dźwięk dla wszystkich.
 
@@ -389,8 +389,11 @@ kluczem publicznym `age` ([`infra/age/README.md`](../../infra/age/README.md)).
 ```bash
 export PB_DATA_DIR=/var/lib/docker/volumes/pb_data/_data
 export BACKUP_DEST=/var/backups/ordynariat
-export PB_URL=http://127.0.0.1:8090
-# dane superusera tylko na czas przebiegu (nie zapisuj ich w repo/historii)
+# Port 8090 nie jest opublikowany na hoście - API pytaj pod adresem kontenera.
+# Gdy API nie działa, pomiń PB_URL: tryb auto i tak zrobi snapshot sqlite.
+API_IP="$(docker compose --env-file .env -f infra/docker/docker-compose.yml exec -T api hostname -i)"
+export PB_URL="http://${API_IP}:8090"
+# dane superusera są w .env serwera (nie zapisuj ich w repo/historii)
 export PB_ADMIN_EMAIL=...
 export PB_ADMIN_PASSWORD=...
 
@@ -457,17 +460,23 @@ nie zmienia niczego; wynik trafia do `<BACKUP_DEST>/retention.log`.
 
 ### 4.1 Odtworzenie na staging
 
-```bash
-# 1. Zatrzymaj stack stagingowy
-docker compose -f docker-compose.staging.yml down
+Staging ma osobny projekt compose i osobny wolumen `pb_data_staging`
+(`infra/docker/docker-compose.staging.yml`), więc odtwarzamy do wolumenu, nie do
+katalogu na hoście.
 
-# 2. Odszyfruj i rozpakuj backup do katalogu danych
+```bash
+DC="docker compose --env-file .env.staging -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.staging.yml"
+
+# 1. Zatrzymaj stack stagingowy (wolumen pb_data_staging zostaje)
+$DC down
+
+# 2. Odszyfruj i rozpakuj backup do wolumenu stagingowego
 AGE_IDENTITY_FILE=~/.age/ordynariat.txt \
   ./infra/scripts/restore.sh /var/backups/ordynariat/backup-2026-11-01_0200-daily.tar.gz.age \
-  --dest /srv/ordynariat-staging/pb_data --force
+  --volume pb_data_staging --force
 
 # 3. Podnieś stack
-docker compose -f docker-compose.staging.yml up -d
+$DC up -d
 
 # 4. Zweryfikuj
 bash infra/scripts/smoke.sh https://staging.<domena>
@@ -475,7 +484,8 @@ bash infra/scripts/smoke.sh https://staging.<domena>
 
 `restore.sh` odmawia użycia jako celu katalogu `/`, katalogu domowego i katalogu
 repozytorium — `--force` kasuje zawartość celu. Klucz prywatny podaj przez `--key`
-albo `AGE_IDENTITY_FILE`; nigdy nie umieszczaj go w repozytorium.
+albo `AGE_IDENTITY_FILE`; nigdy nie umieszczaj go w repozytorium. Katalog jako cel
+(`--dest`) jest tylko do prób lokalnych.
 
 ### 4.2 Weryfikacja po odtworzeniu (obowiązkowa)
 
@@ -489,15 +499,187 @@ albo `AGE_IDENTITY_FILE`; nigdy nie umieszczaj go w repozytorium.
 
 ### 4.3 Odtworzenie na produkcji (sytuacja awaryjna)
 
+Produkcja trzyma dane w wolumenie Dockera `pb_data`, więc odtwarzamy do wolumenu.
+**Ta procedura nadpisuje wszystko, co zapisano po dacie backupu** (uczestników,
+zgody, czat, ustawienia).
+
+**Wszystkie bloki tej sekcji wykonuj jako root.** Zaloguj się raz: `sudo -i`.
+Potem wykonuj bloki po kolei. Następny blok uruchamiaj **dopiero**, gdy poprzedni
+zakończył się sukcesem.
+
+Po utracie połączenia SSH powtórz `sudo -i`, potem `cd /srv/ordynariat` i linię
+zaczynającą się od `DC=`, zanim przejdziesz dalej.
+
+Potrzebne są **dwa klucze**:
+
+- **prywatny klucz `age`** z menedżera haseł. Nie ma go na serwerze (§ 2.10):
+  skopiuj go na serwer tylko na czas odtworzenia i usuń po zakończeniu.
+  Pod `sudo` katalog `~` to `/root`.
+- **`PB_ENCRYPTION_KEY` z dnia backupu** (wartość z menedżera haseł, nie
+  bieżąca). Jeśli klucz był później rotowany, wpisz starą wartość do `.env`
+  przed startem API. Z innym kluczem API kończy się kodem 1
+  ([sekrety.md § 4.2](sekrety.md#42-pbencryptionkey)).
+
+**Zanim zmienisz `.env`, zapisz obecny `PB_ENCRYPTION_KEY`** w menedżerze haseł.
+Bez niego nie wrócisz do stanu sprzed odtworzenia (część C powrotu).
+
+**Krok 1 — zatrzymaj stack** (wolumen `pb_data` zostaje):
+
 ```bash
-docker compose down
-mv pb_data pb_data_broken_$(date +%F)
-./infra/scripts/restore.sh <plik.tar.gz.age> --dest ./pb_data
-docker compose up -d
-bash infra/scripts/smoke.sh
+cd /srv/ordynariat   # katalog repozytorium na serwerze
+DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
+$DC down
 ```
 
-**Nie usuwaj `pb_data_broken`** przed potwierdzeniem, że odtworzenie się powiodło.
+Sukces: polecenie kończy się kodem 0, a `$DC ps` nic nie pokazuje.
+
+**Krok 2 — skopiuj cały wolumen do kopii z datą i godziną** (droga powrotu):
+
+`backup.sh` nie wystarczy: przy uszkodzonej bazie zatrzymuje się na weryfikacji
+i nie zapisze nowej kopii. Kopia wolumenu zapisuje go dokładnie tak, jak jest.
+
+Najpierw sprawdź miejsce. Kopia zajmie tyle, ile obecny wolumen `pb_data`. Odtworzenie
+rozpakowuje backup w katalogu tymczasowym `restore.sh` (zwykle `/tmp`), więc potrzeba też
+miejsca na rozpakowany backup: `docker system df -v`, `df -h /var/lib/docker/volumes /tmp`.
+
+```bash
+KOPIA="pb_data_przed_$(date +%Y%m%d_%H%M)"
+echo "$KOPIA"
+if ! RUNNING=$(docker ps -q --filter volume=pb_data); then
+  echo "BŁĄD: docker ps nie działa, nic nie skopiowano"
+elif [ -n "$RUNNING" ]; then
+  echo "BŁĄD: kontener nadal używa pb_data, najpierw zatrzymaj stack"
+else
+  docker volume create "$KOPIA" && docker run --rm \
+    -v pb_data:/from:ro \
+    -v "$KOPIA":/to \
+    alpine:3.21 sh -c '
+      [ -z "$(ls -A /to)" ] || { echo "BŁĄD: cel kopii nie jest pusty, nic nie skopiowano"; exit 1; }
+      cp -a /from/. /to/ || { echo "BŁĄD: kopiowanie nie powiodło się"; exit 1; }
+      [ "$(find /from -type f | wc -l)" = "$(find /to -type f | wc -l)" ] || { echo "BŁĄD: liczba plików kopii się nie zgadza"; exit 1; }
+      [ "$(find /from -type f -exec cat {} + | wc -c)" = "$(find /to -type f -exec cat {} + | wc -c)" ] || { echo "BŁĄD: rozmiar kopii się nie zgadza"; exit 1; }
+      [ -s /from/data.db ] || echo "UWAGA: brak data.db, do tej kopii nie wrócisz blokiem B"
+      echo "KOPIA OK"'
+fi
+```
+
+**Zapisz tę nazwę** (menedżer haseł albo kartka). Bez niej nie wrócisz do tej kopii.
+
+Sukces: ostatnia linia wyniku to `KOPIA OK`. Bez tej linii kopia jest nieudana:
+**nie przechodź dalej**, nie rób kroku 3. Istniejącej kopii nic nie nadpisze, bo niepusty cel jest odrzucany.
+
+Jedyny wyjątek: gdy przed `KOPIA OK` pojawi się wiersz `UWAGA: brak data.db, do tej kopii nie wrócisz blokiem B`,
+wolumen nie ma bazy (na przykład był pusty). Taka kopia nie nadaje się do powrotu blokiem B,
+ale brak bazy to właśnie powód odtworzenia: **krok 3 jest dozwolony**.
+
+Jeśli blok wypisze `BŁĄD: kontener nadal używa pb_data`, wróć do kroku 1 i zatrzymaj stack.
+Jeśli wypisze `BŁĄD: docker ps nie działa`, sprawdź, czy Docker działa. W obu przypadkach
+nic nie zostało skopiowane: uruchom blok od nowa.
+
+**Krok 3 — odtwórz backup do wolumenu `pb_data`**:
+
+```bash
+AGE_KEY=/root/.age/ordynariat.txt   # skopiowany klucz; pod sudo ~ to /root
+./infra/scripts/restore.sh /var/backups/ordynariat/<plik.tar.gz.age> \
+  --volume pb_data --force --key "$AGE_KEY"
+```
+
+Sukces: linia `restore OK volume=pb_data integrity=ok counts=[...]`.
+Dopiero gdy ją zobaczysz, uruchom krok 4.
+
+Błąd: nie uruchamiaj API. **Nie uruchamiaj ponownie kroku 2** z tą samą nazwą kopii:
+kopia już istnieje, a kopiowanie zmienionego `pb_data` nie da kopii sprzed odtworzenia.
+Napraw przyczynę i **powtórz tylko krok 3**. Chcesz wrócić do stanu sprzed odtworzenia? Użyj powrotu poniżej.
+
+**Krok 4 — podnieś stack**:
+
+Jeśli `PB_ENCRYPTION_KEY` w `.env` nie jest kluczem z dnia backupu, wpisz do `.env`
+klucz z dnia backupu (obecny masz już zapisany, patrz wyżej). Dopiero potem:
+
+```bash
+# models to usługa jednorazowa: --wait dla całego stacku zgłosiłby fałszywy błąd
+$DC up -d --wait api web admin caddy
+# reszta usług (models, icecast, push-worker, media-worker) bez --wait
+$DC up -d
+bash infra/scripts/smoke.sh https://<domena>
+```
+
+Sukces: `$DC ps` pokazuje `api`, `web`, `admin` i `caddy` jako `healthy`, smoke
+test przechodzi, a dane widzisz w panelu organizatora (§ 4.2).
+
+**Krok 4 się nie udał:** sprawdź logi API: `$DC logs --tail=100 api`.
+Linia `cipher: message authentication failed` znaczy, że `PB_ENCRYPTION_KEY` w `.env`
+jest zły (inny niż klucz, którym zaszyfrowano bazę). Wpisz do `.env` klucz z dnia backupu
+z menedżera haseł i uruchom ponownie **cały blok kroku 4** (od pierwszego `up` do smoke testu). Nie uruchamiaj kroku 2 ponownie.
+
+Na koniec usuń klucz z serwera:
+
+```bash
+shred -u /root/.age/ordynariat.txt
+```
+
+**Gdy krok się nie uda:**
+
+- **Przed dotknięciem wolumenu** (brak klucza, brak `age`/`sqlite3`, uszkodzone
+  archiwum, nieudany `integrity_check`): dane produkcji są nietknięte. Wpisz do `.env`
+  obecny `PB_ENCRYPTION_KEY` (zapisany przed zmianą), potem uruchom stary stack:
+  `$DC up -d --wait api web admin caddy`, a następnie `$DC up -d`.
+- **Podczas kopiowania do wolumenu** (`kopiowanie do wolumenu ... nie powiodło
+  się`): **nie uruchamiaj API**. Powtórz tylko krok 3 z dobrym plikiem albo wróć do kopii (poniżej).
+
+**Powrót do kopii z kroku 2** — użyj, gdy odtworzenie się nie udało albo dane są gorsze
+niż przed nim. W miejsce `<nazwa-kopii>` wpisz nazwę zapisaną w kroku 2.
+
+**A. Zatrzymaj stack.** Po nowym logowaniu najpierw `sudo -i`, potem blok poniżej
+(ustawia katalog repozytorium i `DC`, bo to może być nowa sesja):
+
+```bash
+cd /srv/ordynariat   # katalog repozytorium; bez niego --env-file .env nie zadziała
+DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
+$DC down
+```
+
+Sukces: `$DC down` kończy się kodem 0, a `$DC ps` nic nie pokazuje. Bez tego nie uruchamiaj bloku B.
+
+**B. Przywróć dane z kopii.** W pierwszym wierszu wpisz nazwę kopii w miejsce `<nazwa-kopii>`.
+Blok najpierw sprawdza, czy stack nie używa `pb_data`, i czy kopia istnieje oraz ma bazę.
+Dopiero potem czyści `pb_data`. Błędna nazwa kończy się przed czyszczeniem.
+
+```bash
+KOPIA="<nazwa-kopii>"
+if ! RUNNING=$(docker ps -q --filter volume=pb_data); then
+  echo "BŁĄD: docker ps nie działa, pb_data nietknięte"
+elif [ -n "$RUNNING" ]; then
+  echo "BŁĄD: kontener nadal używa pb_data, najpierw zatrzymaj stack"
+elif docker volume inspect "$KOPIA" > /dev/null; then
+  docker run --rm \
+    -v "$KOPIA":/from:ro \
+    -v pb_data:/to \
+    alpine:3.21 sh -c '
+      test -s /from/data.db || { echo "BŁĄD: brak /from/data.db w kopii, pb_data nietknięte"; exit 1; }
+      find /to -mindepth 1 -delete || { echo "BŁĄD: nie udało się opróżnić pb_data"; exit 1; }
+      cp -a /from/. /to/ || { echo "BŁĄD: kopiowanie z kopii nie powiodło się"; exit 1; }
+      [ "$(find /from -type f | wc -l)" = "$(find /to -type f | wc -l)" ] || { echo "BŁĄD: liczba plików się nie zgadza"; exit 1; }
+      [ "$(find /from -type f -exec cat {} + | wc -c)" = "$(find /to -type f -exec cat {} + | wc -c)" ] || { echo "BŁĄD: rozmiar danych się nie zgadza"; exit 1; }
+      echo "POWRÓT OK"'
+else
+  echo "BŁĄD: nie ma kopii o nazwie $KOPIA, pb_data nietknięte"
+fi
+```
+
+Błąd w bloku B (brak `POWRÓT OK`): nie uruchamiaj API i **nie uruchamiaj ponownie kroku 2**.
+Kopia jest tylko do odczytu, więc powtórzenie bloku B z tą samą nazwą jej nie narusza.
+
+**C. Przywróć obecny klucz i podnieś stack** — dopiero po `POWRÓT OK`. Wpisz do `.env`
+obecny `PB_ENCRYPTION_KEY` (ten zapisany przed zmianą), a potem:
+
+```bash
+$DC up -d --wait api web admin caddy
+$DC up -d
+```
+
+Wolumen kopii usuń **dopiero po** sprawdzeniu odtworzonych danych (§ 4.2):
+`docker volume rm "<nazwa-kopii>"`.
 
 ### 4.4 Rejestr testów odtworzenia
 
@@ -550,8 +732,11 @@ Progi techniczne `healthcheck.sh` są w jednym pliku:
 Zmiana progu jest widoczna w diffie i nie wymaga zmiany skryptu.
 
 ```bash
-# Cron co 5 minut; kod 0/1/2 = ok/ostrzeżenie/krytyczny
+# Cron co 5 minut; kod 0/1/2 = ok/ostrzeżenie/krytyczny.
+# HEALTHCHECK_BASE_URL musi wskazywać domenę: domyślny http://127.0.0.1:8090
+# na produkcji zawsze da stan krytyczny (port 8090 nie jest wystawiony na hoście).
 BACKUP_DEST=/var/backups/ordynariat \
+HEALTHCHECK_BASE_URL=https://<domena> \
 ALERT_EMAIL=utrzymanie@example.org \
   ./infra/scripts/healthcheck.sh
 ```
@@ -563,13 +748,19 @@ Alert nie zawiera danych osobowych ani kodów OTP (ADR-0010 pkt 9).
 
 ### 5.2 Runbook: reakcja na alert
 
+Najpierw ustaw `DC` (skopiuj tę linię raz na sesję; polecenia uruchamiaj z katalogu repozytorium):
+
+```bash
+DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
+```
+
 #### A. `brak odpowiedzi /healthz` (krytyczny)
 
-1. Sprawdź kontenery: `docker compose ps` — czy `caddy` i `api` są `healthy`.
-2. Sprawdź wejście: `curl -i http://127.0.0.1:8080/healthz` oraz
-   `curl -i http://127.0.0.1:8090/api/health`.
-3. Logi: `docker compose logs --tail=200 caddy api`.
-4. Napraw: `docker compose up -d --force-recreate <usługa>`; jeśli API nie wstaje —
+1. Sprawdź kontenery: `$DC ps` — czy `caddy` i `api` są `healthy`.
+2. Sprawdź wejście: `curl -i https://<domena>/healthz` oraz API od środka kontenera:
+   `$DC exec -T api wget -qO- http://127.0.0.1:8090/api/health`.
+3. Logi: `$DC logs --tail=200 caddy api`.
+4. Napraw: `$DC up -d --force-recreate <usługa>`; jeśli API nie wstaje —
    sprawdź migracje i miejsce na dysku (§ 5.2 B).
 5. Eskaluj: brak przywrócenia w 15 minut albo awaria w trakcie pielgrzymki →
    utrzymujący + organizator natychmiast.
@@ -587,7 +778,8 @@ Alert nie zawiera danych osobowych ani kodów OTP (ADR-0010 pkt 9).
 1. `cat "$BACKUP_DEST/last-backup.json"` i `tail -50 /var/log/ordynariat/backup.log`.
 2. Sprawdź blokadę: `fuser "$BACKUP_DEST/.backup.lock"` — jeśli trwa inny przebieg,
    poczekaj; kod `3` nie jest błędem.
-3. Sprawdź miejsce (alert B) i dostęp do API: `curl -i http://127.0.0.1:8090/api/health`.
+3. Sprawdź miejsce (alert B) i dostęp do API:
+   `docker compose --env-file .env -f infra/docker/docker-compose.yml exec -T api wget -qO- http://127.0.0.1:8090/api/health`.
 4. Uruchom ręcznie: `./infra/scripts/backup.sh --mode auto`.
    Gdy API nie odpowiada: `--mode sqlite` (albo kontener
    `infra/docker/docker-compose.backup.yml`). Bez klucza `age` backup **nie może**
@@ -599,7 +791,7 @@ Alert nie zawiera danych osobowych ani kodów OTP (ADR-0010 pkt 9).
 #### D. `błędy 5xx > 1%` (ostrzeżenie)
 
 1. `grep '"status":5' /var/log/caddy/access.log | tail -50`.
-2. `docker compose logs --tail=200 api` — błędy bazy, brak miejsca, limity.
+2. `$DC logs --tail=200 api` — błędy bazy, brak miejsca, limity.
 3. Sprawdź ostatnie wdrożenie: jeśli 5xx zaczęły się po deployu, wykonaj rollback
    (§ 2.3).
 4. Eskaluj: > 5% albo błędy dotyczą zapisu uczestnika → natychmiast.
@@ -625,11 +817,13 @@ się `database is locked` / `SQLITE_BUSY` w logach kontenera `api` znaczą, że
 zapis czeka na zwolnienie blokady (długa transakcja, wolne I/O, równoległy backup).
 
 ```bash
+DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
+
 # Rozmiar bazy i WAL-a w wolumenie pb_data
-docker compose exec api ls -lh /pb/pb_data/data.db /pb/pb_data/data.db-wal
+$DC exec api ls -lh /pb/pb_data/data.db /pb/pb_data/data.db-wal
 
 # Ile razy zapis czekał na blokadę (tylko licznik - bez treści rekordów)
-docker compose logs api | grep -c -E 'database is locked|SQLITE_BUSY'
+$DC logs api | grep -c -E 'database is locked|SQLITE_BUSY'
 ```
 
 - WAL rośnie przy intensywnych zapisach i maleje po checkpoincie. **Nie kasuj**
@@ -651,16 +845,18 @@ operacje w jedno żądanie, czy wystarczą krótsze transakcje i indeksy z #559.
 > Zweryfikowano: 2026-10-26 · 31a4bad · deweloper
 
 ```bash
+DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
+
 # Stan: entrypoint przy starcie wypisuje liczbę plików i wynik migrate up.
 # Ponowny start na aktualnej bazie daje "No new migrations to apply."
-docker compose logs api | Select-String -Pattern "entrypoint|migrations"
+$DC logs api | grep -E "entrypoint|migrations"
 
 # Wykonaj ręcznie (normalnie robi to entrypoint przy starcie kontenera)
-docker compose exec api /pb/pocketbase migrate up \
+$DC exec api /pb/pocketbase migrate up \
   --dir=/pb/pb_data --migrationsDir=/pb/pb_migrations
 
 # Porządki w _migrations po USUNIĘCIU pliku migracji (nie w normalnym wdrożeniu)
-docker compose exec api /pb/pocketbase migrate history-sync \
+$DC exec api /pb/pocketbase migrate history-sync \
   --dir=/pb/pb_data --migrationsDir=/pb/pb_migrations
 
 # Kontrola kompatybilności wstecz (przed rollbackiem i w PR)
@@ -697,19 +893,27 @@ Na serwerze bez Node kontrola uruchamia się w kontenerze bieżącego obrazu API
 
 > Zweryfikowano: 2026-10-25 · 38552d8 · deweloper
 
+Najpierw ustaw `DC` (skopiuj tę linię raz na sesję; uruchamiaj z katalogu repozytorium):
+
+```bash
+DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
+```
+
+W tabeli `$DC` oznacza polecenie z bloku powyżej.
+
 | Objaw | Przyczyna | Rozwiązanie |
 | --- | --- | --- |
-| Aplikacja biała po `docker compose up` | brak `VITE_PB_URL` w buildzie frontendu | zmienne `VITE_*` wstrzykiwane w **czasie budowy**; przebuduj obraz |
+| Aplikacja biała po `$DC up -d` | brak `VITE_PB_URL` w buildzie frontendu | zmienne `VITE_*` wstrzykiwane w **czasie budowy**; przebuduj obraz |
 | Stara wersja w przeglądarce | service worker serwuje stary cache | DevTools → Application → Service Workers → Unregister; wyczyść cache |
-| Kod OTP odrzucany natychmiast | brak `TZ=UTC` w kontenerze API | ustaw `TZ=UTC` w `.env` i `docker compose up -d --force-recreate api` |
-| Brak e-maili z kodem | SMTP nie skonfigurowane albo trafia do spamu | `docker compose logs api \| Select-String -Pattern "mail"`; sprawdź tabelę `email_messages`; skonfiguruj SPF/DKIM/DMARC |
+| Kod OTP odrzucany natychmiast | brak `TZ=UTC` w kontenerze API | ustaw `TZ=UTC` w `.env` i `$DC up -d --force-recreate api` |
+| Brak e-maili z kodem | SMTP nie skonfigurowane albo trafia do spamu | `$DC logs api \| grep -i mail`; sprawdź tabelę `email_messages`; skonfiguruj SPF/DKIM/DMARC |
 | `404` po odświeżeniu `/spiewnik/barka` | brak fallbacku SPA w Caddy | sprawdź sekcję `handle` w `Caddyfile` (zadanie `D-04`) |
 | `/admin/` puste, assety 404 | zły `base` w Vite dla admina | `base: '/admin/'` w `apps/admin/vite.config.ts` |
-| Migracja nie przechodzi | konflikt schematu albo brak wolumenu | `docker compose logs api` (linia `[entrypoint] migracje...`); sprawdź, czy `pb_data` jest zapisywalne |
+| Migracja nie przechodzi | konflikt schematu albo brak wolumenu | `$DC logs api` (linia `[entrypoint] migracje...`); sprawdź, czy `pb_data` jest zapisywalne |
 | Wolumen `pb_data` pusty po restarcie | brak nazwanego wolumenu w compose | popraw `volumes:` i **nie** używaj `down -v` |
 | Brak miejsca na dysku | logi i backupy | rotacja logów Dockera; retencja backupów (§ 3.2); szczegóły w § 12(b) |
 | Użytkownik nie dostaje maila, ale API zwraca sukces | 10 nieużytych, niewygasłych kodów dla tego adresu — PocketBase używa najstarszego rekordu i nie wysyła nowej wiadomości | sprawdź liczbę rekordów w `_otps` dla tego adresu; UI musi wymuszać cooldown 60 s; patrz [ADR-0011](../adr/0011-pocketbase-0-40-ustalenia.md) |
-| Powiadomienia push nie docierają | brak kluczy VAPID, martwy worker albo pusta kolejka | 1) `docker compose ps push-worker` — kontener działa? 2) klucze `VAPID_*` w `.env` ustawione? (brak = funkcja celowo wyłączona, ADR-0012 § 9) 3) wiersze `push_outbox` z pustym `sent_at` i `attempts < 5` istnieją? 4) `docker compose logs push-worker` — błędy wysyłki i `last_error` w kolejce |
+| Powiadomienia push nie docierają | brak kluczy VAPID, martwy worker albo pusta kolejka | 1) `$DC ps push-worker` — kontener działa? 2) klucze `VAPID_*` w `.env` ustawione? (brak = funkcja celowo wyłączona, ADR-0012 § 9) 3) wiersze `push_outbox` z pustym `sent_at` i `attempts < 5` istnieją? 4) `$DC logs push-worker` — błędy wysyłki i `last_error` w kolejce |
 | Feed iCal zwraca 404 po zmianie tokenu | patrz [`sekrety.md`](sekrety.md) (rotacja `pilgrimages.ical_token`) | użytkownik musi dodać kalendarz ponownie z nowym adresem |
 | Caddy na stagingu `unhealthy`, deploy czeka na `/healthz` | Basic Auth obejmował `/healthz` | `infra/caddy/staging.caddy` musi mieć `@protected not path /healthz` |
 | Smoke po deployu dostaje `429` na `request-otp` | stały adres testowy trafił w limit OTP per e-mail | skrypt używa unikalnego `SMOKE_EMAIL`; nie ustawiaj stałego adresu |
@@ -755,21 +959,33 @@ przy wysyłce kodu, bo dzielą jeden publiczny adres IP.
    uczestnicy powinni zalogować się przed wyjazdem, jeśli to możliwe.
 
 ```bash
+DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
 # Sprawdzenie stanu migracji (log entrypointu) i restart API po wdrożeniu zmiany
-docker compose logs api | Select-String -Pattern "entrypoint|migrations"
-docker compose up -d --force-recreate api
+$DC logs api | grep -E "entrypoint|migrations"
+$DC up -d --force-recreate api
 ```
 
 ## 8. Dostęp awaryjny do bazy
 
 > Zweryfikowano: 2026-10-25 · 38552d8 · administrator danych
 
-Panel `/_/` jest zablokowany publicznie. Dostęp wyłącznie przez tunel SSH:
+Panel `/_/` jest zablokowany publicznie, a port 8090 nie jest publikowany na hoście
+(w `docker-compose.yml` tylko Caddy wystawia 80/443). Tunel SSH celuje w adres
+kontenera API w sieci Dockera:
 
 ```bash
-ssh -L 8090:127.0.0.1:8090 deploy@<serwer>
-# następnie w przeglądarce: http://localhost:8090/_/
+# 1. Na serwerze (w katalogu repozytorium) ustal adres kontenera API:
+docker compose --env-file .env -f infra/docker/docker-compose.yml exec -T api hostname -i
+# -> np. 172.18.0.5; po restarcie API ustal adres ponownie
+
+# 2. Z komputera utrzymującego otwórz tunel na ten adres:
+ssh -L 8090:<adres-kontenera>:8090 deploy@<serwer>
+
+# 3. W przeglądarce: http://localhost:8090/_/
 ```
+
+Tunel omija Caddy i trafia wprost do kontenera `api`. Po zakończeniu zamknij sesję
+SSH — nie zostawiaj tunelu w tle.
 
 Każde użycie panelu do ręcznej zmiany danych jest **incydentem procesu** — wynik
 trzeba przepisać do migracji, inaczej zniknie przy następnym wdrożeniu.
@@ -822,11 +1038,17 @@ Zasady eskalacji:
 
 > Cel: w 10 minut ustalić, czy padł serwer, i dać organizatorowi komunikat. Szczegóły w § 12.
 
+Najpierw ustaw `DC` (skopiuj tę linię raz na sesję; z katalogu repozytorium):
+
+```bash
+DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
+```
+
 1. Potwierdź awarię: `curl -s -o /dev/null -w "%{http_code}" https://<domena>/healthz` — sukces: `200`.
-2. Stan kontenerów: `docker compose ps` — sukces: wszystkie `running (healthy)`.
+2. Stan kontenerów: `$DC ps` — sukces: wszystkie `running (healthy)`.
 3. Zasoby: `df -h / && free -m` — sukces: ponad 20% wolnego miejsca i wolna pamięć.
-4. Logi (ostatnie 50 linii): `docker compose logs --tail=50 caddy api` — sukces: widać przyczynę (5xx, OOM, restart).
-5. Restart TYLKO jednego kontenera: `docker compose up -d <usługa>` — sukces: `healthy` w `ps`.
+4. Logi (ostatnie 50 linii): `$DC logs --tail=50 caddy api` — sukces: widać przyczynę (5xx, OOM, restart).
+5. Restart TYLKO jednego kontenera: `$DC up -d <usługa>` — sukces: `healthy` w `ps`.
 6. Komunikat do organizatora (kanał: telefon lub SMS; nadaje: utrzymujący): co nie działa, co robimy, kiedy następna wiadomość (za 30 min).
 7. Rollback (§ 2.4), gdy padło po wdrożeniu i restart nie pomógł — decyduje utrzymujący.
 8. Restore (§ 4.3), gdy baza uszkodzona albo miejsca nie da się odzyskać — decyzja z administratorem danych.
@@ -842,14 +1064,15 @@ Zasady eskalacji:
 **Kroki:**
 
 ```bash
+DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
 curl -s -o /dev/null -w "%{http_code}\n" https://<domena>/healthz
-docker compose ps
+$DC ps
 df -h / && free -m
-docker compose logs --tail=50 caddy api
-docker compose up -d <usługa>   # tylko ta, która jest down/unhealthy
+$DC logs --tail=50 caddy api
+$DC up -d <usługa>   # tylko ta, która jest down/unhealthy
 ```
 
-**Kryterium sukcesu:** `/healthz` zwraca `200`, a `docker compose ps` pokazuje wszystkie
+**Kryterium sukcesu:** `/healthz` zwraca `200`, a `$DC ps` (z bloku powyżej) pokazuje wszystkie
 kontenery `healthy`. Potwierdź jednym zapisem testowym w panelu organizatora.
 
 **Czego nie robić:** nie restartuj całego stacka naraz (tracisz logi przyczyny),
@@ -911,7 +1134,8 @@ albo niezgodność schematu; smoke test pada na krokach 4–6 z § 2.5.
 **Kroki:**
 
 ```bash
-docker compose logs --tail=100 api
+DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
+$DC logs --tail=100 api
 # jeśli przyczyna to wydanie, a nie dane: rollback obrazu
 DEPLOY_ENV=production BASE_URL=https://<domena> \
   ./infra/scripts/rollback.sh <poprzedni_tag> --reason "nieudane wydanie"
@@ -959,9 +1183,10 @@ maila; podejrzane logowania; alert dostawcy o wycieku klucza.
 **Kroki (skrót procedury R-14; pełna w rejestrze incydentów R-13):**
 
 ```bash
+DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
 # 1. Unieważnij sekret u dostawcy (panel dostawcy, GitHub Secrets, authorized_keys)
 # 2. Wprowadź nowy sekret na serwer (.env) i zrestartuj stack
-docker compose up -d
+$DC up -d
 # 3. Sprawdź, czy stary sekret nie działa (negatywny test dostępu)
 ```
 
@@ -1044,7 +1269,7 @@ zmienna jest opcjonalna i pusta nie zmienia zachowania aplikacji.
    `Content-Length`, `ETag`, `Content-Type`.
 3. Zaloguj wranglera (`npx wrangler login`) albo ustaw `CLOUDFLARE_API_TOKEN` tylko w
    środowisku użytkownika. **Nie zapisuj tokenu w repozytorium ani w `.env` wgrywanym do repo.**
-4. Upewnij się, że `infra/models/data/` jest pełne (np. `docker compose up -d models`),
+4. Upewnij się, że `infra/models/data/` jest pełne (np. `docker compose --env-file .env -f infra/docker/docker-compose.yml up -d models`),
    a potem przejrzyj i wykonaj wgranie obecnego lustra:
 
    ```bash

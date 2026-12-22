@@ -13,7 +13,7 @@
 
 | Nazwa | Przechowywanie | Właściciel (rola) | Okres rotacji | Blast radius | Procedura wymiany | Weryfikacja „stare nie działa" | Ostatnia rotacja | Następna rotacja |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Hasło superusera PocketBase (`PB_ADMIN_PASSWORD`) | menedżer haseł zespołu; `.env` tylko do pierwszego uruchomienia, potem usunięte | administrator systemu | 6 mies. i po każdej zmianie personelu | pełny dostęp do bazy z pominięciem reguł dostępu | § 4.1 | § 4.1 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| Hasło superusera PocketBase (`PB_ADMIN_PASSWORD`) | menedżer haseł zespołu + `.env` na serwerze (compose wymaga jej przy każdym starcie) | administrator systemu | 6 mies. i po każdej zmianie personelu | pełny dostęp do bazy z pominięciem reguł dostępu | § 4.1 | § 4.1 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `PB_ENCRYPTION_KEY` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po podejrzeniu | odszyfrowanie ustawień PocketBase, w tym danych SMTP; możliwość wysyłki w imieniu systemu | § 4.2 | § 4.2 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | Klucz podpisu tokenów PocketBase (w `pb_data/data.db`) | `pb_data` na serwerze + backup; wartość w menedżerze haseł | administrator systemu | 12 mies. lub natychmiast po incydencie | podszycie się pod dowolnego użytkownika; rotacja wylogowuje wszystkich | § 4.3 | § 4.3 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `SMTP_PASSWORD` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po podejrzeniu | wysyłka wiadomości z domeny systemu, phishing, zużycie limitu | § 4.4 | § 4.4 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
@@ -56,6 +56,11 @@ traktujemy je jako jeden sekret i rotujemy razem.
 6. **Zmiana w GitHub Secrets to operacja na zdalnym repozytorium** — agent
    przygotowuje polecenia, a wykonuje je człowiek (AGENTS.md § 3).
 
+**`PB_ADMIN_PASSWORD` zostaje w `.env` serwera**: compose wymaga jej przy każdym
+starcie, a entrypoint ustawia z niej hasło superusera. Zmiana tylko w panelu `/_/`
+jest cofana przy następnym starcie; rotacja to nowa wartość w `.env` i w menedżerze
+haseł, potem `up -d --wait api` (§ 4.1).
+
 ## 3. Kalendarz rotacji
 
 Data następnej rotacji = data ostatniej rotacji + okres z § 1. Brak wpisu oznacza,
@@ -91,16 +96,24 @@ Wartości sekretów wpisuj wyłącznie w `.env` na serwerze lub w menedżerze ha
 
 ### 4.1 Hasło superusera PocketBase
 
+`PB_ADMIN_PASSWORD` zostaje w `.env` serwera na stałe: compose wymaga jej przy
+każdym starcie (`${PB_ADMIN_PASSWORD:?...}`), a entrypoint przy każdym starcie
+ustawia z niej hasło superusera (`superuser upsert`). Zmiana hasła tylko
+w panelu `/_/` jest cofana przy następnym starcie kontenera.
+
 ```bash
-# 1. Otwórz panel wyłącznie przez tunel SSH
-ssh -L 8090:127.0.0.1:8090 deploy@<serwer>
-# 2. W przeglądarce: http://localhost:8090/_/ → konto superusera → zmiana hasła
-# 3. Nowe hasło (32+ znaków) zapisz w menedżerze haseł
-# 4. Usuń PB_ADMIN_PASSWORD z .env serwera, jeśli nadal tam jest
+# 1. Nowe hasło: min. 16 znaków, inne niż adres e-mail (32+ zalecane)
+openssl rand -base64 24
+
+# 2. Zapisz je w menedżerze haseł i wpisz do .env serwera jako PB_ADMIN_PASSWORD
+
+# 3. Zastosuj - entrypoint ustawi hasło superusera:
+docker compose --env-file .env -f infra/docker/docker-compose.yml up -d --wait api
 ```
 
-**Weryfikacja:** wyloguj się, spróbuj zalogować starym hasłem (musi zostać
-odrzucone), zaloguj się nowym. Sprawdź, że panel `/_/` nie jest dostępny publicznie.
+**Weryfikacja:** panel `/_/` przyjmuje nowe hasło, a stare jest odrzucane. Tunel do
+panelu: [operacje.md § 8](operacje.md#8-dostęp-awaryjny-do-bazy). Panel `/_/` nie
+jest dostępny publicznie.
 
 ### 4.2 `PB_ENCRYPTION_KEY`
 
@@ -167,6 +180,8 @@ i długości klucza. Całej procedury z `docker compose` na serwerze jeszcze nie
 ### 4.3 Klucz podpisu tokenów PocketBase
 
 ```bash
+DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
+
 # 1. Backup przed zmianą — klucz jest w pb_data/data.db
 ./infra/scripts/backup.sh --label "przed-rotacja-token-key"
 
@@ -175,7 +190,7 @@ i długości klucza. Całej procedury z `docker compose` na serwerze jeszcze nie
 #     potwierdzeniu kontraktu w dokumentacji wersji; nie edytuj SQLite ręcznie)
 
 # 3. Restart API
-docker compose up -d --force-recreate api
+$DC up -d --force-recreate api
 ```
 
 **Weryfikacja:** stary token sesji zwraca `401`; nowe logowanie OTP działa; liczba
@@ -185,10 +200,12 @@ zaplanuj rotację poza pielgrzymką i po backupie.
 ### 4.4 `SMTP_PASSWORD` / `MAIL_API_KEY`
 
 ```bash
+DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
+
 # 1. Unieważnij stary klucz w panelu dostawcy poczty
 # 2. Utwórz nowy klucz o minimalnych uprawnieniach (tylko wysyłka)
 # 3. Wstaw nową wartość do .env na serwerze
-docker compose up -d --force-recreate api
+$DC up -d --force-recreate api
 
 # 4. Wyślij testowy kod OTP i sprawdź email_messages
 ```
@@ -199,11 +216,13 @@ docker compose up -d --force-recreate api
 ### 4.5 `CONSENT_IP_PEPPER` / `OTP_IP_SALT`
 
 ```bash
+DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
+
 # 1. Nowa sól
 openssl rand -base64 32
 
 # 2. Wstaw do .env (jedna wartość dla obu nazw) i zrestartuj API
-docker compose up -d --force-recreate api
+$DC up -d --force-recreate api
 
 # 3. Sprawdź, że nowa sól daje inny skrót dla tego samego testowego IP
 node -e "const c=require('crypto');console.log(c.createHash('sha256').update('203.0.113.10'+process.env.CONSENT_IP_PEPPER).digest('hex'))"
@@ -291,12 +310,14 @@ zostali poinformowani, że muszą dodać subskrypcję ponownie.
 ### 4.12 `VAPID_PRIVATE_KEY`
 
 ```bash
+DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
+
 # 1. Nowa para kluczy VAPID
 npx web-push generate-vapid-keys
 
 # 2. Klucz prywatny do .env, publiczny do VITE_VAPID_PUBLIC_KEY
 # 3. Przebuduj frontend i zrestartuj push-worker
-docker compose up -d --force-recreate push-worker
+$DC up -d --force-recreate push-worker
 ```
 
 **Weryfikacja:** stary klucz powoduje błąd `401`/`403` u dostawcy push; nowy klucz
@@ -307,10 +328,12 @@ bezczynny), nie błąd startu aplikacji.
 ### 4.13 `PB_WORKER_PASSWORD`
 
 ```bash
+DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
+
 # 1. Nowe hasło w .env na serwerze (PB_WORKER_PASSWORD). Nie w repo.
 # 2. Zrestartuj API — entrypoint zakłada/aktualizuje konto w kolekcji
 #    push_worker (bez superuprawnień), potem worker:
-docker compose up -d --force-recreate api push-worker
+$DC up -d --force-recreate api push-worker
 ```
 
 **Weryfikacja:** w logach API `[entrypoint] konto workera gotowe`; w logach
@@ -320,7 +343,7 @@ usuwa martwe `push_subscriptions` na podstawie reguł kolekcji - **nie** jest
 superuserem.
 
 Analogicznie rotuje się `PB_MEDIA_WORKER_PASSWORD` (ADR-0069): nowe hasło w
-`.env`, potem `docker compose up -d --force-recreate api media-worker`.
+`.env`, potem `docker compose --env-file .env -f infra/docker/docker-compose.yml up -d --force-recreate api media-worker`.
 Worker loguje się do kolekcji `media_worker` i widzi tylko `recordings` oraz
 `recording_sources`.
 
@@ -353,6 +376,8 @@ Rejestr nie zawiera wartości sekretów ani pełnych adresów e-mail.
 
 1. **Unieważnij** sekret u dostawcy lub w systemie, którego dotyczy (revoke).
 2. **Wygeneruj** nowy sekret i wdróż go natychmiast — nie czekaj na okno serwisowe.
+   Dla `PB_ADMIN_PASSWORD`: nowa wartość do `.env` serwera i menedżera haseł, potem
+   `up -d --wait api` (§ 4.1) — sama zmiana w panelu `/_/` nie wystarcza.
 3. **Unieważnij wszystkie sesje**, jeśli podejrzenie dotyczy klucza podpisu tokenów.
 4. **Sprawdź `access_logs`** pod kątem nietypowych dostępów i eksportów.
 5. **Zabezpiecz dowody** przed rotacją, jeśli wyciek mógł pozostawić ślad w logach
