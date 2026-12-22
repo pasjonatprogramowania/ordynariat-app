@@ -9,8 +9,13 @@ use broadcaster::capture::{
 };
 use broadcaster::cloudflared::Cloudflared;
 use broadcaster::distribution::{Distribution as CoreDistribution, DistributionMode};
-use broadcaster::local_adapters::GpuStatus;
-use broadcaster::models::{DownloadError, MODELS, Progress, Sources, download_model};
+use broadcaster::local_adapters::{
+    EngineModels, EnginePaths, GpuStatus, LocalEngines, hide_console,
+};
+use broadcaster::models::{
+    DownloadError, EngineSpec, MODELS, Progress, Sources, download_model, engine_spec,
+    ensure_engine,
+};
 use broadcaster::mp3_sidecar::generate_session_token;
 use broadcaster::pipeline::{Stats, Step};
 use broadcaster::server_sink::{
@@ -28,7 +33,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
 
 /// Klucz tokenu nadawcy w magazynie sekretów.
@@ -456,7 +461,7 @@ pub fn detect_gpu_status() -> GpuStatus {
         };
     }
     #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
-    match Command::new("nvidia-smi")
+    match hide_console(&mut Command::new("nvidia-smi"))
         .args(["--query-gpu=name", "--format=csv,noheader"])
         .output()
     {
@@ -627,6 +632,11 @@ pub struct BroadcastController {
     keyring_available: bool,
     audio_test: Arc<Mutex<AudioTestState>>,
     model_download: Arc<Mutex<ModelDownloadState>>,
+    local_engines: Mutex<Option<LocalEngines>>,
+    /// Pobieranie i start silników: jedna próba naraz (wspólny katalog na dysku).
+    engine_start: Mutex<()>,
+    /// Flaga anulowania bieżących startów; każde zatrzymanie ustawia ją i zakłada nową.
+    engine_cancel: Mutex<Arc<AtomicBool>>,
     /// Flaga pauzy tłumaczenia („Wycisz tłumaczenie (pieśń/cisza)”), współdzielona z potokiem.
     translation_paused: Arc<AtomicBool>,
 }
@@ -646,6 +656,9 @@ impl Default for BroadcastController {
             keyring_available: false,
             audio_test: Arc::new(Mutex::new(AudioTestState::default())),
             model_download: Arc::new(Mutex::new(ModelDownloadState::default())),
+            local_engines: Mutex::new(None),
+            engine_start: Mutex::new(()),
+            engine_cancel: Mutex::new(Arc::new(AtomicBool::new(false))),
             translation_paused: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -873,7 +886,10 @@ impl BroadcastController {
     }
 
     /// Prosi wątek pobierania o zatrzymanie (po bieżącej porcji danych).
+    ///
+    /// Przerywa też pobieranie binarek silników: w oknie to ten sam przycisk „Anuluj”.
     pub fn cancel_model_download(&self) {
+        self.cancel_engine_start();
         self.model_download
             .lock()
             .unwrap_or_else(|error| error.into_inner())
@@ -1069,8 +1085,9 @@ impl BroadcastController {
         }
     }
 
-    /// Zatrzymuje proces tunelu, serwer, czyści adres i zwalnia gniazdo.
+    /// Zatrzymuje proces tunelu, serwer, silniki lokalne, czyści adres i zwalnia gniazdo.
     pub fn stop(&self) -> BroadcastStatus {
+        self.stop_local_engines();
         drop(
             self.cloudflared
                 .lock()
@@ -1097,6 +1114,92 @@ impl BroadcastController {
         self.set_translation_paused(false);
         self.reset_preview();
         self.status()
+    }
+
+    /// Flaga anulowania dla rozpoczynanego startu silników (patrz
+    /// [`Self::install_local_engines`]). Trzeba ją pobrać przed pierwszym wolnym krokiem.
+    pub fn engine_start_cancel(&self) -> Arc<AtomicBool> {
+        Arc::clone(
+            &self
+                .engine_cancel
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()),
+        )
+    }
+
+    /// Przerywa trwające starty silników (pobieranie binarek, ładowanie modeli).
+    fn cancel_engine_start(&self) {
+        let mut cancel = self
+            .engine_cancel
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        cancel.store(true, Ordering::SeqCst);
+        *cancel = Arc::new(AtomicBool::new(false));
+    }
+
+    /// Zatrzymuje wszystko przed wyjściem z aplikacji.
+    ///
+    /// Procesy silników w trakcie startu należą do wątku roboczego, a wyjście z aplikacji
+    /// nie uruchamia `Drop`. Czekamy więc (do 5 s), aż anulowany start je zatrzyma.
+    pub fn shutdown(&self) {
+        let _ = self.stop();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while matches!(
+            self.engine_start.try_lock(),
+            Err(std::sync::TryLockError::WouldBlock)
+        ) && Instant::now() < deadline
+        {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// Przechowuje uchwyt uruchomionych silników lokalnych (jeden zestaw naraz).
+    ///
+    /// Start trwa długo (pobieranie, ładowanie modeli). Jeśli w tym czasie użytkownik
+    /// wyszedł z trybu lokalnego, `cancel` jest ustawione i silniki są zatrzymywane.
+    pub fn install_local_engines(
+        &self,
+        engines: LocalEngines,
+        cancel: &AtomicBool,
+    ) -> Result<(), String> {
+        let mut slot = self
+            .local_engines
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if cancel.load(Ordering::SeqCst) {
+            return Err(ENGINE_START_CANCELLED.to_string());
+        }
+        if slot.is_some() {
+            return Err("Silniki lokalne już działają.".to_string());
+        }
+        *slot = Some(engines);
+        Ok(())
+    }
+
+    /// Czy silniki lokalne działają. Zestaw z martwym procesem (np. po braku pamięci GPU)
+    /// jest zatrzymywany w całości, żeby następny start uruchomił go od nowa.
+    pub fn local_engines_running(&self) -> bool {
+        let mut slot = self
+            .local_engines
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let running = slot.as_mut().is_some_and(LocalEngines::all_running);
+        if !running {
+            *slot = None;
+        }
+        running
+    }
+
+    /// Zatrzymuje silniki lokalne; brak silników nie jest błędem.
+    pub fn stop_local_engines(&self) {
+        let mut slot = self
+            .local_engines
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        self.cancel_engine_start();
+        if let Some(mut engines) = slot.take() {
+            engines.stop();
+        }
     }
 
     /// Zmienia tryb dystrybucji; w trakcie transmisji odrzuca zmianę.
@@ -1404,6 +1507,165 @@ fn check_gpu_status() -> GpuStatusDto {
     detect_gpu_status().into()
 }
 
+/// Komunikat startu porzuconego po wyjściu z trybu lokalnego.
+const ENGINE_START_CANCELLED: &str = "Start silników lokalnych anulowany.";
+
+fn engines_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join("engines"))
+        .map_err(|error| error.to_string())
+}
+
+fn model_file(models_dir: &Path, key: &str) -> Result<PathBuf, String> {
+    let spec = MODELS
+        .iter()
+        .find(|spec| spec.key == key)
+        .ok_or_else(|| format!("Brak modelu {key} w manifeście."))?;
+    let path = models_dir.join(spec.file);
+    if !path.is_file() {
+        return Err(format!(
+            "Brak modelu {}. Pobierz modele lokalne przed startem silników.",
+            spec.file
+        ));
+    }
+    Ok(path)
+}
+
+/// Czytelny komunikat przy braku GPU (blokuje start trybu lokalnego).
+fn gpu_gate(status: &GpuStatus) -> Result<(), String> {
+    broadcaster::local_adapters::require_gpu(status).map_err(|error| {
+        format!(
+            "{error}. Tryb lokalny wymaga karty graficznej (NVIDIA z CUDA/Vulkan albo Apple Silicon)."
+        )
+    })
+}
+
+fn engine_binary(
+    spec: &'static EngineSpec,
+    engines_dir: &Path,
+    cancel: &AtomicBool,
+    handle: &tauri::AppHandle,
+) -> Result<PathBuf, String> {
+    let mut downloading = false;
+    let mut on_progress = |progress: &Progress| {
+        downloading = true;
+        emit_model_progress(
+            handle,
+            ModelProgressDto {
+                key: progress.key.to_string(),
+                source: progress.source.to_string(),
+                downloaded: progress.downloaded,
+                total: progress.total,
+                percent: progress_percent(progress.downloaded, progress.total),
+                done: false,
+                error: None,
+            },
+        );
+    };
+    let result =
+        ensure_engine(spec, engines_dir, cancel, &mut on_progress).map_err(|error| match error {
+            DownloadError::Cancelled => ENGINE_START_CANCELLED.to_string(),
+            error => format!("Silnik {}: {error}", spec.key),
+        });
+    if downloading {
+        // Zamyka pasek postępu i odblokowuje przyciski pobierania.
+        emit_model_progress(
+            handle,
+            ModelProgressDto {
+                key: spec.key.to_string(),
+                source: String::new(),
+                downloaded: if result.is_ok() { spec.size } else { 0 },
+                total: spec.size,
+                percent: if result.is_ok() { 100 } else { 0 },
+                done: true,
+                error: result.as_ref().err().cloned(),
+            },
+        );
+    }
+    result
+}
+
+/// Silnik dla tej platformy albo czytelny powód jego braku.
+fn platform_engine(key: &str) -> Result<&'static EngineSpec, String> {
+    engine_spec(key).ok_or_else(|| {
+        format!("Brak silnika {key} dla tej platformy. STT na macOS wymaga własnej kompilacji.")
+    })
+}
+
+fn resolve_engine_paths(
+    engines_dir: &Path,
+    models_dir: &Path,
+    cancel: &AtomicBool,
+    handle: &tauri::AppHandle,
+) -> Result<(EnginePaths, EngineModels), String> {
+    // Najpierw to, czego nie da się pobrać: brak silnika na tę platformę, potem brak modeli.
+    let (stt, mt, tts) = (
+        platform_engine("stt")?,
+        platform_engine("mt")?,
+        platform_engine("tts")?,
+    );
+    let models = EngineModels {
+        stt: model_file(models_dir, "asr")?,
+        mt: model_file(models_dir, "mt")?,
+        tts: model_file(models_dir, "tts")?,
+        tts_codec: model_file(models_dir, "tts-codec")?,
+    };
+    let paths = EnginePaths {
+        stt: engine_binary(stt, engines_dir, cancel, handle)?,
+        mt: engine_binary(mt, engines_dir, cancel, handle)?,
+        tts: engine_binary(tts, engines_dir, cancel, handle)?,
+    };
+    Ok((paths, models))
+}
+
+/// Uruchamia silniki trybu lokalnego po sprawdzeniu GPU; pobiera brakujące
+/// binarki w tle, więc okno nie czeka na rozpakowanie archiwów.
+#[tauri::command]
+async fn start_local_engines(
+    app: tauri::AppHandle,
+    controller: tauri::State<'_, BroadcastController>,
+) -> Result<(), String> {
+    // Przed wykrywaniem GPU: zatrzymanie w tym czasie też musi anulować ten start.
+    let cancel = controller.engine_start_cancel();
+    let models = models_dir(&app)?;
+    let engines = engines_dir(&app)?;
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let controller = handle.state::<BroadcastController>();
+        let _one_start = controller
+            .engine_start
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let cancelled = |error: String| {
+            if cancel.load(Ordering::SeqCst) {
+                ENGINE_START_CANCELLED.to_string()
+            } else {
+                error
+            }
+        };
+        if cancel.load(Ordering::SeqCst) {
+            return Err(ENGINE_START_CANCELLED.to_string());
+        }
+        if controller.local_engines_running() {
+            return Ok(());
+        }
+        let gpu = detect_gpu_status();
+        gpu_gate(&gpu)?;
+        let (paths, models) = resolve_engine_paths(&engines, &models, &cancel, &handle)?;
+        let local = LocalEngines::start(&paths, &models, &gpu, &cancel)
+            .map_err(|error| cancelled(error.to_string()))?;
+        controller.install_local_engines(local, &cancel)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+fn stop_local_engines(controller: tauri::State<BroadcastController>) {
+    controller.stop_local_engines();
+}
+
 #[tauri::command]
 fn cancel_model_download(controller: tauri::State<BroadcastController>) {
     controller.cancel_model_download();
@@ -1523,12 +1785,14 @@ pub fn run() {
             stop_audio_test,
             list_local_models,
             check_gpu_status,
+            start_local_engines,
+            stop_local_engines,
             download_local_models,
             cancel_model_download
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { .. } = event {
-                let _ = window.state::<BroadcastController>().stop();
+                window.state::<BroadcastController>().shutdown();
             }
         })
         .run(tauri::generate_context!())
@@ -2141,6 +2405,109 @@ mod tests {
         let status = controller.audio_test_status();
         assert!(!status.active);
         assert!(status.error.is_some());
+    }
+
+    #[test]
+    fn leaving_local_mode_during_start_discards_engines() {
+        use broadcaster::local_adapters::WaitPolicy;
+        let controller = BroadcastController::default();
+        let empty = || {
+            LocalEngines::launch(
+                Vec::new(),
+                WaitPolicy::default(),
+                &AtomicBool::new(false),
+                &mut |_, _, _| Ok(()),
+            )
+            .unwrap()
+        };
+        let cancel = controller.engine_start_cancel();
+        // Użytkownik wraca do trybu online, zanim silniki się podniosły.
+        controller.stop_local_engines();
+        let error = controller
+            .install_local_engines(empty(), &cancel)
+            .unwrap_err();
+        assert_eq!(error, ENGINE_START_CANCELLED);
+        assert!(!controller.local_engines_running());
+        let cancel = controller.engine_start_cancel();
+        controller.install_local_engines(empty(), &cancel).unwrap();
+        assert!(controller.local_engines_running());
+    }
+
+    #[test]
+    fn dead_engine_is_not_reported_as_running() {
+        use broadcaster::local_adapters::{EngineCommand, WaitPolicy};
+        let controller = BroadcastController::default();
+        let (binary, args) = if cfg!(windows) {
+            ("cmd", vec!["/C", "exit", "0"])
+        } else {
+            ("/bin/sh", vec!["-c", "exit 0"])
+        };
+        let engines = LocalEngines::launch(
+            vec![EngineCommand {
+                name: "mt",
+                binary: binary.into(),
+                args: args.into_iter().map(String::from).collect(),
+                port: 41_008,
+            }],
+            WaitPolicy::default(),
+            &AtomicBool::new(false),
+            &mut |process, _, _| {
+                while process.is_running() {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+        let cancel = controller.engine_start_cancel();
+        controller.install_local_engines(engines, &cancel).unwrap();
+        assert!(!controller.local_engines_running());
+    }
+
+    #[test]
+    fn shutdown_waits_until_the_starting_thread_cleans_up() {
+        let controller = Arc::new(BroadcastController::default());
+        let cleaned = Arc::new(AtomicBool::new(false));
+        let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+        let worker = {
+            let (controller, cleaned) = (Arc::clone(&controller), Arc::clone(&cleaned));
+            std::thread::spawn(move || {
+                let cancel = controller.engine_start_cancel();
+                let _one_start = controller.engine_start.lock().unwrap();
+                ready_tx.send(()).unwrap();
+                while !cancel.load(Ordering::SeqCst) {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                // Tyle trwa zatrzymanie procesów po anulowaniu.
+                std::thread::sleep(Duration::from_millis(200));
+                cleaned.store(true, Ordering::SeqCst);
+            })
+        };
+        ready_rx.recv().unwrap();
+        controller.shutdown();
+        assert!(
+            cleaned.load(Ordering::SeqCst),
+            "procesy zostałyby sierotami"
+        );
+        worker.join().unwrap();
+    }
+
+    #[test]
+    fn gpu_gate_blocks_local_mode_without_gpu() {
+        let missing = GpuStatus {
+            available: false,
+            name: None,
+            reason: "brak karty NVIDIA".to_string(),
+        };
+        let error = gpu_gate(&missing).unwrap_err();
+        assert!(error.contains("brak GPU: brak karty NVIDIA"), "{error}");
+        assert!(error.contains("karty graficznej"), "{error}");
+        let present = GpuStatus {
+            available: true,
+            name: Some("RTX 4060".to_string()),
+            reason: "wykryto kartę NVIDIA".to_string(),
+        };
+        assert_eq!(gpu_gate(&present), Ok(()));
     }
 
     #[test]

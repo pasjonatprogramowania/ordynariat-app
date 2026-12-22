@@ -10,7 +10,8 @@ Okno Tauri 2 do ustawiania transmisji tłumaczenia mszy (ADR-0109, część E za
 - kod QR parowania odbiornika (ADR-0114, #652): po wpisaniu „Adresu aplikacji pielgrzyma” (`app_url`, tylko `https://`) kod prowadzi do `<app_url>/msza?adres=<adres tunelu>` w trybie Tunel albo `<app_url>/msza?zrodlo=serwer` w trybie Serwer; bez `app_url` tryb Tunel koduje sam adres strumienia, a tryb Serwer nie ma kodu. Kod można powiększyć (skanowanie z odległości), skopiować link i odświeżyć (polecenie Tauri `get_pairing`),
 - pole „Adres serwera nadawczego” (`server_url`, `https://`; `http://localhost` tylko do testów) zapisywane w `settings.json` i sprawdzane przy zapisie i starcie trybu Serwer (ADR-0115); token nadawcy nadal jest osobnym sekretem w magazynie systemu,
 - pauza tłumaczenia („Wycisz tłumaczenie (pieśń/cisza)”, #670): duży przełącznik widoczny w trybie maszynowym podczas transmisji i skrót klawisza `P` poza polem tekstowym; polecenie Tauri `set_translation_paused`. Fragmenty audio nie idą wtedy do STT/MT/TTS, a strumień dla słuchaczy trwa dalej,
-- instalatory dla Windows, Linux i macOS budowane po każdym merge do `master` (workflow `broadcaster-desktop-release.yml`, macOS bez podpisu).
+- instalatory dla Windows, Linux i macOS budowane po każdym merge do `master` (workflow `broadcaster-desktop-release.yml`, macOS bez podpisu),
+- bramka GPU i start/stop silników lokalnych (ADR-0116): wybór „Maszynowe — lokalne modele” sprawdza kartę graficzną (`require_gpu`) i uruchamia `whisper-server`, `llama-server` i `tts-server`; brak GPU pokazuje polski komunikat przy liście modeli, a wyjście z trybu zatrzymuje procesy. „Rozpocznij transmisję” w tym trybie najpierw podnosi silniki, jeśli nie działają (np. po ponownym otwarciu aplikacji).
 
 Potok (przechwytywanie dźwięku, silniki, strumień) jest w budowie — kolejne issues części E.
 
@@ -53,6 +54,8 @@ Instalatory dołączają dwa programy pomocnicze z `sidecars-manifest.json` (ADR
 | `ffmpeg`      | `autobuild-2026-12-20-12-53` | LGPL-2.1-or-later | `.zip`  | `.tar.xz` | brak   |
 
 Na macOS pakowany jest tylko `cloudflared` — `FFmpeg-Builds` nie publikuje oficjalnego archiwum macOS. `ffmpeg` na macOS instaluje się z Homebrew (`brew install ffmpeg`) albo dołączy po wyborze źródła podpisanych binarek macOS.
+
+Silniki lokalne (STT/MT/TTS) **nie są** sidecarami instalatora: są pobierane przy pierwszym użyciu trybu lokalnego z oficjalnych wydań GitHub i rozpakowywane do katalogu danych aplikacji (ADR-0116, `apps/broadcaster/src/models.rs`).
 
 ```bash
 # pobranie sidecarów dla targetu (domyślnie do src-tauri/binaries)

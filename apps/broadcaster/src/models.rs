@@ -30,15 +30,15 @@ pub struct ModelSpec {
     pub sha256: &'static str,
 }
 
-/// Komplet modeli trybu lokalnego (ADR-0105) w Q8_0.
+/// Komplet modeli trybu lokalnego (ADR-0105, ADR-0116) w Q8_0.
 pub const MODELS: [ModelSpec; 4] = [
     ModelSpec {
         key: "asr",
-        repo: "cstr/nemotron-3.5-asr-streaming-0.6b-GGUF",
-        revision: "7b663a85f616d612dc52e07fe804c1557fd7bcf5",
-        file: "nemotron-3.5-asr-streaming-0.6b-q8_0.gguf",
-        size: 686_164_384,
-        sha256: "96e4e60b9ecea9ef97d9eb5677af7fd77b1d43b2784c6a6ea98e1858bda4f05e",
+        repo: "ggerganov/whisper.cpp",
+        revision: "5359861c739e955e79d9a303bcbc70fb988958b1",
+        file: "ggml-small.bin",
+        size: 487_601_967,
+        sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
     },
     ModelSpec {
         key: "mt",
@@ -68,6 +68,157 @@ pub const MODELS: [ModelSpec; 4] = [
 
 /// Domyślna baza Hugging Face.
 pub const DEFAULT_HF_URL: &str = "https://huggingface.co";
+
+/// Format archiwum silnika z wydania GitHub.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArchiveFormat {
+    /// Archiwum ZIP (Windows `tar.exe`/bsdtar je rozpakowuje).
+    Zip,
+    /// Archiwum TAR.GZ.
+    TarGz,
+}
+
+/// Binarka lokalnego silnika: wersja, licencja, archiwum i SHA-256.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EngineSpec {
+    /// Rola silnika (`stt`, `mt`, `tts`).
+    pub key: &'static str,
+    /// Tag wydania.
+    pub version: &'static str,
+    /// Licencja binarki.
+    pub license: &'static str,
+    /// Adres archiwum.
+    pub url: &'static str,
+    /// Nazwa archiwum na dysku.
+    pub archive: &'static str,
+    /// Rozmiar archiwum w bajtach.
+    pub size: u64,
+    /// SHA-256 archiwum (małe litery, hex).
+    pub sha256: &'static str,
+    /// Nazwa pliku wykonywalnego serwera.
+    pub binary: &'static str,
+    /// Format archiwum.
+    pub format: ArchiveFormat,
+}
+
+/// Silniki dla Windows x64: whisper.cpp (STT), llama.cpp Vulkan (MT), codec.cpp Vulkan (TTS).
+#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+pub const ENGINES: &[EngineSpec] = &[
+    EngineSpec {
+        key: "stt",
+        version: "b5907",
+        license: "MIT",
+        url: "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip",
+        archive: "whisper-bin-x64.zip",
+        size: 9_168_428,
+        sha256: "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b",
+        binary: "whisper-server",
+        format: ArchiveFormat::Zip,
+    },
+    EngineSpec {
+        key: "mt",
+        version: "b13581",
+        license: "MIT",
+        url: "https://github.com/ggml-org/llama.cpp/releases/download/b13581/llama-b13581-bin-win-vulkan-x64.zip",
+        archive: "llama-b13581-bin-win-vulkan-x64.zip",
+        size: 31_125_850,
+        sha256: "da43d4ff72e94c50e95e4f3289d83373345602b4fa243a5792e20483c4ce5109",
+        binary: "llama-server",
+        format: ArchiveFormat::Zip,
+    },
+    EngineSpec {
+        key: "tts",
+        version: "v0.1.0",
+        license: "MIT",
+        url: "https://github.com/mybigday/codec.cpp/releases/download/v0.1.0/codec-v0.1.0-bin-windows-x64-vulkan.zip",
+        archive: "codec-v0.1.0-bin-windows-x64-vulkan.zip",
+        size: 33_921_080,
+        sha256: "d8a193bf1866dc5d887c18b3b22d0a12d0efd15cef1d4452bd1e59a7f8d3d36c",
+        binary: "tts-server",
+        format: ArchiveFormat::Zip,
+    },
+];
+
+/// Silniki dla Linux x64: whisper.cpp (STT), llama.cpp Vulkan (MT), codec.cpp Vulkan (TTS).
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub const ENGINES: &[EngineSpec] = &[
+    EngineSpec {
+        key: "stt",
+        version: "b5907",
+        license: "MIT",
+        url: "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-ubuntu-x64.tar.gz",
+        archive: "whisper-bin-ubuntu-x64.tar.gz",
+        size: 10_413_708,
+        sha256: "a6199027fe5b4239c84171d2bca4c0ff44ec86a515494d5a39b237b212d429bd",
+        binary: "whisper-server",
+        format: ArchiveFormat::TarGz,
+    },
+    EngineSpec {
+        key: "mt",
+        version: "b13581",
+        license: "MIT",
+        url: "https://github.com/ggml-org/llama.cpp/releases/download/b13581/llama-b13581-bin-ubuntu-vulkan-x64.tar.gz",
+        archive: "llama-b13581-bin-ubuntu-vulkan-x64.tar.gz",
+        size: 29_472_988,
+        sha256: "37d9c4d747df73b1dd932f2fd4b675f5ee0aabc316b2f08e759b66ef04e03ddd",
+        binary: "llama-server",
+        format: ArchiveFormat::TarGz,
+    },
+    EngineSpec {
+        key: "tts",
+        version: "v0.1.0",
+        license: "MIT",
+        url: "https://github.com/mybigday/codec.cpp/releases/download/v0.1.0/codec-v0.1.0-bin-linux-x64-vulkan.tar.gz",
+        archive: "codec-v0.1.0-bin-linux-x64-vulkan.tar.gz",
+        size: 36_951_673,
+        sha256: "39f14df2aea28eae9ea7f1d1c1abfe06fd7a89225a6c47be51a895ba7f9ddafc",
+        binary: "tts-server",
+        format: ArchiveFormat::TarGz,
+    },
+];
+
+/// Silniki dla macOS arm64: llama.cpp (Metal) i codec.cpp (Metal).
+///
+/// whisper.cpp nie publikuje binarki `whisper-server` dla macOS w tagu `b5907` —
+/// STT na macOS zgłasza brak silnika do czasu publikacji własnej kompilacji.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+pub const ENGINES: &[EngineSpec] = &[
+    EngineSpec {
+        key: "mt",
+        version: "b13581",
+        license: "MIT",
+        url: "https://github.com/ggml-org/llama.cpp/releases/download/b13581/llama-b13581-bin-macos-arm64.tar.gz",
+        archive: "llama-b13581-bin-macos-arm64.tar.gz",
+        size: 17_884_709,
+        sha256: "e7d2987f02ab75cd3d26a7fcdb5a342dc0598171625d631b4da5dd0fd1847fe7",
+        binary: "llama-server",
+        format: ArchiveFormat::TarGz,
+    },
+    EngineSpec {
+        key: "tts",
+        version: "v0.1.0",
+        license: "MIT",
+        url: "https://github.com/mybigday/codec.cpp/releases/download/v0.1.0/codec-v0.1.0-bin-macos-arm64-metal.tar.gz",
+        archive: "codec-v0.1.0-bin-macos-arm64-metal.tar.gz",
+        size: 7_293_917,
+        sha256: "dbd5e4b577026f9a774d8558a8a02668212fdcf2169f36c2293222e851724df6",
+        binary: "tts-server",
+        format: ArchiveFormat::TarGz,
+    },
+];
+
+/// Inne platformy nie mają jeszcze przypiętych binarek silników.
+#[cfg(not(any(
+    all(target_os = "windows", target_arch = "x86_64"),
+    all(target_os = "linux", target_arch = "x86_64"),
+    all(target_os = "macos", target_arch = "aarch64")
+)))]
+pub const ENGINES: &[EngineSpec] = &[];
+
+/// Silnik o danej roli dla bieżącej platformy.
+pub fn engine_spec(key: &str) -> Option<&'static EngineSpec> {
+    ENGINES.iter().find(|spec| spec.key == key)
+}
 
 /// Limity czasu jednego żądania (bez limitu całego pobierania — plik ma do 1,9 GB).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -218,7 +369,18 @@ pub fn download_model(
     let mut errors = Vec::new();
     let mut checksum = None;
     for (name, url) in sources.targets(spec) {
-        match fetch_into(spec, name, &url, &part, sources, cancel, on_progress) {
+        match fetch_into(
+            FetchRequest {
+                size: spec.size,
+                key: spec.key,
+                source: name,
+                url: &url,
+                part: &part,
+                timeouts: &sources.timeouts,
+            },
+            cancel,
+            on_progress,
+        ) {
             Ok(()) => match sha256_file(&part, cancel) {
                 Ok(Some(actual)) if actual == spec.sha256 => {
                     fs::rename(&part, &target).map_err(local)?;
@@ -243,6 +405,161 @@ pub fn download_model(
     Err(DownloadError::Unreachable(errors.join("; ")))
 }
 
+/// Pobiera i rozpakowuje silnik do `engines_dir/<rola>-<wersja>`, zwracając ścieżkę
+/// serwera. Gotowy katalog (z binarką) pomija pobieranie; SHA-256 jest weryfikowany
+/// przed rozpakowaniem, więc uszkodzone archiwum nigdy nie daje uruchamialnego pliku.
+pub fn ensure_engine(
+    spec: &EngineSpec,
+    engines_dir: &Path,
+    cancel: &AtomicBool,
+    on_progress: &mut dyn FnMut(&Progress),
+) -> Result<PathBuf, DownloadError> {
+    let dir = engines_dir.join(format!("{}-{}", spec.key, spec.version));
+    if let Some(binary) = find_file(&dir, spec.binary) {
+        return Ok(binary);
+    }
+    // Pobieranie i rozpakowanie idą do katalogu `.partial`; docelowy powstaje dopiero
+    // z kompletu plików, więc przerwana próba nie udaje gotowego silnika.
+    let staging = engines_dir.join(format!("{}-{}.partial", spec.key, spec.version));
+    fs::create_dir_all(&staging).map_err(local)?;
+    let archive = staging.join(spec.archive);
+    if !archive.exists() {
+        let part = staging.join(format!("{}.part", spec.archive));
+        fetch_into(
+            FetchRequest {
+                size: spec.size,
+                key: spec.key,
+                source: "github",
+                url: spec.url,
+                part: &part,
+                timeouts: &Timeouts::default(),
+            },
+            cancel,
+            on_progress,
+        )
+        .map_err(|error| match error {
+            FetchError::Cancelled => DownloadError::Cancelled,
+            FetchError::Local(why) => DownloadError::Local(why),
+            FetchError::Source(why) => DownloadError::Unreachable(why),
+        })?;
+        match sha256_file(&part, cancel) {
+            Ok(Some(actual)) if actual == spec.sha256 => {
+                fs::rename(&part, &archive).map_err(local)?;
+            }
+            Ok(Some(actual)) => {
+                let _ = fs::remove_file(&part);
+                return Err(DownloadError::Checksum {
+                    expected: spec.sha256.to_string(),
+                    actual,
+                });
+            }
+            Ok(None) => return Err(DownloadError::Cancelled),
+            Err(error) => return Err(DownloadError::Local(error.to_string())),
+        }
+    }
+    if let Err(error) = extract_archive(spec.archive, &staging, spec.format) {
+        // Uszkodzone archiwum nie może blokować kolejnych prób.
+        let _ = fs::remove_file(&archive);
+        return Err(error);
+    }
+    if find_file(&staging, spec.binary).is_none() {
+        let _ = fs::remove_file(&archive);
+        return Err(DownloadError::Local(format!(
+            "w archiwum {} nie ma binarki {}",
+            spec.archive, spec.binary
+        )));
+    }
+    if dir.exists() {
+        fs::remove_dir_all(&dir).map_err(local)?;
+    }
+    rename_dir(&staging, &dir).map_err(local)?;
+    let _ = fs::remove_file(dir.join(spec.archive));
+    find_file(&dir, spec.binary)
+        .ok_or_else(|| DownloadError::Local(format!("brak binarki {}", spec.binary)))
+}
+
+/// Zmienia nazwę katalogu, czekając do 10 s na zwolnienie plików.
+///
+/// Windows odmawia, dopóki ktoś ma otwarty plik w środku, a antywirus skanuje świeżo
+/// rozpakowane binarki zwykle przez ułamek sekundy.
+fn rename_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    const ATTEMPTS: u32 = 100;
+    const ACCESS_DENIED: i32 = 5;
+    const SHARING_VIOLATION: i32 = 32;
+    let mut attempt = 1;
+    loop {
+        match fs::rename(from, to) {
+            Err(error)
+                if cfg!(windows)
+                    && matches!(
+                        error.raw_os_error(),
+                        Some(ACCESS_DENIED | SHARING_VIOLATION)
+                    )
+                    && attempt < ATTEMPTS =>
+            {
+                attempt += 1;
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            result => return result,
+        }
+    }
+}
+
+/// Systemowy `tar`. Na Windows zawsze ten z System32 (bsdtar, umie ZIP): w PATH bywa
+/// wcześniej GNU tar z Git Bash, który nie czyta ZIP, a `C:` bierze za nazwę hosta.
+fn system_tar() -> std::process::Command {
+    #[cfg(windows)]
+    {
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+        std::process::Command::new(Path::new(&root).join("System32").join("tar.exe"))
+    }
+    #[cfg(not(windows))]
+    std::process::Command::new("tar")
+}
+
+/// Rozpakowuje w `dir` leżące tam archiwum systemowym `tar` (bsdtar na Windows obsługuje ZIP).
+/// Bez ścieżek w argumentach: katalog użytkownika może mieć polskie litery.
+fn extract_archive(archive: &str, dir: &Path, _format: ArchiveFormat) -> Result<(), DownloadError> {
+    #[cfg(not(windows))]
+    if _format == ArchiveFormat::Zip {
+        return Err(DownloadError::Local(
+            "archiwum ZIP silnika jest obsługiwane tylko na Windows".to_string(),
+        ));
+    }
+    let mut tar = system_tar();
+    let status = crate::local_adapters::hide_console(&mut tar)
+        .arg("-xf")
+        .arg(archive)
+        .current_dir(dir)
+        .status()
+        .map_err(|error| DownloadError::Local(format!("nie można uruchomić tar: {error}")))?;
+    if !status.success() {
+        return Err(DownloadError::Local(format!(
+            "rozpakowanie {archive} nie powiodło się"
+        )));
+    }
+    Ok(())
+}
+
+/// Szuka pliku o nazwie `name` (lub `name.exe`) rekurencyjnie w katalogu.
+fn find_file(directory: &Path, name: &str) -> Option<PathBuf> {
+    let exe = format!("{name}.exe");
+    for entry in fs::read_dir(directory).ok()? {
+        let path = entry.ok()?.path();
+        if path.is_dir() {
+            if let Some(found) = find_file(&path, name) {
+                return Some(found);
+            }
+        } else {
+            let file_name = path.file_name()?.to_string_lossy();
+            if file_name == name || file_name == exe {
+                return Some(path);
+            }
+        }
+    }
+    None
+}
+
 /// Porcja odczytu i zapisu przy pobieraniu.
 const CHUNK: usize = 64 * 1024;
 
@@ -264,32 +581,53 @@ fn local(error: std::io::Error) -> DownloadError {
     DownloadError::Local(error.to_string())
 }
 
-fn fetch_into(
-    spec: &ModelSpec,
+/// Parametry jednego pobierania pliku (modelu albo archiwum silnika).
+struct FetchRequest<'a> {
+    size: u64,
+    key: &'static str,
     source: &'static str,
-    url: &str,
-    part: &Path,
-    sources: &Sources,
+    url: &'a str,
+    part: &'a Path,
+    timeouts: &'a Timeouts,
+}
+
+fn fetch_into(
+    request: FetchRequest<'_>,
     cancel: &AtomicBool,
     on_progress: &mut dyn FnMut(&Progress),
 ) -> Result<(), FetchError> {
+    let FetchRequest {
+        size,
+        key,
+        source,
+        url,
+        part,
+        timeouts,
+    } = request;
     if cancel.load(Ordering::SeqCst) {
         return Err(FetchError::Cancelled);
     }
+    // ureq domyślnie wybiera Rustls, a crate ma tylko `native-tls-no-default`:
+    // bez jawnego dostawcy każde https:// (HF, lustro, GitHub) kończyło się panic.
+    let tls = ureq::tls::TlsConfig::builder()
+        .provider(ureq::tls::TlsProvider::NativeTls)
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+        .build();
     let config = ureq::Agent::config_builder()
+        .tls_config(tls)
         .http_status_as_error(false)
-        .timeout_connect(Some(sources.timeouts.connect))
-        .timeout_recv_response(Some(sources.timeouts.response))
-        .timeout_per_read(Some(sources.timeouts.read))
+        .timeout_connect(Some(timeouts.connect))
+        .timeout_recv_response(Some(timeouts.response))
+        .timeout_per_read(Some(timeouts.read))
         .build();
     let agent: ureq::Agent = config.into();
 
     let mut offset = fs::metadata(part).map(|m| m.len()).unwrap_or(0);
-    if offset > spec.size {
+    if offset > size {
         fs::remove_file(part).map_err(|e| FetchError::Local(e.to_string()))?;
         offset = 0;
     }
-    if offset == spec.size {
+    if offset == size {
         // Kompletny plik częściowy: żądanie `Range: bytes=<size>-` dostałoby 416.
         // O kompletności rozstrzyga weryfikacja SHA-256 w `download_model`.
         return Ok(());
@@ -319,10 +657,9 @@ fn fetch_into(
                         "HTTP 200 bez Content-Length przy istniejącym pliku częściowym".to_string(),
                     ));
                 }
-            } else if length != Some(spec.size) {
+            } else if length != Some(size) {
                 return Err(FetchError::Source(format!(
-                    "HTTP 200 z rozmiarem {length:?} zamiast {}",
-                    spec.size
+                    "HTTP 200 z rozmiarem {length:?} zamiast {size}"
                 )));
             }
             false
@@ -334,11 +671,10 @@ fn fetch_into(
                 .and_then(|value| value.to_str().ok())
                 .and_then(parse_content_range);
             match range {
-                Some((start, total)) if start == offset && total == spec.size => true,
+                Some((start, total)) if start == offset && total == size => true,
                 other => {
                     return Err(FetchError::Source(format!(
-                        "HTTP 206 z zakresem {other:?}, oczekiwano {offset}-/{}",
-                        spec.size
+                        "HTTP 206 z zakresem {other:?}, oczekiwano {offset}-/{size}"
                     )));
                 }
             }
@@ -372,10 +708,10 @@ fn fetch_into(
         file.write_all(&buf[..read]).map_err(local_str)?;
         downloaded += read as u64;
         on_progress(&Progress {
-            key: spec.key,
+            key,
             source,
             downloaded,
-            total: spec.size,
+            total: size,
         });
     }
     drop(file);
@@ -538,11 +874,14 @@ mod tests {
     static NEXT_DIR: AtomicUsize = AtomicUsize::new(0);
 
     fn temp_dir() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "broadcaster-models-{}-{}",
-            std::process::id(),
-            NEXT_DIR.fetch_add(1, Ordering::SeqCst)
-        ));
+        // Katalog w target/: środowisko testowe może blokować zapis w %TEMP%.
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join(format!(
+                "test-tmp-models-{}-{}",
+                std::process::id(),
+                NEXT_DIR.fetch_add(1, Ordering::SeqCst)
+            ));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -985,18 +1324,9 @@ mod tests {
             vec![
                 (
                     "mirror",
-                    format!(
-                        "https://models.example.org/cstr/nemotron-3.5-asr-streaming-0.6b-GGUF@{}/nemotron-3.5-asr-streaming-0.6b-q8_0.gguf",
-                        spec.revision
-                    )
+                    format!("https://models.example.org/{}", mirror_path(spec))
                 ),
-                (
-                    "hf",
-                    format!(
-                        "https://huggingface.co/cstr/nemotron-3.5-asr-streaming-0.6b-GGUF/resolve/{}/nemotron-3.5-asr-streaming-0.6b-q8_0.gguf",
-                        spec.revision
-                    )
-                ),
+                ("hf", format!("https://huggingface.co/{}", hf_path(spec))),
             ]
         );
         let without_mirror = Sources {
@@ -1005,5 +1335,158 @@ mod tests {
         };
         assert_eq!(without_mirror.targets(spec).len(), 1);
         assert_eq!(without_mirror.targets(spec)[0].0, "hf");
+    }
+
+    #[test]
+    fn mirror_manifest_lists_exactly_the_models_of_the_app() {
+        let manifest = fs::read_to_string(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../infra/models/manifest.txt"),
+        )
+        .unwrap();
+        let mut listed: Vec<&str> = manifest
+            .lines()
+            .filter(|line| line.contains("GGUF") || line.contains("whisper.cpp"))
+            .filter(|line| !line.starts_with('#'))
+            .collect();
+        let expected: Vec<String> = MODELS
+            .iter()
+            .map(|spec| format!("{} {} {}", spec.repo, spec.file, spec.revision))
+            .collect();
+        let mut expected: Vec<&str> = expected.iter().map(String::as_str).collect();
+        listed.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(listed, expected);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn engine_install_waits_for_a_scanner_holding_a_fresh_file() {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        const SHARE_READ_WRITE: u32 = 3;
+        // Otwarty plik daje kod 5 (brak dostępu), a otwarty katalog kod 32 (naruszenie udostępniania).
+        for held_path in ["server.exe", ""] {
+            let root = temp_dir();
+            let (from, to) = (root.join("engine.partial"), root.join("engine"));
+            fs::create_dir_all(&from).unwrap();
+            fs::write(from.join("server.exe"), b"x").unwrap();
+            let held = fs::OpenOptions::new()
+                .read(true)
+                .share_mode(SHARE_READ_WRITE)
+                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+                .open(from.join(held_path))
+                .unwrap();
+            assert!(fs::rename(&from, &to).is_err(), "warunek testu");
+            let scanner = std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(300));
+                drop(held);
+            });
+            rename_dir(&from, &to).unwrap();
+            scanner.join().unwrap();
+            assert!(to.join("server.exe").is_file());
+            let _ = fs::remove_dir_all(root);
+        }
+    }
+
+    #[test]
+    fn failed_extraction_never_yields_runnable_engine() {
+        // Archiwum urwane po binarce: tar wypakuje ją, ale zgłosi błąd.
+        let root = temp_dir();
+        let payload = root.join("payload");
+        fs::create_dir_all(&payload).unwrap();
+        fs::write(payload.join("whisper-server"), vec![1u8; 512]).unwrap();
+        fs::write(payload.join("zz-lib"), vec![2u8; 64 * 1024]).unwrap();
+        let archive = root.join("engine.tar");
+        let status = system_tar()
+            .arg("-cf")
+            .arg(&archive)
+            .arg("-C")
+            .arg(&payload)
+            .args(["whisper-server", "zz-lib"])
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let mut bytes = fs::read(&archive).unwrap();
+        bytes.truncate(8 * 1024);
+        let engines = root.join("engines");
+        let spec = EngineSpec {
+            key: "stt",
+            version: "test",
+            license: "MIT",
+            url: "http://127.0.0.1:1/engine.tar",
+            archive: "engine.tar",
+            size: bytes.len() as u64,
+            sha256: "0",
+            binary: "whisper-server",
+            format: ArchiveFormat::TarGz,
+        };
+        // Zweryfikowane archiwum już leży na dysku, więc sieć nie jest potrzebna.
+        for name in ["stt-test", "stt-test.partial"] {
+            fs::create_dir_all(engines.join(name)).unwrap();
+            fs::write(engines.join(name).join("engine.tar"), &bytes).unwrap();
+        }
+        let first = ensure_engine(&spec, &engines, &AtomicBool::new(false), &mut noop);
+        assert!(first.is_err(), "{first:?}");
+        let second = ensure_engine(&spec, &engines, &AtomicBool::new(false), &mut noop);
+        assert!(
+            second.is_err(),
+            "niepełny silnik uznany za gotowy: {second:?}"
+        );
+    }
+
+    #[test]
+    fn engine_archive_downloads_verifies_and_extracts_once() {
+        let root = temp_dir();
+        let payload = root.join("payload");
+        let bin_dir = payload.join("bin");
+        fs::create_dir_all(&bin_dir).unwrap();
+        let binary = if cfg!(windows) {
+            "whisper-server.exe"
+        } else {
+            "whisper-server"
+        };
+        fs::write(bin_dir.join(binary), b"engine-binary").unwrap();
+        let archive = root.join("engine.tar.gz");
+        let status = std::process::Command::new("tar")
+            .arg("-czf")
+            .arg(&archive)
+            .arg("-C")
+            .arg(&payload)
+            .arg("bin")
+            .status()
+            .unwrap();
+        assert!(status.success());
+
+        let body = fs::read(&archive).unwrap();
+        let server = TestServer::start(Behavior::Serve(body.clone()));
+        let url: &'static str =
+            Box::leak(format!("{}/engine.tar.gz", server.base).into_boxed_str());
+        let sha: &'static str = Box::leak(hex(&Sha256::digest(&body)).into_boxed_str());
+        let binary_name: &'static str = Box::leak(binary.to_string().into_boxed_str());
+        let spec = EngineSpec {
+            key: "stt",
+            version: "test",
+            license: "MIT",
+            url,
+            archive: "engine.tar.gz",
+            size: body.len() as u64,
+            sha256: sha,
+            binary: binary_name,
+            format: ArchiveFormat::TarGz,
+        };
+        let engines = root.join("engines");
+
+        let path = ensure_engine(&spec, &engines, &AtomicBool::new(false), &mut noop).unwrap();
+
+        assert_eq!(fs::read(&path).unwrap(), b"engine-binary");
+        assert_eq!(server.hits(), 1);
+        let again = ensure_engine(&spec, &engines, &AtomicBool::new(false), &mut noop).unwrap();
+        assert_eq!(again, path);
+        assert_eq!(
+            server.hits(),
+            1,
+            "gotowy silnik nie jest pobierany ponownie"
+        );
+        let _ = fs::remove_dir_all(&root);
     }
 }

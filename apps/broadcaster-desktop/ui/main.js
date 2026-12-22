@@ -154,7 +154,7 @@ function syncPreviewMode(mode = currentTranslation()) {
   previewVoice.hidden = !voice
 }
 
-function syncTranslationSections() {
+function syncTranslationSections({ toggleEngines = false } = {}) {
   const mode = currentTranslation()
   const online = mode === 'machine_online'
   const local = mode === 'machine_local'
@@ -165,6 +165,40 @@ function syncTranslationSections() {
   if (local) {
     refreshGpuStatus()
     refreshLocalModels()
+  }
+  if (toggleEngines) {
+    if (local) startLocalEngines()
+    else stopLocalEngines()
+  }
+}
+
+async function startLocalEngines() {
+  if (!invoke) return
+  modelsProgressText.textContent = 'Uruchamianie silników lokalnych (pierwszy raz pobiera binarki)…'
+  try {
+    await invoke('start_local_engines')
+    modelsProgressText.textContent = 'Silniki lokalne uruchomione.'
+  } catch (error) {
+    modelsProgressText.textContent = String(error)
+  }
+}
+
+/** Tryb lokalny: silniki muszą działać przed transmisją (działające zostają bez zmian). */
+async function startBroadcast(mode) {
+  if (currentTranslation() === 'machine_local') {
+    setStatus('Uruchamianie silników lokalnych…')
+    await invoke('start_local_engines')
+    setStatus('Silniki lokalne uruchomione.')
+  }
+  return invoke('start_broadcast', { mode, cloudflaredBin: null })
+}
+
+async function stopLocalEngines() {
+  if (!invoke) return
+  try {
+    await invoke('stop_local_engines')
+  } catch (error) {
+    setStatus(String(error))
   }
 }
 
@@ -502,7 +536,11 @@ form.addEventListener('change', async (event) => {
 
   if (event.target.name === 'distribution' && broadcastState.dataset.state === 'live') {
     const next = currentDistribution()
-    if (!window.confirm('Zmiana trybu zatrzyma transmisję na 1–2 s i uruchomi ją ponownie. Kontynuować?')) {
+    // Zatrzymanie transmisji zatrzymuje też silniki lokalne; ich ponowny start trwa dłużej.
+    const pause = currentTranslation() === 'machine_local' ? 'kilkanaście sekund' : '1–2 s'
+    if (
+      !window.confirm(`Zmiana trybu zatrzyma transmisję na ${pause} i uruchomi ją ponownie. Kontynuować?`)
+    ) {
       const previous = form.querySelector(`input[name="distribution"][value="${previousDistribution}"]`)
       if (previous) previous.checked = true
       return
@@ -511,7 +549,7 @@ form.addEventListener('change', async (event) => {
       applyStatus(await invoke('stop_broadcast'))
       applyStatus(await invoke('switch_distribution', { mode: next }))
       await saveSettings()
-      applyStatus(await invoke('start_broadcast', { mode: next, cloudflaredBin: null }))
+      applyStatus(await startBroadcast(next))
       await refreshPreview()
     } catch (error) {
       setStatus(String(error))
@@ -522,7 +560,7 @@ form.addEventListener('change', async (event) => {
 
   if (event.target.name === 'translation') {
     syncPreviewMode(event.target.value)
-    syncTranslationSections()
+    syncTranslationSections({ toggleEngines: true })
   }
   previousDistribution = currentDistribution()
   await saveSettings()
@@ -664,10 +702,7 @@ toggleBroadcast.addEventListener('click', async () => {
     const result =
       broadcastState.dataset.state === 'live'
         ? await invoke('stop_broadcast')
-        : await invoke('start_broadcast', {
-            mode: currentDistribution(),
-            cloudflaredBin: null,
-          })
+        : await startBroadcast(currentDistribution())
     applyStatus(result)
     await refreshPreview()
   } catch (error) {

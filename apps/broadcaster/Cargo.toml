@@ -16,6 +16,8 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 # #607: przechwytywanie dźwięku (Apache-2.0, dozwolone w deny.toml).
 cpal = "0.15"
+# #665: NFKD tekstu dla Chatterbox Multilingual (std nie ma tablic Unicode; MIT/Apache-2.0).
+unicode-normalization = "0.1"
 # ADR-0115: TLS źródła Icecasta (native-tls już w Cargo.lock przez ureq 3.6).
 native-tls = "0.2"
 keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }

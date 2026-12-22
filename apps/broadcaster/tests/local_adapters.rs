@@ -1,4 +1,4 @@
-//! Testy lokalnych adapterów silników (#612): atrapa HTTP na TcpListener, bez sieci.
+//! Testy lokalnych adapterów silników (#612, ADR-0116): atrapa HTTP na TcpListener, bez sieci.
 
 use broadcaster::local_adapters;
 use broadcaster::pipeline::{EngineError, Stt, Translator, Tts};
@@ -78,6 +78,13 @@ fn request_body(request: &[u8]) -> &[u8] {
     &request[end + 4..]
 }
 
+/// Wypakowuje część WAV z ciała multipart (nagłówek RIFF podaje długość).
+fn multipart_wav(body: &[u8]) -> wav::Mono {
+    let start = body.windows(4).position(|w| w == b"RIFF").expect("WAV");
+    let len = u32::from_le_bytes(body[start + 4..start + 8].try_into().unwrap()) as usize + 8;
+    wav::parse_pcm16_mono(&body[start..start + len]).unwrap()
+}
+
 fn config(base_url: &str, timeout: Duration) -> local_adapters::LocalEndpointConfig {
     local_adapters::LocalEndpointConfig {
         base_url: base_url.to_string(),
@@ -86,21 +93,34 @@ fn config(base_url: &str, timeout: Duration) -> local_adapters::LocalEndpointCon
 }
 
 #[test]
-fn crisp_asr_transcribes_wav_and_handles_empty_speech() {
+fn whisper_server_transcribes_wav_multipart_and_handles_empty_speech() {
     let (url, handle) = serve_once(|request| {
-        let head = String::from_utf8_lossy(request);
-        assert!(head.starts_with("POST /transcribe?lang=pl"), "{head}");
-        let audio = wav::parse_pcm16_mono(request_body(request)).unwrap();
+        let head = String::from_utf8_lossy(request).to_ascii_lowercase();
+        assert!(head.starts_with("post /inference"), "{head}");
+        assert!(head.contains("multipart/form-data; boundary="), "{head}");
+        let body = request_body(request);
+        let text = String::from_utf8_lossy(body);
+        assert!(text.contains("name=\"language\""), "{text}");
+        assert!(text.contains("name=\"response_format\""), "{text}");
+        assert!(
+            text.contains("name=\"file\"; filename=\"audio.wav\""),
+            "{text}"
+        );
+        let audio = multipart_wav(body);
         assert_eq!(audio.sample_rate, 16_000);
         assert_eq!(audio.samples.len(), 160);
         (200, "application/json", br#"{"text":"witaj"}"#.to_vec())
     });
-    let mut stt = local_adapters::CrispAsrStt::new(config(&url, Duration::from_secs(2)));
+    let mut stt = local_adapters::WhisperServerStt::new(config(&url, Duration::from_secs(2)));
     assert_eq!(stt.transcribe(&[0.5; 160], "pl"), Ok("witaj".to_string()));
     handle.join().unwrap();
 
-    let (url, handle) = serve_once(|_| (200, "application/json", br#"{"text":""}"#.to_vec()));
-    let mut stt = local_adapters::CrispAsrStt::new(config(&url, Duration::from_secs(2)));
+    let (url, handle) = serve_once(|request| {
+        let audio = multipart_wav(request_body(request));
+        assert!(audio.samples.is_empty());
+        (200, "application/json", br#"{"text":""}"#.to_vec())
+    });
+    let mut stt = local_adapters::WhisperServerStt::new(config(&url, Duration::from_secs(2)));
     assert_eq!(stt.transcribe(&[], "pl"), Ok(String::new()));
     handle.join().unwrap();
 }
@@ -112,7 +132,13 @@ fn llama_server_translates_via_chat_completions() {
         assert!(head.starts_with("POST /v1/chat/completions"), "{head}");
         let body = String::from_utf8_lossy(request_body(request));
         assert!(body.contains("\"model\":\"tiny\""), "{body}");
-        assert!(body.contains("\"role\":\"system\""), "{body}");
+        // Karta Hy-MT2: brak promptu systemowego, angielskie polecenie i pełna nazwa języka.
+        // Polskie polecenie z kodem „en” zwracało polski tekst zamiast tłumaczenia.
+        assert!(!body.contains("\"role\":\"system\""), "{body}");
+        assert!(
+            body.contains("Translate the following text into English."),
+            "{body}"
+        );
         assert!(body.contains("\"role\":\"user\""), "{body}");
         assert!(body.contains("Dzień dobry"), "{body}");
         (
@@ -131,25 +157,30 @@ fn llama_server_translates_via_chat_completions() {
 }
 
 #[test]
-fn tts_server_decodes_returned_wav() {
+fn codec_tts_server_synthesizes_wav_and_resamples_to_16k() {
     let (url, handle) = serve_once(|request| {
         let head = String::from_utf8_lossy(request);
-        assert!(head.starts_with("POST /synthesize"), "{head}");
+        assert!(head.starts_with("POST /v1/audio/speech"), "{head}");
         let body = String::from_utf8_lossy(request_body(request));
-        assert!(body.contains("\"text\":\"Cześć\""), "{body}");
-        assert!(body.contains("\"lang\":\"pl\""), "{body}");
+        assert!(body.contains("\"model\":\"tts\""), "{body}");
+        // Chatterbox Multilingual oczekuje NFKD: litera i osobny znak diakrytyczny.
+        assert!(
+            body.contains("\"input\":\"[pl]czes\u{301}c\u{301}\""),
+            "{body}"
+        );
+        assert!(body.contains("\"response_format\":\"wav\""), "{body}");
+        assert!(!body.contains("\"voice\""), "domyślny głos modelu: {body}");
         let audio = wav::encode_pcm16_mono(&wav::Mono {
-            sample_rate: 22_050,
-            samples: vec![0.25, -0.25, 0.5],
+            sample_rate: 24_000,
+            samples: (0..48).map(|i| (i as f32 / 48.0) - 0.5).collect(),
         });
         (200, "audio/wav", audio)
     });
-    let mut tts = local_adapters::TtsServerSynthesizer::new(config(&url, Duration::from_secs(2)));
+    let mut tts = local_adapters::CodecTtsServer::new(config(&url, Duration::from_secs(2)));
     let samples = tts.synthesize("Cześć", "pl").unwrap();
-    assert_eq!(samples.len(), 3);
-    assert!((samples[0] - 0.25).abs() < 1e-3);
-    assert!((samples[1] + 0.25).abs() < 1e-3);
-    assert!((samples[2] - 0.5).abs() < 1e-3);
+    assert_eq!(samples.len(), 32, "24 kHz -> 16 kHz");
+    // Filtr antyaliasingowy (#670) startuje od zera, więc sygnał sprawdzamy na końcu rampy.
+    assert!((samples[31] - 0.43).abs() < 0.05, "{}", samples[31]);
     handle.join().unwrap();
 }
 
@@ -163,7 +194,7 @@ fn timeout_maps_to_engine_timeout() {
             r#"{"text":"za późno"}"#.as_bytes().to_vec(),
         )
     });
-    let mut stt = local_adapters::CrispAsrStt::new(config(&url, Duration::from_millis(150)));
+    let mut stt = local_adapters::WhisperServerStt::new(config(&url, Duration::from_millis(150)));
     assert_eq!(stt.transcribe(&[0.1; 16], "pl"), Err(EngineError::Timeout));
     handle.join().unwrap();
 }
@@ -171,7 +202,7 @@ fn timeout_maps_to_engine_timeout() {
 #[test]
 fn http_503_and_unreachable_map_to_unavailable() {
     let (url, handle) = serve_once(|_| (503, "text/plain", "przeciążony".as_bytes().to_vec()));
-    let mut stt = local_adapters::CrispAsrStt::new(config(&url, Duration::from_secs(2)));
+    let mut stt = local_adapters::WhisperServerStt::new(config(&url, Duration::from_secs(2)));
     assert!(matches!(
         stt.transcribe(&[0.0; 4], "pl"),
         Err(EngineError::Unavailable(_))
@@ -183,7 +214,7 @@ fn http_503_and_unreachable_map_to_unavailable() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     drop(listener);
-    let mut stt = local_adapters::CrispAsrStt::new(config(
+    let mut stt = local_adapters::WhisperServerStt::new(config(
         &format!("http://{address}"),
         Duration::from_secs(5),
     ));
@@ -226,6 +257,7 @@ fn sidecar_process_drop_stops_child() {
         let (binary, args) = fake_sidecar(&dir, &pid_file);
         let mut process = local_adapters::SidecarProcess::spawn(&binary, &args).unwrap();
         let pid = wait_for_pid(&pid_file);
+        assert_eq!(process.id(), Some(pid));
         assert!(process.is_running(), "proces powinien działać");
         assert!(process_exists(pid), "proces potomny {pid} powinien działać");
         if use_drop {
@@ -245,7 +277,10 @@ fn sidecar_process_drop_stops_child() {
 }
 
 fn temp_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("broadcaster-612-{}-{name}", std::process::id()));
+    // Katalog w target/: środowisko testowe może blokować zapis w %TEMP%.
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("target")
+        .join(format!("test-tmp-612-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -276,18 +311,15 @@ fn fake_sidecar(dir: &Path, pid_file: &Path) -> (PathBuf, Vec<String>) {
     }
     #[cfg(not(windows))]
     {
-        use std::os::unix::fs::PermissionsExt;
+        // Skrypt czyta /bin/sh. Wykonanie świeżo zapisanego pliku bywa odrzucane na Linuksie
+        // (ETXTBSY), gdy równoległy test w tym momencie robi `fork`.
         let script = dir.join("fake_sidecar.sh");
         std::fs::write(
             &script,
-            format!(
-                "#!/bin/sh\necho $$ > '{}'\nexec sleep 30\n",
-                pid_file.display()
-            ),
+            format!("echo $$ > '{}'\nexec sleep 30\n", pid_file.display()),
         )
         .unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        (script, Vec::new())
+        (PathBuf::from("/bin/sh"), vec![script.display().to_string()])
     }
 }
 
