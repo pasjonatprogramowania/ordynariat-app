@@ -81,7 +81,7 @@ impl SidecarProcess {
                 }
             }
         }
-        let child = command.spawn().map_err(|error| {
+        let child = crate::child_guard::spawn_guarded(command).map_err(|error| {
             EngineError::Unavailable(format!("nie można uruchomić {}: {error}", binary.display()))
         })?;
         Ok(Self { child: Some(child) })
