@@ -327,6 +327,8 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
       await expect(fresh.getByTestId('e2ee-recovery-banner')).toBeVisible({ timeout: 15_000 })
       await expect(fresh.getByTestId('e2ee-dialog')).toHaveCount(0)
       await fresh.getByTestId('e2ee-recover-open').click()
+      const codeExpansion = fresh.getByTestId('e2ee-code-expansion')
+      if (await codeExpansion.isVisible()) await codeExpansion.click()
       await expect(fresh.getByTestId('e2ee-code-input')).toBeVisible({ timeout: 15_000 })
       await expect(fresh.getByTestId('e2ee-recovery-code')).toHaveCount(0)
 

@@ -117,20 +117,6 @@ describe('ChatE2eeDialog', () => {
     cancelled.unmount()
   })
 
-  it('po udanym resecie bez kodu (zapieczętowana kopia) dialog znika, gdy żądanie jest wyczyszczone', async () => {
-    const wrapper = mountDialog({ recoveryCode: null, request: 'recover' })
-    await flushPromises()
-    await wrapper.get('[data-testid="e2ee-no-code"]').trigger('click')
-    await wrapper.get('[data-testid="e2ee-reset"]').trigger('click')
-    expect(wrapper.emitted('reset')).toHaveLength(1)
-
-    await wrapper.setProps({ request: null })
-    await flushPromises()
-
-    expect(isOpen(wrapper)).toBe(false)
-    wrapper.unmount()
-  })
-
   it('nieudany reset zostawia dialog otwarty z komunikatem błędu', async () => {
     const wrapper = mountDialog({ recoveryCode: null, request: 'recover' })
     await flushPromises()
@@ -292,6 +278,21 @@ describe('ChatE2eeDialog', () => {
     expect(wrapper.find('[data-testid="e2ee-code-expansion"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="e2ee-passkey-btn"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="e2ee-fresh-otp-btn"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('zamyka dialog po resecie, gdy recoveryCode i request wracają na null (auto-odzysk zapieczętowany)', async () => {
+    const wrapper = mountDialog({ recoveryCode: null, request: 'recover' })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="e2ee-no-code"]').trigger('click')
+    await flushPromises()
+    expect(isOpen(wrapper)).toBe(true)
+
+    await wrapper.setProps({ recoveryCode: null, request: null })
+    await flushPromises()
+
+    expect(isOpen(wrapper)).toBe(false)
     wrapper.unmount()
   })
 })

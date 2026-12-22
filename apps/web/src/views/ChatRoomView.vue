@@ -2,6 +2,7 @@
 import { decryptAttachment } from '@ordynariat/api-client'
 import type { ChatMessage, ChatPinExpiryPreset, ChatPinKind, ChatRoomColor } from '@ordynariat/shared'
 import ChatE2eeDialog from '@ordynariat/ui/ChatE2eeDialog.vue'
+import ChatE2eeQrUnlockDialog from '@ordynariat/ui/ChatE2eeQrUnlockDialog.vue'
 import ChatRoomPanel from '@ordynariat/ui/ChatRoomPanel.vue'
 import { createChatFileDecryptor } from '@ordynariat/ui/composables/useChatFileDecryptor'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -23,6 +24,7 @@ const { isOnline } = useNetworkStatus()
 
 const sending = ref(false)
 const sendError = ref('')
+const qrUnlockOpen = ref(false)
 const roomId = computed(() => String(route.params.roomId || ''))
 const room = computed(() => chat.rooms.find((r) => r.id === roomId.value) ?? null)
 const messages = computed(() => chat.messagesByRoom[roomId.value] || [])
@@ -318,6 +320,18 @@ const handleOpenDirect = async (userId: string) => {
     void router.push({ name: 'chat-room', params: { roomId: dm.id } })
   }
 }
+
+/** #724: odblokowanie czatu na tym urządzeniu kodem QR z zalogowanego telefonu. */
+const openQrUnlock = (): void => {
+  chat.closeE2eeRecoveryDialog()
+  qrUnlockOpen.value = true
+}
+
+const handleQrUnlocked = async (payload: { pairingId: string; wrappedPayload: string }): Promise<void> => {
+  if (await chat.completeE2eeQrUnlock(payload.pairingId, payload.wrappedPayload)) {
+    await chat.ensureE2eeRoom(roomId.value)
+  }
+}
 </script>
 
 <template>
@@ -326,6 +340,8 @@ const handleOpenDirect = async (userId: string) => {
     :request="chat.e2eeRecoveryRequest ?? null"
     :busy="chat.e2eeBusy ?? false"
     :error="chat.e2eeError ?? ''"
+    :can-qr-unlock="true"
+    @open-qr-unlock="openQrUnlock"
     @close="chat.closeE2eeRecoveryDialog()"
     @ack="chat.ackE2eeRecoveryCode()"
     @recover="
@@ -338,6 +354,12 @@ const handleOpenDirect = async (userId: string) => {
         if (await chat.resetE2eeIdentity()) await chat.ensureE2eeRoom(roomId)
       }
     "
+  />
+  <ChatE2eeQrUnlockDialog
+    v-model="qrUnlockOpen"
+    :start-pairing="chat.startE2eeQrUnlock"
+    :poll-pairing="chat.pollE2eeQrUnlock"
+    @unlocked="handleQrUnlocked"
   />
   <!-- Nieblokujące potwierdzenie: kopia zapieczętowana, więc kod nie jest potrzebny do odzysku. -->
   <QBanner
