@@ -5,6 +5,9 @@ console.log('HOOKLOAD chatQrPairing.pb.js')
 
 // POST /api/ordynariat/chat/e2ee/pairings  { ephemeralPub }
 routerAdd('POST', '/api/ordynariat/chat/e2ee/pairings', (e) => {
+  const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
+  if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
+    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
   var lib = require(__hooks + '/lib/chatQrPairing.js')
   e.response.header().set('Cache-Control', 'no-store')
   e.response.header().set('Pragma', 'no-cache')
@@ -27,6 +30,9 @@ routerAdd('POST', '/api/ordynariat/chat/e2ee/pairings', (e) => {
 
 // POST /api/ordynariat/chat/e2ee/pairings/{id}/approve  { verifyCode, wrappedPayload }
 routerAdd('POST', '/api/ordynariat/chat/e2ee/pairings/{id}/approve', (e) => {
+  const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
+  if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
+    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
   var lib = require(__hooks + '/lib/chatQrPairing.js')
   e.response.header().set('Cache-Control', 'no-store')
   e.response.header().set('Pragma', 'no-cache')
@@ -68,6 +74,9 @@ routerAdd('POST', '/api/ordynariat/chat/e2ee/pairings/{id}/approve', (e) => {
 
 // POST /api/ordynariat/chat/e2ee/pairings/{id}/consume
 routerAdd('POST', '/api/ordynariat/chat/e2ee/pairings/{id}/consume', (e) => {
+  const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
+  if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
+    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
   var lib = require(__hooks + '/lib/chatQrPairing.js')
   e.response.header().set('Cache-Control', 'no-store')
   e.response.header().set('Pragma', 'no-cache')
