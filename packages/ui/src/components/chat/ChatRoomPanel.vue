@@ -313,6 +313,7 @@ watch(activePickerId, (msgId) => {
 })
 /** Przewijanie przy otwartym pickerze (np. trwające płynne przewijanie do cytatu) zmienia miejsce nad bąbelkiem. */
 const onMessagesScroll = (): void => {
+  measureNearBottom()
   if (activePickerId.value) updatePickerPlacement()
 }
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -751,12 +752,44 @@ const scrollToBottom = async () => {
   if (el) el.scrollTop = el.scrollHeight
 }
 
+/** Odległość od dołu, przy której nowa wiadomość jeszcze podąża za czytelnikiem. */
+const NEAR_BOTTOM_PX = 120
+const nearBottom = ref(true)
+const measureNearBottom = (): void => {
+  const el = scrollContainer.value
+  if (!el) return
+  nearBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX
+}
+
+/**
+ * Przewijanie tylko tam, gdzie czytelnik tego oczekuje: zmiana pokoju, pierwsze wczytanie,
+ * własna wysłana wiadomość albo nowa wiadomość przy dolnej krawędzi listy. Podmiana listy
+ * o tej samej treści (dociąg, odświeżenie) nie rusza pozycji czytającego starsze wiadomości.
+ */
+let shownRoomId = ''
+let shownMessages: ChatMessage[] = []
 watch(
-  () => [props.roomId, props.messages.length],
-  () => {
-    if (tab.value === 'messages') {
+  () => [props.roomId, props.messages] as const,
+  ([roomId, messages]) => {
+    const roomChanged = roomId !== shownRoomId
+    const previous = shownMessages
+    shownRoomId = roomId
+    shownMessages = messages
+    if (tab.value !== 'messages') return
+    if (roomChanged) {
+      nearBottom.value = true
       void scrollToBottom()
+      return
     }
+    const sameList =
+      messages === previous ||
+      (messages.length === previous.length && messages.every((m, i) => m.id === previous[i]?.id))
+    if (sameList) return
+    measureNearBottom()
+    const last = messages[messages.length - 1]
+    const ownSent =
+      !!last && last.id !== previous[previous.length - 1]?.id && last.author === props.currentUserId
+    if (ownSent || nearBottom.value) void scrollToBottom()
   },
   { immediate: true },
 )
