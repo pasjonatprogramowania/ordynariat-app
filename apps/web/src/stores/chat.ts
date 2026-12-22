@@ -6,6 +6,7 @@ import {
   createChatKeyTransport,
   createChatRepositories,
   createIndexedDbKeyStore,
+  createQrPairingTransport,
   decryptMessages,
   sealAttachments,
 } from '@ordynariat/api-client'
@@ -15,7 +16,10 @@ import { notifyLater } from '@/app/notifyLater'
 import { requestPersistentStorage } from '@/app/storagePersistence'
 import {
   buildPinExpiresAt,
+  generateIdentity,
   toChatMessage,
+  unwrapPairingPayload,
+  wrapPairingPayload,
   type ChatDirectoryEntry,
   type ChatAttendanceCheck,
   type ChatMessage,
@@ -99,6 +103,59 @@ export const useChatStore = defineStore('chat', () => {
     ok: false as const,
     error: { kind: 'validation' as const, message: E2EE_LOCKED_MESSAGE, retryable },
   })
+
+  // #724: klucz efemeryczny bieżącej sesji parowania QR (komputer) - tylko w pamięci.
+  let pendingQrKey: CryptoKey | null = null
+
+  const startE2eeQrUnlock = async () => {
+    const eph = await generateIdentity()
+    pendingQrKey = eph.privateKey
+    const res = await createQrPairingTransport(sessionClient).createPairing(eph.publicKey)
+    return {
+      pairingId: res.id,
+      verifyCode: res.verifyCode,
+      ephemeralPub: eph.publicKey,
+      expiresAt: res.expiresAt,
+    }
+  }
+
+  const pollE2eeQrUnlock = async (pairingId: string) => {
+    const res = await createQrPairingTransport(sessionClient).consumePairing(pairingId)
+    if (res.status === 'completed') {
+      return { status: 'approved' as const, wrappedPayload: res.wrappedPayload }
+    }
+    return { status: 'pending' as const }
+  }
+
+  const completeE2eeQrUnlock = async (pairingId: string, wrappedPayload: string): Promise<boolean> => {
+    const key = pendingQrKey
+    pendingQrKey = null
+    if (!key) return false
+    const code = await unwrapPairingPayload(wrappedPayload, key, {
+      pairingId,
+      userId: session.userId ?? '',
+    })
+    return await e2ee.recover(code)
+  }
+
+  /** Telefon: odblokowuje komputer, wysyłając mu zaszyfrowany własny kod awaryjny. */
+  const approveE2eeQrPairing = async (input: {
+    pairingId: string
+    ephemeralPub: string
+    verifyCode: string
+  }): Promise<void> => {
+    const code = await e2ee.loadEmergencyCode()
+    if (!code) throw new Error('Brak klucza czatu na tym urządzeniu.')
+    const wrappedPayload = await wrapPairingPayload(code, input.ephemeralPub, {
+      pairingId: input.pairingId,
+      userId: session.userId ?? '',
+    })
+    await createQrPairingTransport(sessionClient).approvePairing({
+      pairingId: input.pairingId,
+      verifyCode: input.verifyCode,
+      wrappedPayload,
+    })
+  }
 
   const activePilgrimageId = computed(() => pilgrimageStore.active?.id || pilgrimageStore.activeId || '')
 
@@ -1097,5 +1154,13 @@ export const useChatStore = defineStore('chat', () => {
     ackE2eeRecoveryCode: e2ee.ackRecoveryCode,
     e2eeAutoProtectedNotice: e2ee.autoProtectedNotice,
     dismissE2eeAutoProtectedNotice: e2ee.dismissAutoProtectedNotice,
+    e2eeBackupStatus: e2ee.backupStatus,
+    refreshE2eeBackupStatus: e2ee.refreshBackupStatus,
+    disableE2eeAutoRecovery: e2ee.disableAutoRecovery,
+    loadE2eeEmergencyCode: e2ee.loadEmergencyCode,
+    startE2eeQrUnlock,
+    pollE2eeQrUnlock,
+    completeE2eeQrUnlock,
+    approveE2eeQrPairing,
   }
 })
