@@ -410,6 +410,43 @@ describe('ChatE2ee (ADR-0060)', () => {
     expect(await outsider.prepareRoom('room1')).toMatchObject({ state: 'no_access', version: 0 })
   })
 
+  // ADR-0117: 403 z wyjaśnieniem (wyłączony czat) nie jest brakiem sieci ani brakiem członkostwa.
+  it('403 przy odczycie klucza publicznego leci do wołającego zamiast udawać brak sieci', async () => {
+    const transport = server.transportFor('alice')
+    transport.getPublicKey = async () => {
+      throw new ApiError(
+        'Brak uprawnień do tej operacji.',
+        403,
+        'forbidden',
+        0,
+        '',
+        'Czat jest wyłączony w tej pielgrzymce.',
+      )
+    }
+    const client = new ChatE2ee({ userId: 'alice', transport, store: createMemoryKeyStore() })
+
+    await expect(client.init()).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('403 z wyjaśnieniem przy synchronizacji kluczy pokoju leci do wołającego', async () => {
+    const transport = server.transportFor('alice')
+    transport.getRoomStatus = async () => {
+      throw new ApiError(
+        'Brak uprawnień do tej operacji.',
+        403,
+        'forbidden',
+        0,
+        '',
+        'Czat jest wyłączony w tej pielgrzymce.',
+      )
+    }
+    const client = new ChatE2ee({ userId: 'alice', transport, store: createMemoryKeyStore() })
+    await client.init()
+    await client.setup()
+    // Po `setup` tożsamość jest gotowa, więc prepareRoom dochodzi do żądania statusu kluczy.
+    await expect(client.prepareRoom('room1')).rejects.toMatchObject({ status: 403 })
+  })
+
   it('wiadomość sprzed szyfrowania (keyVersion 0) zwraca jawne body', async () => {
     const alice = mkClient(server, 'alice')
     await alice.init()

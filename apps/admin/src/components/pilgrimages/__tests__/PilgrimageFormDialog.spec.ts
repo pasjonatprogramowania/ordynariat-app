@@ -162,6 +162,7 @@ describe('PilgrimageFormDialog - odchudzenie', () => {
       status: 'draft',
       enrollmentOpen: false,
       collectPesel: true,
+      chatDisabled: false,
       retentionMonths: 24,
     } as Pilgrimage
     // Dialog ładuje rekord w watch(modelValue): montuj zamknięty, potem otwórz.
@@ -190,6 +191,79 @@ describe('PilgrimageFormDialog - odchudzenie', () => {
 
     expect(create).not.toHaveBeenCalled()
     expect(document.body.textContent ?? '').toContain('validation.name')
+    wrapper.unmount()
+  })
+})
+
+describe('PilgrimageFormDialog - czat pielgrzymki (ADR-0117)', () => {
+  const chatToggle = (): HTMLElement => {
+    const el = document.body.querySelector('[data-testid="pilgrimage-chat-toggle"]')
+    if (!el) throw new Error('brak przełącznika czatu')
+    return el as HTMLElement
+  }
+
+  it('tworzenie: przełącznik domyślnie włączony, payload chatDisabled=false', async () => {
+    create.mockResolvedValue({ ok: true, data: { id: 'p1' } })
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    expect(chatToggle().getAttribute('aria-checked')).toBe('true')
+    expect(document.body.textContent ?? '').toContain('pilgrimages.chatHint')
+
+    await fillRequired(wrapper)
+    await clickSave(wrapper)
+    await flushPromises()
+
+    expect(create).toHaveBeenCalledTimes(1)
+    expect((create.mock.calls[0]?.[0] as Record<string, unknown>).chatDisabled).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('tworzenie: wyłączenie czatu wysyła chatDisabled=true', async () => {
+    create.mockResolvedValue({ ok: true, data: { id: 'p1' } })
+    const wrapper = mountDialog()
+    await flushPromises()
+    chatToggle().click()
+    await flushPromises()
+    expect(chatToggle().getAttribute('aria-checked')).toBe('false')
+
+    await fillRequired(wrapper)
+    await clickSave(wrapper)
+    await flushPromises()
+
+    expect((create.mock.calls[0]?.[0] as Record<string, unknown>).chatDisabled).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('edycja: zachowuje zapisane chatDisabled=true', async () => {
+    update.mockResolvedValue({ ok: true, data: { id: 'p1' } })
+    const existing = {
+      id: 'p1',
+      name: 'Pielgrzymka Testowa',
+      slug: 'pielgrzymka-testowa',
+      edition: 1,
+      startDate: '2026-08-01',
+      endDate: '2026-08-15',
+      status: 'draft',
+      enrollmentOpen: false,
+      collectPesel: false,
+      chatDisabled: true,
+      retentionMonths: 12,
+    } as Pilgrimage
+    const wrapper = mount(PilgrimageFormDialog, {
+      props: { modelValue: false, pilgrimage: existing, takenSlugs: [] },
+      global: { plugins: [Quasar, i18n], components: quasarComponents },
+      attachTo: document.body,
+    })
+    await wrapper.setProps({ modelValue: true })
+    await flushPromises()
+
+    expect(chatToggle().getAttribute('aria-checked')).toBe('false')
+    await clickSave(wrapper)
+    await flushPromises()
+
+    expect(update).toHaveBeenCalledTimes(1)
+    expect((update.mock.calls[0]?.[1] as Record<string, unknown>).chatDisabled).toBe(true)
     wrapper.unmount()
   })
 })

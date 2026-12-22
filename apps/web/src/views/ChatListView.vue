@@ -8,12 +8,14 @@ import { useRouter } from 'vue-router'
 import { useNetworkStatus } from '@/app/composables/useNetworkStatus'
 import { loadRoomCache } from '@/features/chat/cache'
 import { useChatStore } from '@/stores/chat'
+import { useGroupFeaturesStore } from '@/stores/groupFeatures'
 import { usePilgrimageStore } from '@/stores/pilgrimage'
 import { useSessionStore } from '@/stores/session'
 
 const { t } = useI18n()
 const router = useRouter()
 const chat = useChatStore()
+const groupFeatures = useGroupFeaturesStore()
 const pilgrimage = usePilgrimageStore()
 const session = useSessionStore()
 const { isOnline } = useNetworkStatus()
@@ -36,6 +38,8 @@ const hydratePreviews = async () => {
 }
 
 const load = async () => {
+  // ADR-0117: przy wyłączonym czacie żadnego żądania ani startu realtime.
+  if (groupFeatures.disabled.includes('chat')) return
   await chat.loadRooms()
   chat.ensureRealtime()
   void chat.loadRoomPrefs?.()

@@ -23,6 +23,7 @@ const pilgrimage = (id: string, name: string) => ({
   status: 'published' as const,
   enrollmentOpen: false,
   collectPesel: false,
+  chatDisabled: false,
   retentionMonths: 12,
 })
 

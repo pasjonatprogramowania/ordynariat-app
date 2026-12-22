@@ -133,7 +133,9 @@ export class ChatE2ee {
     let serverKey: string | null | undefined
     try {
       serverKey = await this.deps.transport.getPublicKey()
-    } catch {
+    } catch (e) {
+      // 403 to odmowa dostępu (np. wyłączony czat), nie brak sieci - nie udajemy trybu offline.
+      if (e instanceof ApiError && e.status === 403) throw e
       serverKey = undefined // brak sieci
     }
     if (local) {
@@ -318,7 +320,12 @@ export class ChatE2ee {
     try {
       status = await this.deps.transport.getRoomStatus(room)
     } catch (e) {
-      if (e instanceof ApiError && e.status === 403) return { state: 'no_access', version: 0 }
+      if (e instanceof ApiError && e.status === 403) {
+        // 403 bez wyjaśnienia = brak członkostwa. Z wyjaśnieniem (np. wyłączony czat)
+        // nie udajemy braku dostępu do pokoju - oddajemy błąd wołającemu.
+        if (!e.serverMessage) return { state: 'no_access', version: 0 }
+        throw e
+      }
       const v = await this.deps.store.getLatestRoomVersion(this.userId, room)
       return v > 0 ? { state: 'ready', version: v } : { state: 'offline_no_key', version: 0 }
     }

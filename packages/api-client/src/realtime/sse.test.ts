@@ -43,6 +43,68 @@ describe('RealtimeClient', () => {
     client.stop()
   })
 
+  /** Strumień zostaje otwarty po PB_CONNECT - reconnect może pochodzić tylko z odpowiedzi POST. */
+  const stubRealtime = (postStatus: () => number) => {
+    const calls = { gets: 0, posts: 0 }
+    const encoder = new TextEncoder()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string | URL, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          calls.posts++
+          return new Response('{}', { status: postStatus() })
+        }
+        calls.gets++
+        const frame = `event: PB_CONNECT\ndata: {"clientId":"c${calls.gets}"}\n\n`
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start: (controller) => controller.enqueue(encoder.encode(frame)),
+          }),
+          { status: 200 },
+        )
+      }),
+    )
+    return calls
+  }
+
+  it('403 na subskrypcję (wyłączony czat) kończy połączenie i nie ponawia', async () => {
+    const calls = stubRealtime(() => 403)
+    const onUnauthorized = vi.fn()
+    const onStatusChange = vi.fn()
+    const client = new RealtimeClient({
+      baseUrl: 'http://pb.test',
+      getToken: () => '',
+      onUnauthorized,
+      onStatusChange,
+    })
+    try {
+      client.subscribe('chat_messages', () => {})
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(calls).toEqual({ gets: 1, posts: 1 })
+      expect(onUnauthorized).toHaveBeenCalledWith(403)
+      expect(onStatusChange).toHaveBeenLastCalledWith(false)
+    } finally {
+      client.stop()
+    }
+  })
+
+  it('inny błąd subskrypcji ponawia z rosnącym odstępem aż do sukcesu', async () => {
+    let status = 500
+    const calls = stubRealtime(() => status)
+    const client = new RealtimeClient({ baseUrl: 'http://pb.test', getToken: () => '' })
+    try {
+      client.subscribe('chat_messages', () => {})
+      // Próby w 0, 1, 3 i 7 s; stały odstęp 1 s dałby osiem.
+      await vi.advanceTimersByTimeAsync(7_500)
+      expect(calls.gets).toBe(4)
+      status = 204
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(calls.gets).toBe(5)
+    } finally {
+      client.stop()
+    }
+  })
+
   it('dostarcza zdarzenie rekordu do pasującego handlera bez duplikatów', async () => {
     const events: unknown[] = []
     const connectFrame = 'event: PB_CONNECT\ndata: {"clientId":"c1"}\n\n'
