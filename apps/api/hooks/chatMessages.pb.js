@@ -257,12 +257,10 @@ onRecordAfterCreateSuccess((e) => {
         /* ignore */
       }
 
-      var offUsers = groupFeatures.chatOffRecipientIds($app, pgId)
       var recipientIds = []
       var addRecipient = function (uid) {
         if (!uid || uid === authorId) return
         if (mutedMap[uid]) return
-        if (offUsers[uid]) return
         if (recipientIds.indexOf(uid) === -1) recipientIds.push(uid)
       }
 
@@ -326,6 +324,12 @@ onRecordAfterCreateSuccess((e) => {
           /* ignore */
         }
       }
+
+      // Wykluczenia pytamy tylko o zebrane id odbiorców (ADR-0117).
+      var offUsers = groupFeatures.chatOffRecipientIds($app, pgId, recipientIds)
+      recipientIds = recipientIds.filter(function (uid) {
+        return !offUsers[uid]
+      })
 
       if (recipientIds.length > 0) {
         var outboxCol = $app.findCollectionByNameOrId('chat_push_outbox')

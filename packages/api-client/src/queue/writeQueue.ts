@@ -316,9 +316,12 @@ export const createWriteQueue = (
       }
 
       const error = result.error
-      // Komunikat serwera bywa konkretny („Czat jest wyłączony w tej pielgrzymce.”),
-      // a `message` to ogólny tekst statusu - kolejka pokazuje ten pierwszy.
-      const reason = error.serverMessage || error.message
+      // Komunikat serwera bywa konkretny („Czat jest wyłączony w tej pielgrzymce.”) tylko przy
+      // odmowie czatu; poza czatem `message` to celowy, ogólny tekst statusu (ADR-0117).
+      const reason =
+        error.kind === 'forbidden' && write.kind.startsWith('chat.') && error.serverMessage
+          ? error.serverMessage
+          : error.message
       if (isOfflineError(error.kind)) {
         // Offline nie zużywa limitu prób i nie oznacza wpisu jako `failed`.
         await storage.put({

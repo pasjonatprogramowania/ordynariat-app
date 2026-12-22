@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAdminChatStore } from '../chat'
 
 const mocks = vi.hoisted(() => ({
+  logout: vi.fn(),
   pollsCreate: vi.fn(),
   sendPollMessage: vi.fn(),
   prepareRoom: vi.fn(async (_room: string) => ({ state: 'ready' as const, version: 1 })),
@@ -16,7 +17,9 @@ const mocks = vi.hoisted(() => ({
   })),
   mgRemove: vi.fn(async (_id: string) => ({ ok: true as boolean, data: undefined })),
   messagesRemove: vi.fn(async (_id: string) => ({ ok: true as boolean, data: undefined })),
+  sendText: vi.fn(),
   activeId: 'pg1',
+  attendanceCreate: vi.fn(),
   sendWithFiles: vi.fn(async (p: { room: string }) => ({
     ok: true as const,
     data: {
@@ -153,10 +156,11 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
               }
             : { page: 1, perPage: 30, totalItems: 0, totalPages: 0, items: [] },
         })),
-        sendText: vi.fn(),
+        sendText: mocks.sendText,
         sendWithFiles: mocks.sendWithFiles,
         sendPollMessage: mocks.sendPollMessage,
       },
+      attendance: { create: mocks.attendanceCreate },
       reactions: { listByMessage: vi.fn(async () => ({ ok: true, data: [] })), toggle: vi.fn() },
       polls: {
         get: vi.fn(async () => ({ ok: false, error: { message: 'brak' } })),
@@ -184,7 +188,7 @@ vi.mock('../adminSession', () => ({
     userId: 'u-adm',
     user: { id: 'u-adm', role: 'admin', name: 'Organizator' },
     isStaff: true,
-    logout: vi.fn(),
+    logout: mocks.logout,
   }),
 }))
 
@@ -279,6 +283,69 @@ describe('useAdminChatStore', () => {
     expect(store.messagesByRoom['r1']?.[0]).toMatchObject({ body: '', attachments: [] })
     expect(store.messagesByRoom['r1']?.[0]?.deletedAt).toBeTruthy()
     expect(store.messagesByRoom['r1']?.[0]?.ciphertext).toBeUndefined()
+  })
+
+  it('odmowa czatu przy wysyłce pokazuje komunikat serwera zamiast ogólnego braku uprawnień', async () => {
+    mocks.sendText.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'forbidden',
+        message: 'Brak uprawnień do tej operacji.',
+        serverMessage: 'Czat jest wyłączony w tej pielgrzymce.',
+      },
+    })
+    const store = useAdminChatStore()
+    await store.loadRooms()
+
+    const res = await store.sendText('r-g1', 'Nie dojdzie')
+
+    expect(res.ok).toBe(false)
+    if (!res.ok) expect(res.error.message).toBe('Czat jest wyłączony w tej pielgrzymce.')
+  })
+
+  it('odmowa czatu przy pliku i sprawdzeniu obecności też mówi o wyłączonym czacie', async () => {
+    const refused = {
+      ok: false as const,
+      error: {
+        kind: 'forbidden',
+        message: 'Brak uprawnień do tej operacji.',
+        serverMessage: 'Czat jest wyłączony w tej pielgrzymce.',
+      },
+    }
+    mocks.sendWithFiles.mockResolvedValueOnce(refused as never)
+    mocks.attendanceCreate.mockResolvedValueOnce(refused as never)
+    const store = useAdminChatStore()
+    await store.loadRooms()
+
+    const file = await store.sendFiles(
+      'r-g1',
+      [new File(['x'], 'a.pdf', { type: 'application/pdf' })],
+      'file',
+    )
+    const check = await store.createAttendance({ room: 'r-g1', title: 'Zbiórka', deadline: '', userIds: [] })
+
+    for (const res of [file, check]) {
+      expect(res.ok).toBe(false)
+      if (!res.ok) expect(res.error.message).toBe('Czat jest wyłączony w tej pielgrzymce.')
+    }
+  })
+
+  it('inny komunikat serwera przy 403 nie zastępuje ogólnego tekstu', async () => {
+    mocks.sendText.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'forbidden',
+        message: 'Brak uprawnień do tej operacji.',
+        serverMessage: 'Pole jest zablokowane.',
+      },
+    })
+    const store = useAdminChatStore()
+    await store.loadRooms()
+
+    const res = await store.sendText('r-g1', 'Nie dojdzie')
+
+    expect(res.ok).toBe(false)
+    if (!res.ok) expect(res.error.message).toBe('Brak uprawnień do tej operacji.')
   })
 
   it('ankieta: SSE create przed odpowiedzią POST nie dubluje wiadomości (#364)', async () => {
@@ -398,5 +465,28 @@ describe('useAdminChatStore', () => {
 
     expect(mocks.prepareRoom).toHaveBeenCalledWith('r-g1')
     subSpy.mockRestore()
+  })
+
+  it.each([
+    [403, 0, 2],
+    [401, 1, 1],
+  ])('odmowa realtime %i: wylogowania %i, połączenia %i', async (status, logouts, connections) => {
+    mocks.logout.mockClear()
+    const fetchMock = vi.fn(async () => new Response('{}', { status }))
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const store = useAdminChatStore()
+      store.ensureRealtime()
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(mocks.logout).toHaveBeenCalledTimes(logouts)
+      // Po 403 kolejne wejście w czat może połączyć się od nowa.
+      store.ensureRealtime()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(fetchMock).toHaveBeenCalledTimes(connections)
+      store.stopRealtime()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

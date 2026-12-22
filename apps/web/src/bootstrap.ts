@@ -20,7 +20,7 @@ import './assets/fonts/fonts.css'
 
 import router from './router'
 import { installAuthGuard, installFeatureGuard } from './router/guards'
-import { featureDisabledNoticeKey } from './utils/chatAvailability'
+import { isPilgrimageChatNotice, chatViewOwnsNotice } from './utils/chatAvailability'
 import { notifyLater } from './app/notifyLater'
 import i18n from './i18n'
 import { ordinariatBrand, ordinariatNotifyOptions } from '@ordynariat/ui/quasar-brand'
@@ -165,11 +165,16 @@ export const bootstrap = async (): Promise<void> => {
   const recheckFeatures = installFeatureGuard(
     router,
     () => (session.isAuthenticated ? groupFeatures.disabled : []),
-    (tabId) =>
+    (tabId) => {
+      // Widok czatu sam wyjaśnia, dlaczego wiadomość nie poszła (ADR-0117).
+      if (tabId === 'chat' && chatViewOwnsNotice()) return
       notifyLater({
         type: 'warning',
-        message: i18n.global.t(featureDisabledNoticeKey(tabId, groupFeatures.pilgrimageChatDisabled)),
-      }),
+        message: isPilgrimageChatNotice(tabId, groupFeatures.pilgrimageChatDisabled)
+          ? i18n.global.t('nav.chatPilgrimageDisabled')
+          : i18n.global.t('nav.featureDisabled'),
+      })
+    },
   )
   watch(() => groupFeatures.disabled, recheckFeatures)
   app.use(router)

@@ -371,3 +371,26 @@ test('osoba przypisana do włączonej pielgrzymki dostaje push mimo zapisu w gru
   })
   assert.equal(reset.status, 200, JSON.stringify(reset.body))
 })
+
+test('katalog: pielgrzym zapisany do włączonej B czyta B, a do wyłączonej A dostaje 403; admin czyta A', async () => {
+  const offPg = await makePilgrimage('Katalog wyłączony')
+  const onPg = await makePilgrimage('Katalog włączony')
+  const patch = await api('PATCH', `/api/collections/pilgrimages/records/${offPg}`, su, {
+    chat_disabled: true,
+  })
+  assert.equal(patch.status, 200, JSON.stringify(patch.body))
+
+  const pilgrim = await makeUser('user', onPg)
+  await makeParticipant(pilgrim, offPg, '')
+  await makeParticipant(pilgrim, onPg, '')
+
+  const off = await api('GET', `/api/ordynariat/chat/directory?pilgrimage=${offPg}`, pilgrim.token)
+  assert.equal(off.status, 403, JSON.stringify(off.body))
+  assert.equal(off.body?.message, CHAT_OFF)
+  const on = await api('GET', `/api/ordynariat/chat/directory?pilgrimage=${onPg}`, pilgrim.token)
+  assert.equal(on.status, 200, JSON.stringify(on.body))
+
+  const admin = await makeUser('admin', offPg)
+  const adminRead = await api('GET', `/api/ordynariat/chat/directory?pilgrimage=${offPg}`, admin.token)
+  assert.equal(adminRead.status, 200, JSON.stringify(adminRead.body))
+})

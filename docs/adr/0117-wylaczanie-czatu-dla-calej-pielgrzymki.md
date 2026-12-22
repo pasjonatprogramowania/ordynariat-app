@@ -26,6 +26,9 @@ więc istniejące pielgrzymki działają bez zmian, a migracja nie zmienia danyc
    `chat`, gdy pielgrzymka użytkownika ma `chat_disabled`. Pielgrzymka pielgrzyma: `assigned_pilgrimage`;
    opiekuna: pielgrzymka jego grupy, a bez grupy `assigned_pilgrimage`. Wszystkie punkty kontroli
    z ADR-0095 (kolekcje, trasy, realtime, pliki, `expand`) działają bez dalszych zmian.
+   Osoba zapisana do dwóch pielgrzymek może nadal czytać przez API pokoje i wiadomości tej
+   wyłączonej, do której należy - to jej własna historia; tworzenie jest zablokowane,
+   a aplikacja pokazuje tylko aktywną pielgrzymkę.
 3. **Admin i superadmin (API).** Odczyt bez zmian, żeby panel nie dostawał błędów, a historia była
    dostępna przy obsłudze zgłoszeń. Tworzenie treści czatu (pokój, wiadomość, ankieta, przypięcie,
    sprawdzenie obecności) w pielgrzymce z wyłączonym czatem kończy się `403` dla każdej roli.

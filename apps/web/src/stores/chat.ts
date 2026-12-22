@@ -344,8 +344,9 @@ export const useChatStore = defineStore('chat', () => {
       mentions: opts?.mentions,
     })
     if (!res.ok && isChatOffError(res.error)) {
-      // ADR-0117: odmowa nie jest sukcesem - kopia zostaje jako failed,
-      // a flaga pielgrzymki pozwala strażnikowi tras wyprowadzić z czatu.
+      // ADR-0117: odmowa nie jest sukcesem - kopia zostaje oznaczona jako failed
+      // (widoczna tylko do wyjścia z pokoju), a flaga pielgrzymki pozwala
+      // strażnikowi tras wyprowadzić z czatu. Widok pokazuje jeden komunikat.
       noteChatOff(res.error)
       const list = messagesByRoom.value[roomId] || []
       const item = list.find((m) => m._tempId === tempId)

@@ -54,7 +54,8 @@ describe('groupFeatures store', () => {
     const store = useGroupFeaturesStore()
     await store.refresh('p1')
 
-    expect(repos.groups.getById).toHaveBeenCalledWith('gA')
+    expect(repos.groups.getById).toHaveBeenCalledWith('gA', { fresh: true })
+    expect(repos.pilgrimages.getById).toHaveBeenCalledWith('p1', { fresh: true })
     expect(store.disabled).toEqual(['nagrania', 'msza'])
     expect(JSON.parse(localStorage.getItem(KEY) ?? 'null')).toEqual({
       groupId: 'gA',

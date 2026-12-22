@@ -173,7 +173,7 @@ routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
     // Powiadomienie push do wyznaczonych uczestników o starcie sprawdzania obecności.
     try {
       if (!groupFeatures.isPilgrimageChatDisabled($app, pgId)) {
-        var offUsers = groupFeatures.chatOffRecipientIds($app, pgId)
+        var offUsers = groupFeatures.chatOffRecipientIds($app, pgId, filteredIds)
         var outboxCol = $app.findCollectionByNameOrId('chat_push_outbox')
         for (var n = 0; n < filteredIds.length; n++) {
           var uid = String(filteredIds[n] || '')

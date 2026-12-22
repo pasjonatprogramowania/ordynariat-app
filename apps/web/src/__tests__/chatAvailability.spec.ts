@@ -1,6 +1,13 @@
 // ADR-0117: jeden tekst odmowy i jeden komunikat strażnika tras dla wyłączonego czatu.
 import { describe, expect, it } from 'vitest'
-import { featureDisabledNoticeKey, isChatOffError, isPilgrimageChatOffError } from '@/utils/chatAvailability'
+import { ref, watch } from 'vue'
+import {
+  chatViewOwnsNotice,
+  isPilgrimageChatNotice,
+  isChatOffError,
+  isPilgrimageChatOffError,
+  withOwnChatOffNotice,
+} from '@/utils/chatAvailability'
 
 describe('chatAvailability (ADR-0117)', () => {
   it('odmowa pielgrzymki różni się od odmowy grupy', () => {
@@ -19,9 +26,36 @@ describe('chatAvailability (ADR-0117)', () => {
   })
 
   it('czat wyłączony przez pielgrzymkę ma własny komunikat strażnika', () => {
-    expect(featureDisabledNoticeKey('chat', true)).toBe('nav.chatPilgrimageDisabled')
-    expect(featureDisabledNoticeKey('chat', false)).toBe('nav.featureDisabled')
-    expect(featureDisabledNoticeKey('nagrania', true)).toBe('nav.featureDisabled')
-    expect(featureDisabledNoticeKey(null, true)).toBe('nav.featureDisabled')
+    expect(isPilgrimageChatNotice('chat', true)).toBe(true)
+    expect(isPilgrimageChatNotice('chat', false)).toBe(false)
+    expect(isPilgrimageChatNotice('nagrania', true)).toBe(false)
+    expect(isPilgrimageChatNotice(null, true)).toBe(false)
+  })
+
+  it('strażnik milczy przez całą wysyłkę, także gdy flaga zmienia się w jej ostatnim kroku', async () => {
+    const chatOff = ref(false)
+    const owned: boolean[] = []
+    const stop = watch(chatOff, () => owned.push(chatViewOwnsNotice()))
+
+    // Odmowa przy pobieraniu kluczy: flaga zmienia się długo przed końcem wysyłki.
+    await withOwnChatOffNotice(async () => {
+      chatOff.value = true
+      await new Promise((resolve) => setTimeout(resolve))
+      return 'odmowa'
+    })
+    // Odmowa samego zapisu: flaga zmienia się tuż przed zwróceniem wyniku.
+    await withOwnChatOffNotice(async () => {
+      chatOff.value = false
+      return 'odmowa'
+    })
+    stop()
+
+    expect(owned).toEqual([true, true])
+    expect(chatViewOwnsNotice()).toBe(false)
+  })
+
+  it('nieudana wysyłka nie wycisza następnych komunikatów strażnika', async () => {
+    await expect(withOwnChatOffNotice(() => Promise.reject(new Error('sieć')))).rejects.toThrow('sieć')
+    expect(chatViewOwnsNotice()).toBe(false)
   })
 })

@@ -1,3 +1,5 @@
+import { nextTick } from 'vue'
+
 /**
  * ADR-0117: rozpoznawanie odmowy serwera z powodu wyłączonego czatu.
  *
@@ -33,9 +35,38 @@ export const isChatOffError = (error?: unknown): boolean =>
 export const isPilgrimageChatOffError = (error?: unknown): boolean =>
   isForbidden(error) && isPilgrimageChatOffText(errorText(error))
 
+/**
+ * ADR-0117: konkretny komunikat serwera o wyłączonym czacie zamiast ogólnego
+ * „Brak uprawnień do tej operacji.”. Inne teksty serwera zwraca jako ''.
+ */
+export const chatOffServerMessage = (error?: unknown): string => {
+  if (typeof error !== 'object' || error === null) return ''
+  const serverMessage =
+    'serverMessage' in error && typeof error.serverMessage === 'string' ? error.serverMessage : ''
+  return isChatOffText(serverMessage) ? serverMessage : ''
+}
+
 /** Tekst odmowy serwera, gdy czat wyłączyła cała pielgrzymka. */
 export const pilgrimageChatOffMessage = (): string => PILGRIMAGE_CHAT_OFF
 
 /** ADR-0117: komunikat strażnika tras - wyłączony czat pielgrzymki mówi o pielgrzymce, nie o grupie. */
-export const featureDisabledNoticeKey = (tabId: string | null, pilgrimageChatDisabled: boolean): string =>
-  tabId === 'chat' && pilgrimageChatDisabled ? 'nav.chatPilgrimageDisabled' : 'nav.featureDisabled'
+export const isPilgrimageChatNotice = (tabId: string | null, pilgrimageChatDisabled: boolean): boolean =>
+  tabId === 'chat' && pilgrimageChatDisabled
+
+/**
+ * ADR-0117: podczas wysyłki z widoku czatu to widok mówi, że wiadomość nie poszła,
+ * więc strażnik tras nie dokłada drugiego komunikatu. Licznik żyje tylko tyle,
+ * co wysyłka - nic nie zostaje na następną odmowę ani na następne konto.
+ */
+let sendsWithOwnNotice = 0
+export const withOwnChatOffNotice = async <T>(send: () => Promise<T>): Promise<T> => {
+  sendsWithOwnNotice++
+  try {
+    return await send()
+  } finally {
+    // Zmiana flagi w ostatnim kroku wysyłki dociera do strażnika dopiero w następnym ticku.
+    await nextTick()
+    sendsWithOwnNotice--
+  }
+}
+export const chatViewOwnsNotice = (): boolean => sendsWithOwnNotice > 0

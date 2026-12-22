@@ -296,8 +296,11 @@ function isChatCreateBlocked(app, collection, record) {
  * zamiast łańcuchów OR budowanych z list id (limit wyrażeń filtra PocketBase):
  * użytkownicy (przypisana pielgrzymka / grupa opiekuna) i uczestnicy grup z wyłączonym czatem
  * we własnej przypisanej pielgrzymce. Superadmin nigdy nie jest wykluczany.
- * Błąd odczytu = brak wykluczenia (ADR-0093).
+ * `candidateIds` ogranicza wynik do faktycznych odbiorców wiadomości, pytanych partiami po
+ * `CHAT_OFF_CHUNK` id (każde id to jedno wiązane wyrażenie filtra). Bez listy zachowanie
+ * sprzed optymalizacji. Błąd odczytu = brak wykluczenia (ADR-0093).
  */
+var CHAT_OFF_CHUNK = 50
 var CHAT_OFF_USERS_FILTER =
   'is_superadmin != true && (' +
   '(role = "user" && assigned_pilgrimage.chat_disabled = true) || ' +
@@ -309,22 +312,72 @@ var CHAT_OFF_PARTICIPANTS_FILTER =
   'status != "cancelled" && user.role = "user" && user.is_superadmin != true && ' +
   'pilgrimage = user.assigned_pilgrimage && group.disabled_features:each ?= "chat"'
 
-function chatOffRecipientIds(app, pilgrimageId) {
+/** `(pole = {:pref0} || ...)` z wiązanymi parametrami - jedno id to jedno wyrażenie. */
+function candidateFilter(field, ids, prefix) {
+  var parts = []
+  var params = {}
+  for (var i = 0; i < ids.length; i++) {
+    var key = prefix + i
+    parts.push(field + ' = {:' + key + '}')
+    params[key] = ids[i]
+  }
+  return { expression: '(' + parts.join(' || ') + ')', params: params }
+}
+
+function chatOffRecipientIds(app, pilgrimageId, candidateIds) {
   var out = {}
   if (!String(pilgrimageId || '')) return out
-  try {
-    var users = app.findRecordsByFilter('users', CHAT_OFF_USERS_FILTER, '', 0, 0) || []
-    for (var u = 0; u < users.length; u++) out[String(users[u].id)] = true
-  } catch (_err) {
-    /* brak danych = brak wykluczenia */
+  var candidates = null
+  if (Array.isArray(candidateIds)) {
+    candidates = []
+    for (var c = 0; c < candidateIds.length; c++) {
+      var candidate = String(candidateIds[c] || '')
+      if (candidate && candidates.indexOf(candidate) < 0) candidates.push(candidate)
+    }
+    if (!candidates.length) return out
   }
-  try {
-    var parts = app.findRecordsByFilter('participants', CHAT_OFF_PARTICIPANTS_FILTER, '', 0, 0) || []
-    for (var p = 0; p < parts.length; p++) out[String(parts[p].getString('user') || '')] = true
-  } catch (_err2) {
-    /* brak danych = brak wykluczenia */
+  // Partie najwyżej 50 id; bez listy jedna „partia” bez ograniczenia (stare wywołania).
+  var chunks = []
+  if (candidates) {
+    for (var start = 0; start < candidates.length; start += CHAT_OFF_CHUNK)
+      chunks.push(candidates.slice(start, start + CHAT_OFF_CHUNK))
+  } else {
+    chunks.push(null)
+  }
+  for (var h = 0; h < chunks.length; h++) {
+    var chunk = chunks[h]
+    var userFilter = CHAT_OFF_USERS_FILTER
+    var participantsFilter = CHAT_OFF_PARTICIPANTS_FILTER
+    var userParams = {}
+    var participantsParams = {}
+    if (chunk) {
+      var userIds = candidateFilter('id', chunk, 'cu')
+      var participantIds = candidateFilter('user', chunk, 'cp')
+      userFilter += ' && ' + userIds.expression
+      userParams = userIds.params
+      participantsFilter += ' && ' + participantIds.expression
+      participantsParams = participantIds.params
+    }
+    try {
+      var users = app.findRecordsByFilter('users', userFilter, '', 0, 0, userParams) || []
+      for (var u = 0; u < users.length; u++) out[String(users[u].id)] = true
+    } catch (_err) {
+      /* brak danych = brak wykluczenia */
+    }
+    try {
+      var parts =
+        app.findRecordsByFilter('participants', participantsFilter, '', 0, 0, participantsParams) || []
+      for (var p = 0; p < parts.length; p++) out[String(parts[p].getString('user') || '')] = true
+    } catch (_err2) {
+      /* brak danych = brak wykluczenia */
+    }
   }
   delete out['']
+  if (candidates) {
+    for (var key in out) {
+      if (candidates.indexOf(key) < 0) delete out[key]
+    }
+  }
   return out
 }
 

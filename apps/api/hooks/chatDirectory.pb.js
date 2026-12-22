@@ -23,6 +23,14 @@ routerAdd('GET', '/api/ordynariat/chat/directory', (e) => {
   }
   if (!pgId) return e.json(400, { code: 'missing_pilgrimage' })
 
+  // ADR-0117: katalog sprawdza flagę ŻĄDANEJ pielgrzymki, nie tylko własną.
+  // Pielgrzym zapisany do dwóch pielgrzymek nie wejdzie przez katalog do wyłączonej;
+  // admin i superadmin czytają dalej (obsługa zgłoszeń, historia).
+  var role = String(auth.get('role') || 'user')
+  var isSU = auth.get('is_superadmin') === true
+  if (!isSU && (role === 'user' || role === 'opiekun') && groupFeatures.isPilgrimageChatDisabled($app, pgId))
+    throw new ForbiddenError(groupFeatures.CHAT_OFF_MESSAGE)
+
   if (!dirLib.isPilgrimageMember($app, pgId, authId, auth)) {
     return e.noContent(403)
   }

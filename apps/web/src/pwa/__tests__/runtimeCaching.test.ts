@@ -7,6 +7,7 @@ import {
   PERSONAL_API_PATTERN,
   PERSONAL_COLLECTIONS,
   runtimeCachingOptions,
+  noStoreApiRequest,
 } from '../runtimeCaching'
 
 const API_BASE = 'https://api.example.org'
@@ -28,6 +29,25 @@ describe('runtimeCaching', () => {
     expect(rule?.options?.cacheName).toBe(CACHE_NAMES.api)
     expect(rule?.options?.cacheableResponse).toEqual({ statuses: [200] })
     expect(matches(CACHEABLE_API_PATTERN, `${API_BASE}/api/collections/songs/records`)).toBe(true)
+  })
+
+  it('żądanie z cache: no-store do cache’owalnej kolekcji omija cache (ADR-0117)', () => {
+    const rule = runtimeCachingOptions.find(
+      (entry) => typeof entry.urlPattern === 'function' && entry.handler === 'NetworkOnly',
+    )
+    expect(rule).toBeDefined()
+    const cacheableRule = runtimeCachingOptions.find((entry) => entry.urlPattern === CACHEABLE_API_PATTERN)
+    expect(cacheableRule).toBeDefined()
+    expect(runtimeCachingOptions.indexOf(rule!)).toBeLessThan(runtimeCachingOptions.indexOf(cacheableRule!))
+
+    const url = new URL(`${API_BASE}/api/collections/pilgrimages/records/p1`)
+    // Podpięcie reguły: właściwe pole żądania, nie tylko sama funkcja pomocnicza.
+    const urlPattern = rule!.urlPattern as (options: { url: URL; request: { cache: string } }) => boolean
+    expect(urlPattern({ url, request: { cache: 'no-store' } })).toBe(true)
+    expect(urlPattern({ url, request: { cache: 'default' } })).toBe(false)
+    expect(noStoreApiRequest(url, 'no-store')).toBe(true)
+    expect(noStoreApiRequest(url, 'default')).toBe(false)
+    expect(noStoreApiRequest(new URL(`${API_BASE}/api/collections/songs/records`), 'no-store')).toBe(true)
   })
 
   it('kolekcje z danymi osobowymi są wyłącznie NetworkOnly', () => {

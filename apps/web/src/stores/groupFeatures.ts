@@ -106,7 +106,9 @@ export const useGroupFeaturesStore = defineStore('groupFeatures', () => {
     // Oba odczyty startują naraz; grupa dopiero w tablicy, żeby wyjątek pierwszej
     // obietnicy nie zostawił drugiej bez obsługi.
     const [pilgrimage, groupFeatures] = await Promise.all([
-      repos.pilgrimages.getById(pilgrimageId),
+      // `fresh`: service worker serwuje te kolekcje z 7-dniowego cache, a stara
+      // flaga „czat włączony” włączyłaby czat z powrotem (ADR-0117).
+      repos.pilgrimages.getById(pilgrimageId, { fresh: true }),
       (async () => {
         let id = session.user?.guardianGroup ?? ''
         if (!id) {
@@ -115,7 +117,7 @@ export const useGroupFeaturesStore = defineStore('groupFeatures', () => {
           id = mine.data.find((p) => p.pilgrimage === pilgrimageId && p.status !== 'cancelled')?.group ?? ''
         }
         if (!id) return null
-        const result = await repos.groups.getById(id)
+        const result = await repos.groups.getById(id, { fresh: true })
         return result.ok ? { id, list: result.data.disabledFeatures ?? [] } : undefined
       })(),
     ])
