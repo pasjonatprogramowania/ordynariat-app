@@ -24,6 +24,44 @@ describe('useChatE2ee', () => {
     expect(e.setup).toHaveBeenCalledTimes(1)
   })
 
+  it('zapieczętowana kopia (autoRecoverySealed): bez modalu kodu, tylko zamykalna informacja', async () => {
+    const e = engine({
+      init: vi.fn(async () => 'needs_setup' as const),
+      setup: vi.fn(async () => ({ recoveryCode: 'AAAAA-BBBBB-CCCCC-DDDDD', autoRecoverySealed: true })),
+    })
+    const s = useChatE2ee(() => e)
+    expect(await s.ensureRoom('r1')).toBe(true)
+    expect(s.recoveryCode.value).toBeNull()
+    expect(s.autoProtectedNotice.value).toBe(true)
+    s.dismissAutoProtectedNotice()
+    expect(s.autoProtectedNotice.value).toBe(false)
+  })
+
+  it('starszy silnik (bez autoRecoverySealed) dalej pokazuje kod odzyskiwania', async () => {
+    const e = engine({
+      init: vi.fn(async () => 'needs_setup' as const),
+      setup: vi.fn(async () => ({ recoveryCode: 'OLD11-OLD22-OLD33-OLD44', autoRecoverySealed: undefined })),
+    })
+    const s = useChatE2ee(() => e)
+    expect(await s.ensureRoom('r1')).toBe(true)
+    expect(s.recoveryCode.value).toBe('OLD11-OLD22-OLD33-OLD44')
+    expect(s.autoProtectedNotice.value).toBe(false)
+  })
+
+  it('reset przy zapieczętowanej kopii też nie wymusza modalu kodu', async () => {
+    const s = useChatE2ee(() =>
+      engine({
+        resetIdentity: vi.fn(async () => ({
+          recoveryCode: 'NEW11-NEW22-NEW33-NEW44',
+          autoRecoverySealed: true,
+        })),
+      }),
+    )
+    expect(await s.resetIdentity()).toBe(true)
+    expect(s.recoveryCode.value).toBeNull()
+    expect(s.autoProtectedNotice.value).toBe(true)
+  })
+
   it('nowe urządzenie: identity=needs_recovery blokuje pokój do podania kodu', async () => {
     const e = engine({ init: vi.fn(async () => 'needs_recovery' as const) })
     const s = useChatE2ee(() => e)

@@ -10,12 +10,38 @@ export type E2eeRoomState = 'ready' | 'waiting' | 'offline_no_key' | 'no_access'
 /** Żądanie użytkownika otwarcia dialogu: wpisanie kodu albo potwierdzenie resetu. */
 export type E2eeRecoveryRequest = 'recover' | 'reset' | null
 
+/**
+ * Wynik utworzenia tożsamości. `autoRecoverySealed` (opcjonalne, tylko nowszy silnik):
+ * kopia klucza jest zapieczętowana kluczem serwera, więc po zalogowaniu e-mailem czat
+ * odzyska się sam i nie ma powodu pokazywać kodu odzyskiwania.
+ */
+export interface E2eeSetupResult {
+  recoveryCode: string
+  autoRecoverySealed?: boolean
+}
+
+/** Stan zabezpieczeń kopii kluczy (opcjonalny - starszy silnik go nie udostępnia). */
+export interface E2eeBackupStatus {
+  hasBackup: boolean
+  autoRecoveryEnabled: boolean
+  hasPasskey: boolean
+}
+
+/**
+ * Silnik kryptograficzny wstrzykiwany do stanu czatu. Metody po `prepareRoom` są
+ * opcjonalne: aplikacja działa ze starszym silnikiem, a UI chowa to, czego nie ma.
+ */
 export interface E2eeEngine {
   init(): Promise<E2eeIdentityState>
-  setup(): Promise<{ recoveryCode: string }>
+  setup(): Promise<E2eeSetupResult>
   recover(code: string): Promise<void>
-  resetIdentity(): Promise<{ recoveryCode: string }>
+  resetIdentity(): Promise<E2eeSetupResult>
   prepareRoom(room: string): Promise<{ state: E2eeRoomState; version: number }>
+  /** Odblokowanie tożsamości odciskiem palca / FaceID (passkey z PRF). */
+  recoverWithPrf?(): Promise<void>
+  /** Tryb ścisły: wyłącza automatyczny odzysk po zalogowaniu (kopia tylko pod kodem). */
+  disableAutoRecovery?(): Promise<void>
+  getBackupStatus?(): Promise<E2eeBackupStatus>
 }
 
 const RETRY_MS = 10_000
@@ -34,10 +60,25 @@ export const useChatE2ee = (
   const roomState = ref<Record<string, E2eeRoomState>>({})
   const busy = ref(false)
   const error = ref('')
+  /** Dyskretny, zamykalny komunikat: kopia zapieczętowana, czat odzyska się po zalogowaniu. */
+  const autoProtectedNotice = ref(false)
   /** Trwały magazyn przeglądarki dla kluczy E2E: null = jeszcze nie pytano. */
   const storagePersisted = ref<boolean | null>(null)
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
   let initPromise: Promise<void> | null = null
+
+  /**
+   * Kod odzyskiwania pokazujemy tylko, gdy naprawdę jest potrzebny. Przy zapieczętowanej
+   * kopii (`autoRecoverySealed`) wymuszony modal „zapisz kod na kartce" byłby zbędną
+   * przeszkodą w pierwszym wejściu do czatu.
+   */
+  const applySetupResult = (res: E2eeSetupResult): void => {
+    if (res.autoRecoverySealed === true) {
+      autoProtectedNotice.value = true
+      return
+    }
+    recoveryCode.value = res.recoveryCode
+  }
 
   // Prośba o trwały magazyn nigdy nie blokuje ani nie psuje czatu: klucze działają
   // też bez niej, tylko system może je wyczyścić przy braku miejsca.
@@ -59,9 +100,9 @@ export const useChatE2ee = (
         void ensureStoragePersistence()
       }
       if (identity.value === 'needs_setup') {
-        // Pierwsze użycie: klucze powstają automatycznie, a kod odzyskiwania pokazujemy raz.
-        const res = await engine.setup()
-        recoveryCode.value = res.recoveryCode
+        // Pierwsze użycie: klucze powstają automatycznie. Kod pokazujemy tylko, gdy nie ma
+        // automatycznego odzysku - inaczej wystarczy dyskretna informacja.
+        applySetupResult(await engine.setup())
         identity.value = 'ready'
         void ensureStoragePersistence()
       }
@@ -141,7 +182,7 @@ export const useChatE2ee = (
   const resetIdentity = (): Promise<boolean> =>
     run(
       async () => {
-        recoveryCode.value = (await getEngine()!.resetIdentity()).recoveryCode
+        applySetupResult(await getEngine()!.resetIdentity())
         identity.value = 'ready'
         recoveryRequest.value = null
         roomState.value = {}
@@ -167,6 +208,10 @@ export const useChatE2ee = (
     recoveryCode.value = null
   }
 
+  const dismissAutoProtectedNotice = (): void => {
+    autoProtectedNotice.value = false
+  }
+
   const reset = (): void => {
     for (const t of timers.values()) clearTimeout(t)
     timers.clear()
@@ -183,6 +228,7 @@ export const useChatE2ee = (
     storagePersisted,
     recoveryCode,
     recoveryRequest,
+    autoProtectedNotice,
     roomState,
     busy,
     error,
@@ -193,6 +239,7 @@ export const useChatE2ee = (
     requestReset,
     closeRecoveryDialog,
     ackRecoveryCode,
+    dismissAutoProtectedNotice,
     reset,
   }
 }
