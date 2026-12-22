@@ -65,8 +65,10 @@ testowe) muszą przy 429 czekać na koniec okna i ponawiać (`_auth.mjs`,
 
 ## Zmienne środowiskowe
 
-`SMTP_HOST`, `SMTP_PORT` (domyślnie 587), `SMTP_TLS` (`true`, dla lokalnych
-sinków testowych `false`), `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`,
+`SMTP_HOST`, `SMTP_PORT` (domyślnie 587), `SMTP_TLS` (`true` = TLS od początku,
+port 465; `false` = STARTTLS, port 587; puste = wybór po porcie — 465 → `true`,
+inny → `false`; [ADR-0119](../adr/0119-dostawca-poczty-otp.md)),
+`SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`,
 `MAIL_FROM_NAME`, `PB_ENCRYPTION_KEY` (szyfrowanie ustawień w bazie;
 utrata = utrata konfiguracji SMTP), `OTP_COOLDOWN_SECONDS` (60),
 `OTP_MAX_PER_HOUR` (60), `PB_RATE_OTP_PER_HOUR` (100, limiter per IP, okno 60 s), `PB_RATE_AUTH_OTP_PER_HOUR` (200),

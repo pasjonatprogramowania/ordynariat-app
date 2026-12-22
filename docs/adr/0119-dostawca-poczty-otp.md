@@ -30,7 +30,8 @@ SMTP (`SMTP_MODE=smtp`).
    oznacza STARTTLS, gdy serwer go oferuje. Pusta wartość wybiera tryb po porcie:
    465 → `true`, inny → `false`.
 2. Zmiana dowolnej zmiennej SMTP, także samego hasła, jest zapisywana do ustawień
-   PocketBase przy pierwszym żądaniu kodu po restarcie API.
+   PocketBase przy pierwszym żądaniu kodu po restarcie API. Wyjątek: puste
+   `SMTP_PASSWORD` przy tym samym serwerze i koncie nie kasuje zapisanego hasła.
 3. Klucze są tylko w `.env` na serwerze. Każde środowisko ma własny klucz.
 4. SadaSend wysyła wyłącznie na skrzynki testowe zespołu, bez danych pielgrzymów. Aplikacja wysyła kod na każdy
    wpisany adres, więc pilnuje tego lista dozwolonych odbiorców ustawiona na kluczu w panelu SadaSend.

@@ -4,6 +4,7 @@
  * - „Sprawdź obecność” przekazuje pokój i osoby do store'u, a błąd pokazuje komunikat.
  */
 import { flushPromises, mount } from '@vue/test-utils'
+import ChatE2eeQrUnlockDialog from '@ordynariat/ui/ChatE2eeQrUnlockDialog.vue'
 import ChatRoomPanel from '@ordynariat/ui/ChatRoomPanel.vue'
 import { Quasar } from 'quasar'
 import { createI18n } from 'vue-i18n'
@@ -74,6 +75,8 @@ const chatState = reactive({
   toggleMute: vi.fn(async () => undefined),
   shareHistory: vi.fn(async () => undefined),
   openDirectRoom: vi.fn(async () => null),
+  startE2eeQrUnlock: vi.fn(),
+  pollE2eeQrUnlock: vi.fn(),
   e2eeAutoProtectedNotice: false,
 })
 
@@ -324,5 +327,21 @@ describe('ChatRoomView - aktualności i obecność', () => {
     expect(enabled.find('[data-testid="e2ee-auto-protected-notice"]').exists()).toBe(true)
     enabled.unmount()
     chatState.e2eeAutoProtectedNotice = false
+  })
+
+  it('dialog odblokowania QR nie montuje się przy wyłączonym czacie pielgrzymki', async () => {
+    groupFeaturesState.disabled = ['chat']
+    const disabled = mountView()
+    await flushPromises()
+
+    expect(disabled.findComponent(ChatE2eeQrUnlockDialog).exists()).toBe(false)
+    disabled.unmount()
+
+    groupFeaturesState.disabled = []
+    const enabled = mountView()
+    await flushPromises()
+
+    expect(enabled.findComponent(ChatE2eeQrUnlockDialog).exists()).toBe(true)
+    enabled.unmount()
   })
 })

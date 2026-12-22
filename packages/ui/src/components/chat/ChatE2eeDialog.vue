@@ -40,6 +40,8 @@ const confirmReset = ref(props.request === 'reset')
 const copied = ref(false)
 /** Świadome potwierdzenie zapisania kodu: bez niego „Zapisałem kod" jest zablokowany. */
 const ackConfirmed = ref(false)
+/** Błąd kodu jest wspólny dla obu operacji: na potwierdzeniu resetu pokazujemy go dopiero po próbie resetu z tego ekranu. */
+const resetAttempted = ref(false)
 
 const open = computed(
   () => !dismissed.value && (Boolean(props.recoveryCode) || props.request != null || confirmReset.value),
@@ -50,12 +52,14 @@ watch(
   () => [props.recoveryCode, props.request] as const,
   ([recoveryCode, request], previous) => {
     dismissed.value = false
+    resetAttempted.value = false
     if (recoveryCode) {
       confirmReset.value = false
       // Nowy kod (np. po resecie) wymaga ponownego potwierdzenia zapisania.
       if (recoveryCode !== previous?.[0]) ackConfirmed.value = false
     }
-    if (request) confirmReset.value = request === 'reset'
+    // Udany reset z zapieczętowaną kopią czyści żądanie bez kodu - inaczej dialog zostaje otwarty na zawsze.
+    confirmReset.value = request === 'reset'
   },
 )
 
@@ -68,10 +72,22 @@ const confirmAck = (): void => {
 const close = (): void => {
   dismissed.value = true
   confirmReset.value = false
+  resetAttempted.value = false
   emit('close')
 }
 
+const openReset = (): void => {
+  resetAttempted.value = false
+  confirmReset.value = true
+}
+
+const requestReset = (): void => {
+  resetAttempted.value = true
+  emit('reset')
+}
+
 const backFromReset = (): void => {
+  resetAttempted.value = false
   // Potwierdzenie otwarte z paska w pokoju wraca do paska; z „Nie mam kodu" do wpisania kodu.
   if (props.request === 'reset') close()
   else confirmReset.value = false
@@ -232,7 +248,7 @@ const copy = async (): Promise<void> => {
             label="Nie mam kodu"
             style="min-height: 44px"
             data-testid="e2ee-no-code"
-            @click="confirmReset = true"
+            @click="openReset"
           />
           <QBtn
             color="primary"
@@ -266,6 +282,14 @@ const copy = async (): Promise<void> => {
             Bez kodu nie odczytasz starych wiadomości na tym telefonie. Nowe wiadomości będą działać
             normalnie, a osoby z pokoju odblokują Ci je automatycznie. Tej operacji nie można cofnąć.
           </p>
+          <p
+            v-if="error && resetAttempted"
+            role="alert"
+            class="text-body2 text-negative q-mt-sm"
+            data-testid="e2ee-reset-error"
+          >
+            {{ error }}
+          </p>
         </QCardSection>
         <QCardActions align="between" class="q-pa-md">
           <QBtn flat no-caps label="Wróć" style="min-height: 44px" @click="backFromReset" />
@@ -277,7 +301,7 @@ const copy = async (): Promise<void> => {
             :loading="busy"
             style="min-height: 44px"
             data-testid="e2ee-reset"
-            @click="emit('reset')"
+            @click="requestReset"
           />
         </QCardActions>
       </template>
