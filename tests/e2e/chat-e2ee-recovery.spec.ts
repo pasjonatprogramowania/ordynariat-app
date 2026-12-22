@@ -50,6 +50,18 @@ const requireDemo = <T>(value: T | null, what: string): T => {
   return value
 }
 
+const serializeWebUser = (auth: DemoAuthResult): string =>
+  JSON.stringify({
+    id: auth.record.id,
+    email: auth.record.email,
+    role: auth.record.role,
+    name: auth.record.name || '',
+    isSuperadmin: Boolean(auth.record.is_superadmin),
+    assignedPilgrimage: auth.record.assigned_pilgrimage || '',
+    guardianGroup: auth.record.guardian_group || '',
+    demoAllPilgrimages: Boolean(auth.record.demo_all_pilgrimages),
+  })
+
 const seedWebSession = async (page: Page, auth: DemoAuthResult, pilgrimageId: string): Promise<void> => {
   await page.addInitScript(
     ([token, user, pgId]) => {
@@ -57,20 +69,20 @@ const seedWebSession = async (page: Page, auth: DemoAuthResult, pilgrimageId: st
       localStorage.setItem('ordynariat:web:user', user)
       localStorage.setItem('ordynariat:pilgrimage', pgId)
     },
-    [
-      auth.token,
-      JSON.stringify({
-        id: auth.record.id,
-        email: auth.record.email,
-        role: auth.record.role,
-        name: auth.record.name || '',
-        isSuperadmin: Boolean(auth.record.is_superadmin),
-        assignedPilgrimage: auth.record.assigned_pilgrimage || '',
-        guardianGroup: auth.record.guardian_group || '',
-        demoAllPilgrimages: Boolean(auth.record.demo_all_pilgrimages),
-      }),
-      pilgrimageId,
-    ] as const,
+    [auth.token, serializeWebUser(auth), pilgrimageId] as const,
+  )
+}
+
+/** Jednorazowy zapis sesji (bez addInitScript), żeby późniejsze wyczyszczenie storage faktycznie wylogowało. */
+const seedWebSessionOnce = async (page: Page, auth: DemoAuthResult, pilgrimageId: string): Promise<void> => {
+  await page.goto('/modlitwy')
+  await page.evaluate(
+    ([token, user, pgId]) => {
+      localStorage.setItem('ordynariat:web:token', token)
+      localStorage.setItem('ordynariat:web:user', user)
+      localStorage.setItem('ordynariat:pilgrimage', pgId)
+    },
+    [auth.token, serializeWebUser(auth), pilgrimageId] as const,
   )
 }
 
@@ -275,7 +287,7 @@ test.describe('Wielowarstwowy odzysk kluczy E2E i parowanie QR (ADR-0120, #724)'
     const secret = `E2EE-WIPE-${Date.now().toString(36)}`
 
     await page.setViewportSize({ width: 390, height: 844 })
-    await seedWebSession(page, auth, pilgrimageId)
+    await seedWebSessionOnce(page, auth, pilgrimageId)
     await openRoom(page, isolated.roomId)
     await ackE2eeDialog(page, 20_000)
     await expect(page.getByTestId('chat-e2ee-note')).toContainText('Szyfrowane end-to-end', {
@@ -372,7 +384,7 @@ test.describe('Wielowarstwowy odzysk kluczy E2E i parowanie QR (ADR-0120, #724)'
 
     // Kontekst A (zalogowany telefon z kluczem E2E)
     await page.setViewportSize({ width: 390, height: 844 })
-    await seedWebSession(page, auth, pilgrimageId)
+    await seedWebSessionOnce(page, auth, pilgrimageId)
     await openRoom(page, isolated.roomId)
     await ackE2eeDialog(page, 20_000)
     await expect(page.getByTestId('chat-e2ee-note')).toContainText('Szyfrowane end-to-end', {
@@ -450,7 +462,7 @@ test.describe('Wielowarstwowy odzysk kluczy E2E i parowanie QR (ADR-0120, #724)'
     const secret = `E2EE-STRICT-${Date.now().toString(36)}`
 
     await page.setViewportSize({ width: 390, height: 844 })
-    await seedWebSession(page, auth, pilgrimageId)
+    await seedWebSessionOnce(page, auth, pilgrimageId)
     await openRoom(page, isolated.roomId)
     await ackE2eeDialog(page, 20_000)
     await expect(page.getByTestId('chat-e2ee-note')).toContainText('Szyfrowane end-to-end', {
