@@ -58,7 +58,9 @@ export const ackE2eeDialog = async (page: Page, timeoutMs = 4_000): Promise<stri
         () => null,
       ),
     ])
-    if (outcome !== 'code') return null
+    if (outcome === 'hidden') return null
+    // Ani kod, ani zamknięty dialog w 20 s: nie udawaj sukcesu, bo błąd wyskoczy dopiero później.
+    if (outcome !== 'code') throw new Error('okno szyfrowania nie zamknęło się po resecie')
   } else {
     await code.waitFor({ state: 'visible', timeout: 20_000 })
   }
@@ -70,6 +72,15 @@ export const ackE2eeDialog = async (page: Page, timeoutMs = 4_000): Promise<stri
   await page.getByTestId('e2ee-ack').click()
   await dialog.waitFor({ state: 'hidden' })
   return value
+}
+
+export const openCodeInput = async (page: Page): Promise<void> => {
+  const expansion = page.getByTestId('e2ee-code-expansion')
+  const input = page.getByTestId('e2ee-code-input')
+  // Panel może się jeszcze renderować; bez prostszych dróg (passkey/QR/OTP) input jest widoczny od razu.
+  await expansion.or(input).first().waitFor({ state: 'visible', timeout: 15_000 })
+  if (!(await input.isVisible())) await expansion.click()
+  await expect(input).toBeVisible({ timeout: 15_000 })
 }
 
 /**
