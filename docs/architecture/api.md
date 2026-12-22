@@ -337,7 +337,9 @@ curl -sS -X POST "$BASE/api/collections/participants/records" \
 
 Poniższe przykłady pokrywają każdą z 14 kolekcji (wymóg kompletności testu:
 co najmniej jeden przykład na kolekcję). `$TOKEN` = token superusera/admina,
-`$USER_TOKEN` = token zwykłego użytkownika, pozostałe `$ZMIENNE` podstawia harness testowy.
+`$USER_TOKEN` = token zwykłego użytkownika, `$STAFF_TOKEN` = token konta
+`users` sztabu (admin przypisanej pielgrzymki) — wymagany tam, gdzie hook
+zapisuje relację do `users`, pozostałe `$ZMIENNE` podstawia harness testowy.
 
 ### users
 
@@ -873,6 +875,16 @@ curl -sS "$BASE/api/collections/chat_key_backups/records?perPage=1" \
   -H "Authorization: $TOKEN"
 ```
 
+### chat_device_pairings
+
+```bash
+# api-example: chat-device-pairings-list
+# expected: 200
+# Parowanie nowego urządzenia kodem weryfikacyjnym (ADR-0060); wiersze tworzy i domyka backend, właściciel widzi własne.
+curl -sS "$BASE/api/collections/chat_device_pairings/records?perPage=1" \
+  -H "Authorization: $TOKEN"
+```
+
 ### chat_room_keys
 
 ```bash
@@ -947,7 +959,7 @@ curl -sS -X POST "$BASE/api/ordynariat/chat/rooms" \
 # Nowa podgrupa pielgrzymki z czatu (ADR-0053). Może: admin pielgrzymki
 # i opiekun przypisany do pielgrzymki; duplikat nazwy daje 409 group_exists.
 curl -sS -X POST "$BASE/api/ordynariat/chat/groups" \
-  -H "Authorization: $TOKEN" -H "Content-Type: application/json" \
+  -H "Authorization: $STAFF_TOKEN" -H "Content-Type: application/json" \
   -d '{"pilgrimage": "$PILGRIMAGE_ID", "name": "Służba liturgiczna"}'
 ```
 
@@ -967,9 +979,10 @@ curl -sS -X POST "$BASE/api/ordynariat/chat/rooms/$ROOM_ID/members" \
 # expected: 200
 # Tworzy sprawdzenie obecności z tokenem QR (jeden kod na sprawdzenie,
 # ADR-0052). Wymaga pokoju, tytułu, deadline w przyszłości i ≤200 osób
-# z tej samej pielgrzymki/pokoju.
+# z tej samej pielgrzymki/pokoju. Tworzy relację do `users` (created_by),
+# dlatego token superusera nie wystarcza — potrzebny $STAFF_TOKEN.
 curl -sS -X POST "$BASE/api/ordynariat/chat/attendance" \
-  -H "Authorization: $TOKEN" -H "Content-Type: application/json" \
+  -H "Authorization: $STAFF_TOKEN" -H "Content-Type: application/json" \
   -d '{"room": "$ROOM_ID", "title": "Zbiórka", "deadline": "2030-08-15T08:00:00.000Z", "userIds": ["$USER_ID"]}'
 ```
 

@@ -1,0 +1,1151 @@
+//! Równoległy potok nadawcy: STT, MT, TTS i wyjście w osobnych wątkach (issue #669).
+//!
+//! Potok sekwencyjny [`crate::pipeline::Pipeline`] zostaje wzorcem zachowania. Tutaj
+//! etapy pracują równocześnie, połączone kolejkami o stałej pojemności, które przy
+//! przepełnieniu odrzucają najstarszy element. Wątek wyjścia tyka pacerem niezależnie
+//! od silników, więc cisza keep-alive płynie także wtedy, gdy TTS jest zajęty (issue #661).
+//!
+//! Pauza działa na epokach: element niesie epokę, w której wszedł do obróbki, a etap
+//! porzuca go, gdy epoka się zmieniła. Reset kontekstu wynika z samej zmiany epoki,
+//! a nie z komunikatu w kolejce (komunikat mógłby wypaść przy przepełnieniu).
+//!
+//! Ograniczenie: [`Sink`] nie ma anulowania, więc `stop()` czeka, aż zablokowane
+//! wywołanie `send` wróci (np. [`crate::server_sink::ServerSink`] ponawia połączenie
+//! przez nawet 30 s na próbę). Przed każdą kolejną porcją sprawdzany jest stop, więc
+//! czeka co najwyżej jedno zablokowane wysłanie. `stop()` czeka też na trwające
+//! wywołania silników (HTTP z ponowieniami, nawet kilkanaście sekund), więc nie wolno
+//! go wołać z wątku interfejsu.
+
+use crate::clock::{Clock, SystemClock};
+use crate::pacer::Pacer;
+use crate::pipeline::{
+    CONTEXT_SENTENCES, Engines, Languages, Mode, SpeechTranslator, Stats, Step, Stt, Translator,
+    Tts, Utterance,
+};
+use crate::queue::DropOldestQueue;
+use crate::session::{AlreadyLive, BroadcastGuard, BroadcastSlot};
+use crate::sink::Sink;
+use crate::transcript_filter::is_meaningful_transcript;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
+
+/// Domyślny odstęp tyknięcia wątku wyjścia (pacer + sink).
+const DEFAULT_TICK_INTERVAL: Duration = Duration::from_millis(25);
+
+/// Stan kolejki współdzielonej między wątkami etapów.
+struct QueueState<T> {
+    queue: DropOldestQueue<T>,
+    /// Producent zakończył pracę: konsument opróżnia resztę i kończy.
+    closed: bool,
+    /// Potok zatrzymywany: konsument kończy natychmiast.
+    stopped: bool,
+}
+
+/// Kolejka o stałej pojemności z odrzucaniem najstarszego elementu, bezpieczna wątkami.
+struct SharedQueue<T> {
+    state: Mutex<QueueState<T>>,
+    ready: Condvar,
+}
+
+/// Wynik czekania na element kolejki.
+enum Pop<T> {
+    Item(T),
+    Timeout,
+    Closed,
+}
+
+impl<T> SharedQueue<T> {
+    fn shared(capacity: usize) -> Arc<Self> {
+        Arc::new(Self {
+            state: Mutex::new(QueueState {
+                queue: DropOldestQueue::new(capacity),
+                closed: false,
+                stopped: false,
+            }),
+            ready: Condvar::new(),
+        })
+    }
+
+    /// Blokada odporna na zatrucie po panice wątku silnika.
+    fn lock(&self) -> MutexGuard<'_, QueueState<T>> {
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Dodaje element; zwraca odrzucony najstarszy, jeśli kolejka była pełna.
+    fn push(&self, item: T) -> Option<T> {
+        let mut state = self.lock();
+        if state.closed || state.stopped {
+            return Some(item);
+        }
+        let evicted = state.queue.push(item);
+        drop(state);
+        self.ready.notify_one();
+        evicted
+    }
+
+    /// Czeka na najstarszy element; `None` po zamknięciu pustej kolejki albo stopie.
+    fn pop(&self) -> Option<T> {
+        let mut state = self.lock();
+        loop {
+            if state.stopped {
+                return None;
+            }
+            if let Some(item) = state.queue.pop() {
+                return Some(item);
+            }
+            if state.closed {
+                return None;
+            }
+            state = self
+                .ready
+                .wait(state)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+    }
+
+    /// Jak [`Self::pop`], ale czeka najwyżej `timeout` (wątek wyjścia tyka pacerem).
+    fn pop_timeout(&self, timeout: Duration) -> Pop<T> {
+        let mut state = self.lock();
+        if state.stopped {
+            return Pop::Closed;
+        }
+        if let Some(item) = state.queue.pop() {
+            return Pop::Item(item);
+        }
+        if state.closed {
+            return Pop::Closed;
+        }
+        let (mut state, _) = self
+            .ready
+            .wait_timeout(state, timeout)
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if state.stopped {
+            return Pop::Closed;
+        }
+        if let Some(item) = state.queue.pop() {
+            return Pop::Item(item);
+        }
+        if state.closed {
+            Pop::Closed
+        } else {
+            Pop::Timeout
+        }
+    }
+
+    /// Czeka do `timeout` (albo do sygnału); używane, gdy kolejka jest zamknięta,
+    /// a wątek wyjścia ma dalej tykać pacerem.
+    fn wait_timeout(&self, timeout: Duration) {
+        let state = self.lock();
+        if state.stopped {
+            return;
+        }
+        let _ = self
+            .ready
+            .wait_timeout(state, timeout)
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+    }
+
+    /// Sygnalizuje konsumentowi, że nie będzie już nowych elementów.
+    fn close(&self) {
+        self.lock().closed = true;
+        self.ready.notify_all();
+    }
+
+    /// Zatrzymuje konsumenta i budzi go; potok jest kończony.
+    fn stop(&self) {
+        self.lock().stopped = true;
+        self.ready.notify_all();
+    }
+
+    /// Liczba oczekujących elementów.
+    fn len(&self) -> usize {
+        self.lock().queue.len()
+    }
+}
+
+/// Liczniki współdzielone przez wątki etapów.
+#[derive(Default)]
+struct SharedStats {
+    sent: AtomicU64,
+    dropped: AtomicU64,
+    failed: AtomicU64,
+    sink_errors: AtomicU64,
+    pacer_dropped: AtomicU64,
+}
+
+impl SharedStats {
+    fn bump(counter: &AtomicU64) {
+        counter.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn snapshot(&self) -> Stats {
+        Stats {
+            sent: self.sent.load(Ordering::SeqCst),
+            dropped: self.dropped.load(Ordering::SeqCst),
+            failed: self.failed.load(Ordering::SeqCst),
+            sink_errors: self.sink_errors.load(Ordering::SeqCst),
+            pacer_dropped: self.pacer_dropped.load(Ordering::SeqCst),
+        }
+    }
+}
+
+/// Migawka pauzy: epoka i czy pauza trwa, z jednego odczytu atomu.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct PauseView {
+    epoch: u64,
+    paused: bool,
+}
+
+/// Stan pauzy i epoka w jednej liczbie atomowej: bit 0 = pauza, reszta = epoka.
+///
+/// Jedna wartość sprawia, że odczyt epoki i wykrycie pauzy nie mogą zostać
+/// rozdzielone przez wznowienie: epoka rośnie dokładnie przy wejściu w pauzę,
+/// a wznowienie tylko zdejmuje bit. Elementy z poprzedniej epoki są wycofywane
+/// bez wkładania komunikatów do kolejek (te mogą wypaść).
+struct PauseState {
+    flag: Arc<AtomicBool>,
+    state: AtomicU64,
+}
+
+impl PauseState {
+    fn new(flag: Arc<AtomicBool>) -> Self {
+        Self {
+            flag,
+            state: AtomicU64::new(0),
+        }
+    }
+
+    /// Bieżąca migawka; wykrycie pauzy podnosi epokę.
+    fn observe(&self) -> PauseView {
+        loop {
+            let paused_now = self.flag.load(Ordering::SeqCst);
+            let state = self.state.load(Ordering::SeqCst);
+            let paused = state & 1 == 1;
+            if paused == paused_now {
+                return PauseView {
+                    epoch: state >> 1,
+                    paused,
+                };
+            }
+            // Wejście w pauzę: parzysta epoka + 3 = kolejna epoka z bitem pauzy.
+            // Wznowienie: nieparzysta - 1 = ta sama epoka bez bitu.
+            let next = if paused_now { state + 3 } else { state - 1 };
+            if self
+                .state
+                .compare_exchange(state, next, Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok()
+            {
+                return PauseView {
+                    epoch: next >> 1,
+                    paused: paused_now,
+                };
+            }
+        }
+    }
+
+    /// Epoka bez podnoszenia (stan wyjścia przy starcie wątku).
+    fn current(&self) -> u64 {
+        self.state.load(Ordering::SeqCst) >> 1
+    }
+}
+
+/// Zatrzymanie wszystkich kolejek: budzi wątki czekające na element.
+type StopQueues = Arc<dyn Fn() + Send + Sync>;
+
+/// Gniazdo transmisji potoku; zwalniane dopiero po zakończeniu wszystkich wątków.
+type SharedGuard = Arc<Mutex<Option<BroadcastGuard>>>;
+
+/// Wspólny stan przekazany wątkom: stop, pauza, zegar, liczniki i wyjście kroków.
+#[derive(Clone)]
+struct Shared {
+    stopped: Arc<AtomicBool>,
+    clock: Arc<dyn Clock>,
+    stats: Arc<SharedStats>,
+    steps: Sender<Step>,
+    pause: Arc<PauseState>,
+    stop_queues: StopQueues,
+}
+
+impl Shared {
+    /// Zatrzymuje potok: wątki przestają brać nowe elementy i kończą kolejki.
+    fn halt(&self) {
+        self.stopped.store(true, Ordering::SeqCst);
+        (self.stop_queues)();
+    }
+
+    /// Kończy potok jawnym błędem etapu.
+    ///
+    /// Gniazdo transmisji zostaje zajęte do zamknięcia potoku: stare wyjście może
+    /// być jeszcze zablokowane w `send`, więc druga transmisja nie może ruszyć obok.
+    fn abort(&self, stage: &'static str) {
+        let _ = self.steps.send(Step::Aborted(stage));
+        self.halt();
+    }
+}
+
+/// Segment mowy z epoką pauzy z chwili wejścia do kolejki wejściowej.
+struct Segment {
+    pcm: Vec<f32>,
+    epoch: u64,
+}
+
+/// Wynik STT podany dalej do MT.
+struct SttOutput {
+    text: String,
+    stt_time: Duration,
+    started: Duration,
+    /// Epoka pauzy, w której element wszedł do obróbki.
+    epoch: u64,
+}
+
+/// Wynik MT podany dalej do TTS.
+struct MtOutput {
+    source_text: String,
+    translated_text: String,
+    stt_time: Duration,
+    mt_time: Duration,
+    started: Duration,
+    epoch: u64,
+}
+
+/// Wynik TTS podany dalej do wątku wyjścia.
+struct SinkInput {
+    source_text: String,
+    translated_text: String,
+    audio: Vec<f32>,
+    stt_time: Duration,
+    mt_time: Duration,
+    tts_time: Duration,
+    started: Duration,
+    epoch: u64,
+}
+
+/// Uchwyty wątków i kolejki jednego uruchomionego potoku.
+struct Workers {
+    input: Arc<SharedQueue<Segment>>,
+    mt: Arc<SharedQueue<SttOutput>>,
+    tts: Arc<SharedQueue<MtOutput>>,
+    sink: Arc<SharedQueue<SinkInput>>,
+    shared: Shared,
+    handles: Vec<JoinHandle<()>>,
+}
+
+/// Równoległy potok nadawcy: STT → MT → TTS → wyjście w osobnych wątkach.
+///
+/// API wejścia i wyjścia jest jak w [`crate::pipeline::Pipeline`], ale etapy pracują
+/// równocześnie: kolejne zdanie może być transkrybowane, gdy poprzednie jest
+/// tłumaczone albo syntezowane. Kolejność zdań na wyjściu jest kolejnością wejścia.
+pub struct ParallelPipeline<S: Sink> {
+    /// Zajęte gniazdo transmisji; `None` dla potoku utworzonego przez [`Self::new`].
+    guard: SharedGuard,
+    engines: Option<Engines>,
+    speech_translator: Option<Box<dyn SpeechTranslator + Send>>,
+    sink: Option<S>,
+    languages: Option<Languages>,
+    capacity: usize,
+    clock: Arc<dyn Clock>,
+    pacer: Option<Pacer>,
+    paused: Arc<AtomicBool>,
+    tick_interval: Duration,
+    stats: Arc<SharedStats>,
+    steps_tx: Option<Sender<Step>>,
+    steps_rx: Receiver<Step>,
+    workers: Option<Workers>,
+}
+
+impl<S: Sink + Send + 'static> ParallelPipeline<S> {
+    /// Nowy potok; `queue_capacity` = ile wypowiedzi czeka na każdym etapie.
+    ///
+    /// Wątki startują przy [`Self::begin`] albo pierwszym [`Self::push_segment`],
+    /// więc konfigurację (`with_*`) można podać po utworzeniu.
+    pub fn new(engines: Engines, sink: S, languages: Languages, queue_capacity: usize) -> Self {
+        let (steps_tx, steps_rx) = mpsc::channel();
+        Self {
+            guard: Arc::new(Mutex::new(None)),
+            engines: Some(engines),
+            speech_translator: None,
+            sink: Some(sink),
+            languages: Some(languages),
+            capacity: queue_capacity.max(1),
+            clock: Arc::new(SystemClock::new()),
+            pacer: None,
+            paused: Arc::new(AtomicBool::new(false)),
+            tick_interval: DEFAULT_TICK_INTERVAL,
+            stats: Arc::new(SharedStats::default()),
+            steps_tx: Some(steps_tx),
+            steps_rx,
+            workers: None,
+        }
+    }
+
+    /// Zajmuje `slot` (druga transmisja → [`AlreadyLive`]) i tworzy potok równoległy.
+    pub fn start(
+        slot: &BroadcastSlot,
+        engines: Engines,
+        sink: S,
+        languages: Languages,
+        queue_capacity: usize,
+    ) -> Result<Self, AlreadyLive> {
+        let guard = slot.try_start()?;
+        let pipeline = Self::new(engines, sink, languages, queue_capacity);
+        *pipeline
+            .guard
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(guard);
+        Ok(pipeline)
+    }
+
+    /// Podmienia zegar pomiaru czasu (testy deterministyczne).
+    pub fn with_clock(mut self, clock: Box<dyn Clock>) -> Self {
+        self.clock = Arc::from(clock);
+        self
+    }
+
+    /// Współdzielona flaga pauzy tłumaczenia („Wycisz tłumaczenie (pieśń/cisza)”).
+    pub fn pause_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.paused)
+    }
+
+    /// Włącza tłumaczenie mowy w jednym kroku (zamiast STT + MT). Domyślnie brak.
+    ///
+    /// `Engines` celowo zostaje bez zmian: jego literały w testach i innych
+    /// crate'ach muszą dalej się kompilować.
+    pub fn with_speech_translator(
+        mut self,
+        speech_translator: Box<dyn SpeechTranslator + Send>,
+    ) -> Self {
+        self.speech_translator = Some(speech_translator);
+        self
+    }
+
+    /// Podłącza zewnętrzną flagę pauzy (np. z kontrolera aplikacji desktop).
+    pub fn with_pause_flag(mut self, flag: Arc<AtomicBool>) -> Self {
+        self.paused = flag;
+        self
+    }
+
+    /// Włącza pacing wyjścia i ciszę keep-alive (tryb maszynowy). Domyślnie brak.
+    pub fn with_pacer(mut self, pacer: Pacer) -> Self {
+        self.pacer = Some(pacer);
+        self
+    }
+
+    /// Odstęp tyknięcia wątku wyjścia (domyślnie 25 ms; testy mogą skrócić).
+    pub fn with_tick_interval(mut self, interval: Duration) -> Self {
+        self.tick_interval = interval.max(Duration::from_millis(1));
+        self
+    }
+
+    /// Uruchamia wątki potoku bez pierwszego segmentu.
+    ///
+    /// Dzięki temu cisza keep-alive płynie jeszcze przed pierwszą wypowiedzią,
+    /// a [`Self::finish_input`] działa, zanim cokolwiek przyjdzie. [`Self::push_segment`]
+    /// uruchamia potok sam, gdy [`Self::begin`] nie było wywołane.
+    pub fn begin(&mut self) {
+        self.ensure_started();
+    }
+
+    /// Przyjmuje kolejny segment mowy (16 kHz mono, już pocięty przez VAD).
+    ///
+    /// Epoka jest stemplowana tutaj, pod tym samym atomem, który widzi pauza,
+    /// i tutaj segment jest odrzucany, gdy pauza trwa: kolejka nie odda po
+    /// wznowieniu mowy sprzed pauzy ani wrzuconej w jej trakcie.
+    pub fn push_segment(&mut self, pcm: &[f32]) {
+        self.ensure_started();
+        let Some(workers) = &self.workers else {
+            return;
+        };
+        let pause = workers.shared.pause.observe();
+        if pause.paused {
+            let _ = workers.shared.steps.send(Step::Paused);
+            return;
+        }
+        if workers
+            .input
+            .push(Segment {
+                pcm: pcm.to_vec(),
+                epoch: pause.epoch,
+            })
+            .is_some()
+        {
+            SharedStats::bump(&self.stats.dropped);
+        }
+    }
+
+    /// Koniec wejścia: kolejki opróżniają się; wątek wyjścia z pacerem tyka dalej
+    /// ciszę keep-alive aż do [`Self::stop`].
+    pub fn finish_input(&mut self) {
+        self.ensure_started();
+        if let Some(workers) = &self.workers {
+            workers.input.close();
+        }
+    }
+
+    /// Liczba segmentów czekających w kolejce wejściowej.
+    pub fn queued(&self) -> usize {
+        self.workers
+            .as_ref()
+            .map_or(0, |workers| workers.input.len())
+    }
+
+    /// Liczniki do UI.
+    pub fn stats(&self) -> Stats {
+        self.stats.snapshot()
+    }
+
+    /// Odbiornik kroków potoku (kolejność zdania zachowana dla wysłanych).
+    pub fn steps(&self) -> &Receiver<Step> {
+        &self.steps_rx
+    }
+
+    /// Kończy transmisję, zwalnia `BroadcastSlot` i zwraca liczniki statystyk.
+    pub fn stop(mut self) -> Stats {
+        self.shutdown()
+    }
+
+    /// Uruchamia wątki przy pierwszym wejściu (konfiguracja `with_*` już podana).
+    fn ensure_started(&mut self) {
+        if self.workers.is_some() {
+            return;
+        }
+        let (Some(engines), Some(sink), Some(languages), Some(steps)) = (
+            self.engines.take(),
+            self.sink.take(),
+            self.languages.take(),
+            self.steps_tx.take(),
+        ) else {
+            return;
+        };
+        let Engines {
+            mode,
+            stt,
+            translator,
+            tts,
+        } = engines;
+        let stopped = Arc::new(AtomicBool::new(false));
+        let pause = Arc::new(PauseState::new(Arc::clone(&self.paused)));
+        let input = SharedQueue::shared(self.capacity);
+        let mt = SharedQueue::shared(self.capacity);
+        let tts_queue = SharedQueue::shared(self.capacity);
+        let sink_queue = SharedQueue::shared(self.capacity);
+        let stop_queues: StopQueues = {
+            let input = Arc::clone(&input);
+            let mt = Arc::clone(&mt);
+            let tts = Arc::clone(&tts_queue);
+            let sink = Arc::clone(&sink_queue);
+            Arc::new(move || {
+                input.stop();
+                mt.stop();
+                tts.stop();
+                sink.stop();
+            })
+        };
+        let shared = Shared {
+            stopped: Arc::clone(&stopped),
+            clock: Arc::clone(&self.clock),
+            stats: Arc::clone(&self.stats),
+            steps,
+            pause,
+            stop_queues,
+        };
+        let mut handles = Vec::with_capacity(4);
+
+        handles.push({
+            let shared = shared.clone();
+            let input = Arc::clone(&input);
+            let mt = Arc::clone(&mt);
+            let tts_queue = Arc::clone(&tts_queue);
+            let languages = languages.clone();
+            let speech_translator = self.speech_translator.take();
+            thread::spawn(move || {
+                stt_worker(
+                    stt,
+                    speech_translator,
+                    input,
+                    mt,
+                    tts_queue,
+                    languages,
+                    shared,
+                )
+            })
+        });
+        handles.push({
+            let shared = shared.clone();
+            let mt = Arc::clone(&mt);
+            let tts_queue = Arc::clone(&tts_queue);
+            let languages = languages.clone();
+            thread::spawn(move || mt_worker(translator, mt, tts_queue, languages, shared))
+        });
+        handles.push({
+            let shared = shared.clone();
+            let tts_queue = Arc::clone(&tts_queue);
+            let sink_queue = Arc::clone(&sink_queue);
+            let target = languages.target.clone();
+            thread::spawn(move || tts_worker(tts, tts_queue, sink_queue, target, shared))
+        });
+        handles.push({
+            let shared = shared.clone();
+            let sink_queue = Arc::clone(&sink_queue);
+            let pacer = self.pacer.take();
+            let tick_interval = self.tick_interval;
+            thread::spawn(move || sink_worker(sink, sink_queue, pacer, mode, tick_interval, shared))
+        });
+
+        self.workers = Some(Workers {
+            input,
+            mt,
+            tts: tts_queue,
+            sink: sink_queue,
+            shared,
+            handles,
+        });
+    }
+}
+
+impl<S: Sink> ParallelPipeline<S> {
+    /// Zatrzymuje wątki i zwraca końcowe liczniki (idempotentne dla `Drop`).
+    fn shutdown(&mut self) -> Stats {
+        if let Some(workers) = self.workers.take() {
+            workers.shared.stopped.store(true, Ordering::SeqCst);
+            workers.input.stop();
+            workers.mt.stop();
+            workers.tts.stop();
+            workers.sink.stop();
+            // Gniazdo zwalniamy dopiero po zakończeniu wątków: wyjście mogło
+            // jeszcze być zablokowane w `send` i dotykać starego sink.
+            for handle in workers.handles {
+                // Panika silnika nie może zawiesić stop(): wątek już nie żyje.
+                let _ = handle.join();
+            }
+        }
+        let guard = self
+            .guard
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+        drop(guard);
+        self.stats.snapshot()
+    }
+}
+
+impl<S: Sink> Drop for ParallelPipeline<S> {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+/// Uruchamia etap silnika; panika kończy cały potok jawnym błędem etapu.
+fn run_stage<T>(stage: &'static str, shared: &Shared, work: impl FnOnce() -> T) -> Option<T> {
+    match catch_unwind(AssertUnwindSafe(work)) {
+        Ok(value) => Some(value),
+        Err(_) => {
+            shared.abort(stage);
+            None
+        }
+    }
+}
+
+/// Dopisuje zdanie do kontekstu tłumaczenia, trzymając najwyżej [`CONTEXT_SENTENCES`].
+fn push_context(context: &mut Vec<String>, sentence: String) {
+    if context.len() == CONTEXT_SENTENCES {
+        context.remove(0);
+    }
+    context.push(sentence);
+}
+
+/// Wątek STT: segment → tekst (albo krok wyjściowy), potem kolejka MT.
+///
+/// Gdy jest tłumacz mowy, jedno wywołanie daje tekst źródłowy i docelowy:
+/// segment idzie prosto do kolejki TTS, a STT i MT są pomijane.
+#[allow(clippy::too_many_arguments)]
+fn stt_worker(
+    mut stt: Box<dyn Stt + Send>,
+    mut speech: Option<Box<dyn SpeechTranslator + Send>>,
+    input: Arc<SharedQueue<Segment>>,
+    mt: Arc<SharedQueue<SttOutput>>,
+    tts: Arc<SharedQueue<MtOutput>>,
+    languages: Languages,
+    shared: Shared,
+) {
+    let mut context: Vec<String> = Vec::new();
+    let mut context_epoch = shared.pause.current();
+    while let Some(segment) = input.pop() {
+        if shared.stopped.load(Ordering::SeqCst) {
+            break;
+        }
+        // Segment niesie epokę z chwili wejścia do kolejki; zmiana epoki (pauza)
+        // wycofuje go, nawet jeśli pauza zdążyła już minąć.
+        let pause = shared.pause.observe();
+        if pause.paused || segment.epoch != pause.epoch {
+            let _ = shared.steps.send(Step::Paused);
+            continue;
+        }
+        if pause.epoch != context_epoch {
+            context.clear();
+            context_epoch = pause.epoch;
+        }
+        let started = shared.clock.now();
+        if let Some(speech) = speech.as_mut() {
+            let speech_start = shared.clock.now();
+            let Some(result) = run_stage("STT", &shared, || {
+                speech.translate_speech(
+                    &segment.pcm,
+                    &languages.source,
+                    &languages.target,
+                    &context,
+                )
+            }) else {
+                break;
+            };
+            let speech_end = shared.clock.now();
+            let translation = match result {
+                Ok(translation) => translation,
+                Err(error) => {
+                    SharedStats::bump(&shared.stats.failed);
+                    let _ = shared.steps.send(Step::Skipped(error));
+                    continue;
+                }
+            };
+            let source_text = translation.source_text.trim().to_owned();
+            let translated_text = translation.translated_text.trim().to_owned();
+            // Filtr transkryptu działa na tekście źródłowym, jak przy STT.
+            if source_text.is_empty() || !is_meaningful_transcript(&source_text) {
+                let _ = shared.steps.send(Step::Silent);
+                continue;
+            }
+            // Puste tłumaczenie to brak mowy: bez TTS i bez kontekstu.
+            if translated_text.is_empty() {
+                let _ = shared.steps.send(Step::Silent);
+                continue;
+            }
+            let pause_now = shared.pause.observe();
+            if pause_now.paused || pause.epoch != pause_now.epoch {
+                let _ = shared.steps.send(Step::Paused);
+                continue;
+            }
+            push_context(&mut context, source_text.clone());
+            let evicted = tts.push(MtOutput {
+                source_text,
+                translated_text,
+                // Cały czas jednego wywołania liczymy jako STT; MT nie było.
+                stt_time: speech_end - speech_start,
+                mt_time: Duration::ZERO,
+                started,
+                epoch: pause.epoch,
+            });
+            if evicted.is_some() {
+                SharedStats::bump(&shared.stats.dropped);
+            }
+            continue;
+        }
+        let stt_start = shared.clock.now();
+        let Some(result) = run_stage("STT", &shared, || {
+            stt.transcribe(&segment.pcm, &languages.source)
+        }) else {
+            break;
+        };
+        let stt_end = shared.clock.now();
+        let text = match result {
+            Ok(text) => text.trim().to_owned(),
+            Err(error) => {
+                SharedStats::bump(&shared.stats.failed);
+                let _ = shared.steps.send(Step::Skipped(error));
+                continue;
+            }
+        };
+        // Śpiew, organy i cisza: transkrypt bez treści nie idzie do MT/TTS.
+        if text.is_empty() || !is_meaningful_transcript(&text) {
+            let _ = shared.steps.send(Step::Silent);
+            continue;
+        }
+        let pause_now = shared.pause.observe();
+        if pause_now.paused || pause.epoch != pause_now.epoch {
+            let _ = shared.steps.send(Step::Paused);
+            continue;
+        }
+        let evicted = mt.push(SttOutput {
+            text,
+            stt_time: stt_end - stt_start,
+            started,
+            epoch: pause.epoch,
+        });
+        if evicted.is_some() {
+            SharedStats::bump(&shared.stats.dropped);
+        }
+    }
+    mt.close();
+}
+
+/// Wątek MT: tekst źródłowy → tłumaczenie z kontekstem ostatnich zdań.
+fn mt_worker(
+    mut translator: Box<dyn Translator + Send>,
+    mt: Arc<SharedQueue<SttOutput>>,
+    tts: Arc<SharedQueue<MtOutput>>,
+    languages: Languages,
+    shared: Shared,
+) {
+    let mut context: Vec<String> = Vec::new();
+    let mut context_epoch = shared.pause.current();
+    while let Some(item) = mt.pop() {
+        if shared.stopped.load(Ordering::SeqCst) {
+            break;
+        }
+        let pause = shared.pause.observe();
+        if pause.paused || item.epoch != pause.epoch {
+            let _ = shared.steps.send(Step::Paused);
+            continue;
+        }
+        // Reset kontekstu wynika ze zmiany epoki, nie z komunikatu w kolejce.
+        if pause.epoch != context_epoch {
+            context.clear();
+            context_epoch = pause.epoch;
+        }
+        let mt_start = shared.clock.now();
+        let Some(result) = run_stage("MT", &shared, || {
+            translator.translate_with_context(
+                &item.text,
+                &languages.source,
+                &languages.target,
+                &context,
+            )
+        }) else {
+            break;
+        };
+        let mt_end = shared.clock.now();
+        let translated_text = match result {
+            Ok(translated) => translated.trim().to_owned(),
+            Err(error) => {
+                SharedStats::bump(&shared.stats.failed);
+                let _ = shared.steps.send(Step::Skipped(error));
+                continue;
+            }
+        };
+        // Puste tłumaczenie to brak mowy: bez TTS i bez kontekstu.
+        if translated_text.is_empty() {
+            let _ = shared.steps.send(Step::Silent);
+            continue;
+        }
+        let pause_now = shared.pause.observe();
+        if pause_now.paused || item.epoch != pause_now.epoch {
+            let _ = shared.steps.send(Step::Paused);
+            continue;
+        }
+        push_context(&mut context, item.text.clone());
+        let evicted = tts.push(MtOutput {
+            source_text: item.text,
+            translated_text,
+            stt_time: item.stt_time,
+            mt_time: mt_end - mt_start,
+            started: item.started,
+            epoch: item.epoch,
+        });
+        if evicted.is_some() {
+            SharedStats::bump(&shared.stats.dropped);
+        }
+    }
+    tts.close();
+}
+
+/// Wątek TTS: tłumaczenie → próbki mowy, potem kolejka wyjścia.
+fn tts_worker(
+    mut tts: Box<dyn Tts + Send>,
+    tts_queue: Arc<SharedQueue<MtOutput>>,
+    sink_queue: Arc<SharedQueue<SinkInput>>,
+    target: String,
+    shared: Shared,
+) {
+    while let Some(item) = tts_queue.pop() {
+        if shared.stopped.load(Ordering::SeqCst) {
+            break;
+        }
+        let pause = shared.pause.observe();
+        if pause.paused || item.epoch != pause.epoch {
+            let _ = shared.steps.send(Step::Paused);
+            continue;
+        }
+        // Puste tłumaczenie z dowolnej ścieżki: bez syntezy.
+        if item.translated_text.trim().is_empty() {
+            let _ = shared.steps.send(Step::Silent);
+            continue;
+        }
+        let tts_start = shared.clock.now();
+        let Some(result) = run_stage("TTS", &shared, || {
+            tts.synthesize(&item.translated_text, &target)
+        }) else {
+            break;
+        };
+        let tts_end = shared.clock.now();
+        let audio = match result {
+            Ok(audio) => audio,
+            Err(error) => {
+                SharedStats::bump(&shared.stats.failed);
+                let _ = shared.steps.send(Step::Skipped(error));
+                continue;
+            }
+        };
+        let pause_now = shared.pause.observe();
+        if pause_now.paused || item.epoch != pause_now.epoch {
+            let _ = shared.steps.send(Step::Paused);
+            continue;
+        }
+        let evicted = sink_queue.push(SinkInput {
+            source_text: item.source_text,
+            translated_text: item.translated_text,
+            audio,
+            stt_time: item.stt_time,
+            mt_time: item.mt_time,
+            tts_time: tts_end - tts_start,
+            started: item.started,
+            epoch: item.epoch,
+        });
+        if evicted.is_some() {
+            SharedStats::bump(&shared.stats.dropped);
+        }
+    }
+    sink_queue.close();
+}
+
+/// Wysyła porcje, sprawdzając stop przed każdą, a pauzę przed każdą porcją mowy.
+///
+/// Cisza keep-alive płynie także w pauzie (strumień nie może zamilknąć), więc
+/// pauza zatrzymuje tylko porcje z próbkami mowy. `false` = przerwano przez
+/// pauzę; wywołujący wraca do pętli, która odrzuci bufor pacera.
+fn send_frames<S: Sink>(
+    sink: &mut S,
+    frames: Vec<Vec<f32>>,
+    stats: &SharedStats,
+    stopped: &AtomicBool,
+    pause: &PauseState,
+    epoch: u64,
+) -> bool {
+    for frame in frames {
+        if stopped.load(Ordering::SeqCst) {
+            return true;
+        }
+        let now = pause.observe();
+        let speech = frame.iter().any(|sample| *sample != 0.0);
+        if speech && (now.paused || now.epoch != epoch) {
+            return false;
+        }
+        if sink.send(&frame).is_err() {
+            SharedStats::bump(&stats.sink_errors);
+        }
+    }
+    true
+}
+
+/// Wątek wyjścia: pacer + sink, tykający niezależnie od silników.
+///
+/// Cała pętla jest pod `catch_unwind`: panika wyjścia albo pacera kończy potok
+/// jawnym krokiem `Aborted("Sink")` i zatrzymuje silniki, tak jak ich panika.
+fn sink_worker<S: Sink>(
+    mut sink: S,
+    queue: Arc<SharedQueue<SinkInput>>,
+    mut pacer: Option<Pacer>,
+    mode: Mode,
+    tick_interval: Duration,
+    shared: Shared,
+) {
+    /// Buduje krok wysłanej wypowiedzi z licznikiem `seq`.
+    fn sent_step(
+        stats: &SharedStats,
+        mode: Mode,
+        item: SinkInput,
+        samples: usize,
+        latency: Duration,
+    ) -> Step {
+        let seq = stats.sent.fetch_add(1, Ordering::SeqCst) + 1;
+        Step::Sent(Utterance {
+            seq,
+            mode,
+            source_text: item.source_text,
+            translated_text: item.translated_text,
+            samples,
+            stt_time: item.stt_time,
+            mt_time: item.mt_time,
+            tts_time: item.tts_time,
+            latency,
+        })
+    }
+
+    let work = || {
+        let mut pacer_epoch = shared.pause.current();
+        loop {
+            if shared.stopped.load(Ordering::SeqCst) {
+                break;
+            }
+            // Pauza: mowa już w buforze pacera nie może zabrzmieć po pauzie.
+            let pause = shared.pause.observe();
+            if pause.epoch != pacer_epoch {
+                if let Some(pacer) = pacer.as_mut() {
+                    pacer.discard();
+                    shared
+                        .stats
+                        .pacer_dropped
+                        .store(pacer.dropped_samples(), Ordering::SeqCst);
+                }
+                pacer_epoch = pause.epoch;
+            }
+            match queue.pop_timeout(tick_interval) {
+                Pop::Item(item) => {
+                    // Ponowna kontrola po czekaniu w kolejce.
+                    let pause_now = shared.pause.observe();
+                    if pause_now.paused || item.epoch != pause_now.epoch {
+                        let _ = shared.steps.send(Step::Paused);
+                        continue;
+                    }
+                    let samples = item.audio.len();
+                    if let Some(pacer) = pacer.as_mut() {
+                        // Najpierw zaległe porcje zegara (cisza za czas pracy silników),
+                        // dopiero potem nowy klip.
+                        let frames = pacer.tick(shared.clock.now());
+                        if !send_frames(
+                            &mut sink,
+                            frames,
+                            &shared.stats,
+                            &shared.stopped,
+                            &shared.pause,
+                            pause_now.epoch,
+                        ) {
+                            let _ = shared.steps.send(Step::Paused);
+                            continue;
+                        }
+                        if shared.stopped.load(Ordering::SeqCst) {
+                            break;
+                        }
+                        pacer.feed(&item.audio);
+                        shared
+                            .stats
+                            .pacer_dropped
+                            .store(pacer.dropped_samples(), Ordering::SeqCst);
+                        let latency = shared.clock.now() - item.started;
+                        let step = sent_step(&shared.stats, mode, item, samples, latency);
+                        let _ = shared.steps.send(step);
+                    } else {
+                        if shared.stopped.load(Ordering::SeqCst) {
+                            break;
+                        }
+                        // Ostatnia kontrola tuż przed wysłaniem mowy.
+                        let pause_now = shared.pause.observe();
+                        if pause_now.paused || item.epoch != pause_now.epoch {
+                            let _ = shared.steps.send(Step::Paused);
+                            continue;
+                        }
+                        match sink.send(&item.audio) {
+                            Ok(()) => {
+                                let latency = shared.clock.now() - item.started;
+                                let step = sent_step(&shared.stats, mode, item, samples, latency);
+                                let _ = shared.steps.send(step);
+                            }
+                            Err(error) => {
+                                SharedStats::bump(&shared.stats.sink_errors);
+                                let _ = shared.steps.send(Step::SinkFailed(error));
+                            }
+                        }
+                    }
+                }
+                Pop::Timeout => {
+                    if let Some(pacer) = pacer.as_mut() {
+                        let frames = pacer.tick(shared.clock.now());
+                        let _ = send_frames(
+                            &mut sink,
+                            frames,
+                            &shared.stats,
+                            &shared.stopped,
+                            &shared.pause,
+                            pacer_epoch,
+                        );
+                        shared
+                            .stats
+                            .pacer_dropped
+                            .store(pacer.dropped_samples(), Ordering::SeqCst);
+                    }
+                }
+                Pop::Closed => {
+                    match pacer.as_mut() {
+                        // Kolejka zamknięta, ale wyjście ma zostać otwarte: dalej tykamy
+                        // ciszę keep-alive i dopełniamy bufor TTS, aż do stop().
+                        Some(pacer) => {
+                            let frames = pacer.tick(shared.clock.now());
+                            let _ = send_frames(
+                                &mut sink,
+                                frames,
+                                &shared.stats,
+                                &shared.stopped,
+                                &shared.pause,
+                                pacer_epoch,
+                            );
+                            queue.wait_timeout(tick_interval);
+                        }
+                        None => break,
+                    }
+                }
+            }
+        }
+    };
+    let _ = run_stage("Sink", &shared, work);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sink::SinkError;
+    use std::sync::atomic::AtomicUsize;
+
+    /// Wyjście, które blokuje pierwsze wysłanie i liczy wszystkie.
+    struct BlockingSink {
+        entered: Sender<()>,
+        release: Receiver<()>,
+        sends: Arc<AtomicUsize>,
+    }
+
+    impl Sink for BlockingSink {
+        fn send(&mut self, _pcm: &[f32]) -> Result<(), SinkError> {
+            let sent = self.sends.fetch_add(1, Ordering::SeqCst);
+            if sent == 0 {
+                let _ = self.entered.send(());
+                let _ = self.release.recv();
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn stop_before_every_frame_limits_blocked_sends_to_one() {
+        let (entered_tx, entered_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let sends = Arc::new(AtomicUsize::new(0));
+        let stopped = Arc::new(AtomicBool::new(false));
+        let stats = Arc::new(SharedStats::default());
+        let sink = BlockingSink {
+            entered: entered_tx,
+            release: release_rx,
+            sends: Arc::clone(&sends),
+        };
+        let frames = vec![vec![0.0]; 5];
+        let worker_stopped = Arc::clone(&stopped);
+        let worker_stats = Arc::clone(&stats);
+        let pause = PauseState::new(Arc::new(AtomicBool::new(false)));
+        let worker = thread::spawn(move || {
+            let mut sink = sink;
+            send_frames(&mut sink, frames, &worker_stats, &worker_stopped, &pause, 0);
+        });
+        entered_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("pierwsze wysłanie zablokowane");
+        stopped.store(true, Ordering::SeqCst);
+        release_tx.send(()).expect("zwolnienie wysyłki");
+        worker.join().expect("wątek wysyłki");
+        assert_eq!(
+            sends.load(Ordering::SeqCst),
+            1,
+            "po stopie nie wolno zaczynać kolejnej porcji"
+        );
+    }
+}

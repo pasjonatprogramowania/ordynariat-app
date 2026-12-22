@@ -41,14 +41,14 @@ Przyjmujemy `tauri-plugin-updater` z podpisem minisign i manifestem w GitHub Rel
 
 - Organizator dostaje poprawki bez szukania instalatora.
 - Podmieniona paczka nie zainstaluje się bez klucza prywatnego.
+- Stara, poprawnie podpisana paczka podana jako nowsza też się nie zainstaluje: Tauri CLI (od 2.12) zapisuje wersję
+  w podpisie, a `requireSignedVersion` porównuje ją z manifestem.
 
 ### Negatywne / koszty
 
 - Pierwsza instalacja nadal pokazuje ostrzeżenie SmartScreen lub Gatekeeper (podpis systemowy poza zakresem).
 - Utrata klucza prywatnego oznacza ręczną reinstalację u wszystkich; jego wyciek pozwala podpisać fałszywą aktualizację.
 - Wydania sprzed tej zmiany trzeba raz zaktualizować ręcznie.
-- Podpis obejmuje paczkę, a nie numer wersji w `latest.json`. Kto może edytować wydania w repo, może podać starą,
-  poprawnie podpisaną paczkę jako nowszą. Akceptujemy to ryzyko: taka osoba nie podstawi własnego kodu.
 
 ### Neutralne
 

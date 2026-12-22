@@ -10,8 +10,11 @@ const mocks = vi.hoisted(() => ({
   reactionsListByMessage: vi.fn(async (_id: string) => ({ ok: true, data: [] })),
   /** #715: dociąg sprawdzeń obecności - test liczy żądania. */
   attendanceList: vi.fn(async (_room: string) => ({ ok: true, data: [] })),
-  /** #715: opcje każdego klienta realtime, żeby test mógł zasymulować ponowne połączenie. */
-  realtimeOptions: [] as { onReconnected?: () => void }[],
+  /** #715: opcje każdego klienta realtime, żeby test mógł zasymulować utratę i powrót połączenia. */
+  realtimeOptions: [] as {
+    onReconnected?: () => void
+    onStatusChange?: (connected: boolean) => void
+  }[],
   /** Trasa, z której store czyta otwarty pokój. */
   currentRoute: {
     value: { name: 'chat-room', params: { roomId: 'r-g1' } } as {
@@ -1045,6 +1048,39 @@ describe('useChatStore: dociąg po ponownym połączeniu (#715)', () => {
 
     expect(mocks.roomsList).not.toHaveBeenCalled()
     expect(mocks.messagesList).not.toHaveBeenCalled()
+  })
+
+  it('utrata połączenia, wyłączenie czatu, powrót: zero żądań wiadomości i żadnego oczekującego ponowienia', async () => {
+    vi.useFakeTimers()
+    try {
+      const store = useChatStore()
+      mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+      await store.loadMessages('r-g1')
+      store.ensureRealtime()
+      const opts = mocks.realtimeOptions.at(-1)!
+      // Nieudana strona dociągu zostawia oczekujące ponowienie (timer odstępu).
+      mocks.messagesList.mockImplementation((async () => ({
+        ok: false,
+        error: { kind: 'timeout', message: 'timeout', retryable: true },
+      })) as never)
+      mocks.messagesList.mockClear()
+      opts.onStatusChange?.(false) // utrata połączenia
+      opts.onReconnected?.()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(mocks.messagesList).toHaveBeenCalledTimes(1)
+      expect(vi.getTimerCount()).toBe(1)
+
+      useGroupFeaturesStore().setPilgrimageChatDisabled(true) // czat wyłączony
+      opts.onStatusChange?.(true) // połączenie wróciło
+      opts.onReconnected?.()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(vi.getTimerCount()).toBe(0)
+
+      await vi.advanceTimersByTimeAsync(2500)
+      expect(mocks.messagesList).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('kilka ponownych połączeń pod rząd: jeden przebieg w toku i co najwyżej jeden oczekujący', async () => {

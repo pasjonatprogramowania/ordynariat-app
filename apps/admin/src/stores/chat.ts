@@ -4,6 +4,7 @@ import {
   createChatKeyTransport,
   createChatRepositories,
   createIndexedDbKeyStore,
+  createQrPairingTransport,
   decryptMessages,
   sealAttachments,
 } from '@ordynariat/api-client'
@@ -11,8 +12,11 @@ import { useChatE2ee } from '@ordynariat/ui/composables/useChatE2ee'
 import { Notify } from 'quasar'
 import {
   buildPinExpiresAt,
+  generateIdentity,
   mergeCaughtUp,
   toChatMessage,
+  unwrapPairingPayload,
+  wrapPairingPayload,
   type ChatDirectoryEntry,
   type ChatAttendanceCheck,
   type ChatMessage,
@@ -103,7 +107,21 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     })
     return e2eeEngine
   }
-  const e2ee = useChatE2ee(getE2ee, { onRoomReady: (roomId) => void loadMessages(roomId) })
+  // Trwały magazyn chroni klucze E2E przed wyczyszczeniem; brak zgody nie blokuje czatu.
+  const requestStoragePersistence = async (): Promise<boolean> => {
+    try {
+      const storage = typeof navigator === 'undefined' ? undefined : navigator.storage
+      if (!storage?.persist) return false
+      if (await storage.persisted()) return true
+      return await storage.persist()
+    } catch {
+      return false
+    }
+  }
+  const e2ee = useChatE2ee(getE2ee, {
+    onRoomReady: (roomId) => void loadMessages(roomId),
+    requestStoragePersistence,
+  })
   const e2eeLocked = {
     ok: false as const,
     error: {
@@ -111,6 +129,59 @@ export const useAdminChatStore = defineStore('adminChat', () => {
       message: 'Czat jest odblokowywany. Poczekaj chwilę i spróbuj ponownie.',
       retryable: true,
     },
+  }
+
+  // #724: klucz efemeryczny bieżącej sesji parowania QR (komputer) - tylko w pamięci.
+  let pendingQrKey: CryptoKey | null = null
+
+  const startE2eeQrUnlock = async () => {
+    const eph = await generateIdentity()
+    pendingQrKey = eph.privateKey
+    const res = await createQrPairingTransport(adminClient).createPairing(eph.publicKey)
+    return {
+      pairingId: res.id,
+      verifyCode: res.verifyCode,
+      ephemeralPub: eph.publicKey,
+      expiresAt: res.expiresAt,
+    }
+  }
+
+  const pollE2eeQrUnlock = async (pairingId: string) => {
+    const res = await createQrPairingTransport(adminClient).consumePairing(pairingId)
+    if (res.status === 'completed') {
+      return { status: 'approved' as const, wrappedPayload: res.wrappedPayload }
+    }
+    return { status: 'pending' as const }
+  }
+
+  const completeE2eeQrUnlock = async (pairingId: string, wrappedPayload: string): Promise<boolean> => {
+    const key = pendingQrKey
+    pendingQrKey = null
+    if (!key) return false
+    const code = await unwrapPairingPayload(wrappedPayload, key, {
+      pairingId,
+      userId: session.userId ?? '',
+    })
+    return await e2ee.recover(code)
+  }
+
+  /** Telefon: odblokowuje komputer, wysyłając mu zaszyfrowany własny kod awaryjny. */
+  const approveE2eeQrPairing = async (input: {
+    pairingId: string
+    ephemeralPub: string
+    verifyCode: string
+  }): Promise<void> => {
+    const code = await e2ee.loadEmergencyCode()
+    if (!code) throw new Error('Brak klucza czatu na tym urządzeniu.')
+    const wrappedPayload = await wrapPairingPayload(code, input.ephemeralPub, {
+      pairingId: input.pairingId,
+      userId: session.userId ?? '',
+    })
+    await createQrPairingTransport(adminClient).approvePairing({
+      pairingId: input.pairingId,
+      verifyCode: input.verifyCode,
+      wrappedPayload,
+    })
   }
 
   const resetState = () => {
@@ -256,7 +327,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     const anchorId = catchUpAnchors.get(roomId)
     const changed = new Set<string>()
     catchUpChangedByRoom.set(roomId, changed)
-    const stale = (): boolean => epoch !== realtimeEpoch || openRoomId() !== roomId
+    const stale = (): boolean => epoch !== realtimeEpoch || openRoomId() !== roomId || chatDisabled()
     const pagesNewestFirst: ChatMessage[][] = []
     let bridged = false
     let before: string | undefined
@@ -341,7 +412,11 @@ export const useAdminChatStore = defineStore('adminChat', () => {
    * jeden oczekujący przebieg.
    */
   const catchUpAfterReconnect = (): void => {
-    if (chatDisabled()) return
+    if (chatDisabled()) {
+      // Wyłączony czat: oczekujące ponowienie nie zostaje z timerem ani nie wyśle żądania.
+      catchUpRetryAbort?.()
+      return
+    }
     if (catchUpRun) {
       catchUpPending = true
       // Nowe połączenie nie czeka na koniec odstępu: przebieg kończy się, a oczekujący startuje od kotwicy.
@@ -1043,6 +1118,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     stopRealtime,
     resetState,
     e2eeIdentity: e2ee.identity,
+    e2eeStoragePersisted: e2ee.storagePersisted,
     e2eeRecoveryCode: e2ee.recoveryCode,
     e2eeRecoveryRequest: e2ee.recoveryRequest,
     e2eeRoomState: e2ee.roomState,
@@ -1055,5 +1131,15 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     requestE2eeReset: e2ee.requestReset,
     closeE2eeRecoveryDialog: e2ee.closeRecoveryDialog,
     ackE2eeRecoveryCode: e2ee.ackRecoveryCode,
+    e2eeAutoProtectedNotice: e2ee.autoProtectedNotice,
+    dismissE2eeAutoProtectedNotice: e2ee.dismissAutoProtectedNotice,
+    e2eeBackupStatus: e2ee.backupStatus,
+    refreshE2eeBackupStatus: e2ee.refreshBackupStatus,
+    disableE2eeAutoRecovery: e2ee.disableAutoRecovery,
+    loadE2eeEmergencyCode: e2ee.loadEmergencyCode,
+    startE2eeQrUnlock,
+    pollE2eeQrUnlock,
+    completeE2eeQrUnlock,
+    approveE2eeQrPairing,
   }
 })

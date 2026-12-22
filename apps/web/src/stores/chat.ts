@@ -6,6 +6,7 @@ import {
   createChatKeyTransport,
   createChatRepositories,
   createIndexedDbKeyStore,
+  createQrPairingTransport,
   decryptMessages,
   sealAttachments,
 } from '@ordynariat/api-client'
@@ -13,10 +14,14 @@ import { useChatE2ee } from '@ordynariat/ui/composables/useChatE2ee'
 import { writeQueue } from '@/app/queue'
 import { notifyLater } from '@/app/notifyLater'
 import { router } from '@/router'
+import { requestPersistentStorage } from '@/app/storagePersistence'
 import {
   buildPinExpiresAt,
+  generateIdentity,
   mergeCaughtUp,
   toChatMessage,
+  unwrapPairingPayload,
+  wrapPairingPayload,
   type ChatDirectoryEntry,
   type ChatAttendanceCheck,
   type ChatMessage,
@@ -110,27 +115,91 @@ export const useChatStore = defineStore('chat', () => {
     })
     return e2eeEngine
   }
+  /**
+   * ADR-0117: useChatE2ee połyka błędy silnika, więc odmowę czatu rozpoznajemy tutaj,
+   * przy źródle - inaczej 403 z `chat_user_keys` wygląda jak brak sieci albo klucza.
+   * Proxy przekazuje każdą metodę silnika (także dodane później), z `this` silnika.
+   */
+  const guardedEngine = (engine: ChatE2ee): ChatE2ee =>
+    new Proxy(engine, {
+      get(target, prop) {
+        if (prop === 'init') return () => guardChatOff(target.init())
+        if (prop === 'prepareRoom') return (room: string) => guardChatOff(target.prepareRoom(room))
+        const value = Reflect.get(target, prop)
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+
   const e2ee = useChatE2ee(
     () => {
       const engine = getE2ee()
-      if (!engine) return null
-      // ADR-0117: useChatE2ee połyka błędy silnika, więc odmowę czatu rozpoznajemy tutaj,
-      // przy źródle - inaczej 403 z `chat_user_keys` wygląda jak brak sieci albo klucza.
-      return {
-        init: () => guardChatOff(engine.init()),
-        setup: () => engine.setup(),
-        recover: (code: string) => engine.recover(code),
-        resetIdentity: () => engine.resetIdentity(),
-        prepareRoom: (room: string) => guardChatOff(engine.prepareRoom(room)),
-      }
+      return engine ? guardedEngine(engine) : null
     },
-    { onRoomReady: (roomId) => void loadMessages(roomId) },
+    {
+      onRoomReady: (roomId) => void loadMessages(roomId),
+      // Klucze E2E żyją w IndexedDB obok cache wiadomości: bez trwałego magazynu
+      // przeglądarka może je usunąć przy braku miejsca, a wtedy czat trzeba odblokować kodem.
+      requestStoragePersistence: requestPersistentStorage,
+    },
   )
   const E2EE_LOCKED_MESSAGE = 'Czat jest odblokowywany. Poczekaj chwilę i spróbuj ponownie.'
   const e2eeError = (retryable: boolean) => ({
     ok: false as const,
     error: { kind: 'validation' as const, message: E2EE_LOCKED_MESSAGE, retryable },
   })
+
+  // #724: klucz efemeryczny bieżącej sesji parowania QR (komputer) - tylko w pamięci.
+  let pendingQrKey: CryptoKey | null = null
+
+  const startE2eeQrUnlock = async () => {
+    const eph = await generateIdentity()
+    pendingQrKey = eph.privateKey
+    const res = await createQrPairingTransport(sessionClient).createPairing(eph.publicKey)
+    return {
+      pairingId: res.id,
+      verifyCode: res.verifyCode,
+      ephemeralPub: eph.publicKey,
+      expiresAt: res.expiresAt,
+    }
+  }
+
+  const pollE2eeQrUnlock = async (pairingId: string) => {
+    const res = await createQrPairingTransport(sessionClient).consumePairing(pairingId)
+    if (res.status === 'completed') {
+      return { status: 'approved' as const, wrappedPayload: res.wrappedPayload }
+    }
+    return { status: 'pending' as const }
+  }
+
+  const completeE2eeQrUnlock = async (pairingId: string, wrappedPayload: string): Promise<boolean> => {
+    const key = pendingQrKey
+    pendingQrKey = null
+    if (!key) return false
+    const code = await unwrapPairingPayload(wrappedPayload, key, {
+      pairingId,
+      userId: session.userId ?? '',
+    })
+    return await e2ee.recover(code)
+  }
+
+  /** Telefon: odblokowuje komputer, wysyłając mu zaszyfrowany własny kod awaryjny. */
+  const approveE2eeQrPairing = async (input: {
+    pairingId: string
+    ephemeralPub: string
+    verifyCode: string
+  }): Promise<void> => {
+    const code = await e2ee.loadEmergencyCode()
+    if (!code) throw new Error('Brak klucza czatu na tym urządzeniu.')
+    const wrappedPayload = await wrapPairingPayload(code, input.ephemeralPub, {
+      pairingId: input.pairingId,
+      userId: session.userId ?? '',
+    })
+    await createQrPairingTransport(sessionClient).approvePairing({
+      pairingId: input.pairingId,
+      verifyCode: input.verifyCode,
+      wrappedPayload,
+    })
+  }
 
   const activePilgrimageId = computed(() => pilgrimageStore.active?.id || pilgrimageStore.activeId || '')
 
@@ -540,7 +609,7 @@ export const useChatStore = defineStore('chat', () => {
     const anchorId = catchUpAnchors.get(roomId)
     const changed = new Set<string>()
     catchUpChangedByRoom.set(roomId, changed)
-    const stale = (): boolean => epoch !== realtimeEpoch || openRoomId() !== roomId
+    const stale = (): boolean => epoch !== realtimeEpoch || openRoomId() !== roomId || chatDisabled()
     const pagesNewestFirst: UiMessage[][] = []
     let bridged = false
     let before: string | undefined
@@ -629,7 +698,11 @@ export const useChatStore = defineStore('chat', () => {
    * jeden oczekujący przebieg.
    */
   const catchUpAfterReconnect = (): void => {
-    if (chatDisabled()) return
+    if (chatDisabled()) {
+      // Wyłączony czat: oczekujące ponowienie nie zostaje z timerem ani nie wyśle żądania.
+      catchUpRetryAbort?.()
+      return
+    }
     if (catchUpRun) {
       catchUpPending = true
       // Nowe połączenie nie czeka na koniec odstępu: przebieg kończy się, a oczekujący startuje od kotwicy.
@@ -1371,6 +1444,7 @@ export const useChatStore = defineStore('chat', () => {
     clearCache,
     resetState,
     e2eeIdentity: e2ee.identity,
+    e2eeStoragePersisted: e2ee.storagePersisted,
     e2eeRecoveryCode: e2ee.recoveryCode,
     e2eeRecoveryRequest: e2ee.recoveryRequest,
     e2eeRoomState: e2ee.roomState,
@@ -1383,5 +1457,15 @@ export const useChatStore = defineStore('chat', () => {
     requestE2eeReset: e2ee.requestReset,
     closeE2eeRecoveryDialog: e2ee.closeRecoveryDialog,
     ackE2eeRecoveryCode: e2ee.ackRecoveryCode,
+    e2eeAutoProtectedNotice: e2ee.autoProtectedNotice,
+    dismissE2eeAutoProtectedNotice: e2ee.dismissAutoProtectedNotice,
+    e2eeBackupStatus: e2ee.backupStatus,
+    refreshE2eeBackupStatus: e2ee.refreshBackupStatus,
+    disableE2eeAutoRecovery: e2ee.disableAutoRecovery,
+    loadE2eeEmergencyCode: e2ee.loadEmergencyCode,
+    startE2eeQrUnlock,
+    pollE2eeQrUnlock,
+    completeE2eeQrUnlock,
+    approveE2eeQrPairing,
   }
 })

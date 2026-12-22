@@ -100,6 +100,10 @@ wymagający płatnych kredytów „unified billing” — pomiaru TTS online nie
   halucynacje typu „Sous-titrage Société Radio-Canada” na muzyce. Śpiew powinien być
   pomijany przez VAD/filtr, a nie tłumaczony.
 
+## Krótsze segmenty VAD i tryb jednokrokowy Gemini
+
+Domyślne cięcie wypowiedzi w nadawcy zmieniło się: segment kończy się po 400 ms ciszy (było 600 ms), a twardy limit długości segmentu to 5 s (było 8 s) — krótsze fragmenty skracają oczekiwanie w kolejce, kosztem większej liczby wywołań silnika. Wymuszone cięcie wypada teraz na najcichszej ramce z ostatnich ok. 600 ms, a reszta segmentu przechodzi do następnego (bez nakładania i bez zgubionych próbek), więc limit długości nie urywa zdania w środku głośnej sylaby. Wywołanie Soniox ma twardy limit 8 s na całość (upload → transkrypt, z ponowieniami; każde żądanie dostaje tylko pozostały czas), a sprzątanie nagrań po transkrypcji idzie przez jeden wątek z ograniczoną kolejką, który adapter dokańcza przy zamknięciu (do ok. 2 s), żeby ostatnie nagranie zostało usunięte także u providera; `DELETE` odrzucony, bo zadanie jeszcze działa, jest ponawiany. Gemini może też wykonać transkrypcję i tłumaczenie w jednym żądaniu (`GeminiSpeechTranslator`, odpowiedź JSON z `source_text` i `translated_text`; bez mowy oba pola są puste) zamiast dwóch rund STT + MT. Opóźnienia na prawdziwej mowie z tymi wartościami nie zmierzono jeszcze na prawdziwym urządzeniu.
+
 ## Rekomendacja
 
 | Tryb | Zestaw | Dlaczego |

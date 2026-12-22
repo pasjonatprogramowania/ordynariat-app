@@ -9,6 +9,7 @@ var COLLECTION_FEATURES = {
   chat_attendance_checks: 'chat',
   chat_attendance_entries: 'chat',
   chat_attendance_tokens: 'chat',
+  chat_device_pairings: 'chat',
   chat_key_backups: 'chat',
   chat_mention_groups: 'chat',
   chat_message_archive: 'chat',

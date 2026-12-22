@@ -262,6 +262,17 @@
             <span id="token-status" class="hint">Brak tokenu</span>
           </div>
         </fieldset>
+
+        <fieldset id="updates-section">
+          <legend>Aktualizacje</legend>
+          <p class="hint">Wersja aplikacji: <span id="updater-version">0.1.0</span></p>
+          <div class="actions">
+            <button id="check-updates" type="button" class="secondary">Sprawdź aktualizacje</button>
+            <button id="install-update" type="button" hidden disabled>Zainstaluj</button>
+          </div>
+          <p id="update-status" class="hint update-text" role="status" aria-live="polite"></p>
+          <p id="update-notes" class="hint update-text" hidden></p>
+        </fieldset>
       </form>
 
       <section class="broadcast" aria-labelledby="broadcast-title">
@@ -357,6 +368,15 @@
         <form method="dialog">
           <button type="submit">Zamknij</button>
         </form>
+      </dialog>
+
+      <dialog id="update-dialog" class="pairing-dialog" aria-labelledby="update-dialog-title">
+        <h2 id="update-dialog-title">Zainstalować aktualizację?</h2>
+        <p id="update-dialog-text" class="hint"></p>
+        <div class="actions">
+          <button id="update-dialog-install" type="button">Zainstaluj</button>
+          <button id="update-dialog-cancel" type="button" class="secondary">Anuluj</button>
+        </div>
       </dialog>
 
       <footer>

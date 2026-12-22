@@ -2,11 +2,13 @@
 import { decryptAttachment } from '@ordynariat/api-client'
 import type { ChatMessage, ChatPinExpiryPreset, ChatPinKind, ChatRoomColor } from '@ordynariat/shared'
 import ChatE2eeDialog from '@ordynariat/ui/ChatE2eeDialog.vue'
+import ChatE2eeQrUnlockDialog from '@ordynariat/ui/ChatE2eeQrUnlockDialog.vue'
 import ChatRoomPanel from '@ordynariat/ui/ChatRoomPanel.vue'
 import { createChatFileDecryptor } from '@ordynariat/ui/composables/useChatFileDecryptor'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import { QBanner, QBtn, QIcon } from 'quasar'
 import { useNetworkStatus } from '@/app/composables/useNetworkStatus'
 import { notifyLater } from '@/app/notifyLater'
 import { fileToWebP } from '@/features/chat/media'
@@ -32,6 +34,9 @@ const { isOnline } = useNetworkStatus()
 
 const sending = ref(false)
 const sendError = ref('')
+/** ADR-0117: czat wyłączony dla pielgrzymki - żadnych żądań ani komunikatów E2E. */
+const chatDisabled = computed(() => groupFeatures.disabled.includes('chat'))
+const qrUnlockOpen = ref(false)
 const roomId = computed(() => String(route.params.roomId || ''))
 const room = computed(() => chat.rooms.find((r) => r.id === roomId.value) ?? null)
 const messages = computed(() => chat.messagesByRoom[roomId.value] || [])
@@ -85,7 +90,7 @@ const loadExtra = () => {
 
 const load = async () => {
   // ADR-0117: przy wyłączonym czacie żadnego żądania ani startu realtime.
-  if (groupFeatures.disabled.includes('chat')) return
+  if (chatDisabled.value) return
   // Załączniki czatu to pliki chronione - adresy wymagają tokenu plików. Bez czekania:
   // cache pokoju pokazujemy od razu (AGENTS.md § 8.4), adresy przeliczą się po tokenie.
   refreshFileToken()
@@ -355,6 +360,18 @@ const handleOpenDirect = async (userId: string) => {
     void router.push({ name: 'chat-room', params: { roomId: dm.id } })
   }
 }
+
+/** #724: odblokowanie czatu na tym urządzeniu kodem QR z zalogowanego telefonu. */
+const openQrUnlock = (): void => {
+  chat.closeE2eeRecoveryDialog()
+  qrUnlockOpen.value = true
+}
+
+const handleQrUnlocked = async (payload: { pairingId: string; wrappedPayload: string }): Promise<void> => {
+  if (await chat.completeE2eeQrUnlock(payload.pairingId, payload.wrappedPayload)) {
+    await chat.ensureE2eeRoom(roomId.value)
+  }
+}
 </script>
 
 <template>
@@ -363,6 +380,8 @@ const handleOpenDirect = async (userId: string) => {
     :request="chat.e2eeRecoveryRequest ?? null"
     :busy="chat.e2eeBusy ?? false"
     :error="chat.e2eeError ?? ''"
+    :can-qr-unlock="true"
+    @open-qr-unlock="openQrUnlock"
     @close="chat.closeE2eeRecoveryDialog()"
     @ack="chat.ackE2eeRecoveryCode()"
     @recover="
@@ -376,6 +395,27 @@ const handleOpenDirect = async (userId: string) => {
       }
     "
   />
+  <ChatE2eeQrUnlockDialog
+    v-if="!chatDisabled"
+    v-model="qrUnlockOpen"
+    :start-pairing="chat.startE2eeQrUnlock"
+    :poll-pairing="chat.pollE2eeQrUnlock"
+    @unlocked="handleQrUnlocked"
+  />
+  <!-- Nieblokujące potwierdzenie: kopia zapieczętowana, więc kod nie jest potrzebny do odzysku. -->
+  <QBanner
+    v-if="chat.e2eeAutoProtectedNotice && !chatDisabled"
+    class="q-ma-sm rounded-borders"
+    data-testid="e2ee-auto-protected-notice"
+  >
+    <template #avatar>
+      <QIcon name="mdi-account-lock-outline" color="primary" />
+    </template>
+    Twoje wiadomości są chronione. Odzyskasz je automatycznie po zalogowaniu.
+    <template #action>
+      <QBtn flat no-caps label="OK" style="min-height: 44px" @click="chat.dismissE2eeAutoProtectedNotice()" />
+    </template>
+  </QBanner>
   <ChatRoomPanel
     :room="room"
     :room-id="roomId"
