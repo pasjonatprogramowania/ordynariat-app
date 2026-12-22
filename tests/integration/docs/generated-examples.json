@@ -103,7 +103,7 @@
     "method": "POST",
     "path": "/api/ordynariat/chat/attendance",
     "headers": {
-      "Authorization": "$TOKEN",
+      "Authorization": "$STAFF_TOKEN",
       "Content-Type": "application/json"
     },
     "body": {
@@ -141,7 +141,7 @@
     "method": "POST",
     "path": "/api/ordynariat/chat/groups",
     "headers": {
-      "Authorization": "$TOKEN",
+      "Authorization": "$STAFF_TOKEN",
       "Content-Type": "application/json"
     },
     "body": {
