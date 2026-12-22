@@ -77,7 +77,10 @@ const fetchLastOtp = async (request: APIRequestContext, email: string): Promise<
         body = (await response.json()) as { code?: unknown }
         return typeof body.code === 'string' ? 'ok' : 'brak kodu'
       },
-      { message: 'last-otp: kod OTP niedostępny przez 60 s (brak wysyłki albo błąd endpointu)', timeout: 60_000 },
+      {
+        message: 'last-otp: kod OTP niedostępny przez 60 s (brak wysyłki albo błąd endpointu)',
+        timeout: 60_000,
+      },
     )
     .toBe('ok')
   return body.code as string
