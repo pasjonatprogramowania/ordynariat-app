@@ -87,6 +87,16 @@ impl Pacer {
         }
     }
 
+    /// Odrzuca czekający bufor TTS (pauza); próbki trafiają do licznika pominięć.
+    ///
+    /// Zwraca liczbę odrzuconych próbek. Cisza keep-alive płynie dalej.
+    pub fn discard(&mut self) -> usize {
+        let discarded = self.queue.len();
+        self.dropped += discarded as u64;
+        self.queue.clear();
+        discarded
+    }
+
     /// Porcje należne do czasu `now`: TTS, a po nim cisza keep-alive.
     ///
     /// Pierwsze wywołanie tylko zakotwicza zegar — nic nie wypuszcza.

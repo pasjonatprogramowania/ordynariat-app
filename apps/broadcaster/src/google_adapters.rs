@@ -6,13 +6,11 @@
 
 use crate::capture::Resampler;
 use crate::chunking::SAMPLE_RATE;
-use crate::online_adapters::ApiKey;
-use crate::pipeline::{EngineError, Stt, Translator, Tts};
+use crate::http_retry::{backoff_delay, retry_after_exceeds_ceiling};
+use crate::online_adapters::{ApiKey, CONTEXT_CLOSE, CONTEXT_OPEN, clean_sentence, context_block};
+use crate::pipeline::{EngineError, SpeechTranslation, SpeechTranslator, Stt, Translator, Tts};
 use crate::wav::{Mono, encode_pcm16_mono, parse_pcm16_mono};
 use std::time::Duration;
-
-/// Pauza między ponowieniami żądania (krótka, potok nie może czekać).
-const RETRY_BACKOFF: Duration = Duration::from_millis(10);
 
 /// Limit długości tekstu jednego żądania TTS Google Cloud (bajty UTF-8).
 const TTS_CHUNK_BYTES: usize = 4000;
@@ -174,11 +172,11 @@ fn map_transport_error(error: ureq::Error) -> EngineError {
 ///
 /// Klucz nigdy nie trafia do URL ani komunikatów błędów.
 fn post_json(
+    agent: &ureq::Agent,
     base_url: &str,
     path: &str,
     api_key: &ApiKey,
     key_header: &str,
-    timeout: Duration,
     max_retries: usize,
     body: &[u8],
 ) -> Result<Vec<u8>, EngineError> {
@@ -186,7 +184,6 @@ fn post_json(
         return Err(EngineError::Unavailable("brak klucza API".into()));
     }
     let url = format!("{}{path}", base_url.trim_end_matches('/'));
-    let agent = agent(timeout);
     let mut attempt = 0;
     loop {
         let sent = agent
@@ -208,8 +205,18 @@ fn post_json(
             }
             401 | 403 => return Err(EngineError::Unavailable("nieprawidłowy klucz API".into())),
             429 | 500..=599 if attempt < max_retries => {
+                let retry_after = response
+                    .headers()
+                    .get("retry-after")
+                    .and_then(|value| value.to_str().ok())
+                    .map(str::to_owned);
+                // Serwer prosi o pauzę ponad sufit: ponowienie i tak byłoby za
+                // wcześnie, a potok na żywo nie może czekać.
+                if retry_after_exceeds_ceiling(retry_after.as_deref()) {
+                    return Err(EngineError::Unavailable(format!("błąd HTTP {status}")));
+                }
                 attempt += 1;
-                std::thread::sleep(RETRY_BACKOFF);
+                std::thread::sleep(backoff_delay(attempt, retry_after.as_deref()));
             }
             429 | 500..=599 => {
                 return Err(EngineError::Unavailable(format!("błąd HTTP {status}")));
@@ -328,12 +335,14 @@ impl std::fmt::Debug for GoogleCloudSttConfig {
 /// STT Google Cloud Speech-to-Text V1 (`speech:recognize`).
 pub struct GoogleCloudStt {
     config: GoogleCloudSttConfig,
+    agent: ureq::Agent,
 }
 
 impl GoogleCloudStt {
     /// Klient STT Google Cloud.
     pub fn new(config: GoogleCloudSttConfig) -> Self {
-        Self { config }
+        let agent = agent(config.timeout);
+        Self { config, agent }
     }
 }
 
@@ -358,11 +367,11 @@ impl Stt for GoogleCloudStt {
         });
         let body = encode_request(&request)?;
         let bytes = post_json(
+            &self.agent,
             &self.config.base_url,
             "/v1/speech:recognize",
             &self.config.api_key,
             "X-Goog-Api-Key",
-            self.config.timeout,
             self.config.max_retries,
             &body,
         )?;
@@ -471,12 +480,14 @@ pub fn split_text_chunks(text: &str, max_bytes: usize) -> Vec<&str> {
 /// TTS Google Cloud Text-to-Speech V1 (`text:synthesize`).
 pub struct GoogleCloudTts {
     config: GoogleCloudTtsConfig,
+    agent: ureq::Agent,
 }
 
 impl GoogleCloudTts {
     /// Klient TTS Google Cloud.
     pub fn new(config: GoogleCloudTtsConfig) -> Self {
-        Self { config }
+        let agent = agent(config.timeout);
+        Self { config, agent }
     }
 }
 
@@ -509,11 +520,11 @@ impl Tts for GoogleCloudTts {
             });
             let body = encode_request(&request)?;
             let bytes = post_json(
+                &self.agent,
                 &self.config.base_url,
                 "/v1/text:synthesize",
                 &self.config.api_key,
                 "X-Goog-Api-Key",
-                self.config.timeout,
                 self.config.max_retries,
                 &body,
             )?;
@@ -592,6 +603,17 @@ impl GeminiConfig {
         }
     }
 
+    /// Konfiguracja tłumaczenia mowy (STT + MT w jednym kroku) z `GEMINI_SPEECH_MODEL`
+    /// i opcjonalnym `GEMINI_GLOSSARY`.
+    pub fn speech_from_env() -> Self {
+        Self {
+            glossary: std::env::var("GEMINI_GLOSSARY")
+                .ok()
+                .filter(|glossary| !glossary.trim().is_empty()),
+            ..Self::from_env("GEMINI_SPEECH_MODEL", "gemini-2.5-flash")
+        }
+    }
+
     /// Konfiguracja TTS z `GEMINI_TTS_MODEL` i `GEMINI_TTS_VOICE`.
     pub fn tts_from_env() -> Self {
         Self {
@@ -617,41 +639,49 @@ impl std::fmt::Debug for GeminiConfig {
 
 /// `POST /v1beta/models/{model}:generateContent`.
 fn gemini_generate(
+    agent: &ureq::Agent,
     config: &GeminiConfig,
     request: &serde_json::Value,
 ) -> Result<serde_json::Value, EngineError> {
     let body = encode_request(request)?;
     let path = format!("/v1beta/models/{}:generateContent", config.model);
     let bytes = post_json(
+        agent,
         &config.base_url,
         &path,
         &config.api_key,
         "x-goog-api-key",
-        config.timeout,
         config.max_retries,
         &body,
     )?;
     parse_json(&bytes, "Gemini")
 }
 
-/// Pierwszy fragment tekstu odpowiedzi Gemini.
-fn gemini_text(value: &serde_json::Value) -> Result<String, EngineError> {
+/// Pierwszy fragment tekstu odpowiedzi Gemini, jeśli jest.
+fn gemini_text_opt(value: &serde_json::Value) -> Option<String> {
     value
         .pointer("/candidates/0/content/parts/0/text")
         .and_then(serde_json::Value::as_str)
         .map(str::to_owned)
+}
+
+/// Pierwszy fragment tekstu odpowiedzi Gemini; brak tekstu to błąd.
+fn gemini_text(value: &serde_json::Value) -> Result<String, EngineError> {
+    gemini_text_opt(value)
         .ok_or_else(|| EngineError::Failed("brak tekstu w odpowiedzi silnika Gemini".into()))
 }
 
 /// STT Gemini: WAV PCM16 16 kHz mono w `inlineData` + polecenie transkrypcji.
 pub struct GeminiStt {
     config: GeminiConfig,
+    agent: ureq::Agent,
 }
 
 impl GeminiStt {
     /// Klient STT Gemini.
     pub fn new(config: GeminiConfig) -> Self {
-        Self { config }
+        let agent = agent(config.timeout);
+        Self { config, agent }
     }
 }
 
@@ -675,19 +705,21 @@ impl Stt for GeminiStt {
                 { "inlineData": { "mimeType": "audio/wav", "data": base64_encode(&wav) } },
             ]}],
         });
-        gemini_text(&gemini_generate(&self.config, &request)?)
+        gemini_text(&gemini_generate(&self.agent, &self.config, &request)?)
     }
 }
 
 /// MT Gemini: tłumaczenie `from` → `to` z opcjonalnym glosariuszem.
 pub struct GeminiTranslator {
     config: GeminiConfig,
+    agent: ureq::Agent,
 }
 
 impl GeminiTranslator {
     /// Klient tłumaczenia Gemini.
     pub fn new(config: GeminiConfig) -> Self {
-        Self { config }
+        let agent = agent(config.timeout);
+        Self { config, agent }
     }
 }
 
@@ -699,8 +731,15 @@ impl std::fmt::Debug for GeminiTranslator {
     }
 }
 
-impl Translator for GeminiTranslator {
-    fn translate(&mut self, text: &str, from: &str, to: &str) -> Result<String, EngineError> {
+impl GeminiTranslator {
+    /// Wspólne tłumaczenie; `previous` to kontekst poprzednich zdań źródłowych.
+    fn translate_prompt(
+        &mut self,
+        text: &str,
+        from: &str,
+        to: &str,
+        previous: &[String],
+    ) -> Result<String, EngineError> {
         let mut prompt = format!("Translate from {from} to {to}. Return only the translation.");
         if let Some(glossary) = self
             .config
@@ -710,23 +749,157 @@ impl Translator for GeminiTranslator {
         {
             prompt.push_str(&format!("\nGlossary of liturgical terms:\n{glossary}"));
         }
-        prompt.push_str(&format!("\n\n{text}"));
+        match context_block(previous) {
+            Some(block) => {
+                prompt.push('\n');
+                prompt.push_str(&block);
+                prompt.push_str(
+                    "\n\nTranslate ONLY the sentence below and return only its translation:\n",
+                );
+                prompt.push_str(CONTEXT_OPEN);
+                prompt.push('\n');
+                prompt.push_str(&clean_sentence(text));
+                prompt.push('\n');
+                prompt.push_str(CONTEXT_CLOSE);
+            }
+            None => prompt.push_str(&format!("\n\n{text}")),
+        }
         let request = serde_json::json!({
             "contents": [{ "parts": [{ "text": prompt }] }],
         });
-        gemini_text(&gemini_generate(&self.config, &request)?)
+        // Brak tekstu w odpowiedzi MT = puste tłumaczenie (potok pokaże `Silent`).
+        Ok(
+            gemini_text_opt(&gemini_generate(&self.agent, &self.config, &request)?)
+                .unwrap_or_default(),
+        )
+    }
+}
+
+impl Translator for GeminiTranslator {
+    fn translate(&mut self, text: &str, from: &str, to: &str) -> Result<String, EngineError> {
+        self.translate_prompt(text, from, to, &[])
+    }
+
+    fn translate_with_context(
+        &mut self,
+        text: &str,
+        from: &str,
+        to: &str,
+        previous: &[String],
+    ) -> Result<String, EngineError> {
+        self.translate_prompt(text, from, to, previous)
+    }
+}
+
+/// Tłumaczenie mowy Gemini w jednym kroku: audio → tekst źródłowy i docelowy.
+///
+/// Jedno wywołanie `generateContent` zastępuje osobne STT i MT. Odpowiedź jest
+/// wymuszona jako JSON (`responseMimeType` + `responseSchema`) i walidowana przez serde.
+pub struct GeminiSpeechTranslator {
+    config: GeminiConfig,
+    agent: ureq::Agent,
+}
+
+/// Odpowiedź modelu w trybie jednokrokowym; brak mowy = puste albo `null` pola.
+#[derive(serde::Deserialize)]
+struct SpeechTranslationJson {
+    source_text: Option<String>,
+    translated_text: Option<String>,
+}
+
+impl GeminiSpeechTranslator {
+    /// Klient tłumaczenia mowy Gemini.
+    pub fn new(config: GeminiConfig) -> Self {
+        let agent = agent(config.timeout);
+        Self { config, agent }
+    }
+
+    /// Klient z konfiguracją z `GEMINI_API_KEY` i `GEMINI_SPEECH_MODEL`.
+    pub fn from_env() -> Self {
+        Self::new(GeminiConfig::speech_from_env())
+    }
+}
+
+impl std::fmt::Debug for GeminiSpeechTranslator {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GeminiSpeechTranslator")
+            .field("config", &self.config)
+            .finish()
+    }
+}
+
+impl SpeechTranslator for GeminiSpeechTranslator {
+    fn translate_speech(
+        &mut self,
+        pcm: &[f32],
+        from: &str,
+        to: &str,
+        previous: &[String],
+    ) -> Result<SpeechTranslation, EngineError> {
+        let wav = encode_pcm16_mono(&Mono {
+            sample_rate: SAMPLE_RATE,
+            samples: pcm.to_vec(),
+        });
+        let mut prompt = format!(
+            "Transcribe the audio in {from} and translate it to {to}. \
+             Return JSON with source_text and translated_text. \
+             If there is no speech in the audio, return both fields as empty strings."
+        );
+        if let Some(glossary) = self
+            .config
+            .glossary
+            .as_deref()
+            .filter(|glossary| !glossary.trim().is_empty())
+        {
+            prompt.push_str(&format!("\nGlossary of liturgical terms:\n{glossary}"));
+        }
+        if let Some(block) = context_block(previous) {
+            prompt.push('\n');
+            prompt.push_str(&block);
+            prompt.push_str("\n\nTranslate ONLY the speech in the audio that follows.");
+        }
+        let request = serde_json::json!({
+            "contents": [{ "parts": [
+                { "text": prompt },
+                { "inlineData": { "mimeType": "audio/wav", "data": base64_encode(&wav) } },
+            ]}],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "responseSchema": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "source_text": { "type": "STRING" },
+                        "translated_text": { "type": "STRING" },
+                    },
+                    "required": ["source_text", "translated_text"],
+                },
+            },
+        });
+        let text = gemini_text(&gemini_generate(&self.agent, &self.config, &request)?)?;
+        let parsed: SpeechTranslationJson = serde_json::from_str(&text).map_err(|error| {
+            EngineError::Failed(format!(
+                "nieprawidłowa odpowiedź JSON tłumaczenia mowy Gemini: {error}"
+            ))
+        })?;
+        // Brak mowy: model zwraca `null` (albo puste pola) - to nie jest błąd.
+        Ok(SpeechTranslation {
+            source_text: parsed.source_text.unwrap_or_default(),
+            translated_text: parsed.translated_text.unwrap_or_default(),
+        })
     }
 }
 
 /// TTS Gemini: audio w `inlineData`, PCM 24 kHz albo WAV, resampling do 16 kHz.
 pub struct GeminiTts {
     config: GeminiConfig,
+    agent: ureq::Agent,
 }
 
 impl GeminiTts {
     /// Klient TTS Gemini.
     pub fn new(config: GeminiConfig) -> Self {
-        Self { config }
+        let agent = agent(config.timeout);
+        Self { config, agent }
     }
 }
 
@@ -756,7 +929,7 @@ impl Tts for GeminiTts {
                 },
             },
         });
-        let value = gemini_generate(&self.config, &request)?;
+        let value = gemini_generate(&self.agent, &self.config, &request)?;
         let encoded = value
             .pointer("/candidates/0/content/parts/0/inlineData/data")
             .and_then(serde_json::Value::as_str)

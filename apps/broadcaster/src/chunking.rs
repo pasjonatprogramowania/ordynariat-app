@@ -1,8 +1,12 @@
 //! Cięcie dźwięku na wypowiedzi (VAD) przed STT.
 //!
-//! Przepisany 1:1 algorytm z `packages/shared/src/liveTranslation.ts` (stan z `2743d87`,
+//! Port algorytmu z `packages/shared/src/liveTranslation.ts` (stan z `2743d87`,
 //! ADR-0070): próg RMS z adaptacyjnym poziomem szumu, pre-roll, ogon ciszy i twardy
 //! limit długości segmentu. Te same przypadki testowe co `liveTranslation.spec.ts`.
+//!
+//! Odstępstwa od portu 1:1 ustalone w ADR-0120 pkt 7: koniec zdania po 400 ms
+//! ciszy, segment najwyżej 5 s, a przy twardym limicie cięcie wypada w najcichszym
+//! miejscu (reszta przechodzi do następnego segmentu bez zgubionych próbek).
 
 use std::collections::VecDeque;
 
@@ -10,6 +14,9 @@ use std::collections::VecDeque;
 pub const SAMPLE_RATE: u32 = 16_000;
 /// Rozmiar ramki: 1024 próbki = 64 ms.
 pub const FRAME_SAMPLES: usize = 1024;
+
+/// Ile ms przed twardym cięciem szukać najcichszej ramki.
+const FORCED_CUT_SEARCH_MS: u32 = 600;
 
 /// Parametry detekcji mowy.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -35,9 +42,9 @@ impl Default for VadOptions {
         Self {
             speech_threshold: 0.012,
             noise_multiplier: 2.5,
-            silence_hold_ms: 600,
+            silence_hold_ms: 400,
             min_speech_ms: 500,
-            max_segment_ms: 8000,
+            max_segment_ms: 5000,
             pre_roll_ms: 300,
             tail_silence_ms: 160,
         }
@@ -71,6 +78,9 @@ pub struct Vad {
     samples: usize,
     speech_samples: usize,
     silence_samples: usize,
+    /// Reszta po twardym cięciu: kontynuacja zdania, której nie wolno zgubić
+    /// przez `min_speech_ms`.
+    carried: bool,
 }
 
 impl Default for Vad {
@@ -91,6 +101,7 @@ impl Vad {
             samples: 0,
             speech_samples: 0,
             silence_samples: 0,
+            carried: false,
         }
     }
 
@@ -110,6 +121,7 @@ impl Vad {
         self.samples = 0;
         self.speech_samples = 0;
         self.silence_samples = 0;
+        self.carried = false;
         self.pre_roll.clear();
     }
 
@@ -119,18 +131,21 @@ impl Vad {
             .silence_samples
             .saturating_sub(ms_to_samples(self.options.tail_silence_ms));
         let total = self.samples.saturating_sub(trim);
-        let segment =
-            (self.speech_samples >= ms_to_samples(self.options.min_speech_ms)).then(|| {
-                let mut out = Vec::with_capacity(total);
-                for part in &self.parts {
-                    if out.len() >= total {
-                        break;
-                    }
-                    let take = part.len().min(total - out.len());
-                    out.extend_from_slice(&part[..take]);
+        // Reszta po twardym cięciu to kontynuacja zaakceptowanego zdania, ale tylko
+        // gdy ma mowę: sama cisza nie idzie do STT.
+        let worth = self.speech_samples >= ms_to_samples(self.options.min_speech_ms)
+            || (self.carried && self.speech_samples > 0);
+        let segment = worth.then(|| {
+            let mut out = Vec::with_capacity(total);
+            for part in &self.parts {
+                if out.len() >= total {
+                    break;
                 }
-                out
-            });
+                let take = part.len().min(total - out.len());
+                out.extend_from_slice(&part[..take]);
+            }
+            out
+        });
 
         // Ogon ciszy zostaje jako pre-roll następnego segmentu.
         let keep = frames_for(ms_to_samples(self.options.pre_roll_ms));
@@ -141,6 +156,53 @@ impl Vad {
         self.reset_segment();
         self.pre_roll = tail;
         segment
+    }
+
+    /// Twarde cięcie po przekroczeniu `max_segment_ms`.
+    ///
+    /// Emituje początek segmentu do najcichszej ramki z ostatnich
+    /// [`FORCED_CUT_SEARCH_MS`], a resztę (razem z bieżącą ramką) przenosi do
+    /// następnego segmentu: bez nakładania, bez zgubionych i zdublowanych próbek.
+    fn force_cut(&mut self, frame: &[f32], threshold: f32) -> Vec<Vec<f32>> {
+        let window = ms_to_samples(FORCED_CUT_SEARCH_MS);
+        let mut seen = 0usize;
+        let mut quietest = f32::INFINITY;
+        let mut cut = 1usize;
+        for (index, part) in self.parts.iter().enumerate().rev() {
+            let rms = frame_rms(part);
+            if rms < quietest {
+                quietest = rms;
+                cut = index + 1;
+            }
+            seen += part.len();
+            if seen >= window {
+                break;
+            }
+        }
+        let carried: Vec<Vec<f32>> = self.parts.split_off(cut);
+        let mut segment = Vec::new();
+        for part in self.parts.drain(..) {
+            segment.extend(part);
+        }
+        self.parts = carried;
+        self.parts.push(frame.to_vec());
+        self.samples = self.parts.iter().map(Vec::len).sum();
+        self.speech_samples = 0;
+        self.silence_samples = 0;
+        // `silence_samples` to cisza na końcu segmentu (jak w `push_frame`,
+        // która zeruje ją przy mowie): liczy się tylko nieprzerwany ogon.
+        let mut trailing = true;
+        for part in self.parts.iter().rev() {
+            if frame_rms(part) >= threshold {
+                self.speech_samples += part.len();
+                trailing = false;
+            } else if trailing {
+                self.silence_samples += part.len();
+            }
+        }
+        self.carried = true;
+        self.pre_roll.clear();
+        vec![segment]
     }
 
     /// Przetwarza jedną ramkę. Zwraca zero lub więcej ukończonych segmentów mowy.
@@ -174,17 +236,7 @@ impl Vad {
         }
 
         if self.samples + frame.len() > ms_to_samples(self.options.max_segment_ms) {
-            let segment = self.emit_segment();
-            // Mowa trwa dalej: bieżąca ramka otwiera nowy segment bez starego pre-rolla,
-            // a jej poziom decyduje, czy liczy się jako mowa, czy jako cisza.
-            let loud = rms >= threshold;
-            self.active = true;
-            self.parts = vec![frame.to_vec()];
-            self.samples = frame.len();
-            self.speech_samples = if loud { frame.len() } else { 0 };
-            self.silence_samples = if loud { 0 } else { frame.len() };
-            self.pre_roll.clear();
-            return segment.into_iter().collect();
+            return self.force_cut(frame, threshold);
         }
 
         self.parts.push(frame.to_vec());
@@ -242,12 +294,13 @@ mod tests {
     }
 
     #[test]
-    fn speech_segment_after_600ms_silence_with_pre_roll() {
+    fn speech_segment_after_400ms_silence_with_pre_roll() {
         let mut vad = Vad::default();
         push_seconds(&mut vad, 0.001, 0.5);
         let during = push_seconds(&mut vad, 0.08, 1.2);
         assert!(during.is_empty());
-        let after = push_seconds(&mut vad, 0.001, 0.7);
+        // 0,45 s ciszy domyka segment tylko przy nowym domyślnym progu 400 ms.
+        let after = push_seconds(&mut vad, 0.001, 0.45);
         assert_eq!(after.len(), 1);
         let s = secs(&after[0]);
         assert!((1.1..2.5).contains(&s), "{s}");
@@ -262,12 +315,122 @@ mod tests {
     }
 
     #[test]
-    fn splits_long_speech_into_segments_up_to_8s() {
+    fn splits_long_speech_into_segments_up_to_5s() {
         let mut vad = Vad::default();
         let segments = push_seconds(&mut vad, 0.08, 10.0);
         assert!(!segments.is_empty());
         for segment in &segments {
-            assert!(secs(segment) <= 8.1);
+            assert!(secs(segment) <= 5.1);
+        }
+    }
+
+    #[test]
+    fn forced_cut_keeps_every_sample_of_a_long_phrase() {
+        let mut vad = Vad::default();
+        let mut segments = push_seconds(&mut vad, 0.08, 5.3);
+        segments.extend(vad.flush());
+        let total: usize = segments.iter().map(Vec::len).sum();
+        let pushed = (5.3 * SAMPLE_RATE as f32 / FRAME_SAMPLES as f32).round() as usize;
+        assert_eq!(
+            total,
+            pushed * FRAME_SAMPLES,
+            "żadna próbka mowy nie może zginąć"
+        );
+    }
+
+    #[test]
+    fn forced_cut_lands_on_the_quietest_frame_and_carries_the_rest() {
+        let mut vad = Vad::new(VadOptions {
+            max_segment_ms: 2000,
+            min_speech_ms: 1000,
+            ..VadOptions::default()
+        });
+        assert!(push_seconds(&mut vad, 0.08, 1.8).is_empty());
+        assert!(vad.push_frame(&frame(0.001)).is_empty());
+        assert!(push_seconds(&mut vad, 0.08, 0.128).is_empty());
+        // Ta ramka przekracza 2 s i wymusza cięcie na cichej ramce sprzed chwili.
+        let cut = vad.push_frame(&frame(0.08));
+        assert_eq!(cut.len(), 1);
+        assert_eq!(
+            cut[0].len(),
+            29 * FRAME_SAMPLES,
+            "cięcie ma wypaść na najcichszej ramce, nie na końcu segmentu"
+        );
+        // Reszta po cięciu (192 ms mowy) jest krótsza niż min_speech_ms, ale
+        // jest kontynuacją zdania, więc nie może zginąć.
+        let rest = push_seconds(&mut vad, 0.001, 0.5);
+        assert_eq!(
+            rest.len(),
+            1,
+            "reszta po cięciu wypadła przez min_speech_ms"
+        );
+    }
+
+    #[test]
+    fn forced_cut_counts_only_trailing_silence_in_the_remainder() {
+        let mut vad = Vad::new(VadOptions {
+            max_segment_ms: 2000,
+            min_speech_ms: 100,
+            silence_hold_ms: 150,
+            tail_silence_ms: 160,
+            ..VadOptions::default()
+        });
+        // 24 ramki mowy, najcichsza ramka (miejsce cięcia), potem przeplatane
+        // mowa i cisza: cisza nie tworzy ogona dłuższego niż próg, ale w reszcie
+        // po cięciu jest jej sporo między mową. Ostatnia ramka wymusza cięcie.
+        for _ in 0..24 {
+            assert!(vad.push_frame(&frame(0.08)).is_empty());
+        }
+        assert!(vad.push_frame(&frame(0.0001)).is_empty());
+        for _ in 0..3 {
+            assert!(vad.push_frame(&frame(0.08)).is_empty());
+            assert!(vad.push_frame(&frame(0.001)).is_empty());
+        }
+        let cut = vad.push_frame(&frame(0.08));
+        assert_eq!(cut.len(), 1, "twarde cięcie");
+        // Reszta po cięciu: [mowa, cisza, mowa, cisza, mowa, cisza, mowa].
+        // Cisza liczy się tylko na końcu, więc po 3 cichych ramkach wolno
+        // uciąć najwyżej ogon ciszy, nigdy mowy z reszty.
+        assert!(vad.push_frame(&frame(0.001)).is_empty());
+        assert!(vad.push_frame(&frame(0.001)).is_empty());
+        let after = vad.push_frame(&frame(0.001));
+        assert_eq!(after.len(), 1, "segment po 3 cichych ramkach");
+        assert_eq!(
+            after[0].len(),
+            9 * FRAME_SAMPLES + FRAME_SAMPLES / 2,
+            "ucięta tylko cisza ogona, nie mowa z reszty"
+        );
+    }
+
+    #[test]
+    fn forced_cut_remainder_without_speech_is_not_emitted() {
+        let mut vad = Vad::new(VadOptions {
+            max_segment_ms: 2000,
+            min_speech_ms: 1000,
+            silence_hold_ms: 150,
+            ..VadOptions::default()
+        });
+        // 30 ramek mowy (1,92 s), potem cisza: cięcie wypada tuż przed ciszą,
+        // a reszta to już czysta cisza.
+        for _ in 0..30 {
+            assert!(vad.push_frame(&frame(0.08)).is_empty());
+        }
+        let mut segments = Vec::new();
+        for _ in 0..6 {
+            segments.extend(vad.push_frame(&frame(0.001)));
+        }
+        assert_eq!(segments.len(), 1, "tylko segment z mową, bez ciszy do STT");
+    }
+
+    #[test]
+    fn continuous_12s_signal_is_cut_into_segments_up_to_5s() {
+        let mut vad = Vad::default();
+        let mut segments = push_seconds(&mut vad, 0.08, 12.0);
+        segments.extend(vad.flush());
+        assert_eq!(segments.len(), 3, "12 s przy limicie 5 s to trzy segmenty");
+        for segment in &segments {
+            let seconds = secs(segment);
+            assert!(seconds <= 5.1, "{seconds}");
         }
     }
 
