@@ -2,7 +2,9 @@
 // Plik ci.yml tworzy inny agent równolegle — ten test go tylko sprawdza.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import YAML from 'yaml'
@@ -13,6 +15,7 @@ const CI_PATH = join(ROOT, '.github', 'workflows', 'ci.yml')
 // Oczekiwane joby: D-06 (lint, typecheck, test, build, docker),
 // D-05 (lighthouse), D-07 (integration, e2e), D-09 (commits), A-16 (android-build).
 const OCZEKIWANE_JABY = [
+  'changes',
   'docs',
   'api-docs',
   'lint',
@@ -22,7 +25,9 @@ const OCZEKIWANE_JABY = [
   'build',
   'android-build',
   'docker',
+  'integration-shards',
   'integration',
+  'e2e-shards',
   'e2e',
   'lighthouse',
   'commits',
@@ -95,21 +100,21 @@ test('job lighthouse zależy od build', () => {
   assert.ok(needs.includes('build'), 'lighthouse needs ma zawierać build')
 })
 
-test('job e2e zależy od build', () => {
+test('e2e-shards startuje równolegle (bez czekania na build), a e2e agreguje shardy', () => {
   const { ci } = wczytajCi()
-  const needs = [ci.jobs.e2e?.needs ?? []].flat()
-  assert.ok(needs.includes('build'), 'e2e needs ma zawierać build')
+  const shardNeeds = [ci.jobs['e2e-shards']?.needs ?? []].flat()
+  assert.ok(shardNeeds.includes('changes'), 'e2e-shards needs ma zawierać changes')
+  assert.ok(!shardNeeds.includes('build'), 'e2e-shards nie powinno czekać na build')
+  const e2eNeeds = [ci.jobs.e2e?.needs ?? []].flat()
+  assert.ok(e2eNeeds.includes('e2e-shards'), 'e2e needs ma zawierać e2e-shards')
 })
 
-test('job e2e włącza demo-login i failuje przy pominięciu wymaganego scenariusza (#395)', () => {
+test('job e2e włącza demo-login w shardach i failuje przy pominięciu wymaganego scenariusza (#395)', () => {
   const { ci } = wczytajCi()
-  const job = ci.jobs.e2e
-  assert.equal(job?.env?.DEMO_LOGIN_ENABLED, 'true', 'e2e ma ustawiać DEMO_LOGIN_ENABLED=true')
-  const steps = krokiJaba(job)
-  const runIndex = steps.findIndex((s) => /npx playwright test --project=chromium/.test(String(s.run ?? '')))
-  const gateIndex = steps.findIndex((s) => /check-e2e-required\.mjs/.test(String(s.run ?? '')))
-  assert.ok(runIndex >= 0, 'brak kroku Testy E2E (Chromium)')
-  assert.ok(gateIndex > runIndex, 'bramka check-e2e-required.mjs musi być po przebiegu Chromium')
+  const shardJob = ci.jobs['e2e-shards']
+  assert.equal(shardJob?.env?.DEMO_LOGIN_ENABLED, 'true', 'e2e-shards ma ustawiać DEMO_LOGIN_ENABLED=true')
+  assert.match(tekstKrokow(shardJob), /npx playwright test --project=chromium/)
+  assert.match(tekstKrokow(ci.jobs.e2e), /check-e2e-required\.mjs/)
 })
 
 test('job lint uruchamia npm run lint', () => {
@@ -122,9 +127,12 @@ test('job typecheck uruchamia npm run typecheck', () => {
   assert.match(tekstKrokow(ci.jobs.typecheck), /npm run typecheck/)
 })
 
-test('job test uruchamia npm run test', () => {
+test('job test uruchamia Vitest raz z pokryciem oraz npm run test:unit', () => {
   const { ci } = wczytajCi()
-  assert.match(tekstKrokow(ci.jobs.test), /npm run test/)
+  const tekst = tekstKrokow(ci.jobs.test)
+  assert.match(tekst, /npm run test:coverage/)
+  assert.match(tekst, /npm run test:unit/)
+  assert.doesNotMatch(tekst, /\bnpm run test\s*$/m, 'nie duplikujemy vitest przez npm run test')
 })
 
 test('job build uruchamia npm run build', () => {
@@ -226,4 +234,27 @@ test('bramka migracji (job quality): PB_BIN trafia do GITHUB_ENV przed krokiem c
     /PB_BIN=.*>>\s*"?\$GITHUB_ENV"?/,
     'PB_BIN nie trafia do GITHUB_ENV, więc krok migracji użyje pocketbase.exe',
   )
+})
+
+test('check-e2e-required.mjs scala raporty JSON z wielu shardów', async () => {
+  const { REQUIRED_FILES } = await import('../../../scripts/check-e2e-required.mjs')
+  const dir = mkdtempSync(join(tmpdir(), 'e2e-req-'))
+  try {
+    const half = Math.ceil(REQUIRED_FILES.length / 2)
+    const makeReport = (files) => ({
+      suites: files.map((file) => ({
+        specs: [{ file, title: 'ok', tests: [{ projectName: 'chromium', status: 'expected' }] }],
+      })),
+    })
+    const p1 = join(dir, 'shard-1.json')
+    const p2 = join(dir, 'shard-2.json')
+    writeFileSync(p1, JSON.stringify(makeReport(REQUIRED_FILES.slice(0, half))))
+    writeFileSync(p2, JSON.stringify(makeReport(REQUIRED_FILES.slice(half))))
+    const out = execFileSync(process.execPath, [join(ROOT, 'scripts', 'check-e2e-required.mjs'), p1, p2], {
+      encoding: 'utf8',
+    })
+    assert.match(out, /raportów: 2/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
