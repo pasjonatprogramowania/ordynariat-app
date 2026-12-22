@@ -89,12 +89,20 @@ describe('useClipboard', () => {
     expect(notify.create).toHaveBeenCalledWith({ type: 'positive', message: 'Skopiowano', position: 'top' })
   })
 
-  it('admin (Notify globalny): nie instaluje pluginu ponownie, gdy $q.notify już istnieje', async () => {
-    vueState.app = fakeApp(true) as unknown as App
+  it('admin (Notify globalny): toast przez $q.notify aplikacji, bez Notify z dynamicznego importu', async () => {
+    // Dynamiczny `import('quasar')` daje w buildzie admina inną instancję modułu niż
+    // zainstalowany plugin, a `create` istnieje tylko na zainstalowanej (#663).
+    const app = fakeApp(true)
+    vueState.app = app as unknown as App
     vi.mocked(copyText).mockResolvedValue(true)
     await useClipboard().copy('treść')
+    expect(app.config.globalProperties.$q.notify).toHaveBeenCalledWith({
+      type: 'positive',
+      message: 't:common.copied',
+      position: 'top',
+    })
     expect(notify.install).not.toHaveBeenCalled()
-    expect(notify.create).toHaveBeenCalledTimes(1)
+    expect(notify.create).not.toHaveBeenCalled()
   })
 
   it('brak tłumaczenia klucza: polski tekst zapasowy zamiast surowego klucza', async () => {

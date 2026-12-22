@@ -54,3 +54,38 @@ describe('LiveMassRepository (ADR-0105)', () => {
     expect(res.ok).toBe(false)
   })
 })
+
+describe('LiveMassRepository.broadcasterToken (#663)', () => {
+  it('wysyła POST i zwraca token, wygaśnięcie i punkt montowania', async () => {
+    const c = client()
+    const post = vi.spyOn(c, 'post').mockResolvedValueOnce({
+      token: 'tok.sig',
+      expiresAt: '2026-12-21T22:00:00.000Z',
+      mount: '/msza.mp3',
+    })
+    const res = await new LiveMassRepository(c).broadcasterToken()
+    expect(post).toHaveBeenCalledWith('/api/ordynariat/live-mass/broadcaster-token', {})
+    expect(res).toEqual({
+      ok: true,
+      data: { token: 'tok.sig', expiresAt: '2026-12-21T22:00:00.000Z', mount: '/msza.mp3' },
+    })
+  })
+
+  it('odrzuca odpowiedź bez tokenu (walidacja zod)', async () => {
+    const c = client()
+    vi.spyOn(c, 'post').mockResolvedValueOnce({ expiresAt: '2026-12-21T22:00:00.000Z', mount: '/msza.mp3' })
+    const res = await new LiveMassRepository(c).broadcasterToken()
+    expect(res.ok).toBe(false)
+  })
+
+  it.each([
+    [403, 'forbidden'],
+    [503, 'server'],
+  ] as const)('przekazuje status %i serwera w błędzie', async (status, kind) => {
+    const c = client()
+    vi.spyOn(c, 'post').mockRejectedValueOnce(new ApiError('Błąd', status, kind))
+    const res = await new LiveMassRepository(c).broadcasterToken()
+    expect(res.ok).toBe(false)
+    expect(!res.ok && res.error.status).toBe(status)
+  })
+})

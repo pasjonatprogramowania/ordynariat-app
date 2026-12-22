@@ -20,7 +20,8 @@ export interface CopyOptions {
  * `quasar` ładujemy dynamicznie, jak `notifyLater` w web (issue #168): kopiowanie
  * nie dokłada Notify do początkowego chunku. Web nie rejestruje pluginu Notify
  * globalnie, więc pierwszy toast instaluje go na bieżącej aplikacji (jak
- * `apps/web/src/app/notify.ts`); admin ma już `$q.notify` i nie instaluje ponownie.
+ * `apps/web/src/app/notify.ts`); gdy `$q.notify` już jest (admin, web po pierwszym
+ * toaście), toast idzie przez nie.
  */
 interface QuasarInstallable {
   install(options: { $q: unknown; parentApp: App }): void
@@ -32,17 +33,18 @@ const isQuasarInstallable = (value: unknown): value is QuasarInstallable =>
 const installedApps = new WeakSet<App>()
 
 const notify = async (options: QNotifyCreateOptions, app: App | null): Promise<void> => {
-  const { Notify } = await import('quasar')
   const $q: unknown = app?.config.globalProperties.$q
+  // Admin ma globalny plugin: toast przez `$q.notify`. `Notify` z dynamicznego
+  // importu bywa w buildzie inną instancją modułu, bez `create` (#663).
+  const appNotify: unknown = $q ? Reflect.get(Object($q), 'notify') : undefined
+  if (typeof appNotify === 'function') {
+    Reflect.apply(appNotify, $q, [options])
+    return
+  }
+  const { Notify } = await import('quasar')
   // Sprawdzenie i oznaczenie w jednym synchronicznym kroku po `await` - dwa
   // równoległe kliknięcia nie zainstalują pluginu dwa razy.
-  if (
-    app &&
-    $q &&
-    !installedApps.has(app) &&
-    typeof Reflect.get(Object($q), 'notify') !== 'function' &&
-    isQuasarInstallable(Notify)
-  ) {
+  if (app && $q && !installedApps.has(app) && isQuasarInstallable(Notify)) {
     installedApps.add(app)
     Notify.install({ $q, parentApp: app })
   }

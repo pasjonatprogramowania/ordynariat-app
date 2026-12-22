@@ -280,8 +280,16 @@ zwraca `503` przy wydawaniu tokenu):
 | `INGEST_ADDRESS` | host ingest źródła, np. `ingest.<domena>` (DNS-only, bez proxy Cloudflare) — ADR-0115 |
 
 Sekrety ustawia się wyłącznie w `.env` na serwerze; w repo i w `.env.example`
-są tylko puste klucze. Rotacja `LIVE_MASS_SECRET` unieważnia wszystkie bilety
-i tokeny nadawcy — trzeba jej dokonać poza transmisją.
+są tylko puste klucze. `LIVE_MASS_SECRET` wygeneruj raz i zachowaj:
+`openssl rand -hex 32` (64 znaki heksu, minimum to 32 znaki); hasła `ICECAST_*`
+to niezależne losowe wartości. Rotacja `LIVE_MASS_SECRET` unieważnia wszystkie
+bilety i tokeny nadawcy — trzeba jej dokonać poza transmisją.
+
+**Usługa i konfiguracja:** `icecast` to usługa z `infra/docker/docker-compose.yml`
+(obraz `libretime/icecast`, konfiguracja `infra/icecast/icecast.xml` kopiowana
+do kontenera przy starcie), w tej samej sieci Dockera co `api` i `caddy`.
+Bez haseł `ICECAST_*` kontener nie startuje (entrypoint kończy się błędem),
+a bez `LIVE_MASS_SECRET` API zwraca `503` przy wydawaniu tokenu i biletu.
 
 **Ingest źródła (ADR-0115):** nadawca łączy się po HTTPS z `INGEST_ADDRESS`
 (rekord DNS **bez proxy Cloudflare**, „szara chmurka”), a Caddy kończy TLS
@@ -300,6 +308,15 @@ Caddy (80/443); Caddy proxuje `/live/msza.mp3` dla słuchaczy z `flush_interval 
 i panel Icecasta są niedostępne (`/live/*` poza strumieniem → `404`). Stos E2E
 (`docker-compose.e2e.yml`) publikuje Icecast na `127.0.0.1:18000`, żeby test
 mógł wysłać źródło — to port wyłącznie testowy.
+
+**Weryfikacja ręczna:** `curl -sI https://<domena>/live/msza.mp3` bez biletu
+musi zwrócić `401` albo `403` (Icecast żyje i odrzuca). `502`, `504` albo
+timeout oznacza, że usługa `icecast` nie działa albo Caddy nie proxuje ścieżki.
+
+**Token nadawcy w panelu:** organizator z rolą admin/superadmin otwiera
+`/admin/funkcje/msza`, sekcję „Token nadawcy”, klika „Wygeneruj token” i wkleja
+go do aplikacji nadawcy. Token jest krótkotrwały (godzina ważności jest pokazana
+w panelu), nie zapisuj go w plikach ani nie wysyłaj dalej.
 
 **Restart Icecasta** (po zmianie haseł albo zawieszeniu transmisji):
 
@@ -320,8 +337,9 @@ sami (do 5 prób co 3 s). Nie restartuj Icecasta w trakcie mszy.
    w tym kroki 9–11 wymagane jako trzy linie `PASS` (Icecast żyje, strumień bez
    biletu odrzucony, `source-auth` odrzuca zły token); jakikolwiek `SKIP` albo
    `FAIL` w tych krokach blokuje transmisję.
-2. Aplikacja nadawcy łączy się z Icecastem i widać „Na żywo” na `/msza`
-   w aplikacji pielgrzyma.
+2. Token nadawcy z panelu (`/admin/funkcje/msza` → „Token nadawcy”) jest
+   wklejony do aplikacji nadawcy; aplikacja nadawcy łączy się z Icecastem
+   i widać „Na żywo” na `/msza` w aplikacji pielgrzyma.
 3. Testowe odsłuchanie na telefonie z sieci komórkowej (nie tylko Wi-Fi):
    dźwięk gra, po zgaszeniu ekranu nie przerywa.
 4. `docker compose logs --tail=20 icecast` — bez błędów `stream_auth`/`listener_add`.
