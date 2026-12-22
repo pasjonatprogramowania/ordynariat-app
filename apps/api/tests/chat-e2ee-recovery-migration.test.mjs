@@ -50,7 +50,15 @@ class Collection {
   constructor(props) {
     Object.assign(
       this,
-      { type: 'base', listRule: null, viewRule: null, createRule: null, updateRule: null, deleteRule: null, indexes: [] },
+      {
+        type: 'base',
+        listRule: null,
+        viewRule: null,
+        createRule: null,
+        updateRule: null,
+        deleteRule: null,
+        indexes: [],
+      },
       props,
     )
     this.fields = new Fields()
@@ -184,12 +192,10 @@ test('up: rozszerza chat_key_backups i tworzy chat_device_pairings', () => {
   assert.equal(user.maxSelect, 1)
   assert.equal(user.cascadeDelete, true)
   assert.equal(user.collectionId, 'users_collection_id')
-  assert.deepEqual([...pairings.fields.getByName('status').values], [
-    'pending',
-    'completed',
-    'consumed',
-    'expired',
-  ])
+  assert.deepEqual(
+    [...pairings.fields.getByName('status').values],
+    ['pending', 'completed', 'consumed', 'expired'],
+  )
   // Tablica pochodzi z innego realm-u vm, więc porównujemy kopię.
   assert.deepEqual([...pairings.indexes], PAIRING_INDEXES)
 })

@@ -35,7 +35,9 @@ migrate(
     backups.fields.add(new TextField({ name: 'passkey_credential_id', required: false, max: 512 }))
     backups.fields.add(new BoolField({ name: 'auto_recovery_enabled', required: false }))
     backups.fields.add(new NumberField({ name: 'kek_version', required: false, min: 0, onlyInt: true }))
-    backups.fields.add(new NumberField({ name: 'failed_unseal_attempts', required: false, min: 0, onlyInt: true }))
+    backups.fields.add(
+      new NumberField({ name: 'failed_unseal_attempts', required: false, min: 0, onlyInt: true }),
+    )
     backups.fields.add(new DateField({ name: 'unseal_locked_until', required: false }))
     backups.listRule = OWN
     backups.viewRule = OWN
