@@ -90,6 +90,7 @@ export default defineConfig({
         'icons/icon-192.png',
         'icons/icon-512.png',
         'icons/icon-maskable-512.png',
+        'icons/badge-96.png',
         'fonts/*.woff2',
       ],
       manifest: manifestOptions,
