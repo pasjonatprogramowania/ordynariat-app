@@ -108,7 +108,7 @@ export const useGroupFeaturesStore = defineStore('groupFeatures', () => {
     const [pilgrimage, groupFeatures] = await Promise.all([
       // `fresh`: service worker serwuje te kolekcje z 7-dniowego cache, a stara
       // flaga „czat włączony” włączyłaby czat z powrotem (ADR-0117).
-      repos.pilgrimages.getById(pilgrimageId, { fresh: true }),
+      repos.pilgrimages.findFresh(pilgrimageId),
       (async () => {
         let id = session.user?.guardianGroup ?? ''
         if (!id) {
@@ -124,7 +124,7 @@ export const useGroupFeaturesStore = defineStore('groupFeatures', () => {
     if (sequence !== refreshSequence) return
     // Wylogowanie lub przełączenie konta w trakcie odczytu: wynik dotyczy już innej osoby.
     if (session.userId !== userId) return
-    if (pilgrimage.ok) setPilgrimageChatDisabled(pilgrimage.data.chatDisabled === true)
+    if (pilgrimage.ok && pilgrimage.data) setPilgrimageChatDisabled(pilgrimage.data.chatDisabled === true)
     if (groupFeatures === undefined) return
     if (groupFeatures === null) {
       set('', [])
