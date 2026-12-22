@@ -22,7 +22,9 @@ updates:
       day: monday
       time: '05:00'
       timezone: 'Europe/Warsaw'
-    open-pull-requests-limit: 5
+    # 12, a nie 5: podział na grupy daje ok. 9 PR-ów, a PocketBase ma osobny PR,
+    # który przy limicie 5 mógłby nigdy nie powstać (#751).
+    open-pull-requests-limit: 12
     groups:
       npm-minor-patch:
         patterns:
@@ -47,12 +49,24 @@ updates:
           - '@commitlint/*'
         update-types:
           - major
+      # vitest i @vitest/* muszą mieć tę samą wersję, więc major idzie razem.
+      npm-vitest:
+        patterns:
+          - vitest
+          - '@vitest/*'
+        update-types:
+          - major
+      # workbox-* też wymagają się nawzajem w tej samej wersji.
+      npm-workbox:
+        patterns:
+          - workbox-*
+        update-types:
+          - major
       npm-build:
         patterns:
           - vite
           - '@vitejs/*'
           - '@quasar/vite-plugin'
-          - sass-embedded
         update-types:
           - major
     ignore:
@@ -61,6 +75,16 @@ updates:
       - dependency-name: typescript
         versions:
           - '>=6.1.0'
+      # vite 8 deklaruje peerOptional sass-embedded ^1.70.0; 2.x łamie npm ci.
+      # Podnieś, gdy vite przyjmie 2.x (#751).
+      - dependency-name: sass-embedded
+        versions:
+          - '>=2.0.0'
+      # Przypięte w packages/ui: 0.22+ wymaga Node 24, a repo ma 22 (.nvmrc).
+      # Podnieś po przejściu na Node 24 (#751).
+      - dependency-name: '@zxing/library'
+        versions:
+          - '>=0.22.0'
     commit-message:
       prefix: 'chore(deps)'
 
