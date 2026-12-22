@@ -1,23 +1,22 @@
 // N-05: każdy przykład curl z docs/architecture/api.md wykonuje się
 // przeciwko żywemu PocketBase i zwraca deklarowany status.
-// Bez binarki PocketBase / środowiska serwerowego test jest POMIJANY
-// (czytelny komunikat, kod 0) — nie failuje lokalnie bez Dockera.
-// Wymaga wygenerowanego tests/integration/docs/generated-examples.json
-// (node scripts/extract-api-examples.mjs); w razie braku generuje w locie.
+// POMIJANY tylko bez binarki PocketBase i bez działającego serwera
+// (czytelny komunikat, kod 0) — każdy inny błąd setupu failuje z oryginalnym błędem.
+// Przykłady czytamy zawsze z api.md (źródło prawdy), nie z cache JSON.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ensureTestServer } from '../_server.mjs'
+import { ensureTestServer, PB_BIN, serverUp } from '../_server.mjs'
 import { startSink } from '../_smtp-sink.mjs'
 import { loginAs, makePilgrimageApi, superToken, uid } from '../_auth.mjs'
 import { extractExamples } from '../../../scripts/extract-api-examples.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(HERE, '..', '..', '..')
-const JSON_FILE = join(HERE, 'generated-examples.json')
 const API_MD = join(ROOT, 'docs', 'architecture', 'api.md')
+const PORT = 8101
 
 let skipped = ''
 let base = null
@@ -28,7 +27,7 @@ const sub = {}
 
 try {
   const started = await ensureTestServer({
-    port: 8101,
+    port: PORT,
     env: {
       SMTP_HOST: '127.0.0.1',
       SMTP_PORT: '1036',
@@ -148,7 +147,22 @@ try {
   assert.ok(chatRoom?.id, `brak pokoju czatu grupy: ${JSON.stringify(chatRoom)}`)
   sub.$ROOM_ID = chatRoom.id
 
-  const check = (await api('POST', '/api/ordynariat/chat/attendance', token, {
+  // Sprawdzenie obecności zapisuje created_by jako relację do users, więc
+  // superuser (spoza users) kończy się check_create_failed. Konto sztabu:
+  // admin przypisany do tej pielgrzymki, logowanie jak w innych testach (OTP).
+  const staffEmail = `api-staff-${uid()}@example.com`
+  const staffCreated = await api('POST', '/api/collections/users/records', token, {
+    email: staffEmail,
+    role: 'admin',
+    assigned_pilgrimage: pg.id,
+    password: 'Testowe-haslo-12345',
+    passwordConfirm: 'Testowe-haslo-12345',
+  })
+  assert.equal(staffCreated.status, 200, `konto sztabu: ${JSON.stringify(staffCreated.body)}`)
+  const staff = await loginAs(base, staffEmail)
+  sub.$STAFF_TOKEN = staff.token
+
+  const check = (await api('POST', '/api/ordynariat/chat/attendance', staff.token, {
     room: chatRoom.id,
     title: 'Zbiórka API',
     deadline: '2030-08-15T08:00:00.000Z',
@@ -157,6 +171,22 @@ try {
   assert.ok(check?.id && check?.qrToken, `brak sprawdzenia obecności: ${JSON.stringify(check)}`)
   sub.$CHECK_ID = check.id
   sub.$QR_TOKEN = check.qrToken
+  // Wiadomość systemowa sprawdzenia (dla przykładu listy reakcji).
+  assert.ok(check.message, `brak wiadomości sprawdzenia: ${JSON.stringify(check)}`)
+  sub.$MESSAGE_ID = check.message
+
+  const poll = (await api('POST', '/api/collections/chat_polls/records', token, {
+    room: chatRoom.id,
+    author: user.id,
+    question: 'Ankieta API?',
+    options: [
+      { id: 'o1', label: 'Tak' },
+      { id: 'o2', label: 'Nie' },
+    ],
+    multi: false,
+  })).body
+  assert.ok(poll?.id, `brak ankiety: ${JSON.stringify(poll)}`)
+  sub.$POLL_ID = poll.id
 
   const favDel = (await api('POST', '/api/collections/favorites/records', token, {
     user: user.id,
@@ -195,11 +225,15 @@ try {
   sub.$TOKEN = token
   sub.$BASE = base
 
-  examples = existsSync(JSON_FILE)
-    ? JSON.parse(readFileSync(JSON_FILE, 'utf8'))
-    : extractExamples(readFileSync(API_MD, 'utf8'))
+  examples = extractExamples(readFileSync(API_MD, 'utf8'))
 } catch (err) {
-  skipped = `POMINIĘTO api-examples: brak środowiska PocketBase (${err.message}). Uruchom: node scripts/extract-api-examples.mjs na maszynie z binarką PB.`
+  // Jedyne dozwolone pominięcie: brak binarki PocketBase i brak działającego serwera.
+  const base = process.env.PB_TEST_URL || `http://127.0.0.1:${PORT}`
+  if (!(await serverUp(base)) && !existsSync(PB_BIN)) {
+    skipped = `POMINIĘTO api-examples: brak binarki PocketBase i serwera (${err.message}).`
+  } else {
+    throw err
+  }
 }
 
 function substitute(value) {
@@ -214,10 +248,15 @@ function substitute(value) {
 }
 
 if (skipped) {
-  test('api-examples — pominięto (brak PocketBase)', () => {
-    console.log(skipped)
+  test('api-examples — pominięto (brak PocketBase)', (t) => {
+    assert.ok(!process.env.CI, skipped)
+    t.skip(skipped)
   })
 } else {
+  console.log(`api-examples: ${examples.length} przykładów do wykonania z docs/architecture/api.md`)
+  test('api-examples: co najmniej jeden przykład', () => {
+    assert.ok(examples.length > 0, 'api.md nie ma żadnego przykładu api-example')
+  })
   // Przykład wrong-code używa $OTP_ID z sufiksem _2 — podmieniamy po $OTP_ID.
   for (const ex of examples) {
     test(`${ex.name} → ${ex.expectedStatus}`, async () => {
