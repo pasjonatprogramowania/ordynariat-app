@@ -13,7 +13,8 @@ export type RealtimeHandler = (event: RealtimeEvent) => void
 interface RealtimeClientOptions {
   baseUrl: string
   getToken: () => string
-  onUnauthorized?: () => void
+  /** Status odpowiedzi: 401 = utracona sesja, 403 = brak dostępu (np. wyłączony czat). */
+  onUnauthorized?: (status: number) => void
   onStatusChange?: (connected: boolean) => void
 }
 
@@ -120,7 +121,7 @@ export class RealtimeClient {
       })
       if (controller.signal.aborted || this.stopped) return
       if (res.status === 401 || res.status === 403) {
-        this.opts.onUnauthorized?.()
+        this.opts.onUnauthorized?.(res.status)
         this.stop()
         return
       }
@@ -128,7 +129,6 @@ export class RealtimeClient {
         this.scheduleReconnect()
         return
       }
-      this.backoff = 1000
       const reader = res.body.getReader()
       const decoder = new TextDecoder()
       let buffer = ''
@@ -192,16 +192,34 @@ export class RealtimeClient {
 
   private async sendSubscriptions(): Promise<void> {
     if (!this.clientId) return
+    const clientId = this.clientId
     const topics = Array.from(this.subscriptions.keys())
     try {
-      await fetch(`${this.opts.baseUrl}/api/realtime`, {
+      const res = await fetch(`${this.opts.baseUrl}/api/realtime`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(this.opts.getToken() ? { Authorization: this.opts.getToken() } : {}),
         },
-        body: JSON.stringify({ clientId: this.clientId, subscriptions: topics }),
+        body: JSON.stringify({ clientId, subscriptions: topics }),
       })
+      // Spóźniona odpowiedź poprzedniego połączenia nie rusza nowego.
+      if (this.stopped || this.clientId !== clientId) return
+      if (res.ok) {
+        // Zerowane dopiero tutaj: samo połączenie bez subskrypcji to jeszcze nie sukces.
+        this.backoff = 1000
+        return
+      }
+      if (res.status === 403) {
+        // Np. wyłączony czat (ADR-0117): ponawianie nic nie da, jak przy odmowie połączenia.
+        this.opts.onUnauthorized?.(res.status)
+        this.stop()
+        return
+      }
+      this.clientId = ''
+      this.abort?.abort()
+      this.abort = null
+      this.scheduleReconnect()
     } catch {
       /* retry na reconnect */
     }

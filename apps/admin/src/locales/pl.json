@@ -162,6 +162,8 @@
     "enrollmentOpensAt": "Zapisy od",
     "enrollmentClosesAt": "Zapisy do",
     "collectPesel": "Zbieraj numer PESEL",
+    "chatEnabled": "Czat pielgrzymki",
+    "chatHint": "Wyłączenie ukrywa czat uczestnikom i opiekunom oraz zatrzymuje powiadomienia czatu. Historia zostaje.",
     "retentionMonths": "Przesunięcie czystki danych (miesiące)",
     "dataPolicy": "Konfiguracja zbieranych danych",
     "dataPolicyHint": "Zmiana konfiguracji nie modyfikuje już zebranych danych; wpływa na formularz zapisu i wymagane zgody.",
@@ -295,6 +297,7 @@
     "saveFailed": "Nie udało się zapisać funkcji grupy. Lista została odświeżona — spróbuj ponownie.",
     "dataSaveFailed": "Nie udało się zapisać {count} pozycji danych. Lista została odświeżona.",
     "noItems": "Brak pozycji do wyboru.",
+    "chatDisabledByPilgrimage": "Czat wyłączony dla całej pielgrzymki",
     "features": {
       "msza": "Msza na żywo",
       "chat": "Czat",
@@ -870,6 +873,8 @@
     "preparing": "Dokument w przygotowaniu"
   },
   "chat": {
+    "disabledForPilgrimage": "Czat jest wyłączony w tej pielgrzymce. Możesz go włączyć w ustawieniach pielgrzymki.",
+    "goToPilgrimages": "Przejdź do pielgrzymek",
     "copy": "Kopiuj tekst",
     "copyShort": "Kopiuj",
     "actions": {

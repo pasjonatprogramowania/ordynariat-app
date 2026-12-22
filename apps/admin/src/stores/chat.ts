@@ -25,6 +25,7 @@ import {
   type ChatRoom,
   type ChatRoomColor,
   type ChatRoomPref,
+  type Result,
 } from '@ordynariat/shared'
 import { messageMentionsUser } from '@ordynariat/ui/utils/chat'
 import { makeChatThumbnail } from '@ordynariat/ui/utils/image'
@@ -32,6 +33,21 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { useAdminContextStore } from './adminContext'
 import { adminClient, useAdminSessionStore } from './adminSession'
+
+/**
+ * ADR-0117: jedyne odmowy czatu, których konkretny tekst serwera warto pokazać.
+ * Poza nimi zostaje ogólny komunikat statusu HTTP.
+ */
+const CHAT_OFF_MESSAGES = [
+  'Czat jest wyłączony w tej pielgrzymce.',
+  'Ta funkcja jest wyłączona dla Twojej grupy.',
+]
+
+/** ADR-0117: „Brak uprawnień do tej operacji.” nie mówi, że wyłączono czat. */
+const explainChatOff = <T>(res: Result<T>): Result<T> =>
+  !res.ok && res.error.serverMessage && CHAT_OFF_MESSAGES.includes(res.error.serverMessage)
+    ? { ok: false, error: { ...res.error, message: res.error.serverMessage } }
+    : res
 
 export const useAdminChatStore = defineStore('adminChat', () => {
   const session = useAdminSessionStore()
@@ -199,7 +215,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
       }
       room.lastMessageAt = res.data.created || new Date().toISOString()
     }
-    return res
+    return explainChatOff(res)
   }
 
   const sendFiles = async (
@@ -250,7 +266,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
       }
       room.lastMessageAt = res.data.created || new Date().toISOString()
     }
-    return res
+    return explainChatOff(res)
   }
 
   const loadReactions = async (messageId: string) => {
@@ -570,7 +586,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
       attendanceChecks.value = { ...attendanceChecks.value, [res.data.id]: res.data }
       await loadMessages(payload.room)
     }
-    return res
+    return explainChatOff(res)
   }
 
   const confirmAttendance = async (checkId: string, code: string) => {
@@ -605,7 +621,11 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     realtime = new RealtimeClient({
       baseUrl: adminClient.url,
       getToken: () => adminClient.authToken,
-      onUnauthorized: () => session.logout(),
+      onUnauthorized: (status: number) => {
+        // 403 to odmowa subskrypcji (np. wyłączony czat), a nie nieważna sesja.
+        if (status === 403) realtime = null
+        else session.logout()
+      },
       onStatusChange: (connected) => {
         realtimeConnected.value = connected
       },

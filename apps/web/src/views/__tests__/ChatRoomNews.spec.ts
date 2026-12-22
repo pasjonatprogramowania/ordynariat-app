@@ -62,7 +62,7 @@ const chatState = reactive({
   loadRoomPrefs: vi.fn(async () => undefined),
   ensureRealtime: vi.fn(),
   markRead: vi.fn(),
-  sendText: vi.fn(async () => ({ ok: true })),
+  sendText: vi.fn(),
   sendFiles: vi.fn(async () => ({ ok: true })),
   toggleReaction: vi.fn(async () => undefined),
   votePoll: vi.fn(async () => undefined),
@@ -88,6 +88,7 @@ vi.mock('@/stores/session', () => ({
   sessionClient: { fileUrl: () => '', ensureFileToken: () => fileToken.ensure() },
 }))
 vi.mock('@/stores/library', () => ({ useLibraryStore: () => ({ mapPoints: [] }) }))
+vi.mock('@/stores/groupFeatures', () => ({ useGroupFeaturesStore: () => ({ disabled: [] }) }))
 vi.mock('@/app/composables/useNetworkStatus', () => ({
   useNetworkStatus: () => ({ isOnline: ref(true) }),
 }))
@@ -231,6 +232,77 @@ describe('ChatRoomView - aktualności i obecność', () => {
     expect(notifyLaterMock).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'negative', message: 'Nie udało się utworzyć sprawdzenia obecności.' }),
     )
+    wrapper.unmount()
+  })
+
+  it('odmowa czatu przy starcie obecności pokazuje komunikat serwera, nie ogólny brak uprawnień', async () => {
+    createAttendance.mockResolvedValue({
+      ok: false,
+      error: {
+        kind: 'forbidden',
+        message: 'Brak uprawnień do tej operacji.',
+        serverMessage: 'Czat jest wyłączony w tej pielgrzymce.',
+      },
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    wrapper.findComponent(ChatRoomPanel).vm.$emit('createAttendance', {
+      title: 'Zbiórka',
+      deadline: '2099-01-01T08:00:00.000Z',
+      userIds: ['u-anna'],
+    })
+    await flushPromises()
+
+    expect(notifyLaterMock).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'negative', message: 'Czat jest wyłączony w tej pielgrzymce.' }),
+    )
+    wrapper.unmount()
+  })
+
+  it('odmowa wysłania przy wyłączonym czacie pielgrzymki: jeden spokojny komunikat', async () => {
+    chatState.sendText.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'forbidden',
+        message: 'Brak uprawnień do tej operacji.',
+        serverMessage: 'Czat jest wyłączony w tej pielgrzymce.',
+      },
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    wrapper.findComponent(ChatRoomPanel).vm.$emit('sendText', { body: 'Nie dojdzie', mentions: [] })
+    await flushPromises()
+
+    expect(notifyLaterMock).toHaveBeenCalledTimes(1)
+    expect(notifyLaterMock).toHaveBeenCalledWith({
+      type: 'warning',
+      message: 'Czat jest wyłączony w tej pielgrzymce. Wiadomość nie została wysłana.',
+    })
+    wrapper.unmount()
+  })
+
+  it('odmowa wysłania przy wyłączonym czacie grupy: komunikat o grupie', async () => {
+    chatState.sendText.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'forbidden',
+        message: 'Brak uprawnień do tej operacji.',
+        serverMessage: 'Ta funkcja jest wyłączona dla Twojej grupy.',
+      },
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    wrapper.findComponent(ChatRoomPanel).vm.$emit('sendText', { body: 'Nie dojdzie', mentions: [] })
+    await flushPromises()
+
+    expect(notifyLaterMock).toHaveBeenCalledTimes(1)
+    expect(notifyLaterMock).toHaveBeenCalledWith({
+      type: 'warning',
+      message: 'Czat jest wyłączony dla Twojej grupy. Wiadomość nie została wysłana.',
+    })
     wrapper.unmount()
   })
 })

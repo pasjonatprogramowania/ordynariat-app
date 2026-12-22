@@ -269,9 +269,14 @@ abstract class BaseRepository {
     }
   }
 
-  protected async viewRecord<T>(collection: string, id: string, decode: Decoder<T>): Promise<Result<T>> {
+  protected async viewRecord<T>(
+    collection: string,
+    id: string,
+    decode: Decoder<T>,
+    options: RequestOptions = {},
+  ): Promise<Result<T>> {
     try {
-      const response = await this.client.view<unknown>(collection, id)
+      const response = await this.client.view<unknown>(collection, id, options)
       return decode(response)
     } catch (error) {
       return fail(toAppError(error))
@@ -352,8 +357,9 @@ export class PilgrimagesRepository extends BaseRepository {
     )
   }
 
-  async getById(id: string): Promise<Result<Pilgrimage>> {
-    return this.viewRecord(COLLECTIONS.pilgrimages, id, toPilgrimage)
+  /** `fresh` omija cache service workera - flaga czatu nie może przyjść ze starej kopii (ADR-0117). */
+  async getById(id: string, options: RequestOptions = {}): Promise<Result<Pilgrimage>> {
+    return this.viewRecord(COLLECTIONS.pilgrimages, id, toPilgrimage, options)
   }
 
   /**
@@ -437,8 +443,9 @@ export class GroupsRepository extends BaseRepository {
     })
   }
 
-  async getById(id: string): Promise<Result<Group>> {
-    return this.viewRecord(COLLECTIONS.groups, id, toGroup)
+  /** `fresh` omija cache service workera - flaga czatu nie może przyjść ze starej kopii (ADR-0117). */
+  async getById(id: string, options: RequestOptions = {}): Promise<Result<Group>> {
+    return this.viewRecord(COLLECTIONS.groups, id, toGroup, options)
   }
 
   async create(input: Partial<Group>): Promise<Result<Group>> {

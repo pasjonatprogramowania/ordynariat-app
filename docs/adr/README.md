@@ -163,6 +163,9 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0114](0114-parowanie-odbiornika-mszy-kodem-qr.md) | Parowanie odbiornika mszy z aplikacją nadawcy kodem QR | Proponowany | 2026-12-21 |
 | [0115](0115-transport-nadawcy-mszy-https.md) | Transport nadawcy mszy: HTTPS do dedykowanego hosta ingest z TLS na Caddy | Proponowany | 2026-12-21 |
 | [0116](0116-lokalne-silniki-stt-mt-tts-nadawcy.md) | Lokalne silniki STT/MT/TTS nadawcy (sidecary, modele i weryfikacja GPU) | Proponowany | 2026-12-21 |
+| [0117](0117-wylaczanie-czatu-dla-calej-pielgrzymki.md) | Wyłączanie czatu dla całej pielgrzymki | Proponowany | 2026-12-22 |
+| [0118](0118-auto-aktualizacja-aplikacji-nadawcy.md) | Auto-aktualizacja aplikacji nadawcy bez podpisu systemowego | Proponowany | 2026-12-22 |
+| [0119](0119-dostawca-poczty-otp.md) | Dostawca poczty dla kodów OTP: SadaSend do testów, Brevo na produkcji | Proponowany | 2026-12-22 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

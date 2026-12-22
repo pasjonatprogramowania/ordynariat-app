@@ -13,6 +13,7 @@ const {
   pushRouter,
   routeState,
   sessionState,
+  contextActive,
   handoffToWeb,
   setMode,
   installStorageSync,
@@ -30,6 +31,7 @@ const {
     pushRouter: vi.fn(),
     routeState: { name: 'admin-plan', meta: { titleKey: 'nav.plan' } },
     sessionState: { isAuthenticated: true, isStaff: true },
+    contextActive: { id: 'p1', name: 'Pielgrzymka A', chatDisabled: false },
     setMode: vi.fn(),
     installStorageSync: vi.fn(() => dispose),
     disposeStorageSync: dispose,
@@ -69,6 +71,7 @@ vi.mock('@/stores/adminContext', () => ({
   useAdminContextStore: () => ({
     activeId: 'p1',
     hasContext: true,
+    active: contextActive,
     clear: clearContext,
     load: loadContext,
   }),
@@ -119,6 +122,7 @@ describe('Admin App.vue', () => {
     routeState.meta = { titleKey: 'nav.plan' }
     sessionState.isAuthenticated = true
     sessionState.isStaff = true
+    contextActive.chatDisabled = false
   })
 
   it('rejestruje obsługę przycisku Back w Cordovie po zamontowaniu', () => {
@@ -136,6 +140,25 @@ describe('Admin App.vue', () => {
     expect(stopRealtimeChat).toHaveBeenCalledTimes(1)
     expect(resetChatState).toHaveBeenCalledTimes(1)
     expect(pushRouter).toHaveBeenCalledWith({ name: 'admin-login' })
+    wrapper.unmount()
+  })
+
+  it('przy wyłączonym czacie pielgrzymki ukrywa menu Komunikacja i zatrzymuje czat', () => {
+    contextActive.chatDisabled = true
+    const wrapper = mount(App, { global: { plugins: [i18n], stubs: globalStubs } })
+
+    expect(wrapper.find('[data-testid="admin-nav-chat"]').exists()).toBe(false)
+    expect(stopRealtimeChat).toHaveBeenCalledTimes(1)
+    expect(resetChatState).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
+  it('przy włączonym czacie pielgrzymki pokazuje menu Komunikacja bez zatrzymywania czatu', () => {
+    const wrapper = mount(App, { global: { plugins: [i18n], stubs: globalStubs } })
+
+    expect(wrapper.find('[data-testid="admin-nav-chat"]').exists()).toBe(true)
+    expect(stopRealtimeChat).not.toHaveBeenCalled()
+    expect(resetChatState).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 

@@ -32,6 +32,7 @@
   },
   "nav": {
     "featureDisabled": "Ta funkcja jest wyłączona dla Twojej grupy.",
+    "chatPilgrimageDisabled": "Czat jest wyłączony w tej pielgrzymce.",
     "plan": "Plan",
     "prayers": "Modlitwa",
     "songbook": "Śpiewnik",
@@ -395,6 +396,7 @@
     "queueRetry": "Wyślij ponownie",
     "queueDiscard": "Odrzuć",
     "queueFailed": "Zapis nie został wysłany.",
+    "queueChatDisabled": "Czat został wyłączony. Niewysłane wiadomości nie zostaną wysłane.",
     "queueNeedsLogin": "Zaloguj się, aby wysłać oczekujące zapisy ({count}).",
     "queueLogin": "Zaloguj się",
     "queueStorageUnavailable": "Pamięć urządzenia jest niedostępna lub pełna - nowe zapisy offline mogą przepaść po zamknięciu aplikacji."
@@ -442,6 +444,8 @@
       "hint": "Treść pojawi się w Aktualnościach i jako wiadomość na czacie. Możesz ją jeszcze poprawić."
     },
     "title": "Czat",
+    "sendChatOff": "Czat jest wyłączony w tej pielgrzymce. Wiadomość nie została wysłana.",
+    "sendChatOffGroup": "Czat jest wyłączony dla Twojej grupy. Wiadomość nie została wysłana.",
     "emptyRooms": "Brak dostępnych pokoi czatu.",
     "searchPlaceholder": "Szukaj rozmowy lub osoby…",
     "filters": "Filtry rozmów",

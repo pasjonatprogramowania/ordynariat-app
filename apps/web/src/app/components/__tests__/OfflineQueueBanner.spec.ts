@@ -11,9 +11,11 @@ const sessionState = reactive({ isAuthenticated: false })
 vi.mock('@/stores/session', () => ({ useSessionStore: () => sessionState }))
 
 const queueState = reactive({
-  entries: [] as { id: string; state: string }[],
+  entries: [] as { id: string; state: string; kind?: string; lastError?: string | null }[],
   storage: 'indexeddb' as string,
 })
+
+const discardMock = vi.hoisted(() => vi.fn())
 
 vi.mock('@/app/queue', () => ({
   isSessionReady: () => true,
@@ -24,9 +26,12 @@ vi.mock('@/app/queue', () => ({
     resetBackoff: () => Promise.resolve(),
     flush: () => Promise.resolve(),
     retry: () => Promise.resolve(),
-    discard: () => Promise.resolve(),
+    discard: discardMock,
   },
 }))
+
+const groupState = reactive({ disabled: [] as string[] })
+vi.mock('@/stores/groupFeatures', () => ({ useGroupFeaturesStore: () => groupState }))
 
 vi.mock('@/app/networkEvents', () => ({ subscribeNetworkStatus: () => () => undefined }))
 
@@ -47,10 +52,15 @@ const mountBanner = () =>
 beforeEach(() => {
   sessionState.isAuthenticated = false
   queueState.entries = [
-    { id: 'a', state: 'pending' },
-    { id: 'b', state: 'pending' },
+    { id: 'a', kind: 'chat.message.send', state: 'queued' },
+    { id: 'b', kind: 'chat.message.send', state: 'queued' },
   ]
   queueState.storage = 'indexeddb'
+  groupState.disabled = []
+  discardMock.mockReset()
+  discardMock.mockImplementation(async (id: string) => {
+    queueState.entries = queueState.entries.filter((entry) => entry.id !== id)
+  })
   pushMock.mockClear()
 })
 
@@ -92,6 +102,67 @@ describe('OfflineQueueBanner — gość', () => {
     await flushPromises()
 
     expect(document.body.querySelector('[data-testid="offline-queue-banner"]')).toBeNull()
+  })
+
+  it('wyłączenie czatu nie usuwa niewysłanych wpisów czatu z kolejki (ADR-0117)', async () => {
+    queueState.entries = [
+      { id: 'chat-1', kind: 'chat.message.send', state: 'queued' },
+      { id: 'reg-1', kind: 'registration.submit', state: 'queued' },
+    ]
+    mountBanner()
+    await flushPromises()
+
+    groupState.disabled = ['chat']
+    await flushPromises()
+
+    expect(discardMock).not.toHaveBeenCalled()
+    expect(queueState.entries.map((entry) => entry.id)).toEqual(['chat-1', 'reg-1'])
+    expect(document.body.querySelector('[data-testid="offline-queue-chat-disabled"]')).toBeNull()
+    expect(document.body.querySelector('[data-testid="offline-queue-banner"]')).not.toBeNull()
+  })
+
+  it('usuwa tylko wpisy odrzucone przez serwer z powodem wyłączonego czatu - z jednym spokojnym komunikatem', async () => {
+    queueState.entries = [
+      {
+        id: 'chat-2',
+        kind: 'chat.message.send',
+        state: 'failed',
+        lastError: 'Czat jest wyłączony w tej pielgrzymce.',
+      },
+      {
+        id: 'chat-3',
+        kind: 'chat.poll.vote',
+        state: 'failed',
+        lastError: 'Ta funkcja jest wyłączona dla Twojej grupy.',
+      },
+    ]
+    mountBanner()
+    await flushPromises()
+
+    expect(discardMock).toHaveBeenCalledWith('chat-2')
+    expect(discardMock).toHaveBeenCalledWith('chat-3')
+    expect(queueState.entries).toEqual([])
+    expect(document.body.querySelector('[data-testid="offline-queue-chat-disabled"]')).not.toBeNull()
+    expect(document.body.querySelector('[data-testid="offline-queue-failed"]')).toBeNull()
+  })
+
+  it('wpis nieudany z innego powodu zostaje czerwonym błędem wysyłki', async () => {
+    queueState.entries = [
+      {
+        id: 'chat-4',
+        kind: 'chat.message.send',
+        state: 'failed',
+        lastError: 'Brak uprawnień do tej operacji.',
+      },
+    ]
+    mountBanner()
+    await flushPromises()
+
+    expect(discardMock).not.toHaveBeenCalled()
+    const alert = document.body.querySelector('[data-testid="offline-queue-failed"]')
+    expect(alert).not.toBeNull()
+    expect(alert?.textContent).toContain('Brak uprawnień do tej operacji.')
+    expect(document.body.querySelector('[data-testid="offline-queue-chat-disabled"]')).toBeNull()
   })
 
   it('gość z samym registration.submit widzi przycisk wysyłki i może opróżnić kolejkę', async () => {

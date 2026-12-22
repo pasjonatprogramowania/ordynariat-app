@@ -85,6 +85,31 @@ describe('repozytoria treści', () => {
     }
   })
 
+  it('getById z { fresh: true } omija cache service workera, domyślnie zachowuje cache', async () => {
+    const { calls } = installFetch(() =>
+      jsonResponse({
+        id: 'p1',
+        name: 'Pielgrzymka',
+        slug: 'pielgrzymka',
+        edition: 2026,
+        start_date: '2026-08-15',
+        end_date: '2026-08-20',
+        status: 'published',
+        enrollment_open: true,
+        collect_pesel: false,
+        retention_months: 12,
+        chat_disabled: false,
+      }),
+    )
+    const repo = new PilgrimagesRepository(client())
+
+    await repo.getById('p1')
+    await repo.getById('p1', { fresh: true })
+
+    expect(calls[0]?.cache).toBeUndefined()
+    expect(calls[1]?.cache).toBe('no-store')
+  })
+
   it('plan dnia i wydarzenia mają własną paginację', async () => {
     const { calls } = installFetch(() => listBody([]))
     const api = client()
