@@ -633,7 +633,7 @@
 2. W `apps/api/hooks/settings.pb.js` (plik istnieje od B-02 — dopisz, nie twórz drugiego) rozszerz `onBootstrap` o konfigurację poczty z env:
    `settings.meta.senderName = $os.getenv("MAIL_FROM_NAME", "Przewodnik Pielgrzyma")`,
    `settings.meta.senderAddress = $os.getenv("MAIL_FROM", "noreply@example.com")`,
-   `settings.smtp.enabled = true`, `settings.smtp.host`, `settings.smtp.port`, `settings.smtp.username`, `settings.smtp.password`, `settings.smtp.tls = true` — wszystkie z `SMTP_*`.
+   `settings.smtp.enabled = true`, `settings.smtp.host`, `settings.smtp.port`, `settings.smtp.username`, `settings.smtp.password` — z `SMTP_*`; `settings.smtp.tls` z `SMTP_TLS`, a gdy puste — z portu (465 → `true`, inny → `false`, ADR-0119).
    Zapisuj ustawienia **tylko wtedy, gdy wartości faktycznie się różnią** (hook działa przy każdym starcie; bezwarunkowy zapis nadpisuje ustawienia z panelu i generuje szum w logach).
    Gdy `SMTP_HOST` jest pusty, **nie** włączaj SMTP i wypisz w logu jedną linię: `SMTP nie skonfigurowane — kody OTP nie będą wysyłane`. Kontener musi wstać mimo braku poczty (dev bez SMTP jest normalnym scenariuszem).
 3. Ustaw szablon w konfiguracji kolekcji: w migracji z B-02 (albo nową migracją `1751000500_otp_template.js`, jeśli migracja `1751000000_users` jest już zmergowana — `docs/architecture/operacje.md:200`: „Nigdy nie edytujemy migracji, która trafiła już na produkcję”) ustaw `otp.emailTemplate` na treść z pliku. Placeholdery `{OTP}` i `{OTP_ID}` muszą pozostać nietknięte.

@@ -101,15 +101,26 @@ onRecordRequestOTPRequest((e) => {
           $app.save(usersCol)
         }
       }
-      const host = $os.getenv('SMTP_HOST') || ''
-      if (!host) {
+      const smtpSettings = require(__hooks + '/lib/smtpSettings.js')
+      const desired = smtpSettings.resolveSmtpEnv((name) => $os.getenv(name))
+      if (!desired.host) {
         console.log('SMTP nie skonfigurowane — kody OTP nie będą wysyłane')
       } else {
+        // #660: ostrzeżenia i informacje o konfiguracji SMTP wypisujemy raz na
+        // proces startu ($app.store() jest wspólny dla runtime'ów JSVM), bez
+        // podawania jakichkolwiek wartości sekretów.
+        const logOnce = (text) => {
+          const store = $app.store()
+          const key = 'smtpLog:' + text
+          if (store.get(key)) return
+          console.log(text)
+          store.set(key, '1')
+        }
+        const warnings = smtpSettings.smtpWarnings(desired)
+        for (let i = 0; i < warnings.length; i++) logOnce(warnings[i])
         const st = $app.settings()
         const senderName = $os.getenv('MAIL_FROM_NAME') || 'Przewodnik Pielgrzyma'
         const senderAddress = $os.getenv('MAIL_FROM') || 'noreply@example.com'
-        const port = parseInt($os.getenv('SMTP_PORT') || '587', 10) || 587
-        const tls = ($os.getenv('SMTP_TLS') || 'true').trim().toLowerCase() !== 'false'
         let changed = false
         if (st.meta.senderName !== senderName) {
           st.meta.senderName = senderName
@@ -119,22 +130,15 @@ onRecordRequestOTPRequest((e) => {
           st.meta.senderAddress = senderAddress
           changed = true
         }
-        if (
-          !st.smtp.enabled ||
-          st.smtp.host !== host ||
-          st.smtp.port !== port ||
-          st.smtp.username !== ($os.getenv('SMTP_USERNAME') || '') ||
-          st.smtp.tls !== tls
-        ) {
-          st.smtp.enabled = true
-          st.smtp.host = host
-          st.smtp.port = port
-          st.smtp.username = $os.getenv('SMTP_USERNAME') || ''
-          st.smtp.password = $os.getenv('SMTP_PASSWORD') || ''
-          st.smtp.tls = tls
-          changed = true
-        }
+        if (smtpSettings.applySmtpSettings(st.smtp, desired)) changed = true
         if (changed) $app.save(st)
+        if (desired.username && !desired.password) {
+          logOnce(
+            st.smtp.password
+              ? 'SMTP_PASSWORD jest puste — używam hasła SMTP zapisanego w panelu'
+              : 'SMTP_PASSWORD jest puste i nie ma zapisanego hasła — kody OTP nie wyjdą',
+          )
+        }
       }
       globalThis.__otpSettingsDone = true
     } catch (err) {
