@@ -67,12 +67,15 @@ test('szablon NEGATYWNY — brak SMTP: wiersz ma failed, attempts i error bez ad
   })
   assert.equal(r.status, 200)
   const t = await adminToken()
-  const rows = await (
-    await fetch(
-      `${base}/api/collections/email_messages/records?filter=${encodeURIComponent(`to='${email}'`)}`,
-      { headers: { Authorization: t } },
-    )
-  ).json()
+  const url = `${base}/api/collections/email_messages/records?filter=${encodeURIComponent(`to='${email}'`)}`
+  const readRows = async () => (await fetch(url, { headers: { Authorization: t } })).json()
+  // Wysyłka OTP kończy się po odpowiedzi HTTP: czekamy, aż wiersz wyjdzie z kolejki.
+  const deadline = Date.now() + 30000
+  let rows = await readRows()
+  while (rows.items[0]?.status === 'queued' && Date.now() < deadline) {
+    await new Promise((res) => setTimeout(res, 200))
+    rows = await readRows()
+  }
   assert.ok(rows.totalItems >= 1, 'wiersz licznika powstał')
   assert.equal(rows.items[0].status, 'failed')
   assert.ok(rows.items[0].attempts > 0, 'attempts zwiększone')
