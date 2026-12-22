@@ -1,4 +1,4 @@
-# ADR-0120: Równoległy potok tłumaczenia nadawcy
+# ADR-0121: Równoległy potok tłumaczenia nadawcy
 
 - **Status:** Proponowany
 - **Data:** 2026-12-22

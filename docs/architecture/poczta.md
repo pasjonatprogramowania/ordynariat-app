@@ -1,7 +1,7 @@
 # Poczta e-mail — decyzja o dostawcy, DNS i szablon OTP
 
-> **BLOKADA PRODUKCJI.** Ten dokument jest **szablonem decyzji**, a nie decyzją.
-> Dostawca nie został wybrany, umowa powierzenia przetwarzania nie została podpisana,
+> **BLOKADA PRODUKCJI.** Dostawcy zostali wybrani ([ADR-0119](../adr/0119-dostawca-poczty-otp.md)),
+> ale umowa powierzenia przetwarzania z Brevo nie została podpisana,
 > a rekordy SPF/DKIM/DMARC nie zostały wdrożone. Do czasu uzupełnienia tabeli w § 1
 > i podpisania umowy **produkcja nie startuje** (zadanie
 > [`R-10`](../backlog/epiki/E8-bezpieczenstwo-dane.md#r-10--dostawca-e-mail-zgodny-z-rodo-spf-dkim-dmarc-umowa-powierzenia),
@@ -10,10 +10,14 @@
 
 ## 1. Decyzja o dostawcy
 
-**Status: DO DECYZJI CZŁOWIEKA.** Wyboru dostawcy i podpisania umowy nie wykonuje
-agent AI. Poniższa tabela jest listą kontrolną; wiersze „wartość u dostawcy"
-i „dowód" wypełnia osoba podejmująca decyzję. Nie wpisujemy numeru umowy ani daty
-podpisania, dopóki umowa nie istnieje.
+**Status: dostawca wybrany przez właściciela ([ADR-0119](../adr/0119-dostawca-poczty-otp.md)); umowa powierzenia przetwarzania z Brevo NIE podpisana; produkcja zablokowana do jej podpisania.** Podpisania umowy nie wykonuje agent AI. Poniższa tabela jest listą kontrolną; wiersze „wartość u dostawcy" i „dowód" wypełnia osoba podejmująca decyzję po otrzymaniu dokumentów. Nie wpisujemy numeru umowy ani daty podpisania, dopóki umowa nie istnieje.
+
+**Wybrani dostawcy ([ADR-0119](../adr/0119-dostawca-poczty-otp.md)):** SadaSend
+(`smtp.sadasend.com`, port 587, STARTTLS) na środowiskach testowych i staging oraz
+Brevo (`smtp-relay.brevo.com`, port 587, STARTTLS) na produkcji — oba przez SMTP
+(`SMTP_MODE=smtp`). Na SadaSend wysyłamy wyłącznie na skrzynki testowe zespołu,
+bez danych pielgrzymów; na kluczu w panelu SadaSend ustaw listę dozwolonych odbiorców. **Produkcja jest zablokowana do podpisania umowy powierzenia
+z Brevo** (wiersz „umowa powierzenia przetwarzania" pozostaje **NIE PODPISANO**).
 
 | Kryterium (ADR-0010 pkt 10) | Wymaganie | Wartość u dostawcy | Dowód |
 | --- | --- | --- | --- |
@@ -22,7 +26,7 @@ podpisania, dopóki umowa nie istnieje.
 | Wykorzystanie danych do trenowania modeli | zakazane | DO UZUPEŁNIENIA | DO UZUPEŁNIENIA — zapis w umowie lub DPA |
 | Region serwerów | wskazywany w konfiguracji | DO UZUPEŁNIENIA | DO UZUPEŁNIENIA — dokumentacja panelu dostawcy |
 | Logi dostarczalności | retencja i możliwość eksportu | DO UZUPEŁNIENIA | DO UZUPEŁNIENIA — dokumentacja panelu |
-| Kanał wysyłki | SMTP **lub** API transakcyjne | DO UZUPEŁNIENIA | — |
+| Kanał wysyłki | SMTP **lub** API transakcyjne | SMTP | — |
 | Limit planu | pokrywa szczyt w dniu wyjazdu (§ 7) | DO UZUPEŁNIENIA | DO UZUPEŁNIENIA — cennik lub panel |
 
 **Zasada:** brak wiersza „umowa powierzenia — podpisana: TAK + data" oznacza, że
@@ -52,9 +56,9 @@ utrata oznacza utratę konfiguracji SMTP ([`sekrety.md`](sekrety.md) § 4.2).
 | `SMTP_MODE` | oba | tak | `smtp` albo `api` |
 | `SMTP_HOST` | SMTP i fallback | tak w SMTP | nazwa serwera SMTP dostawcy |
 | `SMTP_PORT` | SMTP i fallback | tak w SMTP | zwykle `587` (STARTTLS) |
-| `SMTP_TLS` | SMTP i fallback | tak w SMTP | `true` na produkcji; `false` tylko dla lokalnych sinków testowych |
+| `SMTP_TLS` | SMTP i fallback | nie | `true` = TLS od początku (port 465), `false` = STARTTLS (port 587), puste = wybór po porcie (465 → `true`, inny → `false`); SadaSend i Brevo: `false` (ADR-0119) |
 | `SMTP_USERNAME` | SMTP i fallback | tak w SMTP | nazwa konta SMTP |
-| `SMTP_PASSWORD` | SMTP i fallback | tak w SMTP | sekret — wpis w [`sekrety.md`](sekrety.md) |
+| `SMTP_PASSWORD` | SMTP i fallback | tak w SMTP | sekret — wpis w [`sekrety.md`](sekrety.md); puste przy tym samym serwerze i koncie zostawia hasło zapisane w PocketBase, więc klucz wycofuje się u dostawcy, nie przez wyczyszczenie zmiennej |
 | `MAIL_API_KEY` | API | tak w API | sekret — wpis w [`sekrety.md`](sekrety.md) |
 | `MAIL_REGION` | API | zalecana | region przetwarzania wymagany przez ADR-0010 pkt 10 |
 | `MAIL_FROM` | oba | tak | adres nadawcy z **własnej** domeny, np. `noreply@<domena>` |

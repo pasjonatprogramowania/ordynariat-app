@@ -71,16 +71,21 @@ export const checkRequired = (report, requiredFiles = REQUIRED_FILES) => {
 }
 
 const main = () => {
-  const reportPath = process.argv[2] ?? 'test-results/playwright.json'
-  if (!existsSync(reportPath)) {
-    console.error(`Brak raportu Playwrighta: ${reportPath}`)
-    process.exitCode = 2
-    return
+  const args = process.argv.slice(2)
+  const reportPaths = args.length > 0 ? args : ['test-results/playwright.json']
+  const suites = []
+  for (const reportPath of reportPaths) {
+    if (!existsSync(reportPath)) {
+      console.error(`Brak raportu Playwrighta: ${reportPath}`)
+      process.exitCode = 2
+      return
+    }
+    const report = JSON.parse(readFileSync(reportPath, 'utf8'))
+    suites.push(...(report.suites ?? []))
   }
-  const report = JSON.parse(readFileSync(reportPath, 'utf8'))
-  const { counts, problems } = checkRequired(report)
+  const { counts, problems } = checkRequired({ suites })
   console.log(
-    `E2E wymagane: wykonane ${counts.passed}, nieudane ${counts.failed}, pominięte ${counts.skipped} (plików: ${REQUIRED_FILES.length})`,
+    `E2E wymagane: wykonane ${counts.passed}, nieudane ${counts.failed}, pominięte ${counts.skipped} (plików: ${REQUIRED_FILES.length}, raportów: ${reportPaths.length})`,
   )
   if (problems.length > 0) {
     console.error(`Bramka wymaganych scenariuszy E2E jest czerwona:\n- ${problems.join('\n- ')}`)

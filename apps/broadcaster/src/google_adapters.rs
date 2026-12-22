@@ -20,11 +20,11 @@ const GEMINI_TTS_SAMPLE_RATE: u32 = 24_000;
 
 /// Domyślny adres Gemini API.
 const GEMINI_BASE_URL: &str = "https://generativelanguage.googleapis.com";
-/// Domyślne modele Gemini: STT, MT i tłumaczenie mowy dzielą szybki model.
-const GEMINI_STT_MODEL: &str = "gemini-2.5-flash";
-const GEMINI_MT_MODEL: &str = "gemini-2.5-flash";
-const GEMINI_SPEECH_MODEL: &str = "gemini-2.5-flash";
-const GEMINI_TTS_MODEL: &str = "gemini-2.5-flash-preview-tts";
+/// Domyślne modele Gemini (ADR-0122): transkrypcja, MT i tłumaczenie mowy.
+const GEMINI_STT_MODEL: &str = "gemini-transcribe-1";
+const GEMINI_MT_MODEL: &str = "gemini-3.5-flash-lite";
+const GEMINI_SPEECH_MODEL: &str = "gemini-3.5-flash-lite";
+const GEMINI_TTS_MODEL: &str = "gemini-3.8-flash-lite-tts";
 /// Domyślny głos TTS Gemini.
 const GEMINI_TTS_VOICE: &str = "Kore";
 
@@ -160,6 +160,31 @@ pub fn map_bcp47(lang: &str) -> String {
         _ => lang,
     }
     .to_string()
+}
+
+/// Kody języków dla STT Gemini (BCP-47); pusta lista = automatyczne wykrywanie.
+///
+/// Warianty regionalne są takie, jakie wymienia usługa Gemini: hiszpański tylko
+/// `es-419` i `es-US` (brak `es-ES`), więc `es` daje `es-419`; portugalski `pt-BR`.
+/// Pełny kod (z `-`) zostaje bez zmian, a nieznany krótki kod daje pustą listę.
+pub fn gemini_language_codes(lang: &str) -> Vec<String> {
+    let lang = lang.trim();
+    if lang.is_empty() {
+        return Vec::new();
+    }
+    if lang.contains('-') {
+        return vec![lang.to_string()];
+    }
+    match lang.to_ascii_lowercase().as_str() {
+        "fr" => vec!["fr-FR".into()],
+        "it" => vec!["it-IT".into()],
+        "es" => vec!["es-419".into()],
+        "pt" => vec!["pt-BR".into()],
+        "de" => vec!["de-DE".into()],
+        "en" => vec!["en-US".into()],
+        "pl" => vec!["pl-PL".into()],
+        _ => Vec::new(),
+    }
 }
 
 /// Agent HTTP z limitami czasu i statusami HTTP jako zwykłą odpowiedzią.
@@ -725,12 +750,46 @@ fn gemini_generate(
     parse_json(&bytes, "Gemini")
 }
 
-/// Pierwszy fragment tekstu odpowiedzi Gemini, jeśli jest.
+/// Pierwszy fragment tekstu odpowiedzi Gemini, jeśli jest (pomija części „myśli").
 fn gemini_text_opt(value: &serde_json::Value) -> Option<String> {
     value
-        .pointer("/candidates/0/content/parts/0/text")
-        .and_then(serde_json::Value::as_str)
+        .pointer("/candidates/0/content/parts")
+        .and_then(serde_json::Value::as_array)?
+        .iter()
+        .filter(|part| part.get("thought").and_then(serde_json::Value::as_bool) != Some(true))
+        .find_map(|part| part.get("text").and_then(serde_json::Value::as_str))
         .map(str::to_owned)
+}
+
+/// Tekst transkrypcji Gemini: wszystkie części sklejone spacją, przycięte.
+///
+/// Każda część ma `text`, a gdy go brakuje, `audioTranscription.text`.
+/// Brak części albo tekstu = brak rozpoznanej mowy (pusty napis, nie błąd).
+fn gemini_transcript(value: &serde_json::Value) -> String {
+    let joined = value
+        .pointer("/candidates/0/content/parts")
+        .and_then(serde_json::Value::as_array)
+        .map(|parts| {
+            parts
+                .iter()
+                .filter_map(|part| {
+                    part.get("text")
+                        .and_then(serde_json::Value::as_str)
+                        .or_else(|| {
+                            part.pointer("/audioTranscription/text")
+                                .and_then(serde_json::Value::as_str)
+                        })
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .unwrap_or_default();
+    joined.trim().to_string()
+}
+
+/// `thinkingConfig` z minimalnym myśleniem; seria `gemini-2.*` nie zna tego pola.
+fn thinking_config(model: &str) -> Option<serde_json::Value> {
+    (!model.starts_with("gemini-2.")).then(|| serde_json::json!({ "thinkingLevel": "minimal" }))
 }
 
 /// Pierwszy fragment tekstu odpowiedzi Gemini; brak tekstu to błąd.
@@ -739,7 +798,9 @@ fn gemini_text(value: &serde_json::Value) -> Result<String, EngineError> {
         .ok_or_else(|| EngineError::Failed("brak tekstu w odpowiedzi silnika Gemini".into()))
 }
 
-/// STT Gemini: WAV PCM16 16 kHz mono w `inlineData` + polecenie transkrypcji.
+/// STT Gemini: WAV PCM16 16 kHz mono w `inlineData`; język w `generationConfig`.
+///
+/// Żądanie nie ma części tekstowej: model transkrybuje samo audio (ADR-0122).
 pub struct GeminiStt {
     config: GeminiConfig,
     agent: ureq::Agent,
@@ -769,11 +830,19 @@ impl Stt for GeminiStt {
         });
         let request = serde_json::json!({
             "contents": [{ "parts": [
-                { "text": format!("Transcribe the audio in {lang}. Return only the transcription, no comments.") },
                 { "inlineData": { "mimeType": "audio/wav", "data": base64_encode(&wav) } },
             ]}],
+            "generationConfig": {
+                "audioTranscriptionConfig": {
+                    "languageCodes": gemini_language_codes(lang),
+                },
+            },
         });
-        gemini_text(&gemini_generate(&self.agent, &self.config, &request)?)
+        Ok(gemini_transcript(&gemini_generate(
+            &self.agent,
+            &self.config,
+            &request,
+        )?))
     }
 }
 
@@ -832,9 +901,12 @@ impl GeminiTranslator {
             }
             None => prompt.push_str(&format!("\n\n{text}")),
         }
-        let request = serde_json::json!({
+        let mut request = serde_json::json!({
             "contents": [{ "parts": [{ "text": prompt }] }],
         });
+        if let Some(thinking) = thinking_config(&self.config.model) {
+            request["generationConfig"] = serde_json::json!({ "thinkingConfig": thinking });
+        }
         // Brak tekstu w odpowiedzi MT = puste tłumaczenie (potok pokaże `Silent`).
         Ok(
             gemini_text_opt(&gemini_generate(&self.agent, &self.config, &request)?)
@@ -926,7 +998,7 @@ impl SpeechTranslator for GeminiSpeechTranslator {
             prompt.push_str(&block);
             prompt.push_str("\n\nTranslate ONLY the speech in the audio that follows.");
         }
-        let request = serde_json::json!({
+        let mut request = serde_json::json!({
             "contents": [{ "parts": [
                 { "text": prompt },
                 { "inlineData": { "mimeType": "audio/wav", "data": base64_encode(&wav) } },
@@ -943,6 +1015,9 @@ impl SpeechTranslator for GeminiSpeechTranslator {
                 },
             },
         });
+        if let Some(thinking) = thinking_config(&self.config.model) {
+            request["generationConfig"]["thinkingConfig"] = thinking;
+        }
         let text = gemini_text(&gemini_generate(&self.agent, &self.config, &request)?)?;
         let parsed: SpeechTranslationJson = serde_json::from_str(&text).map_err(|_| {
             // Bez opisu serde: potrafi zacytować treść wypowiedzi.
@@ -979,20 +1054,19 @@ impl std::fmt::Debug for GeminiTts {
 }
 
 impl Tts for GeminiTts {
-    fn synthesize(&mut self, text: &str, lang: &str) -> Result<Vec<f32>, EngineError> {
+    fn synthesize(&mut self, text: &str, _lang: &str) -> Result<Vec<f32>, EngineError> {
         if text.trim().is_empty() {
             return Err(EngineError::Failed("pusty tekst do syntezy".into()));
         }
+        // Model czyta `text` dosłownie: bez polecenia i bez nazwy języka. Nawiasy
+        // kątowe byłyby znacznikami wokalnymi (<laugh>), więc zamieniamy je na spacje.
+        let spoken = text.replace(['<', '>'], " ");
         let request = serde_json::json!({
-            "contents": [{ "parts": [
-                { "text": format!("Read the following text aloud in {lang}:\n{text}") },
-            ]}],
+            "contents": [{ "parts": [{ "text": spoken }] }],
             "generationConfig": {
                 "responseModalities": ["AUDIO"],
                 "speechConfig": {
-                    "voiceConfig": {
-                        "prebuiltVoiceConfig": { "voiceName": self.config.voice_name },
-                    },
+                    "voiceConfig": { "voice": self.config.voice_name },
                 },
             },
         });

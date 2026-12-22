@@ -6,7 +6,13 @@ import ChatE2eeDialog from './ChatE2eeDialog.vue'
 
 const i18n = createI18n({ legacy: false, locale: 'pl', messages: { pl: {} } })
 
-const mountDialog = (props: { recoveryCode: string | null; request?: 'recover' | 'reset' | null }) =>
+const mountDialog = (props: {
+  recoveryCode: string | null
+  request?: 'recover' | 'reset' | null
+  canPasskey?: boolean
+  canQrUnlock?: boolean
+  canFreshOtp?: boolean
+}) =>
   mount(ChatE2eeDialog, {
     props,
     global: { plugins: [Quasar, i18n], stubs: { teleport: true } },
@@ -108,5 +114,85 @@ describe('ChatE2eeDialog', () => {
     await back!.trigger('click')
     expect(cancelled.emitted('reset')).toBeUndefined()
     cancelled.unmount()
+  })
+
+  it('bez prostszych opcji pole kodu jest widoczne od razu (kompatybilnie wstecz)', async () => {
+    const wrapper = mountDialog({ recoveryCode: null, request: 'recover' })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="e2ee-code-expansion"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="e2ee-passkey-btn"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="e2ee-code-input"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('z prostszymi opcjami: kolejność Passkey → QR → OTP, a kod awaryjny zwinięty', async () => {
+    const wrapper = mountDialog({
+      recoveryCode: null,
+      request: 'recover',
+      canPasskey: true,
+      canQrUnlock: true,
+      canFreshOtp: true,
+    })
+    await flushPromises()
+
+    const simple = wrapper
+      .findAll(
+        '[data-testid="e2ee-passkey-btn"], [data-testid="e2ee-qr-unlock-btn"], [data-testid="e2ee-fresh-otp-btn"]',
+      )
+      .map((w) => w.attributes('data-testid'))
+    expect(simple).toEqual(['e2ee-passkey-btn', 'e2ee-qr-unlock-btn', 'e2ee-fresh-otp-btn'])
+    for (const id of simple) {
+      expect(wrapper.get(`[data-testid="${id}"]`).attributes('style')).toContain('44px')
+    }
+
+    const expansion = wrapper.get('[data-testid="e2ee-code-expansion"]')
+    expect(expansion.text()).toContain('ostateczność')
+    expect(expansion.find('[data-testid="e2ee-code-input"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('proste opcje emitują swoje zdarzenia', async () => {
+    const wrapper = mountDialog({
+      recoveryCode: null,
+      request: 'recover',
+      canPasskey: true,
+      canQrUnlock: true,
+      canFreshOtp: true,
+    })
+    await flushPromises()
+    await wrapper.get('[data-testid="e2ee-passkey-btn"]').trigger('click')
+    await wrapper.get('[data-testid="e2ee-qr-unlock-btn"]').trigger('click')
+    await wrapper.get('[data-testid="e2ee-fresh-otp-btn"]').trigger('click')
+
+    expect(wrapper.emitted('recover-passkey')).toHaveLength(1)
+    expect(wrapper.emitted('open-qr-unlock')).toHaveLength(1)
+    expect(wrapper.emitted('request-fresh-otp')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('jedna prosta opcja wystarcza, by schować kod awaryjny do rozwinięcia', async () => {
+    const wrapper = mountDialog({ recoveryCode: null, request: 'recover', canQrUnlock: true })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="e2ee-code-expansion"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="e2ee-passkey-btn"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="e2ee-fresh-otp-btn"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('zamyka dialog po resecie, gdy recoveryCode i request wracają na null (auto-odzysk zapieczętowany)', async () => {
+    const wrapper = mountDialog({ recoveryCode: null, request: 'recover' })
+    await flushPromises()
+
+    await wrapper.get('[data-testid="e2ee-no-code"]').trigger('click')
+    await flushPromises()
+    expect(isOpen(wrapper)).toBe(true)
+
+    await wrapper.setProps({ recoveryCode: null, request: null })
+    await flushPromises()
+
+    expect(isOpen(wrapper)).toBe(false)
+    wrapper.unmount()
   })
 })

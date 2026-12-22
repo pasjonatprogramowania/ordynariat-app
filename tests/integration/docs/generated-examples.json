@@ -103,7 +103,7 @@
     "method": "POST",
     "path": "/api/ordynariat/chat/attendance",
     "headers": {
-      "Authorization": "$TOKEN",
+      "Authorization": "$STAFF_TOKEN",
       "Content-Type": "application/json"
     },
     "body": {
@@ -137,11 +137,21 @@
     "expectedStatus": 200
   },
   {
+    "name": "chat-device-pairings-list",
+    "method": "GET",
+    "path": "/api/collections/chat_device_pairings/records?perPage=1",
+    "headers": {
+      "Authorization": "$TOKEN"
+    },
+    "body": null,
+    "expectedStatus": 200
+  },
+  {
     "name": "chat-groups-create",
     "method": "POST",
     "path": "/api/ordynariat/chat/groups",
     "headers": {
-      "Authorization": "$TOKEN",
+      "Authorization": "$STAFF_TOKEN",
       "Content-Type": "application/json"
     },
     "body": {

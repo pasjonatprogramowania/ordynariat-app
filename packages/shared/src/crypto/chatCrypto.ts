@@ -170,12 +170,12 @@ export const toNonExtractable = async (privateKey: CryptoKey): Promise<CryptoKey
 const importPrivate = (pkcs8: BufferSource): Promise<CryptoKey> =>
   crypto.subtle.importKey('pkcs8', pkcs8, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits'])
 
-const deriveWrapKey = async (
+const deriveAesKey = async (
   privateKey: CryptoKey,
   peerPublicRaw: Uint8Array<ArrayBuffer>,
-  ctx: RoomKeyContext,
-  usage: 'encrypt' | 'decrypt',
+  info: Uint8Array<ArrayBuffer>,
   salt: Uint8Array<ArrayBuffer>,
+  usage: 'encrypt' | 'decrypt',
 ): Promise<CryptoKey> => {
   const peer = await crypto.subtle.importKey(
     'raw',
@@ -187,13 +187,21 @@ const deriveWrapKey = async (
   const bits = await crypto.subtle.deriveBits({ name: 'ECDH', public: peer }, privateKey, 256)
   const hkdf = await crypto.subtle.importKey('raw', bits, 'HKDF', false, ['deriveKey'])
   return crypto.subtle.deriveKey(
-    { name: 'HKDF', hash: 'SHA-256', salt, info: wrapInfo(ctx) },
+    { name: 'HKDF', hash: 'SHA-256', salt, info },
     hkdf,
     { name: 'AES-GCM', length: 256 },
     false,
     [usage],
   )
 }
+
+const deriveWrapKey = async (
+  privateKey: CryptoKey,
+  peerPublicRaw: Uint8Array<ArrayBuffer>,
+  ctx: RoomKeyContext,
+  usage: 'encrypt' | 'decrypt',
+  salt: Uint8Array<ArrayBuffer>,
+): Promise<CryptoKey> => deriveAesKey(privateKey, peerPublicRaw, wrapInfo(ctx), salt, usage)
 
 /** Opakowuje klucz pokoju dla odbiorcy (ECIES). Wynik: `ephPub(65) ‖ iv(12) ‖ ct`, base64. */
 export const wrapRoomKey = async (
@@ -335,4 +343,142 @@ export const generatePassphrase = (): string => {
   const bytes = randomBytes(20)
   const chars = Array.from(bytes, (b) => PASSPHRASE_ALPHABET[b & 31])
   return [0, 5, 10, 15].map((i) => chars.slice(i, i + 5).join('')).join('-')
+}
+
+const PRF_INFO_PREFIX = 'ordynariat-chat-prf-v1|'
+const PAIR_INFO_PREFIX = 'ordynariat-chat-pair-v1|'
+
+const hkdfKey = async (
+  secret: Uint8Array<ArrayBuffer>,
+  salt: Uint8Array<ArrayBuffer>,
+  info: Uint8Array<ArrayBuffer>,
+  usage: 'encrypt' | 'decrypt',
+): Promise<CryptoKey> => {
+  const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey'])
+  return crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt, info },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    [usage],
+  )
+}
+
+/** Kopia klucza prywatnego chroniona sekretem PRF passkey (HKDF-SHA256 + AES-256-GCM). */
+export const createPrfRecoveryBlob = async (
+  privateKey: CryptoKey,
+  prfSecret: Uint8Array,
+  userId: string,
+): Promise<string> => {
+  const salt = randomBytes(16)
+  const iv = randomBytes(IV_BYTES)
+  const info = enc.encode(`${PRF_INFO_PREFIX}${userId}`)
+  const key = await hkdfKey(new Uint8Array(prfSecret), salt, info, 'encrypt')
+  const pkcs8 = await crypto.subtle.exportKey('pkcs8', privateKey)
+  const ct = new Uint8Array(
+    await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: info }, key, pkcs8),
+  )
+  return JSON.stringify({
+    v: 1,
+    kdf: 'HKDF-SHA256',
+    salt: toB64(salt),
+    iv: toB64(iv),
+    ct: toB64(ct),
+  })
+}
+
+/** Odtwarza klucz prywatny (non-extractable) z blobu passkey i sekretu PRF. */
+export const restoreIdentityFromPrf = async (
+  blob: string,
+  prfSecret: Uint8Array,
+  userId: string,
+): Promise<CryptoKey> => {
+  let parsed: { v: number; kdf: string; salt: string; iv: string; ct: string }
+  try {
+    parsed = JSON.parse(blob)
+    if (parsed.v !== 1 || parsed.kdf !== 'HKDF-SHA256') throw new Error('format')
+    if (
+      fromB64(parsed.salt).length !== 16 ||
+      fromB64(parsed.iv).length !== IV_BYTES ||
+      fromB64(parsed.ct).length === 0
+    ) {
+      throw new Error('format')
+    }
+  } catch {
+    throw new ChatCryptoError('unsupported', 'Nieobsługiwany format kopii klucza passkey.')
+  }
+  try {
+    const info = enc.encode(`${PRF_INFO_PREFIX}${userId}`)
+    const key = await hkdfKey(new Uint8Array(prfSecret), fromB64(parsed.salt), info, 'decrypt')
+    const pkcs8 = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: fromB64(parsed.iv), additionalData: info },
+      key,
+      fromB64(parsed.ct),
+    )
+    return await importPrivate(pkcs8)
+  } catch {
+    throw new ChatCryptoError('bad_passphrase', 'Nie można odtworzyć klucza z passkey.')
+  }
+}
+
+export interface PairingContext {
+  pairingId: string
+  userId: string
+}
+
+const pairInfo = (ctx: PairingContext): Uint8Array<ArrayBuffer> =>
+  enc.encode(`${PAIR_INFO_PREFIX}${ctx.pairingId}|${ctx.userId}`)
+
+/** Opakowuje payload parowania QR dla odbiorcy (ECIES). Wynik: `ephPub(65) ‖ iv(12) ‖ ct`, base64. */
+export const wrapPairingPayload = async (
+  payload: string,
+  recipientPublicKey: string,
+  ctx: PairingContext,
+): Promise<string> => {
+  let recipientRaw: Uint8Array<ArrayBuffer>
+  try {
+    recipientRaw = fromB64(recipientPublicKey)
+    if (recipientRaw.length !== EC_PUB_BYTES) throw new Error('len')
+  } catch {
+    throw new ChatCryptoError('invalid_key', 'Niepoprawny klucz publiczny odbiorcy.')
+  }
+  try {
+    const info = pairInfo(ctx)
+    const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
+    const ephPub = new Uint8Array(await crypto.subtle.exportKey('raw', eph.publicKey))
+    const key = await deriveAesKey(eph.privateKey, recipientRaw, info, ephPub, 'encrypt')
+    const iv = randomBytes(IV_BYTES)
+    const ct = new Uint8Array(
+      await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: info }, key, enc.encode(payload)),
+    )
+    const out = new Uint8Array(EC_PUB_BYTES + IV_BYTES + ct.length)
+    out.set(ephPub, 0)
+    out.set(iv, EC_PUB_BYTES)
+    out.set(ct, EC_PUB_BYTES + IV_BYTES)
+    return toB64(out)
+  } catch (e) {
+    if (e instanceof ChatCryptoError) throw e
+    throw new ChatCryptoError('invalid_key', 'Niepoprawny klucz publiczny odbiorcy.')
+  }
+}
+
+/** Rozpakowuje payload parowania QR własnym kluczem prywatnym. */
+export const unwrapPairingPayload = async (
+  wrapped: string,
+  privateKey: CryptoKey,
+  ctx: PairingContext,
+): Promise<string> => {
+  try {
+    const all = fromB64(wrapped)
+    if (all.length <= EC_PUB_BYTES + IV_BYTES) throw new Error('len')
+    const ephPub = all.slice(0, EC_PUB_BYTES)
+    const iv = all.slice(EC_PUB_BYTES, EC_PUB_BYTES + IV_BYTES)
+    const ct = all.slice(EC_PUB_BYTES + IV_BYTES)
+    const info = pairInfo(ctx)
+    const key = await deriveAesKey(privateKey, ephPub, info, ephPub, 'decrypt')
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: info }, key, ct)
+    return dec.decode(plain)
+  } catch {
+    throw new ChatCryptoError('unwrap_failed', 'Nie można odszyfrować danych parowania.')
+  }
 }

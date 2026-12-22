@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import {
+  GEMINI_VOICES,
   LANGUAGES,
   MT_PROVIDERS,
   STT_PROVIDERS,
@@ -10,8 +13,10 @@ import {
   needsWorkersAccount,
   settingsFromForm,
   showsCustomStages,
+  needsReorder,
   visibleKeyFields,
-  voiceField,
+  visibleVoiceFields,
+  voiceHint,
 } from '../../apps/broadcaster-desktop/ui/online-stages.js'
 
 // Niezależna tabela oczekiwań (oracle), nie import z modułu.
@@ -38,14 +43,33 @@ const BASE = {
   tts: 'gemini',
   source_lang: 'fr',
   target_lang: 'pl',
-  voice: '',
+  voices: { gemini: '', google_cloud: '', inworld: '' },
   workers_ai_account_id: '',
 }
+
+const EMPTY_VOICES = { gemini: '', google_cloud: '', inworld: '' }
 
 const ACCOUNT_ID = '0123456789abcdef0123456789abcdef'
 
 test('lista języków to te same kody co w Rust', () => {
   assert.deepEqual(LANGUAGES, ['fr', 'it', 'es', 'pt', 'de', 'en', 'pl'])
+})
+
+const RUST_ONLINE_STAGES = readFileSync(
+  fileURLToPath(new URL('../../apps/broadcaster-desktop/src-tauri/src/online_stages.rs', import.meta.url)),
+  'utf8',
+)
+
+/** Nazwy głosów z `pub const GEMINI_VOICES` w Rust (jedyne źródło listy, bez kopii w teście). */
+function rustGeminiVoices(source) {
+  const block = /pub const GEMINI_VOICES: &\[&str\] = &\[([^\]]*)\];/.exec(source)
+  assert.ok(block, 'brak stałej GEMINI_VOICES w online_stages.rs')
+  return [...block[1].matchAll(/"([^"]+)"/g)].map((match) => match[1])
+}
+
+test('lista głosów Gemini to te same nazwy co GEMINI_VOICES w Rust', () => {
+  assert.notEqual(rustGeminiVoices(RUST_ONLINE_STAGES).length, 0, 'pusta lista z Rust')
+  assert.deepEqual(GEMINI_VOICES, rustGeminiVoices(RUST_ONLINE_STAGES))
 })
 
 test('preset Gemini wymusza Gemini na wszystkich etapach', () => {
@@ -94,19 +118,32 @@ test('pole konta Cloudflare tylko dla Workers AI we własnym wyborze', () => {
   assert.equal(needsWorkersAccount({ ...BASE, preset: 'gemini', mt: 'workers_ai' }), false)
 })
 
-test('pole głosu zależy od efektywnej syntezy', () => {
-  assert.deepEqual(voiceField({ ...BASE, tts: 'inworld' }), {
-    label: 'Głos',
-    hint: 'Inworld wymaga nazwy głosu.',
-  })
-  assert.deepEqual(voiceField({ ...BASE, tts: 'google_cloud' }), {
-    label: 'Głos (opcjonalnie)',
-    hint: 'Puste pole = domyślny głos usługi.',
-  })
-  assert.deepEqual(voiceField({ ...BASE, preset: 'gemini', tts: 'inworld' }), {
-    label: 'Głos (opcjonalnie)',
-    hint: 'Puste pole = domyślny głos usługi.',
-  })
+test('pole głosu pokazuje tylko efektywną syntezę mowy', () => {
+  assert.deepEqual(visibleVoiceFields({ ...BASE, tts: 'inworld' }), ['inworld'])
+  assert.deepEqual(visibleVoiceFields({ ...BASE, tts: 'google_cloud' }), ['google_cloud'])
+  assert.deepEqual(visibleVoiceFields({ ...BASE, tts: 'gemini' }), ['gemini'])
+  assert.deepEqual(visibleVoiceFields({ ...BASE, preset: 'gemini', tts: 'inworld' }), ['gemini'])
+})
+
+test('podpowiedź głosu Google Cloud zależy od języka docelowego', () => {
+  assert.equal(
+    voiceHint({ ...BASE, tts: 'google_cloud', target_lang: 'pl' }, 'google_cloud'),
+    'Puste pole = domyślny głos polski.',
+  )
+  const french = voiceHint({ ...BASE, tts: 'google_cloud', target_lang: 'fr' }, 'google_cloud')
+  assert.match(french, /wymagana/)
+  assert.notEqual(french, voiceHint({ ...BASE, tts: 'google_cloud', target_lang: 'pl' }, 'google_cloud'))
+})
+
+test('podpowiedzi pozostałych głosów', () => {
+  assert.equal(voiceHint(BASE, 'inworld'), 'Inworld wymaga nazwy głosu.')
+  assert.equal(voiceHint(BASE, 'gemini'), '„Domyślny” oznacza głos wybrany przez aplikację.')
+})
+
+test('wiersze kluczy przestawia tylko zmiana kolejności', () => {
+  assert.equal(needsReorder(['gemini', 'soniox'], ['gemini', 'soniox']), false)
+  assert.equal(needsReorder(['soniox', 'gemini'], ['gemini', 'soniox']), true)
+  assert.equal(needsReorder([], ['gemini']), true)
 })
 
 test('ustawienia z formularza mają dokładnie pola OnlineStages', () => {
@@ -116,7 +153,7 @@ test('ustawienia z formularza mają dokładnie pola OnlineStages', () => {
     mt: 'workers_ai',
     tts: 'inworld',
     source_lang: 'de',
-    voice: 'Ana',
+    voices: { ...EMPTY_VOICES, inworld: 'Ana' },
     workers_ai_account_id: ACCOUNT_ID,
   })
   assert.deepEqual(Object.keys(settings).sort(), [
@@ -126,7 +163,7 @@ test('ustawienia z formularza mają dokładnie pola OnlineStages', () => {
     'stt',
     'target_lang',
     'tts',
-    'voice',
+    'voices',
     'workers_ai_account_id',
   ])
   assert.deepEqual(settings, {
@@ -136,7 +173,7 @@ test('ustawienia z formularza mają dokładnie pola OnlineStages', () => {
     tts: 'inworld',
     source_lang: 'de',
     target_lang: 'pl',
-    voice: 'Ana',
+    voices: { ...EMPTY_VOICES, inworld: 'Ana' },
     workers_ai_account_id: ACCOUNT_ID,
   })
 })
@@ -149,7 +186,7 @@ test('round trip: ustawienia → formularz → ustawienia', () => {
     tts: 'google_cloud',
     source_lang: 'it',
     target_lang: 'fr',
-    voice: 'fr-FR-Neural2-A',
+    voices: { gemini: 'Kore', google_cloud: 'fr-FR-Neural2-A', inworld: '' },
     workers_ai_account_id: ACCOUNT_ID,
   }
   assert.deepEqual(formFromSettings(settingsFromForm(values)), values)
@@ -164,7 +201,7 @@ test('brakujące pola dostają wartości domyślne', () => {
     tts: 'gemini',
     source_lang: 'fr',
     target_lang: 'pl',
-    voice: '',
+    voices: EMPTY_VOICES,
     workers_ai_account_id: '',
   })
 })

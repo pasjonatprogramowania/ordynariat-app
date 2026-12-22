@@ -4,7 +4,7 @@
 //! ADR-0070): próg RMS z adaptacyjnym poziomem szumu, pre-roll, ogon ciszy i twardy
 //! limit długości segmentu. Te same przypadki testowe co `liveTranslation.spec.ts`.
 //!
-//! Odstępstwa od portu 1:1 ustalone w ADR-0120 pkt 7: koniec zdania po 400 ms
+//! Odstępstwa od portu 1:1 ustalone w ADR-0121 pkt 7: koniec zdania po 400 ms
 //! ciszy, segment najwyżej 5 s, a przy twardym limicie cięcie wypada w najcichszym
 //! miejscu (reszta przechodzi do następnego segmentu bez zgubionych próbek).
 

@@ -159,6 +159,14 @@ test.describe('Obecność QR ".", foldery/kolory czatu, przypięcia i UX tabel a
     await expect(adminPage.getByTestId('chat-composer-input')).toBeVisible({ timeout: 15_000 })
 
     await adminPage.getByTestId('chat-composer-add').click()
+    // Termin to „teraz + 30 min” zaokrąglone w górę do 5 min (ChatAttendanceDialog) — po 23:25 wypada już jutro; odczyt przed i po otwarciu obejmuje granicę zaokrąglenia.
+    const readDeadlineDate = () =>
+      adminPage.evaluate(() => {
+        const d = new Date(Date.now() + 30 * 60_000)
+        d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5, 0, 0)
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      })
+    const deadlineBeforeOpen = await readDeadlineDate()
     await adminPage.getByTestId('chat-attendance-open').click()
 
     const titleInput = adminPage.getByTestId('attendance-title-input')
@@ -166,13 +174,10 @@ test.describe('Obecność QR ".", foldery/kolory czatu, przypięcia i UX tabel a
     const uniqueTitle = `Zbiórka autokar E2E ${Date.now().toString(36)}`
     await titleInput.fill(uniqueTitle)
 
-    // Domyślny termin to „teraz + 30 min” w strefie przeglądarki (ChatAttendanceDialog): pół godziny
-    // przed północą data to już jutro. `toISOString()` (UTC) rozjeżdżał się z aplikacją.
-    const deadlineDateIso = await adminPage.evaluate(() => {
-      const d = new Date(Date.now() + 30 * 60_000)
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-    })
-    await expect(adminPage.getByTestId('attendance-date-input')).toHaveValue(deadlineDateIso)
+    const deadlineAfterOpen = await readDeadlineDate()
+    await expect(adminPage.getByTestId('attendance-date-input')).toHaveValue(
+      new RegExp(`^(${deadlineBeforeOpen}|${deadlineAfterOpen})$`),
+    )
 
     // Picker godziny w popupie z widocznymi przyciskami Anuluj i Zatwierdź
     await adminPage.getByTestId('attendance-time-btn').click()

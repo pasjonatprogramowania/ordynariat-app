@@ -1,10 +1,13 @@
 import {
+  GEMINI_VOICES,
   formFromSettings,
+  needsReorder,
   needsWorkersAccount,
   settingsFromForm,
   showsCustomStages,
   visibleKeyFields,
-  voiceField,
+  visibleVoiceFields,
+  voiceHint,
 } from './online-stages.js'
 
 const invoke = window.__TAURI__?.core?.invoke
@@ -61,9 +64,24 @@ const workersAccountId = document.querySelector('#workers-account-id')
 const onlineSecrets = document.querySelector('#online-secrets')
 const sourceLang = document.querySelector('#source-lang')
 const targetLang = document.querySelector('#target-lang')
-const onlineVoice = document.querySelector('#online-voice')
-const onlineVoiceLabel = document.querySelector('#online-voice-label')
-const onlineVoiceHint = document.querySelector('#online-voice-hint')
+const voiceInputs = {
+  gemini: document.querySelector('#online-voice-gemini'),
+  google_cloud: document.querySelector('#online-voice-google-cloud'),
+  inworld: document.querySelector('#online-voice-inworld'),
+}
+const voiceHints = {
+  gemini: document.querySelector('#online-voice-gemini-hint'),
+  google_cloud: document.querySelector('#online-voice-google-cloud-hint'),
+  inworld: document.querySelector('#online-voice-inworld-hint'),
+}
+
+// Lista głosów Gemini z jednego miejsca (online-stages.js); „Domyślny” jest w HTML.
+for (const name of GEMINI_VOICES) {
+  const option = document.createElement('option')
+  option.value = name
+  option.textContent = name
+  voiceInputs.gemini.append(option)
+}
 const gpuStatus = document.querySelector('#gpu-status')
 const modelsList = document.querySelector('#models-list')
 const modelsTotal = document.querySelector('#models-total')
@@ -115,6 +133,8 @@ let translationPaused = false
 let availableUpdate = null
 let updateInstalling = false
 let updateCheckDisabled = false
+// Ostatni zapis formularza: start transmisji czeka na niego (patrz startBroadcast).
+let pendingSave = Promise.resolve(true)
 
 function setStatus(text) {
   status.textContent = text
@@ -188,7 +208,11 @@ function onlineValues() {
     tts: onlineTts.value,
     source_lang: sourceLang.value,
     target_lang: targetLang.value,
-    voice: onlineVoice.value,
+    voices: {
+      gemini: voiceInputs.gemini.value,
+      google_cloud: voiceInputs.google_cloud.value,
+      inworld: voiceInputs.inworld.value,
+    },
     workers_ai_account_id: workersAccountId.value,
   }
 }
@@ -199,17 +223,28 @@ function syncOnlineSections() {
   const values = onlineValues()
   customStages.hidden = !showsCustomStages(values.preset)
   workersAccountId.closest('.field').hidden = !needsWorkersAccount(values)
-  const keys = visibleKeyFields(values)
-  for (const key of keys) {
-    const row = secretRow(key)
-    if (row) onlineSecrets.append(row)
+  syncSecretRows(visibleKeyFields(values))
+  const voices = visibleVoiceFields(values)
+  for (const [provider, input] of Object.entries(voiceInputs)) {
+    input.closest('.voice-field').hidden = !voices.includes(provider)
+    voiceHints[provider].textContent = voiceHint(values, provider)
+  }
+}
+
+// Kolejność wierszy kluczy zmienia tylko kolejność widocznych.
+// Przenoszenie węzłów DOM (append) przy każdej synchronizacji gubiło klik „Zapisz”,
+// bo blur pola wywoływał change tuż przed kliknięciem.
+function syncSecretRows(keys) {
+  const rows = keys.map(secretRow).filter(Boolean)
+  const visible = [...onlineSecrets.querySelectorAll('.secret')]
+    .filter((row) => keys.includes(row.dataset.key))
+    .map((row) => row.dataset.key)
+  if (needsReorder(visible, keys)) {
+    for (const row of rows) onlineSecrets.append(row)
   }
   for (const row of onlineSecrets.querySelectorAll('.secret')) {
     row.hidden = !keys.includes(row.dataset.key)
   }
-  const voice = voiceField(values)
-  onlineVoiceLabel.textContent = voice.label
-  onlineVoiceHint.textContent = voice.hint
 }
 
 function syncPreviewMode(mode = currentTranslation()) {
@@ -247,11 +282,22 @@ async function startLocalEngines() {
   }
 }
 
+/** Czy ustawienia są zapisane. Nieudany zapis ponawiamy raz: formularz mógł się poprawić. */
+async function settingsSaved() {
+  return (await pendingSave) || saveSettings()
+}
+
 /** Tryb lokalny: silniki muszą działać przed transmisją (działające zostają bez zmian). */
 async function startBroadcast(mode) {
+  // Zapis mógł zostać odrzucony (np. błędny identyfikator konta): nie startuj
+  // ze starymi ustawieniami z dysku, gdy okno pokazuje nowe. Wciąż błędny
+  // formularz pokaże błąd i nie wystartuje (nigdy ciche nic).
+  if (!(await settingsSaved())) return null
   if (currentTranslation() === 'machine_local') {
     setStatus('Uruchamianie silników lokalnych…')
     await invoke('start_local_engines')
+    // Formularz mógł być edytowany w czasie startu silników: zapis mógł zostać odrzucony.
+    if (!(await settingsSaved())) return null
     setStatus('Silniki lokalne uruchomione.')
   }
   return invoke('start_broadcast', { mode, cloudflaredBin: null })
@@ -357,10 +403,10 @@ function applyStatus(result) {
   syncUpdateControls()
 }
 
-async function saveSettings() {
-  if (!invoke) return
+/** Ustawienia z formularza (dokładnie pola `Settings` w Rust). */
+function formSettings() {
   const data = new FormData(form)
-  const settings = {
+  return {
     audio_source: data.get('audio_source') ?? 'microphone',
     translation: data.get('translation') ?? 'machine_online',
     distribution: data.get('distribution') ?? 'server',
@@ -369,12 +415,23 @@ async function saveSettings() {
     app_url: appUrl.value.trim() || null,
     server_url: serverUrl.value.trim() || null,
   }
-  try {
-    await invoke('save_settings', { settings })
-    setStatus('Zapisano.')
-  } catch (error) {
-    setStatus(String(error))
-  }
+}
+
+/** Zapisuje formularz; zwraca fałsz, gdy Rust odrzucił ustawienia (błąd zostaje w statusie). */
+function saveSettings() {
+  if (!invoke) return Promise.resolve(true)
+  const settings = formSettings()
+  pendingSave = (async () => {
+    try {
+      await invoke('save_settings', { settings })
+      setStatus('Zapisano.')
+      return true
+    } catch (error) {
+      setStatus(String(error))
+      return false
+    }
+  })()
+  return pendingSave
 }
 
 async function refreshTokenStatus() {
@@ -409,7 +466,9 @@ async function loadSettings() {
     workersAccountId.value = online.workers_ai_account_id
     sourceLang.value = online.source_lang
     targetLang.value = online.target_lang
-    onlineVoice.value = online.voice
+    voiceInputs.gemini.value = online.voices.gemini
+    voiceInputs.google_cloud.value = online.voices.google_cloud
+    voiceInputs.inworld.value = online.voices.inworld
     appUrl.value = currentSettings.app_url ?? ''
     serverUrl.value = currentSettings.server_url ?? ''
     previousDistribution = currentDistribution()
@@ -727,11 +786,21 @@ form.addEventListener('change', async (event) => {
       return
     }
     try {
+      // Najpierw to, co sprawdza start i zapis: odrzucenie zostawia transmisję bez zmian.
+      const settings = formSettings()
+      await invoke('validate_settings', { settings })
+      await invoke('check_start', { settings, mode: next })
       applyStatus(await invoke('stop_broadcast'))
       applyStatus(await invoke('switch_distribution', { mode: next }))
       await saveSettings()
-      applyStatus(await startBroadcast(next))
-      await refreshPreview()
+      const started = await startBroadcast(next)
+      if (started) {
+        applyStatus(started)
+        await refreshPreview()
+      } else {
+        // Start się nie uruchomił (np. zapis odrzucony po zatrzymaniu): stan z kontrolera.
+        applyStatus(await invoke('get_status'))
+      }
     } catch (error) {
       setStatus(String(error))
       applyStatus(await invoke('get_status'))
@@ -743,7 +812,11 @@ form.addEventListener('change', async (event) => {
     syncPreviewMode(event.target.value)
     syncTranslationSections({ toggleEngines: true })
   }
-  if (event.target.name.startsWith('online_') || event.target.name === 'workers_ai_account_id') {
+  if (
+    event.target.name.startsWith('online_') ||
+    event.target.name === 'workers_ai_account_id' ||
+    event.target.name === 'target_lang'
+  ) {
     syncOnlineSections()
   }
   previousDistribution = currentDistribution()
@@ -882,11 +955,13 @@ clearToken.addEventListener('click', async () => {
 toggleBroadcast.addEventListener('click', async () => {
   if (!invoke) return
   toggleBroadcast.disabled = true
+  setStatus('') // stary błąd nie może wisieć przy działającej transmisji
   try {
     const result =
       broadcastState.dataset.state === 'live'
         ? await invoke('stop_broadcast')
         : await startBroadcast(currentDistribution())
+    if (!result) return
     applyStatus(result)
     await refreshPreview()
   } catch (error) {
