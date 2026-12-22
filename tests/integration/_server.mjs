@@ -14,7 +14,7 @@ const HOOKS_DIR = join(ROOT, 'apps', 'api', 'hooks')
 // (SQLITE_CANTOPEN). Katalog roboczy repo jest ignorowany przez git i działa
 // na wszystkich platformach.
 const TEMP_ROOT = join(ROOT, '.tmp-tests')
-const PB_BIN =
+export const PB_BIN =
   process.env.PB_BIN || join(ROOT, process.platform === 'win32' ? 'pocketbase.exe' : 'pocketbase')
 
 export async function serverUp(base) {
@@ -71,6 +71,8 @@ export async function ensureTestServer({ port = 8091, env = {} } = {}) {
         'serve',
         // Bez dev-logów PB: w trybie dev PocketBase drukuje treść maila z kodem OTP.
         '--dev=false',
+        // Test zmieniający kolekcję przez API nie może dopisać migracji do repo (#703).
+        '--automigrate=false',
         `--http=127.0.0.1:${port}`,
         `--dir=${data}`,
         `--migrationsDir=${MIGRATIONS_DIR}`,

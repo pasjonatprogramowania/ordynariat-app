@@ -149,4 +149,66 @@ describe('useChatE2ee', () => {
     expect(s.recoveryRequest.value).toBeNull()
     expect(s.recoveryCode.value).toBe('NEW11-NEW22-NEW33-NEW44')
   })
+
+  it('po utworzeniu tożsamości prosi o trwały magazyn kluczy', async () => {
+    const e = engine({ init: vi.fn(async () => 'needs_setup' as const) })
+    const requestStoragePersistence = vi.fn(async () => true)
+    const s = useChatE2ee(() => e, { requestStoragePersistence })
+    expect(s.storagePersisted.value).toBeNull()
+    expect(await s.ensureRoom('r1')).toBe(true)
+    await vi.waitFor(() => expect(s.storagePersisted.value).toBe(true))
+    expect(requestStoragePersistence).toHaveBeenCalledTimes(1)
+  })
+
+  it('po przywróceniu tożsamości kodem prosi o trwały magazyn kluczy', async () => {
+    const e = engine({ init: vi.fn(async () => 'needs_recovery' as const) })
+    const requestStoragePersistence = vi.fn(async () => true)
+    const s = useChatE2ee(() => e, { requestStoragePersistence })
+    await s.ensureRoom('r1')
+    expect(requestStoragePersistence).not.toHaveBeenCalled()
+    expect(await s.recover('KOD')).toBe(true)
+    await vi.waitFor(() => expect(s.storagePersisted.value).toBe(true))
+  })
+
+  it('po resecie tożsamości prosi o trwały magazyn nowych kluczy', async () => {
+    const requestStoragePersistence = vi.fn(async () => true)
+    const s = useChatE2ee(() => engine(), { requestStoragePersistence })
+    expect(await s.resetIdentity()).toBe(true)
+    await vi.waitFor(() => expect(requestStoragePersistence).toHaveBeenCalledTimes(1))
+    expect(s.storagePersisted.value).toBe(true)
+  })
+
+  it('gotowa tożsamość z init sprawdza trwały magazyn raz, nie po każdym resecie', async () => {
+    const requestStoragePersistence = vi.fn(async () => true)
+    const s = useChatE2ee(() => engine(), { requestStoragePersistence })
+    await s.ensureRoom('r1')
+    await vi.waitFor(() => expect(requestStoragePersistence).toHaveBeenCalledTimes(1))
+    s.reset()
+    await s.ensureRoom('r1')
+    await Promise.resolve()
+    expect(requestStoragePersistence).toHaveBeenCalledTimes(1)
+  })
+
+  it('brak zgody na trwały magazyn zapisuje false, ale nie blokuje pokoju', async () => {
+    const requestStoragePersistence = vi.fn(async () => false)
+    const s = useChatE2ee(() => engine(), { requestStoragePersistence })
+    expect(await s.ensureRoom('r1')).toBe(true)
+    await vi.waitFor(() => expect(s.storagePersisted.value).toBe(false))
+  })
+
+  it('błąd prośby o trwały magazyn nie psuje pokoju ani odblokowania', async () => {
+    const requestStoragePersistence = vi.fn(async () => {
+      throw new Error('brak zgody')
+    })
+    const s = useChatE2ee(() => engine(), { requestStoragePersistence })
+    expect(await s.ensureRoom('r1')).toBe(true)
+    expect(await s.recover('KOD')).toBe(true)
+    await vi.waitFor(() => expect(s.storagePersisted.value).toBe(false))
+  })
+
+  it('bez funkcji trwałego magazynu stan pozostaje niesprawdzony', async () => {
+    const s = useChatE2ee(() => engine())
+    await s.ensureRoom('r1')
+    expect(s.storagePersisted.value).toBeNull()
+  })
 })

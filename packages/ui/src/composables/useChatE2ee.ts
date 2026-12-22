@@ -23,7 +23,10 @@ const MAX_RETRIES = 30
 
 export const useChatE2ee = (
   getEngine: () => E2eeEngine | null,
-  opts: { onRoomReady?: (room: string) => void } = {},
+  opts: {
+    onRoomReady?: (room: string) => void
+    requestStoragePersistence?: () => Promise<boolean>
+  } = {},
 ) => {
   const identity = ref<E2eeIdentityState | 'unknown'>('unknown')
   const recoveryCode = ref<string | null>(null)
@@ -31,18 +34,36 @@ export const useChatE2ee = (
   const roomState = ref<Record<string, E2eeRoomState>>({})
   const busy = ref(false)
   const error = ref('')
+  /** Trwały magazyn przeglądarki dla kluczy E2E: null = jeszcze nie pytano. */
+  const storagePersisted = ref<boolean | null>(null)
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
   let initPromise: Promise<void> | null = null
+
+  // Prośba o trwały magazyn nigdy nie blokuje ani nie psuje czatu: klucze działają
+  // też bez niej, tylko system może je wyczyścić przy braku miejsca.
+  const ensureStoragePersistence = async (): Promise<void> => {
+    const request = opts.requestStoragePersistence
+    if (!request) return
+    try {
+      storagePersisted.value = await request()
+    } catch {
+      storagePersisted.value = false
+    }
+  }
 
   const ensureIdentity = async (engine: E2eeEngine): Promise<void> => {
     if (identity.value === 'ready') return
     initPromise ??= (async () => {
       identity.value = await engine.init()
+      if (identity.value === 'ready' && storagePersisted.value === null) {
+        void ensureStoragePersistence()
+      }
       if (identity.value === 'needs_setup') {
         // Pierwsze użycie: klucze powstają automatycznie, a kod odzyskiwania pokazujemy raz.
         const res = await engine.setup()
         recoveryCode.value = res.recoveryCode
         identity.value = 'ready'
+        void ensureStoragePersistence()
       }
     })().finally(() => {
       initPromise = null
@@ -106,6 +127,7 @@ export const useChatE2ee = (
         await getEngine()!.recover(code)
         identity.value = 'ready'
         recoveryRequest.value = null
+        void ensureStoragePersistence()
       },
       (e) => {
         const code = (e as { code?: string } | null)?.code
@@ -123,6 +145,7 @@ export const useChatE2ee = (
         identity.value = 'ready'
         recoveryRequest.value = null
         roomState.value = {}
+        void ensureStoragePersistence()
       },
       () => 'Nie udało się utworzyć nowych kluczy. Spróbuj ponownie.',
     )
@@ -157,6 +180,7 @@ export const useChatE2ee = (
 
   return {
     identity,
+    storagePersisted,
     recoveryCode,
     recoveryRequest,
     roomState,

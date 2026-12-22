@@ -528,6 +528,13 @@ button:focus-visible {
   margin: 4px 8px 0;
 }
 
+/* Aktualizacje: notatki wydania bywają wielolinijkowe (tylko textContent). */
+.update-text {
+  margin: 4px 8px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .meter-fill {
     transition: none;
