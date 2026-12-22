@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!--
+    Znak aplikacji pielgrzyma: krzyż na wzgórzu, którego trzon przechodzi w drogę.
+    Jedyne źródło ikon PWA; po zmianie uruchom: node apps/web/scripts/gen-icons.mjs
+    Krawędzie krzyża leżą na siatce 48 px (512 / 48), żeby były ostre w małych rozmiarach.
+    Wzgórze i droga wychodzą poza kadr, bo ikona maskowalna jest pomniejszona.
+  -->
+  <path id="sky" fill="#34474D" d="M0 0h512v512H0z"/>
+  <path id="hill" fill="#516169" d="M-90 412C40 320 150 284 256 284s216 36 346 128v210H-90z"/>
+  <path id="mark" fill="#E9E8E3" d="M224 53.3h64V128h96v64h-96v92c0 60 92 58 92 122 0 74-68 92-92 198H66c32-132 200-142 200-200 0-48-42-64-42-120v-92h-96v-64h96z"/>
+</svg>

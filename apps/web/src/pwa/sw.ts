@@ -181,7 +181,7 @@ export const handlePush = async (event: PushEventLike, deps: PushDeps = defaultP
       tag: payload.tag,
       data: { url: payload.url },
       icon: '/icons/icon-192.png',
-      badge: '/icons/icon-96.png',
+      badge: '/icons/badge-96.png',
     })
   })()
   event.waitUntil(shown)
