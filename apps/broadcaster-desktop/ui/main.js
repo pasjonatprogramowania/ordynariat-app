@@ -101,6 +101,10 @@ const updateDialog = document.querySelector('#update-dialog')
 const updateDialogText = document.querySelector('#update-dialog-text')
 const updateDialogInstall = document.querySelector('#update-dialog-install')
 const updateDialogCancel = document.querySelector('#update-dialog-cancel')
+const distributionDialog = document.querySelector('#distribution-dialog')
+const distributionDialogText = document.querySelector('#distribution-dialog-text')
+const distributionDialogConfirm = document.querySelector('#distribution-dialog-confirm')
+const distributionDialogCancel = document.querySelector('#distribution-dialog-cancel')
 
 const TOKEN_KEY = 'broadcaster_token'
 const SECRET_KEYS = [
@@ -125,6 +129,10 @@ const STATE_LABELS = {
 }
 
 let previousDistribution = 'server'
+// Tryb, na który trwa zmiana w transmisji (okno pyta albo sekwencja biegnie); null = nic nie trwa.
+let distributionSwitchTo = null
+// Rozstrzygnięcie otwartego okna zmiany trybu: true tylko po „Zmień tryb”.
+let resolveDistributionChoice = null
 let currentSettings = null
 let audioDevices = []
 let audioTestTimer = null
@@ -771,21 +779,63 @@ updateDialog.addEventListener('close', () => {
   if (!updateInstalling) installUpdate.focus()
 })
 
-form.addEventListener('change', async (event) => {
-  if (!invoke || !event.target.name) return
+// Okno zamiast natywnego potwierdzenia (webview macOS go nie obsługuje). Wynik daje tylko „Zmień tryb”;
+// Escape, „Anuluj” i każde inne zamknięcie to false. returnValue zerujemy przed otwarciem,
+// bo przeglądarka zostawia wartość z poprzedniego zamknięcia.
+function askDistributionSwitch(pause) {
+  return new Promise((resolve) => {
+    resolveDistributionChoice = resolve
+    distributionDialogText.textContent = `Zmiana trybu zatrzyma transmisję na ${pause} i uruchomi ją ponownie. Kontynuować?`
+    distributionDialog.returnValue = ''
+    try {
+      distributionDialog.showModal()
+    } catch {
+      // Webview bez obsługi okna (stary macOS): bez pytania nie ma zmiany.
+      resolveDistributionChoice = null
+      setStatus('Nie udało się otworzyć okna potwierdzenia. Tryb bez zmian.')
+      resolve(false)
+    }
+  })
+}
 
-  if (event.target.name === 'distribution' && broadcastState.dataset.state === 'live') {
-    const next = currentDistribution()
+distributionDialogConfirm.addEventListener('click', () => distributionDialog.close('confirm'))
+distributionDialogCancel.addEventListener('click', () => distributionDialog.close('cancel'))
+distributionDialog.addEventListener('close', () => {
+  const resolve = resolveDistributionChoice
+  resolveDistributionChoice = null
+  resolve?.(distributionDialog.returnValue === 'confirm')
+})
+
+function distributionInput(mode) {
+  return form.querySelector(`input[name="distribution"][value="${mode}"]`)
+}
+
+/** Zmiana trybu w transmisji: okno, potem to samo co dotąd (sprawdzenie, zatrzymanie, zmiana, zapis, start). */
+async function switchDistributionLive(next) {
+  distributionSwitchTo = next
+  toggleBroadcast.disabled = true
+  try {
     // Zatrzymanie transmisji zatrzymuje też silniki lokalne; ich ponowny start trwa dłużej.
     const pause = currentTranslation() === 'machine_local' ? 'kilkanaście sekund' : '1–2 s'
-    if (
-      !window.confirm(`Zmiana trybu zatrzyma transmisję na ${pause} i uruchomi ją ponownie. Kontynuować?`)
-    ) {
-      const previous = form.querySelector(`input[name="distribution"][value="${previousDistribution}"]`)
-      if (previous) previous.checked = true
+    if (!(await askDistributionSwitch(pause))) {
+      // Anulowanie (Escape, „Anuluj” albo inne zamknięcie): wraca tryb aktywny, nic nie jest wywoływane.
+      const active = distributionInput(previousDistribution)
+      if (active) active.checked = true
+      active?.focus()
       return
     }
+    // Fokus od razu: zmiana z silnikami lokalnymi trwa, a operator może przejść do innego pola.
+    const chosen = distributionInput(next)
+    chosen?.focus()
     try {
+      // Okno mogło być otwarte długo: transmisja mogła się w tym czasie zakończyć.
+      const current = await invoke('get_status')
+      if (current.state !== 'live') {
+        // Nic nie startujemy, zapisujemy tylko wybór (jak poza transmisją).
+        applyStatus({ ...current, mode: next })
+        await saveSettings()
+        return
+      }
       // Najpierw to, co sprawdza start i zapis: odrzucenie zostawia transmisję bez zmian.
       const settings = formSettings()
       await invoke('validate_settings', { settings })
@@ -805,6 +855,26 @@ form.addEventListener('change', async (event) => {
       setStatus(String(error))
       applyStatus(await invoke('get_status'))
     }
+    const active = distributionInput(currentDistribution())
+    if (active !== chosen && document.activeElement === chosen) active?.focus()
+  } finally {
+    distributionSwitchTo = null
+    toggleBroadcast.disabled = false
+  }
+}
+
+form.addEventListener('change', async (event) => {
+  if (!invoke || !event.target.name) return
+
+  if (event.target.name === 'distribution' && distributionSwitchTo !== null) {
+    // Zmiana już trwa (okno albo sekwencja): druga nie startuje, a wybór wraca do pierwszego.
+    const pending = distributionInput(distributionSwitchTo)
+    if (pending) pending.checked = true
+    return
+  }
+
+  if (event.target.name === 'distribution' && broadcastState.dataset.state === 'live') {
+    await switchDistributionLive(currentDistribution())
     return
   }
 
@@ -954,6 +1024,8 @@ clearToken.addEventListener('click', async () => {
 
 toggleBroadcast.addEventListener('click', async () => {
   if (!invoke) return
+  // Zmiana trybu w toku (okno albo sekwencja): Start/Stop nie wchodzi między jej kroki.
+  if (distributionSwitchTo !== null) return
   toggleBroadcast.disabled = true
   setStatus('') // stary błąd nie może wisieć przy działającej transmisji
   try {
