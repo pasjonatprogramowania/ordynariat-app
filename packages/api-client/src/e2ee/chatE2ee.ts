@@ -20,7 +20,7 @@ import {
   type MessageContent,
 } from '@ordynariat/shared'
 import { ApiError } from '../http.js'
-import type { KeyStore } from './keyStore.js'
+import type { KeyStore, SealedRecoverySecret } from './keyStore.js'
 
 export interface RoomKeyStatus {
   currentVersion: number
@@ -79,6 +79,30 @@ export interface CipherFields {
 }
 
 const MAX_WRAPS_PER_CALL = 100
+
+/**
+ * Zaszyfrowany lokalnie kod awaryjny: klucz opakowujący jest non-extractable i zostaje
+ * na urządzeniu, a sam kod nigdy nie trafia do magazynu w jawnej postaci.
+ */
+const sealLocalRecoveryCode = async (code: string): Promise<SealedRecoverySecret> => {
+  const wrapKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+    'encrypt',
+    'decrypt',
+  ])
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wrapKey, new TextEncoder().encode(code))
+  return { wrapKey, iv, ct }
+}
+
+const unsealLocalRecoveryCode = async (secret: SealedRecoverySecret): Promise<string | null> => {
+  try {
+    const iv = new Uint8Array(secret.iv)
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, secret.wrapKey, secret.ct)
+    return new TextDecoder().decode(plain)
+  } catch {
+    return null
+  }
+}
 
 interface DecryptInput {
   ciphertext?: string
@@ -171,7 +195,17 @@ export class ChatE2ee {
     const identity = { publicKey: fresh.publicKey, privateKey: locked }
     await this.deps.store.putIdentity(this.userId, identity)
     this.identity = identity
+    await this.sealRecoveryCode(recoveryCode)
     return { recoveryCode, autoRecoverySealed }
+  }
+
+  /** Lokalna zaszyfrowana kopia kodu: najlepszy wysiłek, brak miejsca nie przerywa konfiguracji. */
+  private async sealRecoveryCode(code: string): Promise<void> {
+    try {
+      await this.deps.store.putRecoverySecret?.(this.userId, await sealLocalRecoveryCode(code))
+    } catch {
+      // Magazyn bez miejsca / bez IndexedDB: kod działa dalej z kopii odzyskiwania na serwerze.
+    }
   }
 
   /** Nowe urządzenie: odtwarza klucz prywatny z kopii na serwerze i kodu odzyskiwania. */
@@ -185,6 +219,7 @@ export class ChatE2ee {
     const identity = { publicKey, privateKey }
     await this.deps.store.putIdentity(this.userId, identity)
     this.identity = identity
+    await this.sealRecoveryCode(code)
   }
 
   /** Odzysk kluczem passkey (PRF): odtwarza tożsamość z kopii passkey i zapisuje ją lokalnie. */
@@ -231,6 +266,12 @@ export class ChatE2ee {
         hasPasskey: false,
       }
     )
+  }
+
+  /** Zwraca 20-znakowy kod awaryjny z lokalnego zaszyfrowanego magazynu (lub null na starszym urządzeniu). */
+  async exportEmergencyCode(): Promise<string | null> {
+    const secret = await this.deps.store.getRecoverySecret?.(this.userId)
+    return secret ? unsealLocalRecoveryCode(secret) : null
   }
 
   private requireIdentity(): { publicKey: string; privateKey: CryptoKey } {

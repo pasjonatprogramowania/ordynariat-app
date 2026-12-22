@@ -31,6 +31,8 @@
     "./ChatAnnouncementDialog.vue": "./src/components/chat/ChatAnnouncementDialog.vue",
     "./ChatAttachmentList.vue": "./src/components/chat/ChatAttachmentList.vue",
     "./ChatSecurityCard.vue": "./src/components/chat/ChatSecurityCard.vue",
+    "./ChatE2eeQrUnlockDialog.vue": "./src/components/chat/ChatE2eeQrUnlockDialog.vue",
+    "./ChatE2eeQrApproveDialog.vue": "./src/components/chat/ChatE2eeQrApproveDialog.vue",
     "./PilgrimSongPreview.vue": "./src/components/preview/PilgrimSongPreview.vue",
     "./PilgrimPrayerPreview.vue": "./src/components/preview/PilgrimPrayerPreview.vue",
     "./PilgrimPlanPreview.vue": "./src/components/preview/PilgrimPlanPreview.vue",
