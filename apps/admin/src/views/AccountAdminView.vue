@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { Notify } from 'quasar'
 import ChatSecurityCard from '@ordynariat/ui/ChatSecurityCard.vue'
+import ChatE2eeQrApproveDialog from '@ordynariat/ui/ChatE2eeQrApproveDialog.vue'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useAdminChatStore } from '@/stores/chat'
 import { useAdminViewModeStore } from '@/stores/viewMode'
@@ -26,6 +27,10 @@ const error = ref('')
 const nameError = ref('')
 const logoutAllDialogOpen = ref(false)
 const logoutAllBusy = ref(false)
+const qrApproveOpen = ref(false)
+
+// Status zabezpieczeń czatu jest aktualny dopiero po zapytaniu silnika E2E.
+if (session.isAuthenticated) void chat.refreshE2eeBackupStatus()
 
 const readOnly = computed(() => viewMode.isPreview || !session.canEdit)
 
@@ -80,15 +85,20 @@ const confirmLogoutAll = async (): Promise<void> => {
   }
 }
 
-// Silnik czatu nie ma jeszcze passkey ani skanera QR — mówimy wprost zamiast martwego przycisku.
+// Silnik czatu nie ma jeszcze passkey — mówimy wprost zamiast martwego przycisku.
 const onSetupPasskey = (): void => {
   Notify.create({ type: 'info', message: t('chatSecurity.passkeyUnavailable') })
 }
 const onOpenQrScanner = (): void => {
-  Notify.create({ type: 'info', message: t('chatSecurity.qrUnavailable') })
+  qrApproveOpen.value = true
 }
-const onDisableAutoRecovery = (): void => {
-  Notify.create({ type: 'info', message: t('chatSecurity.autoRecoveryAlreadyOff') })
+const onDisableAutoRecovery = async (): Promise<void> => {
+  if (await chat.disableE2eeAutoRecovery()) {
+    Notify.create({
+      type: 'positive',
+      message: t('chatSecurity.autoRecoveryDisabled', 'Automatyczny odzysk wyłączony.'),
+    })
+  }
 }
 </script>
 
@@ -145,13 +155,16 @@ const onDisableAutoRecovery = (): void => {
     <ChatSecurityCard
       v-if="session.isAuthenticated"
       class="q-mt-lg"
-      :auto-recovery-enabled="false"
-      :has-passkey="false"
+      :auto-recovery-enabled="chat.e2eeBackupStatus?.autoRecoveryEnabled ?? false"
+      :has-passkey="chat.e2eeBackupStatus?.hasPasskey ?? false"
       :storage-persistent="chat.e2eeStoragePersisted"
+      :busy="chat.e2eeBusy"
+      :load-emergency-code="chat.loadE2eeEmergencyCode"
       @setup-passkey="onSetupPasskey"
       @open-qr-scanner="onOpenQrScanner"
       @disable-auto-recovery="onDisableAutoRecovery"
     />
+    <ChatE2eeQrApproveDialog v-model="qrApproveOpen" :approve-pairing="chat.approveE2eeQrPairing" />
 
     <q-card v-if="session.isAuthenticated" flat bordered class="q-pa-md q-mt-lg">
       <div class="text-subtitle1 text-weight-medium">{{ t('accountAdmin.logoutAllTitle') }}</div>
