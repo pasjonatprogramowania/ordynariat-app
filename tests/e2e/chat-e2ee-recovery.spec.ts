@@ -8,7 +8,7 @@
  *  5. Weryfikacja bezpieczeństwa (oracle): szyfrogram w API, 403 bez świeżego OTP i dla cudzego konta.
  */
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import { wrapPairingPayload } from '@ordynariat/shared'
+import { wrapPairingPayload } from '../../packages/shared/src/crypto/chatCrypto'
 import { findPilgrimageId, loginAs } from './helpers/auth'
 import { ackE2eeDialog, assignStaffToPilgrimage } from './helpers/e2ee'
 
