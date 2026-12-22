@@ -99,6 +99,18 @@ useRefreshOnResume(() => {
   return context.load()
 })
 
+// ADR-0117: czat wyłączony dla aktywnej pielgrzymki - zatrzymaj realtime i wyzeruj stan
+// (nieprzeczytane, pokoje). Po ponownym włączeniu widoki czatu uruchamiają wszystko od nowa.
+watch(
+  () => context.active?.chatDisabled,
+  (disabled) => {
+    if (!disabled) return
+    chat.stopRealtime()
+    chat.resetState()
+  },
+  { immediate: true },
+)
+
 onMounted(() => {
   disposeStorageSync = viewMode.installStorageSync()
   disposeBackButton = installCordovaBackButton({
@@ -163,6 +175,7 @@ onUnmounted(() => {
           <q-tooltip v-if="!context.hasContext">{{ t('context.required') }}</q-tooltip>
         </q-item>
         <q-item
+          v-if="!context.active?.chatDisabled"
           clickable
           :to="{ name: 'admin-chat' }"
           :disable="!context.hasContext"

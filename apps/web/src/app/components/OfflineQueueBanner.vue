@@ -6,18 +6,23 @@
  * resume, start); tutaj pokazujemy stan, pozwalamy ponowić/odrzucić wpis
  * trwale nieudany i odróżniamy „0 oczekujących" od niedostępnego magazynu.
  */
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { QBtn, QBanner, QIcon } from 'quasar'
 import { isCacheStorageFailed, type QueuedWrite } from '@ordynariat/api-client'
 import { useSessionStore } from '@/stores/session'
+import { useGroupFeaturesStore } from '@/stores/groupFeatures'
 import { isSessionReady, writeQueue } from '@/app/queue'
 import { subscribeNetworkStatus } from '@/app/networkEvents'
+import { isChatOffText } from '@/utils/chatAvailability'
 
 const { t } = useI18n()
 const router = useRouter()
 const session = useSessionStore()
+const groupFeatures = useGroupFeaturesStore()
+const chatDisabled = computed(() => groupFeatures.disabled.includes('chat'))
+const chatDisabledNotice = ref(false)
 const entries = ref<QueuedWrite[]>([])
 const pending = ref(0)
 const failed = ref<QueuedWrite[]>([])
@@ -31,10 +36,31 @@ const canSend = computed(() => authenticated.value || canFlushAsGuest.value)
 const storageWarning = computed(() => storageKind.value === 'memory' || cacheFailed.value)
 let unsubscribe: (() => void) | null = null
 let unsubscribeNetwork: (() => void) | null = null
+let discardingChat = false
+
+/**
+ * ADR-0117: usuwamy tylko wpisy, które serwer naprawdę odrzucił z powodu
+ * wyłączonego czatu. Niewysłane wpisy (inna pielgrzymka, inna grupa, stara
+ * zapisana flaga) zostają w kolejce i czekają normalnie.
+ */
+const isChatRefused = (entry: QueuedWrite): boolean =>
+  entry.kind.startsWith('chat.') && entry.state === 'failed' && isChatOffText(entry.lastError)
 
 const refresh = async (): Promise<void> => {
   try {
-    const list = await writeQueue.list()
+    let list = await writeQueue.list()
+    const refused = list.filter(isChatRefused)
+    if (refused.length > 0 && !discardingChat) {
+      discardingChat = true
+      try {
+        for (const entry of refused) await writeQueue.discard(entry.id)
+      } finally {
+        discardingChat = false
+      }
+      // Jeden spokojny komunikat zamiast czerwonego alertu wysyłki.
+      chatDisabledNotice.value = true
+      list = await writeQueue.list()
+    }
     entries.value = list
     pending.value = list.length
     failed.value = list.filter((entry) => entry.state === 'failed')
@@ -48,6 +74,11 @@ const refresh = async (): Promise<void> => {
   storageKind.value = writeQueue.storageKind()
   cacheFailed.value = isCacheStorageFailed()
 }
+
+// Ponowne włączenie czatu czyści spokojny komunikat.
+watch(chatDisabled, (off) => {
+  if (!off) chatDisabledNotice.value = false
+})
 
 const flush = (): void => {
   if (!isSessionReady() || !canSend.value) return
@@ -118,6 +149,20 @@ onUnmounted(() => {
         @click="goToLogin"
       />
     </template>
+  </QBanner>
+
+  <QBanner
+    v-if="chatDisabledNotice"
+    dense
+    class="bg-info text-white"
+    role="status"
+    aria-live="polite"
+    data-testid="offline-queue-chat-disabled"
+  >
+    <template #avatar>
+      <QIcon name="mdi-message-off-outline" />
+    </template>
+    {{ t('pwa.queueChatDisabled') }}
   </QBanner>
 
   <QBanner

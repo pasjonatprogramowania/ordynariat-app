@@ -4,10 +4,12 @@ import type { ChatMessage, ChatPinExpiryPreset, ChatPinKind, ChatRoomColor } fro
 import ChatE2eeDialog from '@ordynariat/ui/ChatE2eeDialog.vue'
 import ChatE2eeQrUnlockDialog from '@ordynariat/ui/ChatE2eeQrUnlockDialog.vue'
 import ChatRoomPanel from '@ordynariat/ui/ChatRoomPanel.vue'
+import EmptyState from '@ordynariat/ui/EmptyState.vue'
 import { createChatFileDecryptor } from '@ordynariat/ui/composables/useChatFileDecryptor'
 import { getActivePinia } from 'pinia'
 import { Notify, QBanner, QBtn, QIcon } from 'quasar'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminClient, adminRepos, useAdminSessionStore } from '@/stores/adminSession'
@@ -16,6 +18,7 @@ import { useAdminChatStore } from '@/stores/chat'
 
 const route = useRoute()
 const router = useRouter()
+const { t } = useI18n()
 const chat = useAdminChatStore()
 const context = useAdminContextStore()
 const session = useAdminSessionStore()
@@ -28,6 +31,8 @@ const qrUnlockOpen = ref(false)
 const mapPoints = ref<Array<{ id: string; name: string }>>([])
 
 const roomId = computed(() => String(route.params.roomId || ''))
+/** ADR-0117: czat wyłączony dla całej pielgrzymki - sam komunikat, bez danych i realtime. */
+const chatDisabled = computed(() => Boolean(context.active?.chatDisabled))
 const room = computed(() => chat.rooms.find((r) => r.id === roomId.value) ?? null)
 const messages = computed(() => chat.messagesByRoom[roomId.value] || [])
 const pins = computed(() => chat.pinsByRoom?.[roomId.value] || [])
@@ -61,6 +66,10 @@ const loadExtra = () => {
 }
 
 const load = async () => {
+  if (chatDisabled.value) {
+    chat.stopRealtime()
+    return
+  }
   // Załączniki czatu to pliki chronione - adresy wymagają tokenu plików. Bez czekania:
   // cache pokoju pokazujemy od razu (AGENTS.md § 8.4), adresy przeliczą się po tokenie.
   refreshFileToken()
@@ -317,100 +326,119 @@ const handleQrUnlocked = async (payload: { pairingId: string; wrappedPayload: st
 </script>
 
 <template>
-  <ChatE2eeDialog
-    :recovery-code="chat.e2eeRecoveryCode ?? null"
-    :request="chat.e2eeRecoveryRequest ?? null"
-    :busy="chat.e2eeBusy ?? false"
-    :error="chat.e2eeError ?? ''"
-    :can-qr-unlock="true"
-    @open-qr-unlock="openQrUnlock"
-    @close="chat.closeE2eeRecoveryDialog()"
-    @ack="chat.ackE2eeRecoveryCode()"
-    @recover="
-      async (code: string) => {
-        if (await chat.recoverE2ee(code)) await chat.ensureE2eeRoom(roomId)
-      }
-    "
-    @reset="
-      async () => {
-        if (await chat.resetE2eeIdentity()) await chat.ensureE2eeRoom(roomId)
-      }
-    "
-  />
-  <ChatE2eeQrUnlockDialog
-    v-model="qrUnlockOpen"
-    :start-pairing="chat.startE2eeQrUnlock"
-    :poll-pairing="chat.pollE2eeQrUnlock"
-    @unlocked="handleQrUnlocked"
-  />
-  <!-- Nieblokujące potwierdzenie: kopia zapieczętowana, więc kod nie jest potrzebny do odzysku. -->
-  <QBanner
-    v-if="chat.e2eeAutoProtectedNotice"
-    class="q-ma-sm rounded-borders"
-    data-testid="e2ee-auto-protected-notice"
-  >
-    <template #avatar>
-      <QIcon name="mdi-shield-lock-outline" color="primary" />
-    </template>
-    Twoje wiadomości są chronione. Odzyskasz je automatycznie po zalogowaniu.
-    <template #action>
-      <QBtn flat no-caps label="OK" style="min-height: 44px" @click="chat.dismissE2eeAutoProtectedNotice()" />
-    </template>
-  </QBanner>
-  <ChatRoomPanel
-    :room="room"
-    :room-id="roomId"
-    :messages="messages"
-    :reactions-by-message="chat.reactionsByMessage || {}"
-    :polls="chat.polls || {}"
-    :votes-by-poll="chat.votesByPoll || {}"
-    :pins="pins"
-    :mention-groups="mentionGroups"
-    :current-user-id="session.userId || ''"
-    :is-staff="Boolean(session.isStaff) && !viewMode.isPreview"
-    :can-publish-news="Boolean(session.isStaff) && !viewMode.isPreview"
-    :can-manage-group="Boolean(session.isStaff) && !viewMode.isPreview"
-    :read-only="viewMode.isPreview"
-    :directory-items="chat.directory || []"
-    :attendance-checks="chat.attendanceChecks || {}"
-    :map-points="mapPoints"
-    :muted="muted"
-    :room-pref="roomPref"
-    :existing-folders="existingFolders"
-    :official-phone="officialPhone"
-    :offline="false"
-    :e2ee-state="chat.e2eeRoomState?.[roomId]"
-    :e2ee-needs-recovery="chat.e2eeIdentity === 'needs_recovery'"
-    :realtime-connected="chat.realtimeConnected ?? true"
-    :loading="loading"
-    :sending="sending"
-    :send-error="sendError"
-    :file-url-resolver="fileUrlResolver"
-    :file-decryptor="fileDecryptor"
-    @back="router.push({ name: 'admin-chat' })"
-    @clear-error="sendError = ''"
-    @send-text="handleSendText"
-    @send-files="handleSendFiles"
-    @toggle-reaction="(msgId, emoji) => chat.toggleReaction(msgId, emoji)"
-    @vote-poll="(pollId, optId) => chat.votePoll(pollId, optId)"
-    @create-poll="handleCreatePoll"
-    @create-pin="handleCreatePin"
-    @update-pin="handleUpdatePin"
-    @delete-pin="(pinId) => chat.deletePin?.(roomId, pinId)"
-    @delete-message="handleDeleteMessage"
-    @create-mention-group="handleCreateMentionGroup"
-    @delete-mention-group="handleDeleteMentionGroup"
-    @toggle-mute="(val) => chat.toggleMute?.(roomId, val)"
-    @update-room-pref="(p: { folder: string; color: ChatRoomColor | '' }) => chat.updateRoomPref?.(roomId, p)"
-    @share-history="(name) => chat.shareHistory?.(roomId, name)"
-    @create-attendance="handleCreateAttendance"
-    @confirm-attendance="handleConfirmAttendance"
-    @publish-news="handlePublishNews"
-    @create-announcement="handleCreateAnnouncement"
-    @add-group-members="handleAddGroupMembers"
-    @open-map-point="router.push({ name: 'admin-map-points' })"
-    @open-direct="handleOpenDirect"
-    @e2ee-recover="chat.requestE2eeRecovery()"
-    @e2ee-reset="chat.requestE2eeReset()"
-  />
+  <EmptyState v-if="chatDisabled" icon="mdi-message-off-outline" :title="t('chat.disabledForPilgrimage')">
+    <q-btn
+      color="primary"
+      no-caps
+      :label="t('chat.goToPilgrimages')"
+      data-testid="chat-disabled-go-pilgrimages"
+      @click="router.push({ name: 'admin-pilgrimages' })"
+    />
+  </EmptyState>
+  <template v-else>
+    <ChatE2eeDialog
+      :recovery-code="chat.e2eeRecoveryCode ?? null"
+      :request="chat.e2eeRecoveryRequest ?? null"
+      :busy="chat.e2eeBusy ?? false"
+      :error="chat.e2eeError ?? ''"
+      :can-qr-unlock="true"
+      @open-qr-unlock="openQrUnlock"
+      @close="chat.closeE2eeRecoveryDialog()"
+      @ack="chat.ackE2eeRecoveryCode()"
+      @recover="
+        async (code: string) => {
+          if (await chat.recoverE2ee(code)) await chat.ensureE2eeRoom(roomId)
+        }
+      "
+      @reset="
+        async () => {
+          if (await chat.resetE2eeIdentity()) await chat.ensureE2eeRoom(roomId)
+        }
+      "
+    />
+    <ChatE2eeQrUnlockDialog
+      v-model="qrUnlockOpen"
+      :start-pairing="chat.startE2eeQrUnlock"
+      :poll-pairing="chat.pollE2eeQrUnlock"
+      @unlocked="handleQrUnlocked"
+    />
+    <!-- Nieblokujące potwierdzenie: kopia zapieczętowana, więc kod nie jest potrzebny do odzysku. -->
+    <QBanner
+      v-if="chat.e2eeAutoProtectedNotice"
+      class="q-ma-sm rounded-borders"
+      data-testid="e2ee-auto-protected-notice"
+    >
+      <template #avatar>
+        <QIcon name="mdi-shield-lock-outline" color="primary" />
+      </template>
+      Twoje wiadomości są chronione. Odzyskasz je automatycznie po zalogowaniu.
+      <template #action>
+        <QBtn
+          flat
+          no-caps
+          label="OK"
+          style="min-height: 44px"
+          @click="chat.dismissE2eeAutoProtectedNotice()"
+        />
+      </template>
+    </QBanner>
+    <ChatRoomPanel
+      :room="room"
+      :room-id="roomId"
+      :messages="messages"
+      :reactions-by-message="chat.reactionsByMessage || {}"
+      :polls="chat.polls || {}"
+      :votes-by-poll="chat.votesByPoll || {}"
+      :pins="pins"
+      :mention-groups="mentionGroups"
+      :current-user-id="session.userId || ''"
+      :is-staff="Boolean(session.isStaff) && !viewMode.isPreview"
+      :can-publish-news="Boolean(session.isStaff) && !viewMode.isPreview"
+      :can-manage-group="Boolean(session.isStaff) && !viewMode.isPreview"
+      :read-only="viewMode.isPreview"
+      :directory-items="chat.directory || []"
+      :attendance-checks="chat.attendanceChecks || {}"
+      :map-points="mapPoints"
+      :muted="muted"
+      :room-pref="roomPref"
+      :existing-folders="existingFolders"
+      :official-phone="officialPhone"
+      :offline="false"
+      :e2ee-state="chat.e2eeRoomState?.[roomId]"
+      :e2ee-needs-recovery="chat.e2eeIdentity === 'needs_recovery'"
+      :realtime-connected="chat.realtimeConnected ?? true"
+      :loading="loading"
+      :sending="sending"
+      :send-error="sendError"
+      :file-url-resolver="fileUrlResolver"
+      :file-decryptor="fileDecryptor"
+      @back="router.push({ name: 'admin-chat' })"
+      @clear-error="sendError = ''"
+      @send-text="handleSendText"
+      @send-files="handleSendFiles"
+      @toggle-reaction="(msgId, emoji) => chat.toggleReaction(msgId, emoji)"
+      @vote-poll="(pollId, optId) => chat.votePoll(pollId, optId)"
+      @create-poll="handleCreatePoll"
+      @create-pin="handleCreatePin"
+      @update-pin="handleUpdatePin"
+      @delete-pin="(pinId) => chat.deletePin?.(roomId, pinId)"
+      @delete-message="handleDeleteMessage"
+      @create-mention-group="handleCreateMentionGroup"
+      @delete-mention-group="handleDeleteMentionGroup"
+      @toggle-mute="(val) => chat.toggleMute?.(roomId, val)"
+      @update-room-pref="
+        (p: { folder: string; color: ChatRoomColor | '' }) => chat.updateRoomPref?.(roomId, p)
+      "
+      @share-history="(name) => chat.shareHistory?.(roomId, name)"
+      @create-attendance="handleCreateAttendance"
+      @confirm-attendance="handleConfirmAttendance"
+      @publish-news="handlePublishNews"
+      @create-announcement="handleCreateAnnouncement"
+      @add-group-members="handleAddGroupMembers"
+      @open-map-point="router.push({ name: 'admin-map-points' })"
+      @open-direct="handleOpenDirect"
+      @e2ee-recover="chat.requestE2eeRecovery()"
+      @e2ee-reset="chat.requestE2eeReset()"
+    />
+  </template>
 </template>

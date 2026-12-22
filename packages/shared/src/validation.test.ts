@@ -242,6 +242,18 @@ describe('formularze organizatora', () => {
     expect(result.data.retentionMonths).toBe(0)
   })
 
+  it('chatDisabled: brak pola = czat włączony, jawne true przechodzi', () => {
+    const bezCzatu: Record<string, unknown> = { ...pilgrimage }
+    delete bezCzatu.chatDisabled
+    const domyslny = pilgrimageFormSchema.safeParse(bezCzatu)
+    expect(domyslny.success).toBe(true)
+    if (domyslny.success) expect(domyslny.data.chatDisabled).toBe(false)
+
+    const wylaczony = pilgrimageFormSchema.safeParse({ ...pilgrimage, chatDisabled: true })
+    expect(wylaczony.success).toBe(true)
+    if (wylaczony.success) expect(wylaczony.data.chatDisabled).toBe(true)
+  })
+
   it('przepuszcza jawne wartości collectPesel/retentionMonths', () => {
     const result = pilgrimageFormSchema.safeParse({
       ...pilgrimage,

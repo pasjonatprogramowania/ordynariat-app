@@ -27,6 +27,7 @@ import {
   toRawParticipant,
   toRawParticipantAdminEdit,
   toRawPerson,
+  toRawPilgrimage,
   toRawSong,
 } from './mappers/index.js'
 
@@ -57,6 +58,54 @@ describe('mapowanie snake_case -> camelCase', () => {
     expect(result.data.retentionMonths).toBe(12)
     expect(result.data.icalToken).toBe('token-abc')
     expect(result.data.updatedAt).toBe('2026-02-02 10:00:00.000Z')
+  })
+
+  it('mapuje czat pielgrzymki: chat_disabled -> chatDisabled', () => {
+    const result = toPilgrimage({
+      id: 'p1',
+      name: 'Pielgrzymka 2026',
+      slug: 'pielgrzymka-2026',
+      edition: 2026,
+      start_date: '2026-08-15',
+      end_date: '2026-08-20',
+      status: 'published',
+      enrollment_open: true,
+      collect_pesel: false,
+      retention_months: 12,
+      chat_disabled: true,
+    })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.data.chatDisabled).toBe(true)
+  })
+
+  it('brak chat_disabled (stary cache/API) = czat włączony', () => {
+    const result = toPilgrimage({
+      id: 'p1',
+      name: 'Pielgrzymka 2026',
+      slug: 'pielgrzymka-2026',
+      edition: 2026,
+      start_date: '2026-08-15',
+      end_date: '2026-08-20',
+      status: 'published',
+      enrollment_open: true,
+      collect_pesel: false,
+      retention_months: 12,
+    })
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.data.chatDisabled).toBe(false)
+  })
+
+  it('toRawPilgrimage zapisuje chat_disabled', () => {
+    expect(toRawPilgrimage({ name: 'Pielgrzymka', chatDisabled: true })).toMatchObject({
+      chat_disabled: true,
+    })
+    expect(toRawPilgrimage({ name: 'Pielgrzymka', chatDisabled: false })).toMatchObject({
+      chat_disabled: false,
+    })
   })
 
   it('mapuje publiczny podzbiór pielgrzymki do zapisu gościa', () => {

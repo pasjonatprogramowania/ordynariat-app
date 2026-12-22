@@ -120,6 +120,7 @@ describe.skipIf(!READY)('kontrakt api-client ↔ API (T-09)', () => {
       status: 'published',
       enrollmentOpen: true,
       collectPesel: false,
+      chatDisabled: false,
       retentionMonths: 12,
     })
     expect(pilgrimage.ok).toBe(true)

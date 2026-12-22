@@ -61,6 +61,11 @@ export interface RequestOptions {
   retries?: number
   /** Opóźnienia między ponowieniami (ms) - nadpisywalne w testach. */
   retryDelaysMs?: number[]
+  /**
+   * Omija cache service workera (`fetch.cache = 'no-store'`). Dla świeżych
+   * odczytów, których nie wolno podać z cache (ADR-0117: flaga czatu pielgrzymki).
+   */
+  fresh?: boolean
 }
 
 interface PbErrorBody {
@@ -170,6 +175,8 @@ async function performRequest<T>(base: string, path: string, options: RequestOpt
     const response = await fetch(buildUrl(base, path, options.query), {
       method: options.method ?? 'GET',
       signal: controller.signal,
+      // ADR-0117: świeży odczyt musi minąć też NetworkFirst service workera.
+      ...(options.fresh ? { cache: 'no-store' as const } : {}),
       headers: {
         // FormData ustawia własny `Content-Type` z granicą - nie nadpisujemy.
         ...(isForm ? {} : { 'Content-Type': 'application/json' }),
