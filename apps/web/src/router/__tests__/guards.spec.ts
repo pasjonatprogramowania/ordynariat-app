@@ -82,8 +82,8 @@ describe('installFeatureGuard (ADR-0093)', () => {
   const makeRouter = () =>
     createRouter({
       history: createMemoryHistory(),
-      routes: ['plan', 'nagrania', 'msza'].map((name) => ({
-        path: `/${name}`,
+      routes: ['plan', 'nagrania', 'msza', 'chat-room'].map((name) => ({
+        path: name === 'chat-room' ? '/chat/:roomId' : `/${name}`,
         name,
         component: { render: () => null },
       })),
@@ -98,6 +98,19 @@ describe('installFeatureGuard (ADR-0093)', () => {
     expect(onBlocked).toHaveBeenCalledTimes(1)
     await router.push('/msza')
     expect(router.currentRoute.value.name).toBe('msza')
+  })
+
+  it('deep link z powiadomienia do /chat/<id> przy wyłączonym czacie kończy się na planie z komunikatem', async () => {
+    const router = makeRouter()
+    const onBlocked = vi.fn()
+    installFeatureGuard(router, () => ['chat'], onBlocked)
+
+    await router.push('/chat/r1')
+
+    expect(router.currentRoute.value.name).toBe('plan')
+    expect(onBlocked).toHaveBeenCalledTimes(1)
+    // Komunikat zależy od zakładki: czat pielgrzymki ma własny tekst.
+    expect(onBlocked).toHaveBeenCalledWith('chat')
   })
 
   it('recheck po odświeżeniu listy opuszcza zakładkę wyłączoną w międzyczasie', async () => {

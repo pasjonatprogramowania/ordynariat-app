@@ -42,6 +42,8 @@ const canCreate = computed(() => session.isStaff && !isPreview.value)
 const pilgrimageId = computed(() => String(route.params.id ?? context.activeId))
 
 const chat = useAdminChatStore()
+/** ADR-0117: przy wyłączonym czacie pielgrzymki nie ma czego ogłaszać. */
+const chatDisabled = computed(() => Boolean(context.active?.chatDisabled))
 const announcing = ref<string | null>(null)
 const preview = ref<NewsItem | null>(null)
 const fileToken = ref('')
@@ -544,7 +546,7 @@ useRefreshOnResume(() => {
               @click="preview = props.row"
             />
             <q-btn
-              v-if="canCreate"
+              v-if="canCreate && !chatDisabled"
               flat
               no-caps
               icon="mdi-bullhorn-outline"
@@ -606,7 +608,7 @@ useRefreshOnResume(() => {
                 @click="preview = props.row"
               />
               <q-btn
-                v-if="canCreate"
+                v-if="canCreate && !chatDisabled"
                 flat
                 no-caps
                 icon="mdi-bullhorn-outline"

@@ -216,6 +216,7 @@ export const toPilgrimage = (record: unknown): Result<Pilgrimage> => {
     contactEmail: text(raw.contact_email),
     privacyPolicyUrl: text(raw.privacy_policy_url),
     collectPesel: raw.collect_pesel,
+    chatDisabled: raw.chat_disabled ?? false,
     retentionMonths: raw.retention_months,
     icalToken: text(raw.ical_token),
     updatedAt: text(raw.updated),
@@ -258,6 +259,7 @@ export const toRawPilgrimage = (pilgrimage: Partial<Pilgrimage>): RawRecord =>
     contact_email: pilgrimage.contactEmail,
     privacy_policy_url: pilgrimage.privacyPolicyUrl,
     collect_pesel: pilgrimage.collectPesel,
+    chat_disabled: pilgrimage.chatDisabled,
     retention_months: pilgrimage.retentionMonths,
     ical_token: pilgrimage.icalToken,
   })
