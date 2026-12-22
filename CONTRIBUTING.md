@@ -141,7 +141,7 @@ głównym (npm workspaces — `ADR-0001`). Nie robisz `npm install` w `apps/*` a
 | Zmienna                               | Co wpisać                                                                                          |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `PB_VERSION`                          | **nie zmieniaj** — wersja PocketBase jest przypięta (dziś `0.40.5`); zmiana wersji wymaga ADR-a    |
-| `PB_ENCRYPTION_KEY`                   | losowy klucz, np. `openssl rand -base64 32`; **jego utrata = utrata konfiguracji SMTP**            |
+| `PB_ENCRYPTION_KEY`                   | losowy klucz, np. `openssl rand -hex 16`; **jego utrata = utrata konfiguracji SMTP**               |
 | `PB_ADMIN_EMAIL`, `PB_ADMIN_PASSWORD` | konto superadministratora do pierwszego uruchomienia; po utworzeniu konta zmień hasło i usuń linię |
 | `SMTP_*`, `MAIL_API_KEY`, `MAIL_FROM` | dane dostawcy wysyłki kodów OTP (własny SMTP albo dostawca API: Resend/Postmark/Mailgun)           |
 | `TZ`                                  | **musi zostać `UTC`** — od tego zależy 15-minutowe wygasanie kodów OTP (`ADR-0003` § 2)            |
