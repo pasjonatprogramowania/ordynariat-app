@@ -70,9 +70,7 @@ describe('isPasskeyPrfSupported', () => {
 
   it('bez getClientCapabilities pyta o platformowego authenticatora', async () => {
     await expect(
-      isPasskeyPrfSupported(
-        envWith({ isUserVerifyingPlatformAuthenticatorAvailable: async () => true }),
-      ),
+      isPasskeyPrfSupported(envWith({ isUserVerifyingPlatformAuthenticatorAvailable: async () => true })),
     ).resolves.toBe(true)
   })
 
@@ -148,10 +146,7 @@ describe('enrollPasskeyPrf', () => {
     const create = vi.fn(async () => credential({ enabled: false }))
 
     await expect(
-      enrollPasskeyPrf(
-        { userId: 'user-1', displayName: 'Jan' },
-        { credentials: credentials({ create }) },
-      ),
+      enrollPasskeyPrf({ userId: 'user-1', displayName: 'Jan' }, { credentials: credentials({ create }) }),
     ).rejects.toMatchObject({ code: 'prf_unavailable' })
   })
 
@@ -210,10 +205,7 @@ describe('unlockWithPasskeyPrf', () => {
     const get = vi.fn(async () => credential({ enabled: true }))
 
     await expect(
-      unlockWithPasskeyPrf(
-        { userId: 'user-1', credentialId: 'AQID' },
-        { credentials: credentials({ get }) },
-      ),
+      unlockWithPasskeyPrf({ userId: 'user-1', credentialId: 'AQID' }, { credentials: credentials({ get }) }),
     ).rejects.toMatchObject({ code: 'prf_unavailable' })
   })
 

@@ -207,9 +207,7 @@ export const enrollPasskeyPrf = async (
   }
   if (!credential) throw new PasskeyPrfError('failed', 'Brak odpowiedzi authenticatora.')
 
-  const credentialId = credential.rawId
-    ? toBase64Url(new Uint8Array(credential.rawId))
-    : credential.id
+  const credentialId = credential.rawId ? toBase64Url(new Uint8Array(credential.rawId)) : credential.id
   if (!credentialId) throw new PasskeyPrfError('failed', 'Brak identyfikatora passkeya.')
 
   const prf = readPrf(credential)
