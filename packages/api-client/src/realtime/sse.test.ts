@@ -43,6 +43,68 @@ describe('RealtimeClient', () => {
     client.stop()
   })
 
+  /** Strumień zostaje otwarty po PB_CONNECT - reconnect może pochodzić tylko z odpowiedzi POST. */
+  const stubRealtime = (postStatus: () => number) => {
+    const calls = { gets: 0, posts: 0 }
+    const encoder = new TextEncoder()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string | URL, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          calls.posts++
+          return new Response('{}', { status: postStatus() })
+        }
+        calls.gets++
+        const frame = `event: PB_CONNECT\ndata: {"clientId":"c${calls.gets}"}\n\n`
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start: (controller) => controller.enqueue(encoder.encode(frame)),
+          }),
+          { status: 200 },
+        )
+      }),
+    )
+    return calls
+  }
+
+  it('403 na subskrypcję (wyłączony czat) kończy połączenie i nie ponawia', async () => {
+    const calls = stubRealtime(() => 403)
+    const onUnauthorized = vi.fn()
+    const onStatusChange = vi.fn()
+    const client = new RealtimeClient({
+      baseUrl: 'http://pb.test',
+      getToken: () => '',
+      onUnauthorized,
+      onStatusChange,
+    })
+    try {
+      client.subscribe('chat_messages', () => {})
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(calls).toEqual({ gets: 1, posts: 1 })
+      expect(onUnauthorized).toHaveBeenCalledWith(403)
+      expect(onStatusChange).toHaveBeenLastCalledWith(false)
+    } finally {
+      client.stop()
+    }
+  })
+
+  it('inny błąd subskrypcji ponawia z rosnącym odstępem aż do sukcesu', async () => {
+    let status = 500
+    const calls = stubRealtime(() => status)
+    const client = new RealtimeClient({ baseUrl: 'http://pb.test', getToken: () => '' })
+    try {
+      client.subscribe('chat_messages', () => {})
+      // Próby w 0, 1, 3 i 7 s; stały odstęp 1 s dałby osiem.
+      await vi.advanceTimersByTimeAsync(7_500)
+      expect(calls.gets).toBe(4)
+      status = 204
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(calls.gets).toBe(5)
+    } finally {
+      client.stop()
+    }
+  })
+
   it('dostarcza zdarzenie rekordu do pasującego handlera bez duplikatów', async () => {
     const events: unknown[] = []
     const connectFrame = 'event: PB_CONNECT\ndata: {"clientId":"c1"}\n\n'
@@ -144,5 +206,328 @@ describe('RealtimeClient', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
     client.stop()
+  })
+
+  /**
+   * Strumień GET: ramka PB_CONNECT; po abortcie zrywa się jak prawdziwy fetch (AbortError).
+   * `closeAfterConnect` symuluje zamknięcie strumienia przez serwer.
+   */
+  const connectStream = (clientId: string, signal?: AbortSignal | null, closeAfterConnect = false) =>
+    new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode(`event: PB_CONNECT\ndata: {"clientId":"${clientId}"}\n\n`))
+          if (closeAfterConnect) controller.close()
+          signal?.addEventListener('abort', () => controller.error(new DOMException('Aborted', 'AbortError')))
+        },
+      }),
+      { status: 200 },
+    )
+
+  const okReply = () => new Response(null, { status: 200 })
+
+  interface Deferred<T> {
+    promise: Promise<T>
+    resolve: (value: T) => void
+    reject: (reason: unknown) => void
+  }
+
+  /** Odpowiedź, którą test dostarcza ręcznie: spóźniony POST albo GET. */
+  const deferred = <T>(): Deferred<T> => {
+    let resolve!: (value: T) => void
+    let reject!: (reason: unknown) => void
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res
+      reject = rej
+    })
+    return { promise, resolve, reject }
+  }
+
+  /**
+   * Fałszywy serwer PB: każde GET dostaje kolejne clientId (c1, c2, ...), POST trafia do `onPost`.
+   * `signals` to sygnały kolejnych GET, `posts` to ciała wysłanych subskrypcji.
+   */
+  const stubServer = (
+    onPost: (init: RequestInit) => Response | Promise<Response>,
+    onGet: (n: number, signal?: AbortSignal | null) => Response | Promise<Response> = (n, signal) =>
+      connectStream(`c${n}`, signal),
+  ) => {
+    const signals: (AbortSignal | null | undefined)[] = []
+    const posts: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string | URL, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          posts.push(String(init.body))
+          return onPost(init)
+        }
+        signals.push(init?.signal)
+        return onGet(signals.length, init?.signal)
+      }),
+    )
+    return { signals, posts }
+  }
+
+  it('błąd sieci subskrypcji zrywa strumień, zgłasza rozłączenie i ponawia z rosnącym odstępem', async () => {
+    const onStatusChange = vi.fn()
+    const server = stubServer(() => {
+      throw new TypeError('Failed to fetch')
+    })
+    const client = new RealtimeClient({ baseUrl: 'http://pb.test', getToken: () => '', onStatusChange })
+    try {
+      client.subscribe('chat_messages', () => {})
+      await vi.advanceTimersByTimeAsync(0)
+      expect(server.signals.length).toBe(1)
+      expect(server.signals[0]?.aborted).toBe(true)
+      expect(onStatusChange).toHaveBeenLastCalledWith(false)
+      // Odstępy 1, 2, 4, 8, 16 s, potem limit 30 s. Otwarcie strumienia (PB_CONNECT) nie zeruje odstępu.
+      const delays = [1000, 2000, 4000, 8000, 16000, 30000, 30000]
+      for (const [i, delay] of delays.entries()) {
+        await vi.advanceTimersByTimeAsync(delay - 1)
+        expect(server.signals.length).toBe(i + 1)
+        await vi.advanceTimersByTimeAsync(1)
+        expect(server.signals.length).toBe(i + 2)
+        expect(server.signals[i]?.aborted).toBe(true)
+      }
+    } finally {
+      client.stop()
+    }
+  })
+
+  it('po udanej subskrypcji odstęp znów wynosi 1 s', async () => {
+    const failures = [true, true, false, true] // POST 1, 2 i 4 kończą się błędem sieci, POST 3 się udaje
+    const server = stubServer(() => {
+      if (failures.shift()) throw new TypeError('Failed to fetch')
+      return okReply()
+    })
+    const client = new RealtimeClient({ baseUrl: 'http://pb.test', getToken: () => '' })
+    try {
+      client.subscribe('chat_messages', () => {})
+      await vi.advanceTimersByTimeAsync(0) // POST 1: błąd, kolejna próba za 1 s
+      await vi.advanceTimersByTimeAsync(1000) // POST 2: błąd, kolejna za 2 s
+      await vi.advanceTimersByTimeAsync(1999)
+      expect(server.signals.length).toBe(2)
+      await vi.advanceTimersByTimeAsync(1) // POST 3: sukces
+      expect(server.signals.length).toBe(3)
+      client.subscribe('room_b', () => {}) // POST 4: błąd, a odstęp znów 1 s, nie 4 s
+      await vi.advanceTimersByTimeAsync(999)
+      expect(server.signals.length).toBe(3)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(server.signals.length).toBe(4)
+    } finally {
+      client.stop()
+    }
+  })
+
+  /** Połączenie 1 wisi na POST, połączenie 2 je zastępuje, potem przychodzi spóźniona odpowiedź POST 1. */
+  const expectLateOldPostIgnored = async (settleOldPost: (post: Deferred<Response>) => void) => {
+    const onStatusChange = vi.fn()
+    const oldPost = deferred<Response>()
+    let postCount = 0
+    const server = stubServer(() => {
+      postCount += 1
+      return postCount === 1 ? oldPost.promise : okReply()
+    })
+    const client = new RealtimeClient({ baseUrl: 'http://pb.test', getToken: () => '', onStatusChange })
+    try {
+      client.subscribe('chat_messages', () => {})
+      await vi.advanceTimersByTimeAsync(0) // połączenie 1: POST wisi bez odpowiedzi
+      window.dispatchEvent(new Event('online')) // połączenie 2 zastępuje pierwsze
+      await vi.advanceTimersByTimeAsync(0) // połączenie 2: PB_CONNECT, POST się udaje
+      expect(server.signals.length).toBe(2)
+      settleOldPost(oldPost)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(server.signals[1]?.aborted).toBe(false)
+      expect(onStatusChange).toHaveBeenLastCalledWith(true)
+      expect(vi.getTimerCount()).toBe(0)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(server.signals.length).toBe(2)
+    } finally {
+      client.stop()
+    }
+  }
+
+  it('spóźniony błąd POST starego połączenia nie rusza nowego połączenia', () =>
+    expectLateOldPostIgnored((post) => post.reject(new TypeError('Failed to fetch'))))
+
+  it('spóźniona odpowiedź 500 na stary POST nie rusza nowego połączenia', () =>
+    expectLateOldPostIgnored((post) => post.resolve(new Response(null, { status: 500 }))))
+
+  it('spóźniony błąd POST w trakcie ponownego łączenia nie przerywa nowego strumienia', async () => {
+    const onStatusChange = vi.fn()
+    const oldPost = deferred<Response>()
+    const newGet = deferred<Response>()
+    let postCount = 0
+    const server = stubServer(
+      () => {
+        postCount += 1
+        return postCount === 1 ? oldPost.promise : okReply()
+      },
+      (n, signal) => (n === 1 ? connectStream('c1', signal) : newGet.promise),
+    )
+    const client = new RealtimeClient({ baseUrl: 'http://pb.test', getToken: () => '', onStatusChange })
+    try {
+      client.subscribe('chat_messages', () => {})
+      await vi.advanceTimersByTimeAsync(0) // połączenie 1: POST wisi
+      window.dispatchEvent(new Event('online')) // połączenie 2 przerywa 1, ale jego GET nie dostał PB_CONNECT
+      await vi.advanceTimersByTimeAsync(0)
+      oldPost.reject(new TypeError('Failed to fetch')) // spóźniony błąd starego POST
+      await vi.advanceTimersByTimeAsync(0)
+      expect(server.signals[0]?.aborted).toBe(true)
+      expect(server.signals[1]?.aborted).toBe(false)
+      expect(onStatusChange).toHaveBeenLastCalledWith(true)
+      expect(vi.getTimerCount()).toBe(0)
+      newGet.resolve(connectStream('c2', server.signals[1]))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(server.posts.at(-1)).toContain('"clientId":"c2"')
+      expect(server.signals[1]?.aborted).toBe(false)
+    } finally {
+      client.stop()
+    }
+  })
+
+  it('w trakcie ponownego łączenia subskrypcja nie idzie ze starym clientId', async () => {
+    const server = stubServer(() => okReply())
+    const client = new RealtimeClient({ baseUrl: 'http://pb.test', getToken: () => '' })
+    try {
+      client.subscribe('chat_messages', () => {})
+      await vi.advanceTimersByTimeAsync(0)
+      window.dispatchEvent(new Event('online')) // ponowne połączenie: PB_CONNECT jeszcze nie przyszedł
+      client.subscribe('room_b', () => {})
+      await vi.advanceTimersByTimeAsync(0)
+      expect(server.posts.filter((body) => body.includes('"clientId":"c1"'))).toHaveLength(1)
+      expect(server.posts.at(-1)).toContain('"clientId":"c2"')
+      expect(server.posts.at(-1)).toContain('room_b')
+    } finally {
+      client.stop()
+    }
+  })
+
+  it('w oczekiwaniu na ponowne połączenie POST nie idzie ze zerwanym clientId i nie przesuwa reconnectu', async () => {
+    let offline = false
+    const server = stubServer(
+      () => {
+        if (offline) throw new TypeError('Failed to fetch')
+        return okReply()
+      },
+      (n, signal) => connectStream(`c${n}`, signal, n === 1),
+    )
+    const client = new RealtimeClient({ baseUrl: 'http://pb.test', getToken: () => '' })
+    try {
+      client.subscribe('chat_messages', () => {})
+      await vi.advanceTimersByTimeAsync(500) // serwer zamknął strumień c1: reconnect za 1 s
+      offline = true
+      client.subscribe('room_b', () => {}) // w oczekiwaniu: POST na zamknięte c1 nie może przesunąć reconnectu
+      offline = false
+      await vi.advanceTimersByTimeAsync(499)
+      expect(server.signals.length).toBe(1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(server.signals.length).toBe(2)
+      expect(server.posts.filter((body) => body.includes('"clientId":"c1"'))).toHaveLength(1)
+      expect(server.posts.at(-1)).toContain('room_b')
+    } finally {
+      client.stop()
+    }
+  })
+
+  /** Zatrzymanie w trakcie POST, potem spóźniona odpowiedź: nic nie może zaplanować reconnectu. */
+  const expectNothingPlannedAfterStop = async (settleLatePost: (post: Deferred<Response>) => void) => {
+    const onStatusChange = vi.fn()
+    const post = deferred<Response>()
+    const server = stubServer(() => post.promise)
+    const client = new RealtimeClient({ baseUrl: 'http://pb.test', getToken: () => '', onStatusChange })
+    try {
+      client.subscribe('chat_messages', () => {})
+      await vi.advanceTimersByTimeAsync(0)
+      client.stop()
+      const callsAfterStop = onStatusChange.mock.calls.length
+      settleLatePost(post)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(onStatusChange.mock.calls.length).toBe(callsAfterStop)
+      expect(vi.getTimerCount()).toBe(0)
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(server.signals.length).toBe(1)
+    } finally {
+      client.stop()
+    }
+  }
+
+  it('po stop() spóźniony błąd sieci POST nie planuje reconnectu', () =>
+    expectNothingPlannedAfterStop((post) => post.reject(new TypeError('Failed to fetch'))))
+
+  it('po stop() spóźniona odpowiedź 500 na POST nie planuje reconnectu', () =>
+    expectNothingPlannedAfterStop((post) => post.resolve(new Response(null, { status: 500 }))))
+
+  it('AbortError z naszego przerwania połączenia nic nie planuje', async () => {
+    const onStatusChange = vi.fn()
+    const postSignals: (AbortSignal | null | undefined)[] = []
+    const server = stubServer((init) => {
+      postSignals.push(init.signal)
+      return new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+      })
+    })
+    const client = new RealtimeClient({ baseUrl: 'http://pb.test', getToken: () => '', onStatusChange })
+    try {
+      client.subscribe('chat_messages', () => {})
+      await vi.advanceTimersByTimeAsync(0) // POST wisi, z sygnałem połączenia
+      window.dispatchEvent(new Event('online')) // nowe połączenie przerywa POST starego: AbortError
+      await vi.advanceTimersByTimeAsync(0)
+      expect(postSignals.map((signal) => signal?.aborted)).toEqual([true, false])
+      expect(server.signals.length).toBe(2)
+      expect(onStatusChange).not.toHaveBeenCalledWith(false)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      client.stop()
+    }
+  })
+
+  it('strumień zamknięty przez serwer: spóźniony błąd POST nie odsuwa ponownego połączenia', async () => {
+    const oldPost = deferred<Response>()
+    const server = stubServer(
+      () => (server.posts.length === 1 ? oldPost.promise : okReply()),
+      (n, signal) => connectStream(`c${n}`, signal, n === 1),
+    )
+    const client = new RealtimeClient({ baseUrl: 'http://pb.test', getToken: () => '' })
+    try {
+      client.subscribe('chat_messages', () => {})
+      await vi.advanceTimersByTimeAsync(600) // serwer zamknął strumień, połączenie zaplanowane na 1 s
+      oldPost.reject(new TypeError('Failed to fetch'))
+      await vi.advanceTimersByTimeAsync(400)
+      expect(server.signals.length).toBe(2)
+    } finally {
+      client.stop()
+    }
+  })
+
+  it('przy navigator.onLine === false nieudany POST nie wywołuje fetch do zdarzenia online', async () => {
+    const onStatusChange = vi.fn()
+    let offline = false
+    const server = stubServer(() => {
+      if (offline) throw new TypeError('Failed to fetch')
+      return okReply()
+    })
+    vi.stubGlobal('navigator', { onLine: true })
+    const client = new RealtimeClient({ baseUrl: 'http://pb.test', getToken: () => '', onStatusChange })
+    try {
+      client.subscribe('chat_messages', () => {})
+      await vi.advanceTimersByTimeAsync(0)
+      expect(server.signals.length).toBe(1)
+
+      offline = true
+      vi.stubGlobal('navigator', { onLine: false })
+      client.subscribe('room_b', () => {}) // POST kończy się błędem sieci
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(server.signals.length).toBe(1) // offline: żadnego GET, status to rozłączenie
+      expect(onStatusChange).toHaveBeenLastCalledWith(false)
+
+      offline = false
+      vi.stubGlobal('navigator', { onLine: true })
+      window.dispatchEvent(new Event('online'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(server.signals.length).toBe(2)
+    } finally {
+      client.stop()
+    }
   })
 })

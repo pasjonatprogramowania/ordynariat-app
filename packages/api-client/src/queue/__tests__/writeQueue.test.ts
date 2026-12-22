@@ -247,6 +247,50 @@ describe('writeQueue', () => {
     expect(await queue.pendingCount()).toBe(1)
   })
 
+  it('przy odmowie serwera zapisuje jego komunikat w lastError, nie ogólny tekst statusu', async () => {
+    const queue = createWriteQueue(
+      senderReturning(
+        fail({
+          kind: 'forbidden' as const,
+          message: 'Brak uprawnień do tej operacji.',
+          serverMessage: 'Czat jest wyłączony w tej pielgrzymce.',
+          retryable: false,
+        }),
+      ),
+      createMemoryStorage(),
+    )
+    await queue.enqueue({ kind: 'chat.message.send', payload: {} })
+
+    const report = await queue.flush()
+
+    const [entry] = await queue.list()
+    expect(entry?.state).toBe('failed')
+    expect(entry?.lastError).toBe('Czat jest wyłączony w tej pielgrzymce.')
+    expect(report.failed[0]?.reason).toBe('Czat jest wyłączony w tej pielgrzymce.')
+  })
+
+  it('poza czatem odmowa 403 zachowuje ogólny komunikat, nie tekst serwera', async () => {
+    const queue = createWriteQueue(
+      senderReturning(
+        fail({
+          kind: 'forbidden' as const,
+          message: 'Brak uprawnień do tej operacji.',
+          serverMessage: 'Pole jest zablokowane.',
+          status: 403,
+          retryable: false,
+        }),
+      ),
+      createMemoryStorage(),
+    )
+    await queue.enqueue({ kind: 'registration.submit', payload: {} })
+
+    const report = await queue.flush()
+
+    const [entry] = await queue.list()
+    expect(entry?.lastError).toBe('Brak uprawnień do tej operacji.')
+    expect(report.failed[0]?.reason).toBe('Brak uprawnień do tej operacji.')
+  })
+
   it('błąd network nie zwiększa attempts (A-04)', async () => {
     const storage = createMemoryStorage()
     const queue = createWriteQueue(senderReturning(networkFailure()), storage)

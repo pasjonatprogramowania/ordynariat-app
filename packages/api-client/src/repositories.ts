@@ -269,9 +269,14 @@ abstract class BaseRepository {
     }
   }
 
-  protected async viewRecord<T>(collection: string, id: string, decode: Decoder<T>): Promise<Result<T>> {
+  protected async viewRecord<T>(
+    collection: string,
+    id: string,
+    decode: Decoder<T>,
+    options: RequestOptions = {},
+  ): Promise<Result<T>> {
     try {
-      const response = await this.client.view<unknown>(collection, id)
+      const response = await this.client.view<unknown>(collection, id, options)
       return decode(response)
     } catch (error) {
       return fail(toAppError(error))
@@ -357,6 +362,24 @@ export class PilgrimagesRepository extends BaseRepository {
   }
 
   /**
+   * Świeży odczyt z pominięciem cache service workera (flaga czatu, ADR-0117).
+   * `null` = konto nie widzi tej pielgrzymki (np. brak przypisania); odczyt po id
+   * dałby wtedy 404 przy każdym starcie aplikacji.
+   */
+  async findFresh(id: string): Promise<Result<Pilgrimage | null>> {
+    try {
+      const response = await this.client.list<unknown>(COLLECTIONS.pilgrimages, {
+        query: { filter: `id = "${escapeFilterValue(id)}"`, perPage: 1 },
+        fresh: true,
+      })
+      const record = response.items[0]
+      return record === undefined ? ok(null) : toPilgrimage(record)
+    } catch (error) {
+      return fail(toAppError(error))
+    }
+  }
+
+  /**
    * Publiczna lista pielgrzymek do zapisu gościa (PR-01).
    * Osobny endpoint zwraca wyłącznie pola formularza - bez kontaktów
    * organizatora i tokenu ICS, których nie wolno pokazywać anonimowym.
@@ -437,8 +460,9 @@ export class GroupsRepository extends BaseRepository {
     })
   }
 
-  async getById(id: string): Promise<Result<Group>> {
-    return this.viewRecord(COLLECTIONS.groups, id, toGroup)
+  /** `fresh` omija cache service workera - flaga czatu nie może przyjść ze starej kopii (ADR-0117). */
+  async getById(id: string, options: RequestOptions = {}): Promise<Result<Group>> {
+    return this.viewRecord(COLLECTIONS.groups, id, toGroup, options)
   }
 
   async create(input: Partial<Group>): Promise<Result<Group>> {

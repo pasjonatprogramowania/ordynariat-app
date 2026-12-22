@@ -26,6 +26,9 @@ więc istniejące pielgrzymki działają bez zmian, a migracja nie zmienia danyc
    `chat`, gdy pielgrzymka użytkownika ma `chat_disabled`. Pielgrzymka pielgrzyma: `assigned_pilgrimage`;
    opiekuna: pielgrzymka jego grupy, a bez grupy `assigned_pilgrimage`. Wszystkie punkty kontroli
    z ADR-0095 (kolekcje, trasy, realtime, pliki, `expand`) działają bez dalszych zmian.
+   Osoba zapisana do dwóch pielgrzymek może nadal czytać przez API pokoje i wiadomości tej
+   wyłączonej, do której należy - to jej własna historia; tworzenie jest zablokowane,
+   a aplikacja pokazuje tylko aktywną pielgrzymkę.
 3. **Admin i superadmin (API).** Odczyt bez zmian, żeby panel nie dostawał błędów, a historia była
    dostępna przy obsłudze zgłoszeń. Tworzenie treści czatu (pokój, wiadomość, ankieta, przypięcie,
    sprawdzenie obecności) w pielgrzymce z wyłączonym czatem kończy się `403` dla każdej roli.
@@ -40,8 +43,9 @@ więc istniejące pielgrzymki działają bez zmian, a migracja nie zmienia danyc
 5. **Aplikacja pielgrzyma.** `groupFeatures.disabled` jest sumą flag grupy i flagi pielgrzymki. Istniejące
    ukrywanie zakładek i strażnik tras korzystają z tej listy; realtime czatu jest zatrzymywany, a licznik
    zerowany. Ostatni znany stan działa offline.
-   Wiadomości czekające w kolejce offline są po wyłączeniu czatu usuwane z niej z jednym spokojnym komunikatem,
-   zamiast wracać jako czerwony błąd wysyłki.
+   Wiadomość z kolejki offline, którą serwer odrzuci z powodu wyłączonego czatu, jest z niej usuwana z jednym
+   spokojnym komunikatem zamiast czerwonego błędu. Wpisy jeszcze niewysłane zostają: decyduje odpowiedź serwera,
+   a nie flaga zapisana w telefonie.
 6. **Panel.** Formularz pielgrzymki ma przełącznik „Czat pielgrzymki” (domyślnie włączony). Przy wyłączonym
    czacie znika pozycja menu i „Ogłoś na czacie”, a wejście z linku pokazuje informację zamiast błędu.
 7. **Brak kasowania.** Wyłączenie nie usuwa pokoi, wiadomości ani kluczy E2EE.

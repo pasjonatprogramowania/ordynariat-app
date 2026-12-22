@@ -12,6 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { Notify } from 'quasar'
 import { APP_FEATURE_IDS } from '@ordynariat/shared'
 import type { AppFeatureId, Group, Result } from '@ordynariat/shared'
+import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos } from '@/stores/adminSession'
 
 const { t } = useI18n()
@@ -19,6 +20,12 @@ const { t } = useI18n()
 const props = defineProps<{ group: Group; pilgrimageId: string }>()
 const model = defineModel<boolean>({ required: true })
 const emit = defineEmits<{ (e: 'saved'): void }>()
+
+const context = useAdminContextStore()
+/** ADR-0117: czat wyłączony dla całej pielgrzymki - flaga grupy tylko do odczytu. */
+const pilgrimageChatDisabled = computed(() =>
+  Boolean(context.available.find((p) => p.id === props.pilgrimageId)?.chatDisabled),
+)
 
 const disabled = ref<AppFeatureId[]>([])
 const busy = ref(false)
@@ -218,10 +225,14 @@ const save = async (): Promise<void> => {
           <q-item v-for="id in APP_FEATURE_IDS" :key="id" tag="label" style="min-height: 44px">
             <q-item-section>
               <q-item-label>{{ t(`groupFeatures.features.${id}`) }}</q-item-label>
+              <q-item-label v-if="id === 'chat' && pilgrimageChatDisabled" caption>
+                {{ t('groupFeatures.chatDisabledByPilgrimage') }}
+              </q-item-label>
             </q-item-section>
             <q-item-section side>
               <q-toggle
                 :model-value="isEnabled(id)"
+                :disable="id === 'chat' && pilgrimageChatDisabled"
                 :aria-label="t(`groupFeatures.features.${id}`)"
                 :data-testid="`admin-group-feature-${id}`"
                 style="min-width: 44px; min-height: 44px"

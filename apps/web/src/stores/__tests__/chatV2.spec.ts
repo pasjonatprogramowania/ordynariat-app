@@ -2,11 +2,14 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as chatCacheMocks from '@/features/chat/cache'
 import { useChatStore } from '../chat'
+import { useGroupFeaturesStore } from '../groupFeatures'
 
 const mocks = vi.hoisted(() => ({
+  logout: vi.fn(),
   pollsCreate: vi.fn(),
   sendPollMessage: vi.fn(),
   prepareRoom: vi.fn(async (_room: string) => ({ state: 'ready' as const, version: 1 })),
+  init: vi.fn(async () => 'ready' as const),
   enqueue: vi.fn(async () => ({ id: 'q1' })),
   flush: vi.fn(async () => undefined),
   mgList: vi.fn(async (_room: string) => ({
@@ -200,7 +203,7 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
     [])
   /** Silnik E2E z atrapą kryptografii (ADR-0060): szyfrogram = `enc:` + tekst, bez sieci i IndexedDB. */
   class FakeE2ee {
-    init = async () => 'ready' as const
+    init = () => mocks.init()
     prepareRoom = (room: string) => mocks.prepareRoom(room)
     encrypt = async (_room: string, text: string, files: unknown[] = []) => {
       encryptedFiles.push(files)
@@ -267,6 +270,7 @@ vi.mock('@/stores/session', () => ({
     isAuthenticated: true,
     isAdmin: true,
     clearSession: vi.fn(),
+    logout: mocks.logout,
   }),
 }))
 
@@ -278,6 +282,7 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
+    localStorage.removeItem('ordynariat:web:group-features:v1')
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
   })
 
@@ -616,6 +621,167 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
     expect(store.messagesByRoom).toEqual({})
     expect(localStorage.getItem('ordynariat:chat:read:r-g1')).toBeNull()
     subSpy.mockRestore()
+  })
+
+  it('403 z komunikatem o wyłączonym czacie nie pokazuje błędu listy pokoi (ADR-0117)', async () => {
+    mocks.roomsList.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'forbidden',
+        status: 403,
+        message: 'Brak uprawnień do tej operacji.',
+        serverMessage: 'Czat jest wyłączony w tej pielgrzymce.',
+      },
+    } as never)
+    const store = useChatStore()
+
+    await store.loadRooms()
+
+    expect(store.rooms).toEqual([])
+    expect(store.error).toBeNull()
+    expect(useGroupFeaturesStore().disabled).toContain('chat')
+  })
+
+  it('odmowa listy wiadomości z powodu wyłączonego czatu pielgrzymki ustawia flagę', async () => {
+    mocks.messagesList.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'forbidden',
+        status: 403,
+        message: 'Brak uprawnień do tej operacji.',
+        serverMessage: 'Czat jest wyłączony w tej pielgrzymce.',
+      },
+    } as never)
+    const store = useChatStore()
+
+    await store.loadMessages('r-g1')
+
+    expect(useGroupFeaturesStore().disabled).toContain('chat')
+  })
+
+  it('odmowa kluczy E2EE przy odblokowaniu pokoju ustawia flagę i nie pokazuje braku klucza', async () => {
+    mocks.prepareRoom.mockRejectedValueOnce({
+      kind: 'forbidden',
+      status: 403,
+      message: 'Brak uprawnień do tej operacji.',
+      serverMessage: 'Czat jest wyłączony w tej pielgrzymce.',
+    })
+    const store = useChatStore()
+
+    await store.loadMessages('r-g1')
+
+    expect(useGroupFeaturesStore().disabled).toContain('chat')
+    // Odmowa to nie brak sieci ani klucza - panel nie może pokazać komunikatu offline.
+    expect(store.e2eeRoomState['r-g1']).toBeUndefined()
+  })
+
+  it('odmowa tożsamości E2EE (chat_user_keys) ustawia flagę i nie pokazuje braku klucza', async () => {
+    mocks.init.mockRejectedValueOnce({
+      kind: 'forbidden',
+      status: 403,
+      message: 'Brak uprawnień do tej operacji.',
+      serverMessage: 'Czat jest wyłączony w tej pielgrzymce.',
+    })
+    const store = useChatStore()
+
+    await store.loadMessages('r-g1')
+
+    expect(useGroupFeaturesStore().disabled).toContain('chat')
+    expect(store.e2eeRoomState['r-g1']).toBeUndefined()
+  })
+
+  it('odmowa wysłania z powodu wyłączonego czatu pielgrzymki: błąd, kopia failed i flaga czatu (ADR-0117)', async () => {
+    mocks.sendText.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'forbidden',
+        status: 403,
+        message: 'Brak uprawnień do tej operacji.',
+        serverMessage: 'Czat jest wyłączony w tej pielgrzymce.',
+        retryable: false,
+      },
+    } as never)
+    const store = useChatStore()
+    await store.loadMessages('r-g1')
+    const res = await store.sendText('r-g1', 'Nie dojdzie')
+
+    expect(res.ok).toBe(false)
+    const local = (store.messagesByRoom['r-g1'] ?? []).filter((m) => m._tempId)
+    expect(local).toHaveLength(1)
+    expect(local[0]?._state).toBe('failed')
+    expect(useGroupFeaturesStore().disabled).toContain('chat')
+  })
+
+  it('odmowa z powodu funkcji grupy nie ustawia flagi czatu pielgrzymki', async () => {
+    mocks.sendText.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'forbidden',
+        status: 403,
+        message: 'Brak uprawnień do tej operacji.',
+        serverMessage: 'Ta funkcja jest wyłączona dla Twojej grupy.',
+        retryable: false,
+      },
+    } as never)
+    const store = useChatStore()
+    await store.loadMessages('r-g1')
+    const res = await store.sendText('r-g1', 'Nie dojdzie')
+
+    expect(res.ok).toBe(false)
+    expect(useGroupFeaturesStore().disabled).not.toContain('chat')
+    expect(localStorage.getItem('ordynariat:web:group-features:v1')).toBeNull()
+  })
+
+  it('po 403 realtime nowy klient startuje, gdy czat jest znów włączony (ADR-0117)', async () => {
+    const fetchMock = vi.fn(async () => ({ status: 403, ok: false, body: null }))
+    vi.stubGlobal('fetch', fetchMock)
+    const features = useGroupFeaturesStore()
+    const store = useChatStore()
+    try {
+      await store.loadRooms()
+      store.ensureRealtime()
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+      // Klient po 403 sam się zatrzymał - referencja w store nie może blokować nowego.
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      features.setPilgrimageChatDisabled(true)
+      features.setPilgrimageChatDisabled(false)
+      store.ensureRealtime()
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    } finally {
+      store.stopRealtime()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('401 realtime nadal wylogowuje (ADR-0117)', async () => {
+    const fetchMock = vi.fn(async () => ({ status: 401, ok: false, body: null }))
+    vi.stubGlobal('fetch', fetchMock)
+    const store = useChatStore()
+    try {
+      await store.loadRooms()
+      store.ensureRealtime()
+      await vi.waitFor(() => expect(mocks.logout).toHaveBeenCalled())
+    } finally {
+      store.stopRealtime()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('przy zapisanym wyłączonym czacie ensureRealtime nic nie subskrybuje (ADR-0117)', async () => {
+    localStorage.setItem(
+      'ordynariat:web:group-features:v1',
+      JSON.stringify({ groupId: '', disabled: [], chatDisabled: true }),
+    )
+    const { RealtimeClient } = await import('@ordynariat/api-client')
+    const subSpy = vi.spyOn(RealtimeClient.prototype, 'subscribe')
+    try {
+      const store = useChatStore()
+      store.ensureRealtime()
+      expect(subSpy).not.toHaveBeenCalled()
+    } finally {
+      subSpy.mockRestore()
+      localStorage.removeItem('ordynariat:web:group-features:v1')
+    }
   })
 
   it('SSE: zaszyfrowana wiadomość z załącznikiem bez klucza (rotacja) dociąga klucze pokoju', async () => {

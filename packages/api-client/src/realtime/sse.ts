@@ -13,7 +13,8 @@ export type RealtimeHandler = (event: RealtimeEvent) => void
 interface RealtimeClientOptions {
   baseUrl: string
   getToken: () => string
-  onUnauthorized?: () => void
+  /** Status odpowiedzi: 401 = utracona sesja, 403 = brak dostępu (np. wyłączony czat). */
+  onUnauthorized?: (status: number) => void
   onStatusChange?: (connected: boolean) => void
 }
 
@@ -93,6 +94,8 @@ export class RealtimeClient {
   }
 
   private scheduleReconnect(): void {
+    // Połączenie przestaje działać, więc jego clientId nie może trafić do kolejnych POST.
+    this.clientId = ''
     this.opts.onStatusChange?.(false)
     if (this.stopped) return
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer)
@@ -113,6 +116,8 @@ export class RealtimeClient {
     if (this.abort) this.abort.abort()
     const controller = new AbortController()
     this.abort = controller
+    // Identyfikator należał do przerwanego strumienia; nowy dostanie własny w PB_CONNECT.
+    this.clientId = ''
     try {
       const res = await fetch(`${this.opts.baseUrl}/api/realtime`, {
         headers: this.opts.getToken() ? { Authorization: this.opts.getToken() } : {},
@@ -120,7 +125,7 @@ export class RealtimeClient {
       })
       if (controller.signal.aborted || this.stopped) return
       if (res.status === 401 || res.status === 403) {
-        this.opts.onUnauthorized?.()
+        this.opts.onUnauthorized?.(res.status)
         this.stop()
         return
       }
@@ -128,7 +133,6 @@ export class RealtimeClient {
         this.scheduleReconnect()
         return
       }
-      this.backoff = 1000
       const reader = res.body.getReader()
       const decoder = new TextDecoder()
       let buffer = ''
@@ -192,18 +196,45 @@ export class RealtimeClient {
 
   private async sendSubscriptions(): Promise<void> {
     if (!this.clientId) return
+    const clientId = this.clientId
+    const controller = this.abort
     const topics = Array.from(this.subscriptions.keys())
+    // Odpowiedź lub błąd POST dotyczy połączenia, które już nie jest bieżące.
+    const isStale = () => this.stopped || this.clientId !== clientId || controller?.signal.aborted === true
     try {
-      await fetch(`${this.opts.baseUrl}/api/realtime`, {
+      const res = await fetch(`${this.opts.baseUrl}/api/realtime`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(this.opts.getToken() ? { Authorization: this.opts.getToken() } : {}),
         },
-        body: JSON.stringify({ clientId: this.clientId, subscriptions: topics }),
+        body: JSON.stringify({ clientId, subscriptions: topics }),
+        signal: controller?.signal,
       })
+      // Spóźniona odpowiedź poprzedniego połączenia nie rusza nowego.
+      if (isStale()) return
+      if (res.ok) {
+        // Zerowane dopiero tutaj: samo połączenie bez subskrypcji to jeszcze nie sukces.
+        this.backoff = 1000
+        return
+      }
+      if (res.status === 403) {
+        // Np. wyłączony czat (ADR-0117): ponawianie nic nie da, jak przy odmowie połączenia.
+        this.opts.onUnauthorized?.(res.status)
+        this.stop()
+        return
+      }
+      this.failSubscription()
     } catch {
-      /* retry na reconnect */
+      // Przerwanie przez nasze połączenie (AbortError) albo spóźniony błąd sieci: nic nie planujemy.
+      if (!isStale()) this.failSubscription()
     }
+  }
+
+  /** Nieudana subskrypcja (odpowiedź HTTP albo błąd sieci): zrywa strumień i planuje ponowne połączenie. */
+  private failSubscription(): void {
+    this.abort?.abort()
+    this.abort = null
+    this.scheduleReconnect()
   }
 }
