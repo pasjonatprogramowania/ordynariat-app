@@ -264,6 +264,7 @@ test.describe('Wielowarstwowy odzysk kluczy E2E i parowanie QR (ADR-0120, #724)'
     const adminAuth = requireDemo(await demoLogin(request, 'admin'), 'demo-login admin')
     const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
     await assignStaffToPilgrimage(request, adminAuth, pilgrimageId)
+    adminAuth.record.assigned_pilgrimage = pilgrimageId
     const isolated = requireDemo(
       await createIsolatedRoom(request, userAuth, pilgrimageId),
       'izolowany pokój E2EE',
