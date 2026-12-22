@@ -83,8 +83,11 @@ export const useAdminChatStore = defineStore('adminChat', () => {
   let repos: ReturnType<typeof createChatRepositories> | null = null
   /** Rośnie przy stopRealtime: odpowiedź dociągu sprzed zatrzymania (wylogowanie, wyjście z czatu) jest nieaktualna. */
   let realtimeEpoch = 0
-  /** Czy od ostatniego połączenia zgłoszono utratę; `online` bez niej też liczy kotwicę. */
-  let realtimeLost = false
+  /**
+   * #715: czy ten klient realtime był już połączony. Pierwsze `online` nie liczy kotwicy -
+   * lista sprzed połączenia nie dowodzi przerwy; reset przy tworzeniu klienta (także po 403).
+   */
+  let realtimeEverConnected = false
   /** #715: dociąg po ponownym połączeniu - co najwyżej jeden trwający i jeden oczekujący. */
   let catchUpRun: Promise<void> | null = null
   let catchUpPending = false
@@ -266,6 +269,12 @@ export const useAdminChatStore = defineStore('adminChat', () => {
   /** Panel nie trzyma kopii optymistycznych w liście pokoju - każdy wiersz jest z serwera. */
   const isLocalCopy = (_m: ChatMessage): boolean => false
 
+  /** #715: czas wiadomości jako liczba - `created` bywa ISO (T) albo tekstem PocketBase (spacja). */
+  const createdTime = (value?: string): number => {
+    const time = Date.parse(String(value ?? ''))
+    return Number.isNaN(time) ? 0 : time
+  }
+
   /** Pokój otwarty teraz (trasa `admin-chat-room`); poza pokojem pusty identyfikator. */
   const openRoomId = (): string => {
     const route = router.currentRoute.value
@@ -338,7 +347,8 @@ export const useAdminChatStore = defineStore('adminChat', () => {
    * #715: dociąga otwarty pokój po ponownym połączeniu. Strony idą wstecz od kotwicy z chwili
    * utraty połączenia, więc wiadomości z przerwy (także live w trakcie) nie przesuwają punktu
    * startu i nie zostawiają dziury. Gdy serwer nie łączy w limicie stron, lista zastępuje się
-   * najnowszą stroną jak przy otwarciu pokoju; starsze wczytuje się przewijaniem w górę.
+   * najnowszą stroną jak przy otwarciu pokoju; starsze wczytuje się przyciskiem w panelu
+   * wyszukiwania (tylko web), nie przewijaniem.
    */
   const catchUpRoom = async (roomId: string, epoch: number): Promise<void> => {
     rememberCatchUpAnchor(roomId)
@@ -348,6 +358,8 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     const stale = (): boolean => epoch !== realtimeEpoch || openRoomId() !== roomId || chatDisabled()
     const pagesNewestFirst: ChatMessage[][] = []
     let bridged = false
+    /** Ostatnia strona historii: dociągnięte strony to cała dostępna historia, także bez kotwicy. */
+    let reachedEnd = false
     let before: string | undefined
     let retry = 0
     try {
@@ -368,7 +380,10 @@ export const useAdminChatStore = defineStore('adminChat', () => {
         bridged = anchorId !== undefined && items.some((m) => m.id === anchorId)
         if (bridged) break
         const oldest = items[items.length - 1]?.created
-        if (res.data.totalPages <= 1 || !oldest) break
+        if (res.data.totalPages <= 1 || !oldest) {
+          reachedEnd = true
+          break
+        }
         // API filtruje ścisłym `created <` i sortuje tylko po czasie, więc kolejna wiadomość
         // z tym samym czasem może wypaść za granicą strony - kursor zawsze obejmuje tę chwilę
         // (+1 ms). Powtórzony wiersz scala się po id, a powtórzona strona kończy dociąg.
@@ -382,12 +397,20 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     if (stale() || !pagesNewestFirst.length) return
     const current = messagesByRoom.value[roomId] || []
     const newestPage = pagesNewestFirst[0]!
-    // Połączenie: cała dociągnięta historia. Zastąpienie: najnowsza strona, wiadomości zmienione
-    // przez realtime i te nowsze od pobranej strony (live w trakcie dociągu).
-    const fetched = bridged ? pagesNewestFirst.slice().reverse().flat() : newestPage
+    // Połączenie albo cała historia: dociągnięta historia. Zastąpienie: najnowsza strona,
+    // wiadomości zmienione przez realtime i te nowsze od pobranej strony (live w trakcie dociągu).
+    const fetched = bridged || reachedEnd ? pagesNewestFirst.slice().reverse().flat() : newestPage
     const newestFetched = newestPage[newestPage.length - 1]
-    const keepAfterReplace = (m: ChatMessage): boolean =>
-      changed.has(m.id) || (!!newestFetched && String(m.created ?? '') >= String(newestFetched.created ?? ''))
+    const oldestFetched = newestPage[0]
+    // Strona obejmuje [najstarszy, najnowszy]; wiersz starszy od niej zostawiłby dziurę,
+    // której nie da się już dociągnąć (starsze strony idą tylko wstecz od najstarszego).
+    const pageOldest = createdTime(oldestFetched?.created)
+    const pageNewest = createdTime(newestFetched?.created)
+    const keepAfterReplace = (m: ChatMessage): boolean => {
+      if (!oldestFetched) return changed.has(m.id)
+      const created = createdTime(m.created)
+      return created >= pageOldest && (changed.has(m.id) || created >= pageNewest)
+    }
     const merged = mergeCaughtUp({
       current: bridged ? current : current.filter(keepAfterReplace),
       fetched,
@@ -425,6 +448,9 @@ export const useAdminChatStore = defineStore('adminChat', () => {
   }
 
   const runCatchUp = async (epoch: number): Promise<void> => {
+    // Reakcje należą do jednego dociągu: każdy przebieg odświeża je od nowa, a przebieg
+    // oczekujący (ta sama pętla) nie powtarza już zamówionych.
+    catchUpReactions.clear()
     do {
       catchUpPending = false
       try {
@@ -916,6 +942,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
 
   const ensureRealtime = () => {
     if (realtime) return
+    realtimeEverConnected = false
     realtime = new RealtimeClient({
       baseUrl: adminClient.url,
       getToken: () => adminClient.authToken,
@@ -927,15 +954,11 @@ export const useAdminChatStore = defineStore('adminChat', () => {
       onStatusChange: (connected) => {
         realtimeConnected.value = connected
         // #715: kotwica liczona przy utracie połączenia, zanim cokolwiek nowego dojdzie do listy.
-        // `online` bez zgłoszonej utraty (start offline) też bierze kotwicę - inaczej pierwsza
-        // live wiadomość stałaby się punktem startu dociągu.
-        if (!connected) rememberCatchUpAnchor(openRoomId())
-        if (connected) {
-          if (!realtimeLost) rememberCatchUpAnchor(openRoomId())
-          realtimeLost = false
-        } else {
-          realtimeLost = true
-        }
+        // Pierwsze `online` tego klienta nic nie liczy: inaczej stara kotwica czekałaby na pierwszą
+        // prawdziwą utratę i dociąg cofałby się przez wiadomości odebrane live. Start offline
+        // liczy kotwicę przy zgłoszonej utracie, a wczytanie listy offline - samo.
+        if (!connected || realtimeEverConnected) rememberCatchUpAnchor(openRoomId())
+        if (connected) realtimeEverConnected = true
       },
       onReconnected: () => catchUpAfterReconnect(),
     })
@@ -1028,7 +1051,6 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     catchUpAnchors.clear()
     catchUpChangedByRoom.clear()
     catchUpReactions.clear()
-    realtimeLost = false
     realtimeConnected.value = false
   }
 

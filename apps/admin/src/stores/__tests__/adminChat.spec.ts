@@ -1013,11 +1013,11 @@ describe('useAdminChatStore: dociąg po ponownym połączeniu (#715)', () => {
     expect(ids(store)).toHaveLength(30)
     expect(ids(store).at(-1)).toBe('s330')
 
-    // Drugi przebieg nie powtarza reakcji już zamówionych.
+    // Drugi dociąg to nowy przebieg: reakcje najnowszej strony odświeżają się jeszcze raz.
     reconnect()
     await settle()
     await settle()
-    expect(mocks.reactionsList).toHaveBeenCalledTimes(30)
+    expect(mocks.reactionsList).toHaveBeenCalledTimes(60)
     s.mockRestore()
   })
 
@@ -1304,9 +1304,12 @@ describe('useAdminChatStore: dociąg po ponownym połączeniu (#715)', () => {
     await settle()
 
     const list = store.messagesByRoom['r-g1'] ?? []
-    expect(list.find((m) => m.id === 's3')?.body).toBe('live')
-    expect(list.some((m) => m.id === 's9')).toBe(true)
+    // Stare zmiany live wypadły razem z resztą historii sprzed najnowszej strony - inaczej
+    // zostałaby dziura, której nie da się dociągnąć. Nowsza własna wiadomość zostaje.
+    expect(list.find((m) => m.id === 's3')).toBeUndefined()
+    expect(list.some((m) => m.id === 's9')).toBe(false)
     expect(list.some((m) => m.id === 's500')).toBe(true)
+    expect(list.some((m) => m.id === 's400')).toBe(true)
     expect(new Set(list.map((m) => m.id)).size).toBe(list.length)
     s.mockRestore()
   })
@@ -1464,12 +1467,143 @@ describe('useAdminChatStore: dociąg po ponownym połączeniu (#715)', () => {
     s.mockRestore()
   })
 
+  it('pierwsze online nie liczy kotwicy: 200 live i przerwa jednej wiadomości to jedno żądanie', async () => {
+    const s = await spySubscribe()
+    const store = useAdminChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 30)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const opts = mocks.realtimeOptions.at(-1)!
+    opts.onStatusChange?.(true)
+    for (let i = 31; i <= 230; i += 1) await liveCreate(i)
+    opts.onStatusChange?.(false)
+    mocks.messagesList.mockClear()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 231)))
+    opts.onStatusChange?.(true)
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(mocks.messagesList).toHaveBeenCalledTimes(1)
+    expect(ids(store)).toHaveLength(231)
+    expect(ids(store)[0]).toBe('s1')
+    s.mockRestore()
+  })
+
+  it('puste mieszkanie przy pierwszym połączeniu: 50 live i przerwa jednej wiadomości daje 51', async () => {
+    const s = await spySubscribe()
+    const store = useAdminChatStore()
+    mocks.messagesList.mockImplementation(serverOf([]))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const opts = mocks.realtimeOptions.at(-1)!
+    opts.onStatusChange?.(true)
+    for (let i = 1; i <= 50; i += 1) await liveCreate(i)
+    opts.onStatusChange?.(false)
+    mocks.messagesList.mockClear()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 51)))
+    opts.onStatusChange?.(true)
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(mocks.messagesList).toHaveBeenCalledTimes(1)
+    expect(ids(store)).toHaveLength(51)
+    s.mockRestore()
+  })
+
+  it('druga utrata odświeża reakcje znanych wiadomości', async () => {
+    const s = await spySubscribe()
+    const store = useAdminChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 20)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const opts = mocks.realtimeOptions.at(-1)!
+    opts.onStatusChange?.(false)
+    opts.onStatusChange?.(true)
+    reconnect()
+    await settle()
+    await settle()
+    // Reakcja dodana do starej wiadomości podczas drugiej przerwy.
+    mocks.reactionsList.mockImplementation((async (id: string) => ({
+      ok: true,
+      data: id === 's5' ? [{ id: 'x5', message: 's5', emoji: '👍', user: 'u2' }] : [],
+    })) as never)
+    opts.onStatusChange?.(false)
+    opts.onStatusChange?.(true)
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(store.reactionsByMessage['s5']).toHaveLength(1)
+    s.mockRestore()
+  })
+
+  it('zastąpienie: zmieniony live stary wiersz nie zostaje poza najnowszą stroną (bez dziury)', async () => {
+    const s = await spySubscribe()
+    const store = useAdminChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 10)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const all = serverOf(range(1, 330))
+    let calls = 0
+    mocks.messagesList.mockImplementation((async (room: string, opts: { before?: string }) => {
+      calls += 1
+      const res = await all(room, opts)
+      if (calls === 1) await liveCreate(5)
+      return res
+    }) as never)
+
+    reconnect()
+    await settle()
+    await settle()
+    await settle()
+
+    expect(ids(store)).toEqual(range(301, 330).map((m) => m.id))
+    s.mockRestore()
+  })
+
+  it('zastąpienie porównuje czasy jednym formatem: wiersz z tekstem PocketBase zostaje', async () => {
+    const s = await spySubscribe()
+    const store = useAdminChatStore()
+    mocks.messagesList.mockImplementation(serverOf([row('s335', T(335).replace('T', ' '))]))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 330)))
+
+    reconnect()
+    await settle()
+    await settle()
+    await settle()
+
+    expect(ids(store)).toContain('s335')
+    s.mockRestore()
+  })
+
+  it('pusta lista przy utracie i koniec historii: cała dociągnięta historia zostaje', async () => {
+    const s = await spySubscribe()
+    const store = useAdminChatStore()
+    store.ensureRealtime()
+    mocks.realtimeOptions.at(-1)?.onStatusChange?.(false)
+    mocks.messagesList.mockClear()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 100)))
+
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(ids(store)).toHaveLength(100)
+    s.mockRestore()
+  })
+
   it('online bez wcześniejszej utraty: kotwica z bieżącej listy, live jej nie przesuwa', async () => {
     const s = await spySubscribe()
     const store = useAdminChatStore()
     mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
     await store.loadMessages('r-g1')
     store.ensureRealtime()
+    // Pierwsze `online` tylko otwiera klienta; kotwicę liczy dopiero kolejne, jak po utracie.
+    mocks.realtimeOptions.at(-1)?.onStatusChange?.(true)
     mocks.realtimeOptions.at(-1)?.onStatusChange?.(true)
     await liveCreate(54)
     mocks.messagesList.mockImplementation(serverOf(range(1, 54)))

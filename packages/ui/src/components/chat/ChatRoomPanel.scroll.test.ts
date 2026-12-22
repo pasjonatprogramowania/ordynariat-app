@@ -114,6 +114,33 @@ describe('ChatRoomPanel: przewijanie przy podmianie listy (#715)', () => {
     wrapper.unmount()
   })
 
+  // #715: podmiana tmp_ na identyfikator serwera to nie nowa wiadomość - czytelnik wyżej zostaje.
+  it('podmiana identyfikatora tmp_ na serwerowy nie przewija czytelnika wyżej', async () => {
+    const wrapper = mountPanel([...initial, msg('tmp_1', 'u-me', '2026-08-15T14:00:00Z')])
+    await flushPromises()
+    const el = prepareContainer(wrapper)
+    el.scrollTop = 100
+
+    await wrapper.setProps({ messages: [...initial, own] })
+    await flushPromises()
+    expect(el.scrollTop).toBe(100)
+
+    wrapper.unmount()
+  })
+
+  it('usunięcie cudzej ostatniej wiadomości nie przewija, gdy pod nią jest własna', async () => {
+    const wrapper = mountPanel([...initial, own, newer])
+    await flushPromises()
+    const el = prepareContainer(wrapper)
+    el.scrollTop = 100
+
+    await wrapper.setProps({ messages: [...initial, own] })
+    await flushPromises()
+    expect(el.scrollTop).toBe(100)
+
+    wrapper.unmount()
+  })
+
   // Store dopisuje wiadomości do TEJ SAMEJ tablicy (push), więc watcher musi zależeć od treści, nie referencji.
   it('nowa wiadomość dopisana w miejscu (push) przewija przy dole, a czytelnika wyżej zostawia', async () => {
     const messages = reactive([...initial])

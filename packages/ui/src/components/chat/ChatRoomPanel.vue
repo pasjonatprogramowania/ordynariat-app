@@ -785,8 +785,17 @@ watch(
     if (ids === previousIds) return
     measureNearBottom()
     const last = props.messages[props.messages.length - 1]
-    const previousLastId = previousIds.split('\n').at(-1)
-    const ownSent = !!last && last.id !== previousLastId && last.author === props.currentUserId
+    const previousIdList = previousIds ? previousIds.split('\n') : []
+    const previousLastId = previousIdList.at(-1)
+    // Własna wiadomość liczy się jako wysłana tylko wtedy, gdy jest naprawdę nowa: podmiana
+    // `tmp_` na identyfikator serwera i usunięcie cudzej ostatniej wiadomości nie przewijają.
+    const previousLastStillListed =
+      previousLastId === undefined || props.messages.some((m) => m.id === previousLastId)
+    const ownSent =
+      !!last &&
+      last.author === props.currentUserId &&
+      !previousIdList.includes(last.id) &&
+      previousLastStillListed
     if (ownSent || nearBottom.value) void scrollToBottom()
   },
   { immediate: true },
