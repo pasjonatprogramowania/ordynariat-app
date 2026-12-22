@@ -74,6 +74,8 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
   let shouldPlay = false
   let stopping = false
   let wakeLockSentinel: WakeLockSentinel | null = null
+  /** Panel mszy poprosił o polling — ukrycie karty tylko wstrzymuje timer. */
+  let pollingRequested = false
 
   function setPlaybackState(value: PlaybackState): void {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
@@ -304,13 +306,19 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
 
   /** Status Icecasta dotyczy tylko źródła Serwer; Adres (Tunel) nie odpytuje API (#664). */
   function ensureStatusPolling(): void {
+    pollingRequested = true
     if (pollTimer || document.hidden || source.value !== 'server') return
     pollTimer = setInterval(() => void refreshStatus(), STATUS_POLL_MS)
   }
 
-  function releaseStatusPolling(): void {
+  function stopPollTimer(): void {
     if (pollTimer) clearInterval(pollTimer)
     pollTimer = null
+  }
+
+  function releaseStatusPolling(): void {
+    pollingRequested = false
+    stopPollTimer()
   }
 
   async function requestWakeLock(): Promise<void> {
@@ -346,10 +354,10 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
   /** Ukryta karta oszczędza baterię i sieć; powrót wznawia polling i zerwane połączenie. */
   function onVisibilityChange(): void {
     if (document.hidden) {
-      releaseStatusPolling()
+      stopPollTimer()
       return
     }
-    if (source.value === 'server') {
+    if (pollingRequested && source.value === 'server') {
       ensureStatusPolling()
       void refreshStatus()
     }

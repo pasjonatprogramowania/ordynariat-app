@@ -354,12 +354,14 @@ dependencies = [
  "cpal",
  "getrandom 0.4.4",
  "keyring",
+ "libc",
  "native-tls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "unicode-normalization",
  "ureq",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
