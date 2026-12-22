@@ -44,7 +44,8 @@ const requireDemo = <T>(value: T | null, what: string): T => {
 
 /** Wyłącza auto-odzysk (ADR-0120), żeby scenariusz sprawdzał jednorazowy kod odzyskiwania. */
 const disableAutoRecoverySeal = async (page: Page): Promise<void> => {
-  await page.route('**/api/ordynariat/chat/e2ee/auto-recovery', (route) => {
+  // Na kontekście (nie na stronie), żeby przechwyt działał także z aktywnym Service Workerem.
+  await page.context().route('**/api/ordynariat/chat/e2ee/auto-recovery/seal', (route) => {
     if (route.request().method() === 'POST') {
       return route.fulfill({
         status: 503,
@@ -319,6 +320,9 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
       await expect(fresh.getByTestId('e2ee-recovery-banner')).toBeVisible({ timeout: 15_000 })
       await expect(fresh.getByTestId('e2ee-dialog')).toHaveCount(0)
       await fresh.getByTestId('e2ee-recover-open').click()
+      await expect(fresh.getByTestId('e2ee-dialog')).toBeVisible({ timeout: 15_000 })
+      const codeExpansion = fresh.getByTestId('e2ee-code-expansion')
+      if (await codeExpansion.isVisible()) await codeExpansion.click()
       await expect(fresh.getByTestId('e2ee-code-input')).toBeVisible({ timeout: 15_000 })
       await expect(fresh.getByTestId('e2ee-recovery-code')).toHaveCount(0)
 
