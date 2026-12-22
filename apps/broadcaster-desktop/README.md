@@ -15,6 +15,16 @@ Okno Tauri 2 do ustawiania transmisji tłumaczenia mszy (ADR-0109, część E za
 
 Potok (przechwytywanie dźwięku, silniki, strumień) jest w budowie — kolejne issues części E.
 
+## Aktualizacje
+
+Aplikacja sprawdza w tle przy starcie, czy jest nowsza wersja, a wynik pokazuje w sekcji „Aktualizacje” ustawień (z bieżącą wersją). Nową wersję instalujesz przyciskiem „Zainstaluj wersję X”; potwierdzenie to okno w aplikacji (działa też w webview macOS), a pobieranie pokazuje postęp w procentach lub MB. Po instalacji aplikacja uruchomi się ponownie. Instalacja jest zablokowana podczas transmisji, uruchamiania transmisji i pobierania modeli, a wybór trybu lokalnego przed instalacją zatrzymuje silniki lokalne.
+
+Sprawdzenie wymaga internetu, a błąd sieci niczego nie blokuje. Sprawdzenie ma limit czasu, a pobieranie limity połączenia i bezczynności (bez limitu całości). Paczka jest weryfikowana podpisem minisign, a wersja ogłoszona w manifeście musi zgadzać się z wersją zapisaną w podpisie (`requireSignedVersion`); odrzucona paczka nie instaluje się i pokazuje osobny komunikat. Wersje bez klucza podpisującego (build lokalny) nie mają aktualizacji. Instalacje z pakietów `deb`, MSI i rpm aktualizuje się ręcznie: aplikacja pokazuje wtedy komunikat zamiast błędu sieci (ADR-0118).
+
+Klucz publiczny updatera trafia do builda ze zmiennej środowiskowej `TAURI_UPDATER_PUBKEY`; bez niej updater jest wyłączony.
+
+Dla utrzymującego: wydania podpisuje Tauri CLI 2.13.1 (minimum 2.12 — starsze nie zapisują wersji w podpisie, więc `requireSignedVersion` odrzuciłby paczkę). Gdy ustawione są sekrety `TAURI_SIGNING_PRIVATE_KEY` i `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` oraz zmienna `TAURI_UPDATER_PUBKEY`, workflow publikuje podpisane paczki, a job `update-manifest` składa z ich plików `*.sig` manifest `latest.json` (`scripts/broadcaster-update-manifest.mjs`) i wgrywa go do stałego prerelease `broadcaster-desktop-updates`, nigdy nie zastępując nowszej wersji starszą. Bez kluczy build działa jak dotąd, tylko bez aktualizacji.
+
 ## Uruchomienie
 
 Wymagania: Rust stable oraz zależności Tauri dla systemu (Windows: WebView2, Linux: WebKitGTK 4.1).
