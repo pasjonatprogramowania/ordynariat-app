@@ -166,7 +166,8 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0117](0117-wylaczanie-czatu-dla-calej-pielgrzymki.md) | Wyłączanie czatu dla całej pielgrzymki | Proponowany | 2026-12-22 |
 | [0118](0118-auto-aktualizacja-aplikacji-nadawcy.md) | Auto-aktualizacja aplikacji nadawcy bez podpisu systemowego | Proponowany | 2026-12-22 |
 | [0119](0119-dostawca-poczty-otp.md) | Dostawca poczty dla kodów OTP: SadaSend do testów, Brevo na produkcji | Proponowany | 2026-12-22 |
-| [0120](0120-rownolegly-potok-tlumaczenia-nadawcy.md) | Równoległy potok tłumaczenia nadawcy | Proponowany | 2026-12-22 |
+| [0120](0120-odzysk-kluczy-e2e-i-parowanie-qr.md) | Odzysk kluczy E2E (cztery warstwy) i parowanie urządzeń kodem QR | Proponowany | 2026-12-22 |
+| [0121](0121-rownolegly-potok-tlumaczenia-nadawcy.md) | Równoległy potok tłumaczenia nadawcy | Proponowany | 2026-12-22 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

@@ -12,6 +12,7 @@ import {
 import { useChatE2ee } from '@ordynariat/ui/composables/useChatE2ee'
 import { writeQueue } from '@/app/queue'
 import { notifyLater } from '@/app/notifyLater'
+import { requestPersistentStorage } from '@/app/storagePersistence'
 import {
   buildPinExpiresAt,
   toChatMessage,
@@ -87,7 +88,12 @@ export const useChatStore = defineStore('chat', () => {
     })
     return e2eeEngine
   }
-  const e2ee = useChatE2ee(getE2ee, { onRoomReady: (roomId) => void loadMessages(roomId) })
+  const e2ee = useChatE2ee(getE2ee, {
+    onRoomReady: (roomId) => void loadMessages(roomId),
+    // Klucze E2E żyją w IndexedDB obok cache wiadomości: bez trwałego magazynu
+    // przeglądarka może je usunąć przy braku miejsca, a wtedy czat trzeba odblokować kodem.
+    requestStoragePersistence: requestPersistentStorage,
+  })
   const E2EE_LOCKED_MESSAGE = 'Czat jest odblokowywany. Poczekaj chwilę i spróbuj ponownie.'
   const e2eeError = (retryable: boolean) => ({
     ok: false as const,
@@ -1076,6 +1082,7 @@ export const useChatStore = defineStore('chat', () => {
     clearCache,
     resetState,
     e2eeIdentity: e2ee.identity,
+    e2eeStoragePersisted: e2ee.storagePersisted,
     e2eeRecoveryCode: e2ee.recoveryCode,
     e2eeRecoveryRequest: e2ee.recoveryRequest,
     e2eeRoomState: e2ee.roomState,
@@ -1088,5 +1095,7 @@ export const useChatStore = defineStore('chat', () => {
     requestE2eeReset: e2ee.requestReset,
     closeE2eeRecoveryDialog: e2ee.closeRecoveryDialog,
     ackE2eeRecoveryCode: e2ee.ackRecoveryCode,
+    e2eeAutoProtectedNotice: e2ee.autoProtectedNotice,
+    dismissE2eeAutoProtectedNotice: e2ee.dismissAutoProtectedNotice,
   }
 })
