@@ -163,6 +163,16 @@ test('czat E2E: klucze, członkostwo, rotacja i brak jawnej treści (PB 0.40.5)'
     assert.equal(bkRow.auto_recovery_enabled, true)
     assert.ok(bkRow.auto_blob)
 
+    // Odpieczętowanie wymaga świeżego logowania kodem. Odświeżenie sesji nim nie jest,
+    // także wtedy, gdy treść żądania wygląda jak logowanie kodem.
+    const opened = await unseal(alice.token)
+    assert.equal(opened.status, 200, JSON.stringify(opened.body))
+    assert.ok(JSON.stringify(opened.body).includes('opakowany-kod-2'), 'właściciel dostaje swój kod')
+    assert.equal((await unseal(alice.token)).status, 403, 'logowanie kodem działa raz')
+    const refreshed = await api('POST', '/api/collections/users/auth-refresh', alice.token, { otpId: 'x' })
+    assert.equal(refreshed.status, 200, JSON.stringify(refreshed.body))
+    assert.equal((await unseal(refreshed.body.token)).status, 403, 'odświeżenie sesji to nie logowanie')
+
     // --- wiadomość jawna jest odrzucona (zanim powstanie klucz) --------------
     const plain = await api('POST', '/api/collections/chat_messages/records', alice.token, {
       room: room.id,
