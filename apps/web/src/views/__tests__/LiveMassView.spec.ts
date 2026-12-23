@@ -117,7 +117,8 @@ describe('LiveMassView - odbiornik transmisji (ADR-0105)', () => {
     await flushPromises()
     expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(1)
     expect(audio().src).toBe('https://app.example.org/live/msza.mp3?ticket=t1')
-    expect(play).toHaveBeenCalledTimes(1)
+    // 1× synchroniczny cichy unlock iOS w geście kliknięcia + 1× właściwy strumień po bilecie
+    expect(play).toHaveBeenCalledTimes(2)
     audio().dispatchEvent(new Event('playing'))
     await flushPromises()
     expect(wrapper.get('[data-testid="live-mass-listen"]').text()).toContain('Zatrzymaj')
@@ -142,7 +143,8 @@ describe('LiveMassView - odbiornik transmisji (ADR-0105)', () => {
     await vi.advanceTimersByTimeAsync(3000)
     await flushPromises()
     expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(2)
-    expect(play).toHaveBeenCalledTimes(2)
+    // 1× unlock + 1× pierwszy strumień + 1× reconnect
+    expect(play).toHaveBeenCalledTimes(3)
     wrapper.unmount()
   })
 
@@ -152,7 +154,9 @@ describe('LiveMassView - odbiornik transmisji (ADR-0105)', () => {
     await wrapper.get('[data-testid="live-mass-listen"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toContain('Nie udało się połączyć')
-    expect(play).not.toHaveBeenCalled()
+    // Synchroniczny unlock iOS uruchamia się przed żądaniem biletu, ale sam strumień nie startuje i src zostaje wyczyszczone.
+    expect(play).toHaveBeenCalledTimes(1)
+    expect(audio().getAttribute('src')).toBeNull()
     wrapper.unmount()
   })
 
@@ -239,7 +243,7 @@ describe('LiveMassView - odbiornik transmisji (ADR-0105)', () => {
     const { wrapper } = await mountView()
     await wrapper.get('[data-testid="live-mass-listen"]').trigger('click')
     await flushPromises()
-    expect(play).toHaveBeenCalledTimes(1)
+    expect(play).toHaveBeenCalledTimes(2)
     await wrapper.get('[data-testid="live-mass-source-address"]').trigger('click')
     await flushPromises()
     expect(pause).toHaveBeenCalled()
