@@ -19,6 +19,14 @@ const invalid = (message: string): Result<never> => fail({ kind: 'validation', m
 
 const esc = (value: string): string => value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 
+/**
+ * Wiersz zapisany przez pierwszą próbę, której odpowiedź zginęła: ponowienie nie może
+ * trafić w unikalny indeks ani w blokadę drugiego głosu. Błąd sprawdzenia zostaje błędem
+ * zapisu (sieć -> ponowialny), a wpis kolejki czeka na następną próbę.
+ */
+const findExisting = (client: typeof sessionClient, collection: string, filter: string) =>
+  client.list<{ id: string }>(collection, { query: { filter, perPage: '1' } })
+
 export const sendQueuedWrite = async (write: QueuedWrite): Promise<Result<unknown>> => {
   const { userId } = useSessionStore()
   const client = sessionClient
@@ -78,12 +86,11 @@ export const sendQueuedWrite = async (write: QueuedWrite): Promise<Result<unknow
       }
       // Pierwsza próba online mogła zapisać reakcję, ale nie zdążyć z odpowiedzią —
       // wtedy ponowienie nie może trafić w unikalny indeks (message, user, emoji).
-      const existing = await client.list<{ id: string }>('chat_reactions', {
-        query: {
-          filter: `message = "${esc(write.payload.message)}" && user = "${esc(userId ?? '')}" && emoji = "${esc(write.payload.emoji)}"`,
-          perPage: '1',
-        },
-      })
+      const existing = await findExisting(
+        client,
+        'chat_reactions',
+        `message = "${esc(write.payload.message)}" && user = "${esc(userId ?? '')}" && emoji = "${esc(write.payload.emoji)}"`,
+      )
       if (existing.items.length > 0) return ok({ deduplicated: true })
       return ok(
         await client.create(
@@ -102,6 +109,15 @@ export const sendQueuedWrite = async (write: QueuedWrite): Promise<Result<unknow
       ) {
         return invalid('Nieprawidłowe dane głosu w kolejce.')
       }
+      // Głos mógł już zostać policzony, a odpowiedź zginąć. W ankiecie jednokrotnego wyboru
+      // drugi POST dostaje 400 („Możesz oddać tylko jeden głos.”) przed sprawdzeniem klucza -
+      // kolejność hooków w PocketBase nie jest stała - więc istniejący głos kończy zapis.
+      const existing = await findExisting(
+        client,
+        'chat_poll_votes',
+        `poll = "${esc(write.payload.poll)}" && user = "${esc(userId ?? '')}" && option_id = "${esc(write.payload.optionId)}"`,
+      )
+      if (existing.items.length > 0) return ok({ deduplicated: true })
       return ok(
         await client.create(
           'chat_poll_votes',
@@ -169,9 +185,17 @@ export const sendQueuedWrite = async (write: QueuedWrite): Promise<Result<unknow
       ),
     )
   } catch (error) {
-    // 409 z hooka idempotencji = pierwszy request dotarł, tylko odpowiedź
-    // zginęła. Traktujemy ponowienie jako sukces, żeby nie duplikować rekordu.
-    if (isRecord(error) && error.status === 409) return ok({ deduplicated: true })
+    // 409 z hooka idempotencji: wiersz klucza istnieje, ale bez record_id - pierwsze żądanie
+    // z tym kluczem może jeszcze trwać. Sukces usuwałby wpis z kolejki, zanim wiadomo, czy
+    // rekord powstał; po backoffie dostaniemy 200 z id (tamto się udało) albo klucz będzie
+    // usunięty i zapis powstanie (tamto padło). Trwały 409 zostaje widocznym błędem.
+    if (isRecord(error) && error.status === 409) {
+      return fail({
+        ...toAppError(error),
+        message: 'Nie wiadomo jeszcze, czy zapis dotarł na serwer.',
+        retryable: true,
+      })
+    }
     return fail(toAppError(error))
   }
 }

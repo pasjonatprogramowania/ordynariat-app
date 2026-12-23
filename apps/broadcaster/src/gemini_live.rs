@@ -7,39 +7,30 @@
 //! (`transcript_filter`) stosuje pipeline w kolejnym etapie.
 
 use std::collections::VecDeque;
-use std::io::{self, Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use native_tls::HandshakeError as TlsHandshakeError;
 use serde_json::{Value, json};
-use tungstenite::client::{IntoClientRequest, client_with_config};
-use tungstenite::handshake::client::Request;
-use tungstenite::http::{HeaderValue, Uri};
-use tungstenite::protocol::{CloseFrame, Message, WebSocketConfig};
-use tungstenite::stream::MaybeTlsStream;
-use tungstenite::{Error as WsError, HandshakeError, WebSocket};
+use tungstenite::Error as WsError;
+use tungstenite::protocol::Message;
 
 use crate::chunking::SAMPLE_RATE;
+use crate::gemini_socket::{
+    self, CONNECTION_LOST, CloseRule, Failure, Frame, PRODUCTION_ENDPOINT, Shared, TICK,
+    WRITE_TIMEOUT, Ws, clear_deadline, connect, io_failure, ping_message, read_frame,
+    stream_end_message, temporary, time_left,
+};
 use crate::google_adapters::{base64_encode, linear16_le, map_bcp47};
-use crate::http_retry::backoff_delay;
+use crate::http_retry::MAX_BACKOFF;
 use crate::online_adapters::ApiKey;
 use crate::pipeline::EngineError;
 
-/// Adres produkcyjny WebSocket Gemini Live (ADR-0123).
-const PRODUCTION_ENDPOINT: &str = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
 const MODEL: &str = "models/gemini-transcribe-live-1";
-const KEY_HEADER: &str = "x-goog-api-key";
 const AUDIO_MIME: &str = "audio/pcm;rate=16000";
 const PORTION: usize = SAMPLE_RATE as usize / 10;
-const TICK: Duration = Duration::from_millis(5);
-const STEP: Duration = Duration::from_millis(2);
-const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
-const MAX_MESSAGE_BYTES: usize = 1 << 20;
 const STOP_WAIT: Duration = Duration::from_secs(1);
 const PING_EVERY: Duration = Duration::from_secs(2);
 const PONG_TIMEOUT: Duration = Duration::from_secs(5);
@@ -47,32 +38,8 @@ const PROVEN_AFTER: Duration = Duration::from_secs(10);
 const DRAIN_QUIET: Duration = Duration::from_millis(500);
 const MAX_DRAINING: usize = 2;
 const MAX_SENDS_PER_PASS: usize = 10;
-const AUTH_HINTS: [&str; 5] = [
-    "api key",
-    "api_key",
-    "unauthent",
-    "unauthoriz",
-    "permission",
-];
-const QUOTA_HINTS: [&str; 4] = [
-    "quota",
-    "rate limit",
-    "resource exhausted",
-    "too many requests",
-];
-
-/// Komunikaty dla użytkownika (po polsku); żaden nie zawiera klucza ani adresu.
-const KEY_REJECTED: &str = "Gemini odrzuciło klucz API. Sprawdź klucz w ustawieniach nadawcy.";
-const KEY_MISSING: &str = "Brak klucza API Gemini. Wpisz klucz w ustawieniach nadawcy.";
-const KEY_INVALID: &str =
-    "Klucz API zawiera niedozwolone znaki. Sprawdź klucz w ustawieniach nadawcy.";
-const REQUEST_REJECTED: &str = "Gemini odrzuciło żądanie połączenia.";
-const ADDRESS_INVALID: &str = "Nieprawidłowy adres usługi Gemini.";
-const ADDRESS_NOT_SECURE: &str = "Adres usługi Gemini musi używać wss://.";
-const UNREACHABLE: &str = "Nie udało się połączyć z usługą Gemini.";
-const TLS_FAILED: &str = "Nie udało się nawiązać bezpiecznego połączenia z usługą Gemini.";
-const CONNECTION_LOST: &str = "Połączenie z usługą Gemini zostało przerwane.";
-const SERVICE_CLOSED: &str = "Usługa Gemini zakończyła połączenie.";
+/// Pauza pierwszego ponowienia; rośnie trzykrotnie do [`MAX_BACKOFF`] (ADR-0123).
+const BACKOFF_BASE: Duration = Duration::from_millis(250);
 
 /// Zdarzenie klienta rozpoznawania strumieniowego.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -234,90 +201,6 @@ impl Drop for GeminiLiveStt {
     }
 }
 
-/// Flaga zatrzymania współdzielona ze wszystkimi strumieniami klienta.
-#[derive(Default, Debug)]
-struct Shared {
-    stopping: AtomicBool,
-}
-
-impl Shared {
-    fn is_stopping(&self) -> bool {
-        self.stopping.load(Ordering::SeqCst)
-    }
-
-    fn stop(&self) {
-        self.stopping.store(true, Ordering::SeqCst);
-    }
-}
-
-/// Gniazdo TCP w trybie nieblokującym: czekanie sprawdza flagę zatrzymania i termin.
-struct Stream {
-    tcp: TcpStream,
-    shared: Arc<Shared>,
-    /// Termin fazy łączenia; `None` po `setupComplete` (wtedy obowiązują `TICK`/`WRITE_TIMEOUT`).
-    deadline: Option<Instant>,
-}
-
-impl Stream {
-    /// Czeka jeden krótki krok; błąd przy zatrzymaniu, po terminie albo po wyczerpaniu `idle`.
-    fn wait(&self, started: Instant, idle: Duration) -> io::Result<()> {
-        if self.shared.is_stopping() {
-            return Err(io::Error::new(io::ErrorKind::Interrupted, "zatrzymano"));
-        }
-        let left = match self.deadline {
-            Some(deadline) => deadline
-                .checked_duration_since(Instant::now())
-                .filter(|left| !left.is_zero())
-                .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "limit czasu gniazda"))?,
-            // Po `setupComplete` brak danych to `WouldBlock`, nie `TimedOut`:
-            // security-framework na macOS kończy sesję TLS po `TimedOut`.
-            None => idle
-                .checked_sub(started.elapsed())
-                .filter(|left| !left.is_zero())
-                .ok_or_else(|| io::Error::new(io::ErrorKind::WouldBlock, "brak danych"))?,
-        };
-        thread::sleep(left.min(STEP));
-        Ok(())
-    }
-
-    /// Ponawia operację na gnieździe, czekając między próbami.
-    fn io(
-        &mut self,
-        idle: Duration,
-        mut op: impl FnMut(&mut TcpStream) -> io::Result<usize>,
-    ) -> io::Result<usize> {
-        let started = Instant::now();
-        loop {
-            match op(&mut self.tcp) {
-                Ok(count) => return Ok(count),
-                Err(err) if err.kind() == io::ErrorKind::WouldBlock => self.wait(started, idle)?,
-                Err(err) => return Err(err),
-            }
-        }
-    }
-}
-
-impl Read for Stream {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.io(TICK, |tcp| tcp.read(buf))
-    }
-}
-
-impl Write for Stream {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.io(WRITE_TIMEOUT, |tcp| tcp.write(buf))
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.tcp.flush()
-    }
-}
-
-/// Strumień sesji: zwykły albo TLS; `tungstenite` i handshake TLS widzą tylko `Read`/`Write`.
-type Socket = MaybeTlsStream<Stream>;
-
-type Ws = WebSocket<Socket>;
-
 /// Wysłana porcja audio czekająca na potwierdzenie Pongiem: numer wymaganego Pinga i próbki.
 type InFlight = (u64, Vec<f32>);
 
@@ -351,19 +234,8 @@ impl Session {
     }
 
     fn ping(&mut self, id: u64) -> Result<(), WsError> {
-        self.ws
-            .send(Message::Ping(id.to_be_bytes().to_vec().into()))
+        self.ws.send(ping_message(id))
     }
-}
-
-/// Porażka próby połączenia albo sesji.
-enum Failure {
-    /// Nie ma sensu ponawiać (zły klucz, zły adres).
-    Permanent(EngineError),
-    /// Przejściowa (sieć, 5xx, limit czasu); ponawiamy.
-    Temporary(EngineError),
-    /// Klient się zatrzymuje; nic nie raportujemy.
-    Stopped,
 }
 
 /// Stan przerwy w połączeniu; `since` trwa, dopóki sesja nie udowodni, że działa.
@@ -510,7 +382,13 @@ impl Worker {
             return;
         };
         let mut incoming = Vec::new();
-        let end = read_frames(&mut session.ws, &mut incoming, self.key_ok);
+        let end = read_frames(
+            &mut session.ws,
+            &mut incoming,
+            CloseRule::Legacy {
+                proven: self.key_ok,
+            },
+        );
         for message in incoming {
             match message {
                 Incoming::Interim(text) => {
@@ -555,7 +433,12 @@ impl Worker {
         let (mut finished, mut rest) = (Vec::new(), Vec::new());
         for mut drain in std::mem::take(&mut self.draining) {
             let mut incoming = Vec::new();
-            let mut done = read_frames(&mut drain.session.ws, &mut incoming, true).is_some();
+            let mut done = read_frames(
+                &mut drain.session.ws,
+                &mut incoming,
+                CloseRule::Legacy { proven: true },
+            )
+            .is_some();
             for message in incoming {
                 match message {
                     Incoming::Final(text) => {
@@ -907,17 +790,11 @@ impl Worker {
     }
 }
 
-fn read_frames(ws: &mut Ws, out: &mut Vec<Incoming>, proven: bool) -> Option<Failure> {
-    match ws.read() {
-        Ok(Message::Text(text)) => parse_server_message(text.as_str().as_bytes(), out),
-        Ok(Message::Binary(bytes)) => parse_server_message(&bytes, out),
-        Ok(Message::Pong(payload)) => out.push(Incoming::Pong(
-            payload.as_ref().try_into().ok().map(u64::from_be_bytes),
-        )),
-        Ok(Message::Close(frame)) => return Some(close_failure(frame, proven)),
-        Ok(_) => {}
-        Err(WsError::Io(err)) if is_timeout(&err) => {}
-        Err(err) => return Some(io_failure(&err)),
+fn read_frames(ws: &mut Ws, out: &mut Vec<Incoming>, rule: CloseRule) -> Option<Failure> {
+    match read_frame(ws, rule)? {
+        Ok(Frame::Data(bytes)) => parse_server_message(&bytes, out),
+        Ok(Frame::Pong(id)) => out.push(Incoming::Pong(id)),
+        Err(failure) => return Some(failure),
     }
     None
 }
@@ -964,150 +841,8 @@ fn setup_message(language: &str) -> Value {
     }})
 }
 
-fn stream_end_message() -> Message {
-    Message::text(json!({"realtimeInput": {"audioStreamEnd": true}}).to_string())
-}
-
 fn backoff(attempts: u32) -> Duration {
-    backoff_delay(attempts as usize, None)
-}
-
-fn speaks_about_quota(text: &str) -> bool {
-    QUOTA_HINTS.iter().any(|hint| text.contains(hint))
-}
-
-/// 1008 (i 1007 z powodem o kluczu) to trwały błąd klucza tylko, gdy sesja nie dowiodła życia.
-fn close_failure(frame: Option<CloseFrame>, proven: bool) -> Failure {
-    let Some(frame) = frame else {
-        return temporary(SERVICE_CLOSED);
-    };
-    let code = u16::from(frame.code);
-    let reason = frame.reason.as_str().to_lowercase();
-    let key_problem = code == 1008 || AUTH_HINTS.iter().any(|hint| reason.contains(*hint));
-    if matches!(code, 1007 | 1008) && !speaks_about_quota(&reason) && !proven && key_problem {
-        return permanent(KEY_REJECTED);
-    }
-    temporary(SERVICE_CLOSED)
-}
-
-fn io_failure(err: &WsError) -> Failure {
-    match err {
-        WsError::Io(io) if is_timeout(io) => Failure::Temporary(EngineError::Timeout),
-        _ => temporary(CONNECTION_LOST),
-    }
-}
-
-fn is_timeout(err: &io::Error) -> bool {
-    matches!(
-        err.kind(),
-        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-    )
-}
-
-fn time_left(deadline: Instant) -> Result<Duration, Failure> {
-    deadline
-        .checked_duration_since(Instant::now())
-        .filter(|left| !left.is_zero())
-        .ok_or(Failure::Temporary(EngineError::Timeout))
-}
-
-fn permanent(message: &str) -> Failure {
-    Failure::Permanent(EngineError::Unavailable(message.to_owned()))
-}
-
-fn temporary(message: &str) -> Failure {
-    Failure::Temporary(EngineError::Unavailable(message.to_owned()))
-}
-
-fn open_tcp(
-    host: &str,
-    port: u16,
-    deadline: Instant,
-    shared: &Shared,
-) -> Result<TcpStream, Failure> {
-    let addresses = (host, port)
-        .to_socket_addrs()
-        .map_err(|_| temporary(UNREACHABLE))?;
-    let mut last = None;
-    for address in addresses {
-        if shared.is_stopping() {
-            return Err(Failure::Stopped);
-        }
-        match TcpStream::connect_timeout(&address, time_left(deadline)?) {
-            Ok(stream) => return Ok(stream),
-            Err(err) => last = Some(err),
-        }
-    }
-    Err(match last {
-        Some(err) if is_timeout(&err) => Failure::Temporary(EngineError::Timeout),
-        _ => temporary(UNREACHABLE),
-    })
-}
-
-fn handshake_stopped(shared: &Shared, deadline: Instant, message: &str) -> Failure {
-    if shared.is_stopping() {
-        Failure::Stopped
-    } else if time_left(deadline).is_err() {
-        Failure::Temporary(EngineError::Timeout)
-    } else {
-        temporary(message)
-    }
-}
-
-/// Łączy strumień (TLS, gdy trzeba) i robi handshake WebSocket; jedna próba, błąd klasyfikuje.
-fn connect_ws(
-    host: &str,
-    tls: bool,
-    request: Request,
-    stream: Stream,
-    deadline: Instant,
-    shared: &Shared,
-) -> Result<Ws, Failure> {
-    let stream = if tls {
-        let connector = native_tls::TlsConnector::new().map_err(|_| temporary(TLS_FAILED))?;
-        match connector.connect(host, stream) {
-            Ok(stream) => MaybeTlsStream::NativeTls(stream),
-            Err(TlsHandshakeError::WouldBlock(_)) | Err(TlsHandshakeError::Failure(_)) => {
-                return Err(handshake_stopped(shared, deadline, TLS_FAILED));
-            }
-        }
-    } else {
-        MaybeTlsStream::Plain(stream)
-    };
-    let config = WebSocketConfig::default()
-        .max_message_size(Some(MAX_MESSAGE_BYTES))
-        .max_frame_size(Some(MAX_MESSAGE_BYTES));
-    match client_with_config(request, stream, Some(config)) {
-        Ok((ws, _response)) => Ok(ws),
-        Err(HandshakeError::Interrupted(_)) => {
-            Err(handshake_stopped(shared, deadline, UNREACHABLE))
-        }
-        Err(HandshakeError::Failure(err)) => Err(if shared.is_stopping() {
-            Failure::Stopped
-        } else {
-            handshake_failure(err)
-        }),
-    }
-}
-
-fn handshake_failure(err: WsError) -> Failure {
-    match err {
-        WsError::Http(response) => {
-            let status = response.status().as_u16();
-            let body = response
-                .body()
-                .as_deref()
-                .map(|bytes| String::from_utf8_lossy(bytes).to_lowercase())
-                .unwrap_or_default();
-            match status {
-                401 | 403 if !speaks_about_quota(&body) => permanent(KEY_REJECTED),
-                400 => permanent(REQUEST_REJECTED),
-                code => temporary(&format!("Usługa Gemini jest niedostępna (kod {code}).")),
-            }
-        }
-        WsError::Io(err) if is_timeout(&err) => Failure::Temporary(EngineError::Timeout),
-        _ => temporary(UNREACHABLE),
-    }
+    gemini_socket::backoff(attempts, BACKOFF_BASE, MAX_BACKOFF)
 }
 
 fn send_setup_and_wait(
@@ -1124,7 +859,7 @@ fn send_setup_and_wait(
         }
         time_left(deadline)?;
         let mut incoming = Vec::new();
-        if let Some(failure) = read_frames(ws, &mut incoming, false) {
+        if let Some(failure) = read_frames(ws, &mut incoming, CloseRule::Legacy { proven: false }) {
             return Err(failure);
         }
         if incoming
@@ -1138,57 +873,17 @@ fn send_setup_and_wait(
 
 /// Pełne nawiązanie sesji w terminie `connect_timeout`: adres, TCP, TLS, handshake, `setup`.
 fn connect_session(config: &GeminiLiveConfig, shared: &Arc<Shared>) -> Result<Session, Failure> {
-    let invalid = || Failure::Permanent(EngineError::Failed(ADDRESS_INVALID.to_owned()));
     let deadline = Instant::now() + config.knobs.connect_timeout;
-    let uri = config
-        .knobs
-        .endpoint
-        .parse::<Uri>()
-        .map_err(|_| invalid())?;
-    let host = uri
-        .host()
-        .unwrap_or_default()
-        .trim_matches(['[', ']'])
-        .to_owned();
-    if host.is_empty() {
-        return Err(invalid());
-    }
-    let loopback = matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1");
-    let tls = match uri.scheme_str() {
-        Some("wss") => true,
-        Some("ws") if loopback => false,
-        Some("ws") => {
-            return Err(Failure::Permanent(EngineError::Failed(
-                ADDRESS_NOT_SECURE.to_owned(),
-            )));
-        }
-        _ => return Err(invalid()),
-    };
-    if config.api_key.is_empty() {
-        return Err(permanent(KEY_MISSING));
-    }
-    let port = uri.port_u16().unwrap_or(if tls { 443 } else { 80 });
-    let mut request = uri.into_client_request().map_err(|_| invalid())?;
-    let value =
-        HeaderValue::from_str(config.api_key.expose()).map_err(|_| permanent(KEY_INVALID))?;
-    request.headers_mut().insert(KEY_HEADER, value);
-    let tcp = open_tcp(&host, port, deadline, shared)?;
-    tcp.set_nodelay(true)
-        .and_then(|()| tcp.set_nonblocking(true))
-        .map_err(|_| temporary(UNREACHABLE))?;
-    let stream = Stream {
-        tcp,
-        shared: Arc::clone(shared),
-        deadline: Some(deadline),
-    };
-    let mut ws = connect_ws(&host, tls, request, stream, deadline, shared)?;
+    let mut ws = connect(
+        &config.knobs.endpoint,
+        &config.api_key,
+        deadline,
+        shared,
+        WRITE_TIMEOUT,
+    )?;
     send_setup_and_wait(&mut ws, &setup_message(&config.language), deadline, shared)?;
     // Po `setupComplete` sesja ma krótkie odczyty i limit zapisu zamiast terminu łączenia.
-    match ws.get_mut() {
-        MaybeTlsStream::Plain(stream) => stream.deadline = None,
-        MaybeTlsStream::NativeTls(tls) => tls.get_mut().deadline = None,
-        _ => {}
-    }
+    clear_deadline(&mut ws);
     Ok(Session {
         ws,
         started: Instant::now(),
