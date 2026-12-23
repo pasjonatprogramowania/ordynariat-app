@@ -173,7 +173,7 @@ w rekordzie użytkownika. Jedno źródło prawdy.
 | `lines` | json | tak | `[{ "text": string, "chords": string }]` — `chords` to symbole rozdzielone spacją |
 | `sort_order` | number | nie | kolejność w śpiewniku |
 | `is_published` | bool | tak (domyślnie `false`) | publikacja wymaga pól proweniencji (3.6a) |
-| `search_text` | text(50000) | nie | zdenormalizowany tytuł i teksty wersów do wyszukiwania serwerowego; wypełnia importer (3.6c) |
+| `search_text` | text(50000) | nie | zdenormalizowany tytuł i teksty wersów do wyszukiwania serwerowego; wylicza serwer przy każdym zapisie rekordu (hook) i importer (3.6c) |
 | `youtube_url` | url(512) | nie | link do zweryfikowanego wykonania; brak = UI pokazuje wyszukiwanie YouTube (ADR-0022) |
 
 **Uwaga:** `lines` zostaje JSON-em (struktura wewnętrzna pieśni nie jest filtrowana
@@ -195,8 +195,8 @@ biblioteki `svguitar` i pozostaje w bundlu klienta
 | `sort_order` | number | nie | |
 | `is_published` | bool | tak | publikacja wymaga pól proweniencji (3.6a) |
 
-Wyszukiwanie modlitw korzysta z pól `title` i `body`; osobna kolumna `search_text`
-istnieje tylko w `songs` (ADR-0022).
+Wyszukiwanie modlitw korzysta z pól `search_text` (tytuł, kategoria, treść) i
+`content_length`; oba wylicza serwer przy każdym zapisie rekordu (hook) i importer (3.6c).
 
 ### 3.6a Proweniencja treści (ADR-0018)
 
@@ -277,8 +277,8 @@ obu katalogów, więc każda zmiana powoduje ponowny import na wszystkich
 opublikowanych pielgrzymkach.
 
 **Odczyt w kliencie:** listy pieśni i modlitw są stronicowane po 30 rekordów
-i filtrowane po stronie API (`search_text` dla pieśni, `title`/`body` dla
-modlitw); szczegół jest pobierany po `slug`. Cache w `localStorage` służy tylko
+i filtrowane po stronie API (`search_text` dla pieśni i modlitw); szczegół jest
+pobierany po `slug`. Cache w `localStorage` służy tylko
 do natychmiastowego renderu i jest odświeżany w tle (ADR-0005, ADR-0014).
 
 ### 3.7 `plan_days` — dni pielgrzymki
