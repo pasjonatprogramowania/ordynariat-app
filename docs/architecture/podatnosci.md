@@ -114,10 +114,14 @@ Konfiguracja: [`.github/dependabot.yml`](../../.github/dependabot.yml).
 
 | Ekosystem | Katalog | Harmonogram | Grupowanie |
 | --- | --- | --- | --- |
-| npm | `/` | tygodniowo (poniedziałek) | jedna grupa `npm-weekly` — jedna PR na tydzień |
+| npm | `/` | tygodniowo (poniedziałek) | `npm-minor-patch` (minor i patch, bez `pocketbase`), `npm-eslint`, `npm-commitlint`, `npm-vitest`, `npm-workbox`, `npm-build` (majors); pozostałe majors jako osobne PR |
 | Docker | `/apps/api` | tygodniowo | grupa `docker-api` (obraz bazowy z Dockerfile) |
 | Docker | `/infra/docker` | tygodniowo | grupa `docker-compose` (obrazy z compose) |
 | GitHub Actions | `/` | tygodniowo | grupa `github-actions` |
+
+PR-y Dependabota przechodzą te same testy co każda inna zmiana (`npm run lint`, `npm run typecheck`, `npm test`, `npm run build`) i bramkę z § 9 `AGENTS.md`; zielony przebieg to warunek merge, nie dowód zgodności wersji. Dlatego major idą osobno: jeden pakiet z niezgodnym peer range (np. `eslint` 10 przy `eslint-plugin-vue` 9, `sass-embedded` 2 przy `vite` 8, który deklaruje peerOptional `^1.70.0`) czerwieni `npm ci` w całej grupie i blokuje pozostałe poprawki. Grupy dobierają pakiety, które muszą aktualizować się razem (`eslint` z `@eslint/*`, `@commitlint/cli` z `@commitlint/lint`, `vitest` z `@vitest/*`, `workbox-*`), a `npm-minor-patch` zbiera tylko minor i patch. Pakiet z oczekującym majorem nie dostaje mniejszych aktualizacji we wspólnej grupie, dopóki ten major nie zostanie zmergowany albo zignorowany.
+
+`typescript` jest ignorowany od `>=6.1.0`, bo `typescript-eslint` deklaruje peer range `>=4.8.4 <6.1.0`. Limit podnosi się w `.github/dependabot.yml` (`ignore` → `dependency-name: typescript`) po aktualizacji `typescript-eslint`; test `tests/unit/ci/dependabot.test.mjs` czyta peer range z `package-lock.json` i czerwienieje tylko wtedy, gdy limit jest za wysoki (za niski limit to ostrzeżenie w diagnostyce testu).
 
 Właściciel przeglądu PR-ów Dependabota: **utrzymujący repozytorium** (właściciel produktu wyznacza osobę; brak wyznaczenia = PR nie jest mergowany). Wpis w komentarzu pliku `.github/dependabot.yml`.
 

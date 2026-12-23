@@ -228,3 +228,36 @@ fn slow_client_does_not_delay_fast_client_and_is_dropped() {
     }
     assert_eq!(server.listener_count(), 1, "został tylko szybki klient");
 }
+
+#[test]
+fn client_sending_request_after_accept_is_served() {
+    let server = TunnelServer::start("tok-late", 2).unwrap();
+    let path = server.path().to_string();
+    let mut client = TcpStream::connect(server.addr()).expect("połączenie");
+    client
+        .set_read_timeout(Some(Duration::from_secs(1)))
+        .unwrap();
+    // Nic nie wysyłamy, dopóki serwer nie przyjmie połączenia: na Windows gniazdo
+    // dziedziczy tryb nieblokujący po nasłuchu i pierwszy odczyt kończy się od razu,
+    // więc klient widzi zamknięcie strumienia zamiast czekania na żądanie.
+    let mut probe = [0u8; 1];
+    match client.read(&mut probe) {
+        Ok(0) => panic!("serwer zamknął połączenie przed żądaniem"),
+        Ok(_) => panic!("serwer wysłał dane bez żądania"),
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+            ) => {}
+        Err(error) => panic!("odczyt: {error}"),
+    }
+    // Serwer czeka na żądanie: wysyłamy je w dwóch częściach.
+    client
+        .write_all(format!("GET {path} HTTP/1.1\r\nHost: localhost\r\n").as_bytes())
+        .unwrap();
+    client.flush().unwrap();
+    client.write_all(b"\r\n").unwrap();
+    client.flush().unwrap();
+    let headers = read_headers(&mut client);
+    assert!(headers.starts_with("HTTP/1.1 200"), "{headers}");
+}
