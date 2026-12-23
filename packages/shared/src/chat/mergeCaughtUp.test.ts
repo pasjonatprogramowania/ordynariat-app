@@ -123,6 +123,23 @@ describe('mergeCaughtUp', () => {
     expect(merged.map((m) => m.id)).toEqual(['s1'])
   })
 
+  // #755: stary jawny wiersz serwera (sprzed szyfrowania) o tej samej treści nie potwierdza zaszyfrowanej kopii.
+  it('jawny wiersz o tej samej treści nie zużywa kopii z szyfrogramem', () => {
+    const local = msg('tmp_1', '2026-08-15T10:00:00Z', {
+      author: 'u1',
+      ciphertext: 'enc:amen',
+      body: 'Amen',
+      _state: 'queued',
+    })
+    const merged = mergeCaughtUp({
+      current: [local],
+      fetched: [msg('s1', '2026-08-15T10:00:00Z', { author: 'u1', body: 'Amen' })],
+      isLocalCopy,
+      changedDuringCatchUp: none,
+    })
+    expect(merged.map((m) => m.id)).toEqual(['s1', 'tmp_1'])
+  })
+
   it('inny autor nie zużywa kopii, a jedna kopia znika najwyżej raz', () => {
     const mine = msg('tmp_1', '2026-08-15T10:00:00Z', {
       author: 'u1',
@@ -140,5 +157,22 @@ describe('mergeCaughtUp', () => {
       changedDuringCatchUp: none,
     })
     expect(merged.map((m) => m.id)).toEqual(['s1', 's2', 's3'])
+  })
+
+  // #755: wiersz już na liście nie zużywa kopii - pasująca kopia może być następną wysyłką.
+  // Wersja na stronie różni się od bieżącej, więc scalanie dochodzi do sprawdzenia „czy wiersz jest nowy".
+  it('wiersz serwera już na liście nie zużywa kopii, która czeka na własne potwierdzenie', () => {
+    const current = [
+      msg('s1', '2026-08-15T10:00:00Z', { author: 'u1', ciphertext: 'enc:raz', body: '' }),
+      msg('tmp_2', '2026-08-15T10:05:00Z', { author: 'u1', ciphertext: 'enc:raz', _state: 'queued' }),
+    ]
+    const merged = mergeCaughtUp({
+      current,
+      fetched: [msg('s1', '2026-08-15T10:00:00Z', { author: 'u1', ciphertext: 'enc:raz', body: 'raz' })],
+      isLocalCopy,
+      changedDuringCatchUp: none,
+    })
+    expect(merged.map((m) => m.id)).toEqual(['s1', 'tmp_2'])
+    expect(merged[0]?.body).toBe('raz')
   })
 })

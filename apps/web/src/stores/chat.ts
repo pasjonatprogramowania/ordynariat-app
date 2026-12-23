@@ -19,6 +19,8 @@ import {
   buildPinExpiresAt,
   generateIdentity,
   mergeCaughtUp,
+  samePendingCopy,
+  takePendingCopy,
   toChatMessage,
   unwrapPairingPayload,
   wrapPairingPayload,
@@ -245,13 +247,40 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  /** Kopia lokalna (wysyłana, w kolejce albo nieudana) zostaje, dopóki serwer jej nie potwierdzi. */
+  const isLocalCopy = (m: UiMessage): boolean =>
+    m._state === 'sending' || m._state === 'queued' || m._state === 'failed'
+
+  /**
+   * #755: starsza strona z potwierdzonym wierszem zużywa kopię lokalną tak samo jak `mergeOptimistic`.
+   * Wiersz już znany kopii nie zużywa - może czekać na własne potwierdzenie.
+   */
+  const mergeOlder = (existing: UiMessage[], incoming: UiMessage[]): UiMessage[] => {
+    const ids = new Set(existing.map((m) => m.id))
+    const fresh = incoming.filter((m) => !ids.has(m.id))
+    const copies = existing.filter(isLocalCopy)
+    const consumed = new Set<string>()
+    for (const m of fresh) takePendingCopy(copies, m, consumed)
+    return [...fresh, ...existing.filter((m) => !consumed.has(m.id))]
+  }
+
   const mergeOptimistic = (roomId: string, incoming: UiMessage[]) => {
     const existing = messagesByRoom.value[roomId] || []
     const optimistic = existing.filter(
       (m) => m._state === 'sending' || m._state === 'queued' || m._state === 'failed',
     )
     const ids = new Set(incoming.map((m) => m.id))
-    return [...incoming, ...optimistic.filter((m) => !ids.has(m.id) && !ids.has(m._tempId || ''))]
+    // #755: wiersz, którego nie było na liście, potwierdza kopię offline tego samego autora i szyfrogramu,
+    // więc kopia znika i wiadomość jest widoczna raz. Wiersz już znany nie zużywa kopii.
+    const known = new Set(existing.map((m) => m.id))
+    const consumed = new Set<string>()
+    for (const m of incoming) {
+      if (!known.has(m.id)) takePendingCopy(optimistic, m, consumed)
+    }
+    return [
+      ...incoming,
+      ...optimistic.filter((m) => !ids.has(m.id) && !ids.has(m._tempId || '') && !consumed.has(m.id)),
+    ]
   }
 
   const loadMessages = async (roomId: string, opts: { before?: string } = {}) => {
@@ -272,8 +301,7 @@ export const useChatStore = defineStore('chat', () => {
         const existing = messagesByRoom.value[roomId] || []
         const incoming = await decryptMessages(getE2ee(), roomId, (res.data.items as UiMessage[]).reverse()) // API returns desc
         if (opts.before) {
-          const ids = new Set(existing.map((m) => m.id))
-          messagesByRoom.value[roomId] = [...incoming.filter((m) => !ids.has(m.id)), ...existing]
+          messagesByRoom.value[roomId] = mergeOlder(existing, incoming)
         } else {
           messagesByRoom.value[roomId] = mergeOptimistic(roomId, incoming)
           // Lista wraca do najnowszych 30 — starsze strony trzeba będzie dociągnąć od nowa.
@@ -313,13 +341,13 @@ export const useChatStore = defineStore('chat', () => {
     // Pełne przeładowanie w trakcie żądania podmieniło listę — ta strona nie pasuje już do początku.
     if (current.find((m) => !String(m.id).startsWith('tmp_'))?.id !== oldest.id) return { ok: true, added: 0 }
     const ids = new Set(current.map((m) => m.id))
-    const fresh = incoming.filter((m) => !ids.has(m.id))
-    messagesByRoom.value[roomId] = [...fresh, ...current]
+    const added = incoming.filter((m) => !ids.has(m.id)).length
+    messagesByRoom.value[roomId] = mergeOlder(current, incoming)
     // Metadane serwera, nie liczba rekordów po filtrze klienta (pominięty uszkodzony rekord).
     if (res.data.totalPages <= 1) {
       olderExhaustedByRoom.value = { ...olderExhaustedByRoom.value, [roomId]: true }
     }
-    return { ok: true, added: fresh.length }
+    return { ok: true, added }
   }
 
   const ensureRoom = async (roomId: string): Promise<ChatRoom | null> => {
@@ -543,10 +571,6 @@ export const useChatStore = defineStore('chat', () => {
   const CATCH_UP_RETRY_MS = [2000, 5000, 15000]
   /** #715: reakcje dociągane tylko dla najnowszej strony i najwyżej tyle żądań naraz. */
   const CATCH_UP_REACTIONS_CONCURRENCY = 4
-
-  /** Kopia lokalna (wysyłana, w kolejce albo nieudana) zostaje, dopóki serwer jej nie potwierdzi. */
-  const isLocalCopy = (m: UiMessage): boolean =>
-    m._state === 'sending' || m._state === 'queued' || m._state === 'failed'
 
   /** #715: czas wiadomości jako liczba - `created` bywa ISO (T) albo tekstem PocketBase (spacja). */
   const createdTime = (value?: string): number => {
@@ -810,8 +834,7 @@ export const useChatStore = defineStore('chat', () => {
         const list = messagesByRoom.value[msg.room]!
         let i = list.findIndex((m) => m.id === msg.id)
         // Własna wiadomość z SSE przed odpowiedzią POST zastępuje kopię tymczasową (ten sam szyfrogram).
-        if (i < 0 && msg.ciphertext)
-          i = list.findIndex((m) => !!m._tempId && m.author === msg.author && m.ciphertext === msg.ciphertext)
+        if (i < 0 && msg.ciphertext) i = list.findIndex((m) => !!m._tempId && samePendingCopy(m, msg))
         if (i >= 0) list[i] = { ...msg, _state: 'sent' }
         else list.push({ ...msg, _state: 'sent' })
         const room = rooms.value.find((r) => r.id === msg.room)
