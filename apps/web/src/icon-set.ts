@@ -154,6 +154,20 @@ import {
   mdiUpdate,
   mdiVideoOutline,
   mdiWifiOff,
+  mdiAccountMultipleOutline,
+  mdiAccountPlus,
+  mdiEmailFastOutline,
+  mdiFingerprint,
+  mdiLan,
+  mdiLanConnect,
+  mdiLanDisconnect,
+  mdiLanPending,
+  mdiLock,
+  mdiLockClock,
+  mdiLockOutline,
+  mdiLockReset,
+  mdiPlayCircle,
+  mdiSendClockOutline,
 } from '@quasar/extras/mdi-v7'
 
 /** Glify dostępne w aplikacji - klucz to nazwa używana w `icon="..."`. */
@@ -305,6 +319,20 @@ export const pilgrimIcons: Readonly<Record<string, string>> = {
   'mdi-update': mdiUpdate,
   'mdi-video-outline': mdiVideoOutline,
   'mdi-wifi-off': mdiWifiOff,
+  'mdi-account-multiple-outline': mdiAccountMultipleOutline,
+  'mdi-account-plus': mdiAccountPlus,
+  'mdi-email-fast-outline': mdiEmailFastOutline,
+  'mdi-fingerprint': mdiFingerprint,
+  'mdi-lan': mdiLan,
+  'mdi-lan-connect': mdiLanConnect,
+  'mdi-lan-disconnect': mdiLanDisconnect,
+  'mdi-lan-pending': mdiLanPending,
+  'mdi-lock': mdiLock,
+  'mdi-lock-clock': mdiLockClock,
+  'mdi-lock-outline': mdiLockOutline,
+  'mdi-lock-reset': mdiLockReset,
+  'mdi-play-circle': mdiPlayCircle,
+  'mdi-send-clock-outline': mdiSendClockOutline,
 }
 
 /** Zestaw Quasara (strzałki, checkboxy itd.) + nasze glify nazwane po staremu. */
