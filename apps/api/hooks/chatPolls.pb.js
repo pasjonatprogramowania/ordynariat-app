@@ -2,6 +2,15 @@
 console.log('HOOKLOAD chatPolls.pb.js')
 
 onRecordCreateRequest((e) => {
+  // Pierwszy hook żądania rezerwuje klucz i opakowuje resztę łańcucha (także e.next()).
+  var info = null
+  try {
+    info = e.requestInfo()
+  } catch (_e) {}
+  require(__hooks + '/lib/idempotency.js').guard(e, info, () => e.next())
+}, 'chat_polls')
+
+onRecordCreateRequest((e) => {
   var fail = function (msg) {
     throw new BadRequestError(msg)
   }

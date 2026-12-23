@@ -3,6 +3,17 @@
 console.log('HOOKLOAD chatMessages.pb.js')
 
 onRecordCreateRequest((e) => {
+  // Pierwszy hook żądania rezerwuje klucz i opakowuje resztę łańcucha (także e.next()).
+  var info = null
+  try {
+    info = e.requestInfo()
+  } catch (_e) {
+    /* ignore */
+  }
+  require(__hooks + '/lib/idempotency.js').guard(e, info, () => e.next())
+}, 'chat_messages')
+
+onRecordCreateRequest((e) => {
   var helpers = require(__hooks + '/lib/chatHelpers.js')
   var fail = function (msg) {
     throw new BadRequestError(msg)

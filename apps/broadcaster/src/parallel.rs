@@ -12,9 +12,9 @@
 //! Ograniczenie: [`Sink`] nie ma anulowania, więc `stop()` czeka, aż zablokowane
 //! wywołanie `send` wróci (np. [`crate::server_sink::ServerSink`] ponawia połączenie
 //! przez nawet 30 s na próbę). Przed każdą kolejną porcją sprawdzany jest stop, więc
-//! czeka co najwyżej jedno zablokowane wysłanie. `stop()` czeka też na trwające
-//! wywołania silników (HTTP z ponowieniami, nawet kilkanaście sekund), więc nie wolno
-//! go wołać z wątku interfejsu.
+//! czeka co najwyżej jedno zablokowane wysłanie. Wątki silników dostają po stopie
+//! sekundę; dłużej zablokowane wywołanie (HTTP z ponowieniami) zostaje odłączone,
+//! a jego wynik jest odrzucany.
 
 use crate::clock::{Clock, SystemClock};
 use crate::pacer::Pacer;
@@ -31,10 +31,13 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Domyślny odstęp tyknięcia wątku wyjścia (pacer + sink).
 const DEFAULT_TICK_INTERVAL: Duration = Duration::from_millis(25);
+/// Ile czekamy na zakończenie wątków silników po stopie. Dłużej zablokowane
+/// wywołanie (np. HTTP) zostaje odłączone, żeby stop nie czekał na jego limit.
+const ENGINE_JOIN_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// Stan kolejki współdzielonej między wątkami etapów.
 struct QueueState<T> {
@@ -208,16 +211,70 @@ struct PauseView {
 /// rozdzielone przez wznowienie: epoka rośnie dokładnie przy wejściu w pauzę,
 /// a wznowienie tylko zdejmuje bit. Elementy z poprzedniej epoki są wycofywane
 /// bez wkładania komunikatów do kolejek (te mogą wypaść).
-struct PauseState {
+///
+/// [`PauseControl::set`] podnosi epokę od razu, więc pauza włączona i wyłączona
+/// między porcjami wyjścia też wycofuje mowę sprzed niej. Odczyty wykrywają
+/// dodatkowo zmianę samej flagi (zgodność z `with_pause_flag`).
+#[derive(Debug)]
+pub struct PauseControl {
     flag: Arc<AtomicBool>,
     state: AtomicU64,
 }
 
-impl PauseState {
-    fn new(flag: Arc<AtomicBool>) -> Self {
+impl PauseControl {
+    /// Nowa pauza wyłączona, epoka 0.
+    pub fn new() -> Self {
+        Self::from_flag(Arc::new(AtomicBool::new(false)))
+    }
+
+    /// Pauza dzieląca flagę z innym modułem (np. kontrolerem aplikacji).
+    pub fn from_flag(flag: Arc<AtomicBool>) -> Self {
+        // Flaga już ustawiona: startujemy w pauzie z podniesioną epoką.
+        let state = if flag.load(Ordering::SeqCst) { 3 } else { 0 };
         Self {
             flag,
-            state: AtomicU64::new(0),
+            state: AtomicU64::new(state),
+        }
+    }
+
+    /// Współdzielona flaga pauzy (zgodność z dotychczasowym API).
+    pub fn flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.flag)
+    }
+
+    /// Czy pauza trwa; wykrycie zmiany flagi podnosi epokę.
+    pub fn is_paused(&self) -> bool {
+        self.observe().paused
+    }
+
+    /// Bieżąca epoka; wykrycie pauzy podnosi ją.
+    pub fn epoch(&self) -> u64 {
+        self.observe().epoch
+    }
+
+    /// Włącza albo wyłącza pauzę; włączenie podnosi epokę natychmiast.
+    pub fn set(&self, paused: bool) {
+        self.flag.store(paused, Ordering::SeqCst);
+        loop {
+            let state = self.state.load(Ordering::SeqCst);
+            let next = if paused {
+                if state & 1 == 1 {
+                    return;
+                }
+                state + 3
+            } else {
+                if state & 1 == 0 {
+                    return;
+                }
+                state - 1
+            };
+            if self
+                .state
+                .compare_exchange(state, next, Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok()
+            {
+                return;
+            }
         }
     }
 
@@ -255,6 +312,12 @@ impl PauseState {
     }
 }
 
+impl Default for PauseControl {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Zatrzymanie wszystkich kolejek: budzi wątki czekające na element.
 type StopQueues = Arc<dyn Fn() + Send + Sync>;
 
@@ -268,7 +331,7 @@ struct Shared {
     clock: Arc<dyn Clock>,
     stats: Arc<SharedStats>,
     steps: Sender<Step>,
-    pause: Arc<PauseState>,
+    pause: Arc<PauseControl>,
     stop_queues: StopQueues,
 }
 
@@ -284,7 +347,10 @@ impl Shared {
     /// Gniazdo transmisji zostaje zajęte do zamknięcia potoku: stare wyjście może
     /// być jeszcze zablokowane w `send`, więc druga transmisja nie może ruszyć obok.
     fn abort(&self, stage: &'static str) {
-        let _ = self.steps.send(Step::Aborted(stage));
+        // Po stopie wynik spóźnionego silnika jest odrzucany, także jego panika.
+        if !self.stopped.load(Ordering::SeqCst) {
+            let _ = self.steps.send(Step::Aborted(stage));
+        }
         self.halt();
     }
 }
@@ -333,7 +399,10 @@ struct Workers {
     tts: Arc<SharedQueue<MtOutput>>,
     sink: Arc<SharedQueue<SinkInput>>,
     shared: Shared,
-    handles: Vec<JoinHandle<()>>,
+    /// Wątki STT, MT i TTS; zablokowany po stopie zostaje odłączony.
+    engine_handles: Vec<JoinHandle<()>>,
+    /// Wątek wyjścia; kończymy go zawsze, żeby zamknąć enkoder i sink.
+    sink_handle: JoinHandle<()>,
 }
 
 /// Równoległy potok nadawcy: STT → MT → TTS → wyjście w osobnych wątkach.
@@ -351,7 +420,7 @@ pub struct ParallelPipeline<S: Sink> {
     capacity: usize,
     clock: Arc<dyn Clock>,
     pacer: Option<Pacer>,
-    paused: Arc<AtomicBool>,
+    pause_control: Arc<PauseControl>,
     tick_interval: Duration,
     stats: Arc<SharedStats>,
     steps_tx: Option<Sender<Step>>,
@@ -375,7 +444,7 @@ impl<S: Sink + Send + 'static> ParallelPipeline<S> {
             capacity: queue_capacity.max(1),
             clock: Arc::new(SystemClock::new()),
             pacer: None,
-            paused: Arc::new(AtomicBool::new(false)),
+            pause_control: Arc::new(PauseControl::new()),
             tick_interval: DEFAULT_TICK_INTERVAL,
             stats: Arc::new(SharedStats::default()),
             steps_tx: Some(steps_tx),
@@ -409,7 +478,7 @@ impl<S: Sink + Send + 'static> ParallelPipeline<S> {
 
     /// Współdzielona flaga pauzy tłumaczenia („Wycisz tłumaczenie (pieśń/cisza)”).
     pub fn pause_flag(&self) -> Arc<AtomicBool> {
-        Arc::clone(&self.paused)
+        self.pause_control.flag()
     }
 
     /// Włącza tłumaczenie mowy w jednym kroku (zamiast STT + MT). Domyślnie brak.
@@ -426,7 +495,14 @@ impl<S: Sink + Send + 'static> ParallelPipeline<S> {
 
     /// Podłącza zewnętrzną flagę pauzy (np. z kontrolera aplikacji desktop).
     pub fn with_pause_flag(mut self, flag: Arc<AtomicBool>) -> Self {
-        self.paused = flag;
+        self.pause_control = Arc::new(PauseControl::from_flag(flag));
+        self
+    }
+
+    /// Podłącza współdzieloną pauzę z natychmiastowym podnoszeniem epoki
+    /// ([`PauseControl::set`]) zamiast wykrywania flagi przy odczycie.
+    pub fn with_pause_control(mut self, control: Arc<PauseControl>) -> Self {
+        self.pause_control = control;
         self
     }
 
@@ -476,6 +552,28 @@ impl<S: Sink + Send + 'static> ParallelPipeline<S> {
         {
             SharedStats::bump(&self.stats.dropped);
         }
+    }
+
+    /// Wkłada tekst ukończonej wypowiedzi rozpoznawania strumieniowego do etapu
+    /// tłumaczenia: ta sama droga co wynik STT (filtr transkryptu, reguła epoki
+    /// pauzy, kontekst, kroki i liczniki). `epoch` to epoka pierwszego Interim
+    /// wypowiedzi (bez Interim: epoka finału), więc tekst sprzed pauzy odpada.
+    ///
+    /// Czas STT jest zerowy: tekst przyszedł już rozpoznany.
+    pub fn push_transcript(&mut self, text: &str, epoch: u64) {
+        self.ensure_started();
+        let Some(workers) = &self.workers else {
+            return;
+        };
+        let started = workers.shared.clock.now();
+        forward_transcript(
+            &workers.mt,
+            &workers.shared,
+            text,
+            Duration::ZERO,
+            started,
+            epoch,
+        );
     }
 
     /// Koniec wejścia: kolejki opróżniają się; wątek wyjścia z pacerem tyka dalej
@@ -529,7 +627,7 @@ impl<S: Sink + Send + 'static> ParallelPipeline<S> {
             tts,
         } = engines;
         let stopped = Arc::new(AtomicBool::new(false));
-        let pause = Arc::new(PauseState::new(Arc::clone(&self.paused)));
+        let pause = Arc::clone(&self.pause_control);
         let input = SharedQueue::shared(self.capacity);
         let mt = SharedQueue::shared(self.capacity);
         let tts_queue = SharedQueue::shared(self.capacity);
@@ -554,9 +652,9 @@ impl<S: Sink + Send + 'static> ParallelPipeline<S> {
             pause,
             stop_queues,
         };
-        let mut handles = Vec::with_capacity(4);
+        let mut engine_handles = Vec::with_capacity(3);
 
-        handles.push({
+        engine_handles.push({
             let shared = shared.clone();
             let input = Arc::clone(&input);
             let mt = Arc::clone(&mt);
@@ -575,27 +673,27 @@ impl<S: Sink + Send + 'static> ParallelPipeline<S> {
                 )
             })
         });
-        handles.push({
+        engine_handles.push({
             let shared = shared.clone();
             let mt = Arc::clone(&mt);
             let tts_queue = Arc::clone(&tts_queue);
             let languages = languages.clone();
             thread::spawn(move || mt_worker(translator, mt, tts_queue, languages, shared))
         });
-        handles.push({
+        engine_handles.push({
             let shared = shared.clone();
             let tts_queue = Arc::clone(&tts_queue);
             let sink_queue = Arc::clone(&sink_queue);
             let target = languages.target.clone();
             thread::spawn(move || tts_worker(tts, tts_queue, sink_queue, target, shared))
         });
-        handles.push({
+        let sink_handle = {
             let shared = shared.clone();
             let sink_queue = Arc::clone(&sink_queue);
             let pacer = self.pacer.take();
             let tick_interval = self.tick_interval;
             thread::spawn(move || sink_worker(sink, sink_queue, pacer, mode, tick_interval, shared))
-        });
+        };
 
         self.workers = Some(Workers {
             input,
@@ -603,7 +701,8 @@ impl<S: Sink + Send + 'static> ParallelPipeline<S> {
             tts: tts_queue,
             sink: sink_queue,
             shared,
-            handles,
+            engine_handles,
+            sink_handle,
         });
     }
 }
@@ -617,12 +716,21 @@ impl<S: Sink> ParallelPipeline<S> {
             workers.mt.stop();
             workers.tts.stop();
             workers.sink.stop();
-            // Gniazdo zwalniamy dopiero po zakończeniu wątków: wyjście mogło
-            // jeszcze być zablokowane w `send` i dotykać starego sink.
-            for handle in workers.handles {
-                // Panika silnika nie może zawiesić stop(): wątek już nie żyje.
-                let _ = handle.join();
+            // Silniki dostają chwilę na zakończenie. Wywołanie zablokowane
+            // (np. żądanie HTTP) zostaje odłączone zamiast trzymać stop():
+            // wątek sprawdza stop po powrocie i odrzuca wynik.
+            let deadline = Instant::now() + ENGINE_JOIN_TIMEOUT;
+            for handle in workers.engine_handles {
+                while !handle.is_finished() && Instant::now() < deadline {
+                    thread::sleep(Duration::from_millis(2));
+                }
+                if handle.is_finished() {
+                    let _ = handle.join();
+                }
             }
+            // Wyjście kończymy zawsze: po stopie nic już nie wysyła,
+            // a zakończenie wątku zamyka enkoder i sink.
+            let _ = workers.sink_handle.join();
         }
         let guard = self
             .guard
@@ -657,6 +765,38 @@ fn push_context(context: &mut Vec<String>, sentence: String) {
         context.remove(0);
     }
     context.push(sentence);
+}
+
+/// Wspólna droga tekstu wypowiedzi do etapu tłumaczenia: filtr transkryptu,
+/// reguła epoki pauzy, kolejka MT i liczniki. Korzystają z niej STT i strumień.
+fn forward_transcript(
+    mt: &SharedQueue<SttOutput>,
+    shared: &Shared,
+    text: &str,
+    stt_time: Duration,
+    started: Duration,
+    epoch: u64,
+) {
+    let text = text.trim().to_owned();
+    // Śpiew, organy i cisza: transkrypt bez treści nie idzie do MT/TTS.
+    if text.is_empty() || !is_meaningful_transcript(&text) {
+        let _ = shared.steps.send(Step::Silent);
+        return;
+    }
+    let pause_now = shared.pause.observe();
+    if pause_now.paused || epoch != pause_now.epoch {
+        let _ = shared.steps.send(Step::Paused);
+        return;
+    }
+    let evicted = mt.push(SttOutput {
+        text,
+        stt_time,
+        started,
+        epoch,
+    });
+    if evicted.is_some() {
+        SharedStats::bump(&shared.stats.dropped);
+    }
 }
 
 /// Wątek STT: segment → tekst (albo krok wyjściowy), potem kolejka MT.
@@ -703,6 +843,10 @@ fn stt_worker(
             }) else {
                 break;
             };
+            // Stop w trakcie wywołania: wynik odrzucony, nic nie idzie dalej.
+            if shared.stopped.load(Ordering::SeqCst) {
+                break;
+            }
             let speech_end = shared.clock.now();
             let translation = match result {
                 Ok(translation) => translation,
@@ -750,34 +894,26 @@ fn stt_worker(
         }) else {
             break;
         };
+        if shared.stopped.load(Ordering::SeqCst) {
+            break;
+        }
         let stt_end = shared.clock.now();
         let text = match result {
-            Ok(text) => text.trim().to_owned(),
+            Ok(text) => text,
             Err(error) => {
                 SharedStats::bump(&shared.stats.failed);
                 let _ = shared.steps.send(Step::Skipped(error));
                 continue;
             }
         };
-        // Śpiew, organy i cisza: transkrypt bez treści nie idzie do MT/TTS.
-        if text.is_empty() || !is_meaningful_transcript(&text) {
-            let _ = shared.steps.send(Step::Silent);
-            continue;
-        }
-        let pause_now = shared.pause.observe();
-        if pause_now.paused || pause.epoch != pause_now.epoch {
-            let _ = shared.steps.send(Step::Paused);
-            continue;
-        }
-        let evicted = mt.push(SttOutput {
-            text,
-            stt_time: stt_end - stt_start,
+        forward_transcript(
+            &mt,
+            &shared,
+            &text,
+            stt_end - stt_start,
             started,
-            epoch: pause.epoch,
-        });
-        if evicted.is_some() {
-            SharedStats::bump(&shared.stats.dropped);
-        }
+            pause.epoch,
+        );
     }
     mt.close();
 }
@@ -817,6 +953,9 @@ fn mt_worker(
         }) else {
             break;
         };
+        if shared.stopped.load(Ordering::SeqCst) {
+            break;
+        }
         let mt_end = shared.clock.now();
         let translated_text = match result {
             Ok(translated) => translated.trim().to_owned(),
@@ -880,6 +1019,9 @@ fn tts_worker(
         }) else {
             break;
         };
+        if shared.stopped.load(Ordering::SeqCst) {
+            break;
+        }
         let tts_end = shared.clock.now();
         let audio = match result {
             Ok(audio) => audio,
@@ -920,8 +1062,9 @@ fn send_frames<S: Sink>(
     sink: &mut S,
     frames: Vec<Vec<f32>>,
     stats: &SharedStats,
+    steps: &Sender<Step>,
     stopped: &AtomicBool,
-    pause: &PauseState,
+    pause: &PauseControl,
     epoch: u64,
 ) -> bool {
     for frame in frames {
@@ -933,8 +1076,12 @@ fn send_frames<S: Sink>(
         if speech && (now.paused || now.epoch != epoch) {
             return false;
         }
-        if sink.send(&frame).is_err() {
+        if let Err(error) = sink.send(&frame) {
             SharedStats::bump(&stats.sink_errors);
+            // Po stopie błąd zablokowanej wysyłki już nie trafia do migawki.
+            if !stopped.load(Ordering::SeqCst) {
+                let _ = steps.send(Step::SinkFailed(error));
+            }
         }
     }
     true
@@ -1009,6 +1156,7 @@ fn sink_worker<S: Sink>(
                             &mut sink,
                             frames,
                             &shared.stats,
+                            &shared.steps,
                             &shared.stopped,
                             &shared.pause,
                             pause_now.epoch,
@@ -1057,6 +1205,7 @@ fn sink_worker<S: Sink>(
                             &mut sink,
                             frames,
                             &shared.stats,
+                            &shared.steps,
                             &shared.stopped,
                             &shared.pause,
                             pacer_epoch,
@@ -1077,6 +1226,7 @@ fn sink_worker<S: Sink>(
                                 &mut sink,
                                 frames,
                                 &shared.stats,
+                                &shared.steps,
                                 &shared.stopped,
                                 &shared.pause,
                                 pacer_epoch,
@@ -1131,10 +1281,19 @@ mod tests {
         let frames = vec![vec![0.0]; 5];
         let worker_stopped = Arc::clone(&stopped);
         let worker_stats = Arc::clone(&stats);
-        let pause = PauseState::new(Arc::new(AtomicBool::new(false)));
+        let pause = PauseControl::new();
+        let (steps_tx, _steps_rx) = mpsc::channel();
         let worker = thread::spawn(move || {
             let mut sink = sink;
-            send_frames(&mut sink, frames, &worker_stats, &worker_stopped, &pause, 0);
+            send_frames(
+                &mut sink,
+                frames,
+                &worker_stats,
+                &steps_tx,
+                &worker_stopped,
+                &pause,
+                0,
+            );
         });
         entered_rx
             .recv_timeout(Duration::from_secs(5))
@@ -1147,5 +1306,33 @@ mod tests {
             1,
             "po stopie nie wolno zaczynać kolejnej porcji"
         );
+    }
+
+    #[test]
+    fn pause_control_set_raises_epoch_at_once() {
+        let control = PauseControl::new();
+        assert_eq!(control.epoch(), 0);
+        assert!(!control.is_paused());
+
+        control.set(true);
+        assert_eq!(control.epoch(), 1, "włączenie pauzy podnosi epokę od razu");
+        control.set(false);
+        assert_eq!(control.epoch(), 1, "wznowienie nie obniża epoki");
+
+        control.set(true);
+        assert_eq!(control.epoch(), 2, "kolejna pauza to kolejna epoka");
+        control.set(false);
+        assert_eq!(control.epoch(), 2);
+    }
+
+    #[test]
+    fn pause_control_detects_a_flag_set_directly() {
+        // Zgodność z `with_pause_flag`: zmiana samej flagi też podnosi epokę.
+        let flag = Arc::new(AtomicBool::new(false));
+        let control = PauseControl::from_flag(Arc::clone(&flag));
+        flag.store(true, Ordering::SeqCst);
+        assert_eq!(control.epoch(), 1);
+        flag.store(false, Ordering::SeqCst);
+        assert_eq!(control.epoch(), 1);
     }
 }

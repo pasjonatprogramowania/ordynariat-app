@@ -2,6 +2,7 @@ use broadcaster::cloudflared::{Cloudflared, CloudflaredError};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// Na Linuxie równoległy zapis skryptu i spawn innego testu daje ETXTBSY.
@@ -42,8 +43,13 @@ const SLEEP_WITHOUT_URL: &str = "exec sleep 4";
 fn starts_tunnel_and_reads_public_url() {
     let _lock = SPAWN_LOCK.lock().unwrap();
     let script = temp_script("ok", PRINT_URL);
-    let tunnel = Cloudflared::start(&script, "http://127.0.0.1:12345", Duration::from_secs(5))
-        .expect("tunel");
+    let tunnel = Cloudflared::start(
+        &script,
+        "http://127.0.0.1:12345",
+        Duration::from_secs(5),
+        &AtomicBool::new(false),
+    )
+    .expect("tunel");
     assert_eq!(tunnel.url(), "https://fake-tunnel-1.trycloudflare.com");
     tunnel.stop();
 }
@@ -56,6 +62,7 @@ fn times_out_when_no_url_is_printed() {
         &script,
         "http://127.0.0.1:12345",
         Duration::from_millis(200),
+        &AtomicBool::new(false),
     );
     assert!(
         matches!(result, Err(CloudflaredError::Timeout)),
@@ -70,9 +77,41 @@ fn missing_binary_is_an_error() {
         Path::new("missing-cloudflared-binary-for-test"),
         "http://127.0.0.1:12345",
         Duration::from_millis(200),
+        &AtomicBool::new(false),
     );
     assert!(
         matches!(result, Err(CloudflaredError::Spawn(_))),
         "{result:?}"
+    );
+}
+
+#[test]
+fn cancel_stops_waiting_for_the_url() {
+    let _lock = SPAWN_LOCK.lock().unwrap();
+    let script = temp_script("cancel", SLEEP_WITHOUT_URL);
+    let cancel = std::sync::Arc::new(AtomicBool::new(false));
+    let setter = {
+        let cancel = std::sync::Arc::clone(&cancel);
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            cancel.store(true, Ordering::SeqCst);
+        })
+    };
+    let began = std::time::Instant::now();
+    let result = Cloudflared::start(
+        &script,
+        "http://127.0.0.1:12345",
+        Duration::from_secs(10),
+        &cancel,
+    );
+    setter.join().unwrap();
+    assert!(
+        matches!(result, Err(CloudflaredError::Cancelled)),
+        "{result:?}"
+    );
+    assert!(
+        began.elapsed() < Duration::from_millis(500),
+        "anulowanie trwało {:?}",
+        began.elapsed()
     );
 }
