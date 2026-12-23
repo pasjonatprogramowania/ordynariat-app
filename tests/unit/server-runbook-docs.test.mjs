@@ -1062,3 +1062,23 @@ test('sekrety.md § 1: LIVE_MASS_SECRET i ICECAST_* mają właściwe usługi com
   assert.doesNotMatch(icecast, /restart usługi `icecast`/)
   assert.match(doc, /\$DC up -d --wait icecast/)
 })
+
+test('sekrety.md § 4.15: dowody, kasowanie starych kopii, nowy klucz i dopiero start API (#814)', () => {
+  const section = sectionOf('docs/architecture/sekrety.md', '### 4.15 ')
+  const steps = [
+    'DOWODY OK',
+    '$DC stop api &&',
+    'Skasowano kopie: 0.',
+    'openssl rand',
+    '$DC up -d --wait api',
+  ]
+  const positions = steps.map((step) => section.indexOf(step))
+  assert.ok(!positions.includes(-1), `brak kroku: ${steps[positions.indexOf(-1)]}`)
+  assert.deepEqual(
+    positions,
+    [...positions].sort((a, b) => a - b),
+  )
+  // Kasowanie i start w osobnych blokach: wklejony w całości blok nie uruchomi API ze starym kluczem.
+  const blocks = [...section.matchAll(/```bash\n([\s\S]*?)```/g)].map((match) => match[1])
+  assert.equal(blocks.filter((block) => block.includes('stop api') && block.includes('up -d')).length, 0)
+})

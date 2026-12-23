@@ -91,6 +91,8 @@ services:
       # Transmisja mszy (ADR-0105): sekret HMAC tokenów nadawcy i biletów słuchaczy
       # (min. 32 znaki; brak = funkcja wyłączona, API zwraca 503) i adres Icecasta w sieci Dockera.
       LIVE_MASS_SECRET: '${LIVE_MASS_SECRET:-}'
+      # ADR-0120: klucz główny automatycznego odzyskiwania czatu; pusty = funkcja wyłączona.
+      CHAT_E2EE_KEK_V1: '${CHAT_E2EE_KEK_V1:-}'
       LIVE_MASS_ICECAST_URL: 'http://icecast:8000'
     volumes:
       - pb_data:/pb/pb_data

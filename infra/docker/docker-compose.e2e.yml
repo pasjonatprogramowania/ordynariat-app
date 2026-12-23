@@ -32,7 +32,7 @@ services:
     environment:
       LIVE_MASS_SECRET: '${LIVE_MASS_SECRET:-e2e-live-mass-secret-0123456789abcdef}'
       # $security.encrypt wymaga klucza >= 32 znaków (AES-256); domyślna wartość ma dokładnie 32.
-      CHAT_RECOVERY_KEY: '${CHAT_RECOVERY_KEY:-e2e-chat-recovery-key-0123456789}'
+      CHAT_E2EE_KEK_V1: '${CHAT_E2EE_KEK_V1:-e2e-chat-recovery-key-0123456789}'
     # Wykrywa start docelowego PocketBase na 8090 (po zakończeniu seeda i importu
     # na 127.0.0.1:8091) bez przedwczesnego statusu unhealthy na wolnym runnerze.
     healthcheck:

@@ -54,9 +54,12 @@ routerAdd('POST', '/api/ordynariat/chat/e2ee/auto-recovery/seal', (e) => {
   const res = lib.handleSeal({
     authId: authId,
     payload: body ? body.payload : '',
-    recoveryKey: String($os.getenv('CHAT_RECOVERY_KEY') || ''),
+    recoveryKey: String($os.getenv('CHAT_E2EE_KEK_V1') || ''),
     app: $app,
     crypto: {
+      hmac: function (text, key) {
+        return $security.hs256(text, key)
+      },
       encrypt: function (plain, key) {
         return $security.encrypt(plain, key)
       },
@@ -126,11 +129,14 @@ routerAdd('POST', '/api/ordynariat/chat/e2ee/auto-recovery/unseal', (e) => {
   const res = lib.handleUnseal({
     authId: authId,
     userEmail: userEmail,
-    recoveryKey: String($os.getenv('CHAT_RECOVERY_KEY') || ''),
+    recoveryKey: String($os.getenv('CHAT_E2EE_KEK_V1') || ''),
     app: $app,
     freshOtpStore: $app.store(),
     nowMs: Date.now(),
     crypto: {
+      hmac: function (text, key) {
+        return $security.hs256(text, key)
+      },
       encrypt: function (plain, key) {
         return $security.encrypt(plain, key)
       },
