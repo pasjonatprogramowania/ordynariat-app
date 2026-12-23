@@ -243,6 +243,14 @@ function handleUnseal(input) {
     }
   }
 
+  // Wygasła blokada otwiera nowe okno prób (#830): bez resetu licznika piąta
+  // porażka z poprzedniego okna natychmiast blokowałaby ponownie.
+  var baseAttempts = Number(record.get('failed_unseal_attempts') || 0)
+  if (lockedUntil > 0) {
+    baseAttempts = 0
+    record.set('unseal_locked_until', '')
+  }
+
   var adapter = cryptoAdapterOf(deps, 'decrypt')
   if (!adapter) return { status: 500, body: { code: 'crypto_unavailable' } }
 
@@ -256,7 +264,7 @@ function handleUnseal(input) {
   }
 
   if (!decryptedOk) {
-    var attempts = Number(record.get('failed_unseal_attempts') || 0) + 1
+    var attempts = baseAttempts + 1
     record.set('failed_unseal_attempts', attempts)
     if (attempts >= MAX_UNSEAL_ATTEMPTS) {
       record.set('unseal_locked_until', new Date(nowMs + UNSEAL_LOCKOUT_MS).toISOString())
