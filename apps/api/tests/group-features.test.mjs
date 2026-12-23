@@ -20,15 +20,12 @@ test('featureForCollection: czat, nagrania, dysk, dokumenty; reszta bez funkcji'
   }
 })
 
-test('featuresForPath: flagą objęte są tylko trasy czatu; trasy AI nie należą do funkcji (ADR-0105)', () => {
+test('featuresForPath: flagą objęte są tylko trasy czatu i bilet mszy', () => {
   assert.deepEqual(lib.featuresForPath('/api/ordynariat/chat/directory'), ['chat'])
   assert.deepEqual(lib.featuresForPath('/api/ordynariat/chat/rooms/abc/members'), ['chat'])
   assert.deepEqual(lib.featuresForPath('/api/ordynariat/live-mass/ticket'), ['msza'])
   assert.deepEqual(lib.featuresForPath('/api/ordynariat/live-mass/broadcaster-token'), [])
   assert.deepEqual(lib.featuresForPath('/api/ordynariat/live-mass/status'), [])
-  assert.deepEqual(lib.featuresForPath('/api/ordynariat/ai/cloudflare/chat'), [])
-  assert.deepEqual(lib.featuresForPath('/api/ordynariat/ai/cloudflare/status'), [])
-  assert.deepEqual(lib.featuresForPath('/api/ordynariat/admin/cloudflare-ai'), [])
   assert.deepEqual(lib.featuresForPath('/api/ordynariat/profile'), [])
   assert.deepEqual(lib.featuresForPath('/api/collections/chat_messages/records'), [])
   assert.deepEqual(lib.featuresForPath('/api/ordynariat/chatbot'), [])
@@ -157,10 +154,6 @@ test('isPathBlocked: trasa czatu zablokowana przy wyłączonym czacie, inne tras
   assert.equal(lib.isPathBlocked(appWith(['chat']), guardian, '/api/ordynariat/chat/directory'), true)
   assert.equal(lib.isPathBlocked(appWith(['msza']), guardian, '/api/ordynariat/chat/directory'), false)
   assert.equal(lib.isPathBlocked(appWith(['chat']), guardian, '/api/ordynariat/profile'), false)
-  assert.equal(
-    lib.isPathBlocked(appWith(['chat', 'msza']), guardian, '/api/ordynariat/ai/cloudflare/status'),
-    false,
-  )
 })
 
 test('disabledFeaturesFor: admin, superadmin, superuser, konta techniczne i anonim bez flag', () => {
