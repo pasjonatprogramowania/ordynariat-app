@@ -84,15 +84,16 @@ zmiany pliku **i** nowego ADR-a.
 <!-- lighthouse-routes -->
 **Stan egzekwowania (2026-12-20):** pomiar Lighthouse obejmuje 3 trasy
 krytyczne - `/logowanie`, `/modlitwy`, `/spiewnik` (#744) - jako medianę
-z 3 przebiegów plus 1 rozgrzewkę poza medianą. Wszystkie wiersze powyżej mają
-asercję w Lighthouse albo `check-bundle-size`. Mierzona strona to statyczny
+z 3 przebiegów plus 1 rozgrzewkę poza medianą. Wiersze tabeli z Lighthouse mają
+asercję w `lighthouserc.json`, a pozostałe pilnuje skrypt z trzeciej kolumny. Mierzona strona to statyczny
 build bez API (akapit niżej), więc budżety fontów i obrazów odnoszą się do
 statycznego shella, a nie do widoków z danymi. Wartości progów fontów i obrazów
 pochodzą z pomiaru w CI (mediana przebiegów): 30 548 B fontów, 0 B obrazów.
 
-Trasy `/plan` i `/mapa` usunięto z pomiaru świadomie w PR #744: bez sesji nie
-pokazują własnej treści, więc ich wynik nic o nich nie mówił. Ciężki
-chunk na `/mapa` albo `/plan` (np. `vendor-leaflet`) nie jest objęty Lighthouse.
+Trasy `/plan` i `/mapa` usunięto z pomiaru świadomie w PR #744, bo wymagają
+logowania. Leniwe chunki widoków (np. `vendor-leaflet` na `/mapa`, `vendor-svguitar`
+w śpiewniku) nie są objęte Lighthouse na żadnej trasie, bo w mierzonym buildzie
+aplikacja się nie montuje.
 `scripts/check-bundle-size.mjs` liczy initial JS (wejście i importy statyczne)
 oraz start JS (wejście z dynamicznymi importami wejścia, np. `bootstrap`),
 sprawdza limit 275 kB i to, czy moduły z `FORBIDDEN_START_MODULES` (`leaflet`,
@@ -104,7 +105,8 @@ Panel admina (`apps/admin`) nie ma budżetu JS (ADR-0100): to narzędzie
 organizatora na desktopie, a ADR-0094 dotyczy aplikacji pielgrzyma.
 
 Job `lighthouse` w [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)
-uruchamia się po `build`, publikuje raport i komentarz w PR oraz blokuje merge.
+uruchamia się po `build` (poza PR-ami tylko z dokumentacją), publikuje raport,
+a przy niepowodzeniu także komentarz w PR.
 Mierzy artefakt `dist-web` zbudowany bez `VITE_PB_URL`: w takim buildzie
 `apps/web/src/stores/session.ts` rzuca „Brak VITE_PB_URL w buildzie produkcyjnym”,
 więc aplikacja się nie montuje i pod każdą z mierzonych tras (`/logowanie`,
@@ -113,7 +115,8 @@ nie pełny plan z API. To świadome ograniczenie: pełny, zalogowany `/plan`
 z seedowanym API przekracza twarde limity `resource-summary:script:size`
 (507,6 kB > 307,2 kB) i `interactive` (5,38 s > 3,5 s); poprawa wymaga
 osobnego zadania wydajnościowego.
-Pomiar to **mediana z 3 przebiegów** na trasę (`aggregationMethod: "median"`) -
+Pomiar to **3 przebiegi** na trasę; asercje z `aggregationMethod: "median"` biorą
+medianę, a rozmiary zasobów (`resource-summary:*`) najlepszy przebieg -
 3 trasy × 3 = 9 przebiegów plus rozgrzewka mieszczą się w `timeout-minutes: 20`;
 pojedynczy przebieg na zajętej maszynie potrafi wahać się o ±50 ms TBT. Regresja LCP
 względem [`baseline.json`](../../tests/lighthouse/baseline.json) blokuje merge, gdy
@@ -132,9 +135,16 @@ z CI w tym samym środowisku co bramka (statyczny shell `/logowanie`,
 mobile 4G), nie budżet - budżety są w `lighthouserc.json`. Baseline starszy niż
 **90 dni** kończy `report.mjs` kodem 1, żeby bramka nie porównywała do
 nieaktualnego pomiaru. Baseline z pomiarem 2026-12-22 traci ważność 2027-03-22;
-termin to zawsze `measuredAt` + 90 dni. Trasa mierzona bez wpisu w `routes`
-kończy `report.mjs` kodem 1 i komunikatem `Brak baseline dla trasy <trasa>.` -
-dziś baseline ma tylko `/logowanie`.
+termin to zawsze `measuredAt` + 90 dni.
+
+<!-- lighthouse-baseline -->
+Z bazą porównywana jest tylko trasa `/logowanie`. Raport bierze jeden przebieg
+reprezentatywny, a pozostałe mierzone trasy mają tylko limity z `lighthouserc.json`,
+więc pogorszenie LCP poniżej tych limitów nic nie zablokuje.
+Liczby w bazie pochodzą z pomiaru z 2026-12-15 dla dawnej trasy; PR #744 zmienił
+nazwę trasy i datę. Ostatni sprawdzony przebieg CI dał dla `/logowanie` 604,1 ms
+przy bazie 604,2 ms. Gdy wybrana trasa nie ma wpisu w `routes`, `report.mjs` kończy
+się kodem 1 i komunikatem `Brak baseline dla trasy <trasa>.`
 
 Aktualizacja: uruchom job `lighthouse` w CI, odczytaj z jego logu (krok „Raport
 porównawczy z bazą”) wartości dla `/logowanie` i wpisz je do `baseline.json` z datą

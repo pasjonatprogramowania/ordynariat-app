@@ -45,3 +45,10 @@ test('każda trasa z baseline.json jest mierzona w lighthouserc.json', () => {
     assert.ok(configured.has(route), `baseline.json ma trasę spoza lighthouserc.json: ${route}`)
   }
 })
+
+test('dokument mówi, które trasy są porównywane z baseline.json', () => {
+  const { routes } = JSON.parse(readFileSync(BASELINE_PATH, 'utf8'))
+  const sentence = readDoc().split('<!-- lighthouse-baseline -->')[1]?.split('.')[0] ?? ''
+  const named = [...sentence.matchAll(ROUTE_CODE_RE)].map((match) => match[1])
+  assert.deepEqual(named.sort(), Object.keys(routes).sort())
+})
