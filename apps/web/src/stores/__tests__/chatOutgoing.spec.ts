@@ -68,6 +68,7 @@ vi.mock('@ordynariat/ui/composables/useChatE2ee', async () => {
             await fake.keyGate
             return fake.hasRoomKey
           },
+          noteDecrypted: () => undefined,
           reset: () => undefined,
         },
         { get: (target, key) => Reflect.get(target, key) ?? ref(null) },
