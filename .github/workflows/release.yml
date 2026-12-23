@@ -47,7 +47,7 @@ jobs:
             image_suffix: ordynariat-push-worker
           - name: media-worker
             context: apps/media-worker
-            dockerfile: Dockerfile
+            dockerfile: apps/media-worker/Dockerfile
             image_suffix: ordynariat-media-worker
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
