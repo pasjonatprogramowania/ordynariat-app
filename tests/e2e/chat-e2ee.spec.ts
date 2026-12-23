@@ -939,7 +939,10 @@ test.describe('Czat szyfrowany end-to-end (ADR-0060)', () => {
 
       // 5. Admin odbiera klucz (ponowienie co 10 s) i czyta historię; serwer nigdy nie widział treści.
       await expect(adminPage.getByText(secret)).toBeVisible({ timeout: 45_000 })
-      await expect(adminPage.getByTestId('chat-e2ee-note')).toContainText('Szyfrowane end-to-end')
+      // Klucz potrafi dotrzeć między próbami: treść jest już odszyfrowana, a pasek zmienia się przy następnej.
+      await expect(adminPage.getByTestId('chat-e2ee-note')).toContainText('Szyfrowane end-to-end', {
+        timeout: 15_000,
+      })
     } finally {
       await adminCtx.close()
     }
