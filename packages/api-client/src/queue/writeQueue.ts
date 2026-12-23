@@ -243,6 +243,12 @@ const inSendOrder = (writes: QueuedWrite[]): QueuedWrite[] => {
   return byTime.map((write) => pollQueues.get(pollOf(write))?.shift() ?? write)
 }
 
+/** Konta, których wpisy wolno wysłać; `undefined` w zbiorze oznacza wszystkie. */
+type Owners = ReadonlySet<string | undefined>
+
+const covers = (owners: Owners, ownerId: string | undefined): boolean =>
+  owners.has(undefined) || owners.has(ownerId)
+
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : 'Nie udało się wysłać zapisu.'
 
@@ -258,9 +264,8 @@ export const createWriteQueue = (
   let inFlight: Promise<FlushReport> | null = null
   /** Jedna automatyczna próba po backoffie - budzi kolejkę, gdy `online` wyprzedzi sieć. */
   let retryTimer: ReturnType<typeof setTimeout> | null = null
-  let retryOwner: string | undefined
   /** Prośba o wysłanie, która przyszła w trakcie przebiegu. */
-  let rerun: { ownerId: string | undefined; allowRetry: boolean } | null = null
+  let rerun: { owners: Owners; allowRetry: boolean } | null = null
 
   /**
    * Zmiany wpisów idą po kolei. Bez tego usunięcie mogłoby trafić między odczyt a zapis innej
@@ -330,13 +335,9 @@ export const createWriteQueue = (
     return write.id
   }
 
-  const runFlush = async (ownerId?: string, allowRetry = true): Promise<FlushReport> => {
+  const runFlush = async (owners: Owners, allowRetry: boolean): Promise<FlushReport> => {
     const nowMs = now()
-    const all = inSendOrder(
-      (await purgeExpired(nowMs)).filter((write) =>
-        ownerId === undefined ? true : write.ownerId === ownerId,
-      ),
-    )
+    const all = inSendOrder((await purgeExpired(nowMs)).filter((write) => covers(owners, write.ownerId)))
 
     let sent = 0
     const failed: FlushFailure[] = []
@@ -420,7 +421,7 @@ export const createWriteQueue = (
 
     const remainingEntries = await storage.getAll()
     notify()
-    if (allowRetry) scheduleRetry(remainingEntries, ownerId)
+    if (allowRetry) scheduleRetry(remainingEntries, owners)
     return { sent, remaining: remainingEntries.length, failed }
   }
 
@@ -430,23 +431,20 @@ export const createWriteQueue = (
    * w kolejce do następnego zdarzenia. Tylko jedna automatyczna próba - kolejne
    * czekają na `online`, powrót do karty albo start aplikacji.
    */
-  const scheduleRetry = (entries: QueuedWrite[], ownerId?: string): void => {
+  const scheduleRetry = (entries: QueuedWrite[], owners: Owners): void => {
     clearRetryTimer()
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return
     const next = entries.reduce((earliest, write) => {
       if (write.state === 'failed' || !write.nextAttemptAt) return earliest
-      if (ownerId !== undefined && write.ownerId !== ownerId) return earliest
+      if (!covers(owners, write.ownerId)) return earliest
       const at = Date.parse(write.nextAttemptAt)
       return Number.isFinite(at) && at < earliest ? at : earliest
     }, Number.POSITIVE_INFINITY)
     if (!Number.isFinite(next)) return
-    retryOwner = ownerId
     retryTimer = setTimeout(
       () => {
         retryTimer = null
-        const owner = retryOwner
-        retryOwner = undefined
-        void startFlush(owner, false)
+        void startFlush(owners, false)
       },
       // Kilka ms zapasu: setTimeout potrafi odpalić tuż przed `nextAttemptAt`,
       // a wtedy `runFlush` pominąłby wpis jako jeszcze w backoffie.
@@ -454,24 +452,25 @@ export const createWriteQueue = (
     )
   }
 
-  const startFlush = (ownerId: string | undefined, allowRetry: boolean): Promise<FlushReport> => {
+  const startFlush = (owners: Owners, allowRetry: boolean): Promise<FlushReport> => {
     if (inFlight) {
       // Trwający przebieg wczytał już listę: wpis dodany w międzyczasie zabierze następny.
       rerun = {
-        ownerId: !rerun || rerun.ownerId === ownerId ? ownerId : undefined,
+        // Tylko konta, które o to prosiły: dwie prośby nie mogą objąć wpisów trzeciej osoby (#768).
+        owners: new Set([...(rerun?.owners ?? []), ...owners]),
         allowRetry: allowRetry || (rerun?.allowRetry ?? false),
       }
       return inFlight
     }
     clearRetryTimer()
     const passes = async (): Promise<FlushReport> => {
-      let report = await runFlush(ownerId, allowRetry)
+      let report = await runFlush(owners, allowRetry)
       while (rerun) {
         const next = rerun
         rerun = null
         // Zegar poprzedniego przebiegu odpaliłby w trakcie tego i prosił o kolejny, bez końca.
         clearRetryTimer()
-        const later = await runFlush(next.ownerId, next.allowRetry)
+        const later = await runFlush(next.owners, next.allowRetry)
         report = { ...later, sent: report.sent + later.sent }
       }
       return report
@@ -484,7 +483,7 @@ export const createWriteQueue = (
     return promise
   }
 
-  const flush = (ownerId?: string): Promise<FlushReport> => startFlush(ownerId, true)
+  const flush = (ownerId?: string): Promise<FlushReport> => startFlush(new Set([ownerId]), true)
 
   const update = (id: string, patch: Partial<QueuedWrite>): Promise<void> =>
     change(async () => {

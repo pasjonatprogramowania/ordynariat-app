@@ -474,6 +474,18 @@ describe('writeQueue', () => {
     await vi.waitFor(async () => expect(await queue.list()).toEqual([]))
   })
 
+  it('#768: prośby dwóch kont w trakcie przebiegu nie wysyłają wpisów trzeciego', async () => {
+    const sender = vi.fn<WriteSender>(async () => ok(null))
+    const queue = createWriteQueue(sender, createMemoryStorage())
+    for (const ownerId of ['anna', 'jan', 'ewa']) {
+      await queue.enqueue({ kind: 'chat.message.send', payload: {}, ownerId })
+    }
+
+    await Promise.all([queue.flush('anna'), queue.flush('anna'), queue.flush('jan')])
+
+    expect(sender.mock.calls.map(([{ ownerId }]) => ownerId)).toEqual(['anna', 'jan'])
+  })
+
   it('magazyn w pamięci jest oznaczony jako ulotny', () => {
     const queue = createWriteQueue(senderReturning(ok(null)), createMemoryStorage())
 
