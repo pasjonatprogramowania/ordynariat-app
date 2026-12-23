@@ -234,6 +234,20 @@ describe('useChatE2ee', () => {
       expect(s.recoveryCode.value).toBe('KOD-DRUGI')
     })
 
+    it('zmiana osoby w trakcie sprawdzania tożsamości: kod nie trafia do następnej', async () => {
+      const slow = gate<'needs_setup'>()
+      const e = engine({ init: vi.fn(() => slow.promise) })
+      let person = 'anna'
+      const s = useChatE2ee(() => e, { getOwner: () => person })
+      const first = s.ensureRoom('r1')
+      await vi.waitFor(() => expect(e.init).toHaveBeenCalled())
+      // Wylogowanie bez `reset`: watcher sesji jeszcze nie zadziałał.
+      person = 'jan'
+      slow.open('needs_setup')
+      await first
+      expect(s.recoveryCode.value).toBeNull()
+    })
+
     it('następna osoba nie czeka na zakładanie kluczy poprzedniej', async () => {
       const first = engine({
         init: vi.fn(async () => 'needs_setup' as const),

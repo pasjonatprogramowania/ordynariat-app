@@ -131,8 +131,11 @@ export const useChatE2ee = (
     recoveryCode.value = res.recoveryCode
   }
 
-  const createKeys = async (create: () => Promise<E2eeSetupResult>): Promise<void> => {
-    const createdFor = owner()
+  /** `createdFor` to osoba z początku pracy: w trakcie mogła się zmienić, a `reset` przychodzi chwilę później. */
+  const createKeys = async (
+    createdFor: string | null,
+    create: () => Promise<E2eeSetupResult>,
+  ): Promise<void> => {
     const work = create().then((res) => applySetupResult(res, createdFor))
     creating.set(createdFor, work)
     try {
@@ -163,6 +166,7 @@ export const useChatE2ee = (
     if (identity.value === 'ready') return
     if (initPromise) return initPromise
     const started = generation
+    const createdFor = owner()
     const promise = (async () => {
       await pendingKeys()
       if (started !== generation) return
@@ -177,7 +181,7 @@ export const useChatE2ee = (
         // Pierwsze użycie: klucze powstają automatycznie. Kod pokazujemy tylko, gdy nie ma
         // automatycznego odzysku - inaczej wystarczy dyskretna informacja.
         // Kod pokazujemy także po zmianie pielgrzymki w trakcie: drugi raz nie powstanie.
-        await createKeys(() => engine.setup())
+        await createKeys(createdFor, () => engine.setup())
         if (started !== generation) return
         identity.value = 'ready'
         void ensureStoragePersistence()
@@ -283,9 +287,10 @@ export const useChatE2ee = (
     run(
       async () => {
         const started = generation
+        const createdFor = owner()
         await pendingKeys()
         if (started !== generation) return
-        await createKeys(() => getEngine()!.resetIdentity())
+        await createKeys(createdFor, () => getEngine()!.resetIdentity())
         if (started !== generation) return
         identity.value = 'ready'
         recoveryRequest.value = null
