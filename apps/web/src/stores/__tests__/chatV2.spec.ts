@@ -984,6 +984,35 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
     }
   })
 
+  it('#832: czytelna historia w pokoju czekającym na klucz od razu zmienia stan na gotowy', async () => {
+    mocks.prepareRoom.mockResolvedValueOnce({ state: 'waiting', version: 1 } as never)
+    mocks.messagesList.mockResolvedValueOnce({
+      ok: true,
+      data: {
+        page: 1,
+        perPage: 30,
+        totalItems: 1,
+        totalPages: 1,
+        items: [
+          {
+            id: 'm-832',
+            room: 'r-g1',
+            author: 'u2',
+            body: '',
+            ciphertext: 'enc:cześć',
+            iv: 'iv',
+            keyVersion: 1,
+            type: 'text',
+            created: '2026-08-15 12:30:00.000Z',
+          },
+        ],
+      },
+    } as never)
+    const store = useChatStore()
+    await store.loadMessages('r-g1')
+    await vi.waitFor(() => expect(store.e2eeRoomState['r-g1']).toBe('ready'))
+  })
+
   it('SSE: zaszyfrowana wiadomość z załącznikiem bez klucza (rotacja) dociąga klucze pokoju', async () => {
     const { RealtimeClient } = await import('@ordynariat/api-client')
     const handlers: Record<string, (ev: { action: string; record: unknown }) => unknown> = {}

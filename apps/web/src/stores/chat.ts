@@ -165,6 +165,11 @@ export const useChatStore = defineStore('chat', () => {
       getOwner: () => session.userId,
     },
   )
+  const decryptForRoom = async <T extends ChatMessage>(roomId: string, messages: T[]): Promise<T[]> => {
+    const plain = await decryptMessages(getE2ee(), roomId, messages)
+    e2ee.noteDecrypted(roomId, plain)
+    return plain
+  }
   const E2EE_LOCKED_MESSAGE = 'Czat jest odblokowywany. Poczekaj chwilę i spróbuj ponownie.'
   const e2eeError = (retryable: boolean) => ({
     ok: false as const,
@@ -338,7 +343,7 @@ export const useChatStore = defineStore('chat', () => {
       const cached = await loadRoomCache(roomId)
       if (!cached?.length) return
       await e2ee.ensureRoom(roomId)
-      const plain = await decryptMessages(getE2ee(), roomId, cached)
+      const plain = await decryptForRoom(roomId, cached)
       // Po wylogowaniu zapis nie wraca do stanu; następne wejście wczyta go od nowa.
       if (epoch !== realtimeEpoch) return
       // Zapisane wiadomości już raz przyszły na ten telefon, więc nie są teraz nowe.
@@ -388,7 +393,7 @@ export const useChatStore = defineStore('chat', () => {
       const res = await getRepos().messages.list(roomId, { perPage: 30, before: opts.before })
       if (!res.ok) noteChatOff(res.error)
       if (res.ok) {
-        const incoming = await decryptMessages(getE2ee(), roomId, (res.data.items as UiMessage[]).reverse()) // API returns desc
+        const incoming = await decryptForRoom(roomId, (res.data.items as UiMessage[]).reverse()) // API returns desc
         // Po wylogowaniu albo zatrzymaniu realtime strona jest nieaktualna.
         if (epoch !== realtimeEpoch) return
         // Spóźniona odpowiedź starszego żądania nie nadpisze listy, którą nowsze już zastosowało.
@@ -447,7 +452,7 @@ export const useChatStore = defineStore('chat', () => {
       return { ok: false, added: 0 }
     }
     const items = res.data.items as UiMessage[]
-    const incoming = await decryptMessages(getE2ee(), roomId, [...items].reverse())
+    const incoming = await decryptForRoom(roomId, [...items].reverse())
     const current = messagesByRoom.value[roomId] || []
     // Pełne przeładowanie w trakcie żądania podmieniło listę — ta strona nie pasuje już do początku.
     if (current.find((m) => !String(m.id).startsWith('tmp_'))?.id !== oldest.id) return { ok: true, added: 0 }
@@ -939,7 +944,7 @@ export const useChatStore = defineStore('chat', () => {
         }
         retry = 0
         const items = res.data.items // API zwraca malejąco
-        pagesNewestFirst.push(await decryptMessages(getE2ee(), roomId, [...items].reverse()))
+        pagesNewestFirst.push(await decryptForRoom(roomId, [...items].reverse()))
         // Pusta kotwica (pokój bez wiadomości przy utracie) nie dowodzi połączenia po jednej stronie.
         bridged = anchorId !== undefined && items.some((m) => m.id === anchorId)
         if (bridged) break
@@ -1106,7 +1111,7 @@ export const useChatStore = defineStore('chat', () => {
       const decoded = toChatMessage(ev.record)
       if (ev.action === 'create' || ev.action === 'update') {
         if (!decoded.ok || !decoded.data.room) return
-        const msg = (await decryptMessages(getE2ee(), decoded.data.room, [decoded.data]))[0]!
+        const msg = (await decryptForRoom(decoded.data.room, [decoded.data]))[0]!
         if (epoch !== realtimeEpoch) return
         // #715: zmiana live w trakcie dociągu - pobrana strona nie nadpisze tej wiadomości.
         noteRealtimeChange(msg.room, msg.id)

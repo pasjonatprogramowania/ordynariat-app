@@ -4,6 +4,7 @@
  * dzięki czemu ten moduł nie zależy od sieci ani IndexedDB.
  */
 import { ref } from 'vue'
+import type { ChatMessage } from '@ordynariat/shared'
 
 export type E2eeIdentityState = 'ready' | 'needs_setup' | 'needs_recovery' | 'unavailable'
 export type E2eeRoomState = 'ready' | 'waiting' | 'offline_no_key' | 'no_access'
@@ -215,6 +216,8 @@ export const useChatE2ee = (
       const was = roomState.value[room]
       roomState.value = { ...roomState.value, [room]: res.state }
       if (res.state === 'ready') {
+        clearTimeout(timers.get(room))
+        timers.delete(room)
         if (was && was !== 'ready') opts.onRoomReady?.(room)
         return true
       }
@@ -231,6 +234,19 @@ export const useChatE2ee = (
     } catch {
       return false
     }
+  }
+
+  /**
+   * #832: odszyfrowanie samo pobiera klucz, który dotarł między ponowieniami. Czytelna wiadomość
+   * w czekającym pokoju to więc sygnał, żeby sprawdzić stan od razu, a nie po `RETRY_MS`.
+   * Po zmianie klucza czytelne mogą być tylko starsze wiadomości: wtedy pokój dalej czeka.
+   */
+  const noteDecrypted = (
+    room: string,
+    messages: ReadonlyArray<Pick<ChatMessage, 'ciphertext' | 'body' | 'encryptedFiles'>>,
+  ): void => {
+    if (roomState.value[room] !== 'waiting') return
+    if (messages.some((m) => m.ciphertext && (m.body || m.encryptedFiles?.length))) void ensureRoom(room)
   }
 
   const run = async (fn: () => Promise<void>, failMessage: (e: unknown) => string): Promise<boolean> => {
@@ -352,6 +368,7 @@ export const useChatE2ee = (
     busy,
     error,
     ensureRoom,
+    noteDecrypted,
     refreshBackupStatus,
     disableAutoRecovery,
     loadEmergencyCode,
