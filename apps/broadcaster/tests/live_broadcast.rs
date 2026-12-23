@@ -8,9 +8,9 @@ use broadcaster::chunking::SAMPLE_RATE;
 use broadcaster::live::{LiveBroadcast, LiveMode, PcmSource};
 use broadcaster::mp3_sidecar::{EncoderKind, Mp3SidecarConfig, SidecarMp3Encoder};
 use broadcaster::pipeline::{EngineError, Engines, Languages, Mode, Stt, Translator, Tts};
-use broadcaster::server_sink::{SecretString, ServerSink, ServerSinkConfig};
+use broadcaster::server_sink::{SecretString, ServerSink, ServerSinkConfig, Sleeper};
 use broadcaster::session::BroadcastSlot;
-use broadcaster::sink::{Sink, SinkError, StreamMode};
+use broadcaster::sink::{MemorySink, Sink, SinkError, StreamMode};
 use broadcaster::tunnel::{Mp3Encoder, TunnelServer};
 use broadcaster::voice::VoiceConfig;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -24,12 +24,27 @@ use std::time::{Duration, Instant};
 /// Górny limit oczekiwania na zdarzenie w teście (nigdy nie jest usypianiem).
 const DEADLINE: Duration = Duration::from_secs(5);
 
+/// Odstęp odpytania migawki: krótkie parkowanie zamiast ciasnej pętli, która
+/// zajmuje procesor i głodzi wątki transmisji.
+const POLL: Duration = Duration::from_millis(1);
+
 /// Czeka na warunek bez usypiania; po terminie podaje, czego nie doczekano.
 fn wait_until(what: &str, mut condition: impl FnMut() -> bool) {
+    wait_for(what, || condition().then_some(()));
+}
+
+/// Czeka, aż `probe` zwróci wartość, i zwraca ją z tego samego odczytu.
+///
+/// Warunek i wynik pochodzą z jednego odczytu migawki, więc przejściowy stan
+/// (np. ostrzeżenie o ciszy wejścia) nie podmieni sprawdzanego komunikatu.
+fn wait_for<T>(what: &str, mut probe: impl FnMut() -> Option<T>) -> T {
     let deadline = Instant::now() + DEADLINE;
-    while !condition() {
+    loop {
+        if let Some(value) = probe() {
+            return value;
+        }
         assert!(Instant::now() < deadline, "nie doczekano: {what}");
-        thread::yield_now();
+        thread::park_timeout(POLL);
     }
 }
 
@@ -104,6 +119,91 @@ impl PcmSource for ScriptedSource {
         let end = (self.position + max.min(1600)).min(self.data.len());
         let samples = self.data[self.position..end].to_vec();
         self.position = end;
+        samples
+    }
+
+    fn error(&self) -> Option<String> {
+        None
+    }
+}
+
+/// Czas odczytu porcji 1600 próbek przy 16 kHz: tyle trwa mikrofon.
+const REAL_TIME_READ: Duration = Duration::from_millis(100);
+
+/// Ton w czasie rzeczywistym: wejście nie milknie, więc ostrzeżenie o ciszy
+/// (po 2 s bez próbek) nie podmienia stanu, który test sprawdza.
+struct RealTimeTone {
+    rms: f32,
+}
+
+impl PcmSource for RealTimeTone {
+    fn read(&mut self, max: usize) -> Vec<f32> {
+        thread::sleep(REAL_TIME_READ);
+        tone(self.rms, max.min(1600))
+    }
+
+    fn error(&self) -> Option<String> {
+        None
+    }
+}
+
+/// Skrypt próbek, potem cichy ton w czasie rzeczywistym bez końca.
+struct ScriptThenQuiet {
+    script: Vec<f32>,
+    position: usize,
+    quiet: RealTimeTone,
+}
+
+impl ScriptThenQuiet {
+    fn new(script: Vec<f32>) -> Self {
+        Self {
+            script,
+            position: 0,
+            quiet: RealTimeTone { rms: 0.001 },
+        }
+    }
+}
+
+impl PcmSource for ScriptThenQuiet {
+    fn read(&mut self, max: usize) -> Vec<f32> {
+        if self.position >= self.script.len() {
+            return self.quiet.read(max);
+        }
+        let end = (self.position + max.min(1600)).min(self.script.len());
+        let samples = self.script[self.position..end].to_vec();
+        self.position = end;
+        samples
+    }
+
+    fn error(&self) -> Option<String> {
+        None
+    }
+}
+
+/// Okres zrywu mowy: 0,8 s mowy i 0,5 s ciszy przy 16 kHz.
+const BURST_PERIOD: usize = 20_800;
+/// Początek okresu, w którym trwa mowa (pozostała część to zera).
+const BURST_SPEECH: usize = 12_800;
+
+/// Mowa w zrywach, bez końca, w czasie rzeczywistym: 0,8 s tonu, 0,5 s zer, i tak
+/// w kółko. Zera to niepuste odczyty, więc wejście nie milknie (brak ostrzeżenia
+/// o ciszy i brak keep-alive omijającego VAD), a VAD zamyka segment po 400 ms
+/// ciszy, czyli co ok. 1,2 s. Jedyne wysyłki wyjścia to te segmenty.
+struct SpeechBursts {
+    position: usize,
+}
+
+impl PcmSource for SpeechBursts {
+    fn read(&mut self, max: usize) -> Vec<f32> {
+        thread::sleep(REAL_TIME_READ);
+        let count = max.min(1600);
+        let mut samples = tone(0.3, count);
+        for (offset, sample) in samples.iter_mut().enumerate() {
+            if (self.position + offset) % BURST_PERIOD >= BURST_SPEECH {
+                *sample = 0.0;
+            }
+        }
+        self.position += count;
         samples
     }
 
@@ -352,7 +452,7 @@ fn voice_mode_sends_bytes_to_listener() {
     let stopped = Arc::new(AtomicBool::new(false));
     let live = LiveBroadcast::start(
         &slot,
-        || Ok(Box::new(ToneSource::new(16_000 * 2))),
+        || Ok(Box::new(SpeechBursts { position: 0 })),
         LiveMode::Voice(VoiceConfig::default()),
         TestTunnelSink::new(Arc::clone(&server), FakeEncoder::new(Arc::clone(&stopped))),
         Arc::new(AtomicBool::new(false)),
@@ -391,13 +491,12 @@ fn machine_mode_sends_bytes_and_shows_text() {
 
     let chunk = read_chunk(&mut client);
     assert!(!chunk.is_empty(), "słuchacz dostał puste bajty");
-    wait_until("ostatni rozpoznany tekst", || {
-        live.snapshot().last_text.as_deref() == Some("Ave Maria")
+    // Tekst i tłumaczenie z jednej migawki: wypowiedź zapisuje je razem.
+    let ready = wait_for("ostatni rozpoznany tekst", || {
+        let snapshot = live.snapshot();
+        (snapshot.last_text.as_deref() == Some("Ave Maria")).then_some(snapshot)
     });
-    assert_eq!(
-        live.snapshot().last_translation.as_deref(),
-        Some("Zdrowaś Mario")
-    );
+    assert_eq!(ready.last_translation.as_deref(), Some("Zdrowaś Mario"));
     live.stop();
 }
 
@@ -478,6 +577,7 @@ struct GatedScriptSource {
     position: usize,
     gate: mpsc::Receiver<()>,
     released: bool,
+    quiet: RealTimeTone,
 }
 
 impl PcmSource for GatedScriptSource {
@@ -491,11 +591,15 @@ impl PcmSource for GatedScriptSource {
         }
         if !self.released {
             if self.gate.try_recv().is_err() {
-                return Vec::new();
+                // Przed znakiem wejście gra cicho, a nie milknie.
+                return self.quiet.read(max);
             }
             self.released = true;
         }
         let start = self.position - self.first.len();
+        if start >= self.second.len() {
+            return self.quiet.read(max);
+        }
         let end = (start + limit).min(self.second.len());
         let samples = self.second[start..end].to_vec();
         self.position += samples.len();
@@ -536,10 +640,13 @@ fn sink_error_is_shown_and_cleared(
     entered_rx
         .recv_timeout(DEADLINE)
         .expect("druga wysyłka zablokowana");
-    wait_until("błąd wyjścia w migawce", || {
-        live.snapshot().error.is_some()
+    // Komunikat o tokenie z tej samej migawki, która go spełniła: ostrzeżenie o ciszy
+    // wejścia nie może zastąpić go między dwoma odczytami.
+    let error = wait_for("komunikat o tokenie w migawce", || {
+        live.snapshot()
+            .error
+            .filter(|error| error.contains("token"))
     });
-    let error = live.snapshot().error.expect("błąd wyjścia");
     release_tx.send(()).expect("zwolnienie wyjścia");
     if let Some(resume) = resume_source {
         resume.send(()).expect("wznowienie źródła");
@@ -560,7 +667,7 @@ fn sink_error_is_shown_and_cleared(
 fn voice_sink_error_is_shown_as_token_message_and_cleared() {
     sink_error_is_shown_and_cleared(
         LiveMode::Voice(VoiceConfig::default()),
-        || Ok(Box::new(ToneSource::new(16_000))),
+        || Ok(Box::new(SpeechBursts { position: 0 })),
         None,
     );
 }
@@ -580,6 +687,7 @@ fn machine_sink_error_is_shown_as_token_message_and_cleared() {
                 position: 0,
                 gate: resume_rx,
                 released: false,
+                quiet: RealTimeTone { rms: 0.001 },
             }))
         },
         Some(resume_tx),
@@ -847,10 +955,22 @@ fn stop_with_blocked_engine_returns_within_two_seconds_and_discards_result() {
 
     release_tx.send(()).expect("zwolnienie STT");
     seen_rx.recv_timeout(DEADLINE).expect("STT wrócił");
-    assert!(
-        frames_rx.try_recv().is_err(),
-        "wynik spóźnionego silnika nie trafia do wyjścia"
-    );
+    // Cisza keep-alive płynie, dopóki silnik blokuje, więc sprawdzamy próbki: ton TTS
+    // z wyniku spóźnionego silnika nie może trafić do wyjścia. `stop` domyka wyjście
+    // przed powrotem, więc po zbuforowanych ramkach ciszy kanał musi się rozłączyć.
+    // Łączny limit: ramki keep-alive nie mogą wiecznie przedłużać tej pętli.
+    let drain_until = Instant::now() + DEADLINE;
+    loop {
+        let left = drain_until.saturating_duration_since(Instant::now());
+        match frames_rx.recv_timeout(left) {
+            Ok(frame) => assert!(
+                frame.iter().all(|sample| *sample == 0.0),
+                "wynik spóźnionego silnika nie trafia do wyjścia"
+            ),
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(mpsc::RecvTimeoutError::Timeout) => panic!("wyjście żyje po stop"),
+        }
+    }
 }
 
 #[test]
@@ -890,5 +1010,551 @@ fn real_ffmpeg_encoder_produces_mp3_frames() {
         "pierwsze bajty nie są ramką MP3 ani ID3: {:?}",
         &chunk[..chunk.len().min(4)]
     );
+    live.stop();
+}
+
+// ---------------------------------------------------------------------------
+// Ostrzeżenia i błędy transmisji (issue #661, poprawki po przeglądzie)
+// ---------------------------------------------------------------------------
+
+/// Usypiacz testowy: krótka przerwa zamiast pełnego backoffu.
+struct ShortSleeper(Duration);
+
+impl Sleeper for ShortSleeper {
+    fn sleep(&mut self, _duration: Duration) {
+        thread::sleep(self.0);
+    }
+}
+
+/// Atrapa serwera Icecasta: pierwsze połączenie działa, kolejne zależą od flag.
+struct FakeIcecast {
+    addr: String,
+    /// Kolejne połączenia odpowiadają 200; inaczej zamykają gniazdo bez odpowiedzi.
+    healthy: Arc<AtomicBool>,
+    /// Zerwanie pierwszego (działającego) połączenia.
+    break_first: Arc<AtomicBool>,
+    /// Bajty odebrane od źródła.
+    received: Arc<AtomicUsize>,
+}
+
+impl FakeIcecast {
+    fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("port lokalny");
+        let addr = listener.local_addr().expect("adres").to_string();
+        let healthy = Arc::new(AtomicBool::new(false));
+        let break_first = Arc::new(AtomicBool::new(false));
+        let received = Arc::new(AtomicUsize::new(0));
+        let (healthy_in, break_in, received_in) = (
+            Arc::clone(&healthy),
+            Arc::clone(&break_first),
+            Arc::clone(&received),
+        );
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(stream) = stream else { break };
+                let healthy = Arc::clone(&healthy_in);
+                let break_first = Arc::clone(&break_in);
+                let received = Arc::clone(&received_in);
+                thread::spawn(move || {
+                    let mut writer = stream.try_clone().expect("klon gniazda");
+                    let mut reader = BufReader::new(stream);
+                    loop {
+                        let mut line = String::new();
+                        if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+                            break;
+                        }
+                    }
+                    let first = received.load(Ordering::SeqCst) == 0;
+                    if first || healthy.load(Ordering::SeqCst) {
+                        writer
+                            .write_all(b"HTTP/1.1 200 OK\r\n\r\n")
+                            .expect("odpowiedź");
+                        writer.flush().expect("flush");
+                        let mut buf = [0u8; 4096];
+                        loop {
+                            if first && break_first.load(Ordering::SeqCst) {
+                                return; // drop = zerwanie połączenia
+                            }
+                            match reader.read(&mut buf) {
+                                Ok(0) | Err(_) => return,
+                                Ok(count) => {
+                                    received.fetch_add(count, Ordering::SeqCst);
+                                }
+                            }
+                        }
+                    }
+                    // Zamknięcie bez odpowiedzi = nieudane połączenie.
+                });
+            }
+        });
+        Self {
+            addr,
+            healthy,
+            break_first,
+            received,
+        }
+    }
+}
+
+fn server_sink(
+    addr: &str,
+    max_reconnects: usize,
+    sleeper: Option<Duration>,
+) -> ServerSink<FakeEncoder> {
+    let sink = ServerSink::new(
+        ServerSinkConfig {
+            addr: addr.to_owned(),
+            path: "/live/msza.mp3".into(),
+            content_type: "audio/mpeg".into(),
+            mode: StreamMode::Voice,
+            timeout: Duration::from_millis(300),
+            max_reconnects,
+        },
+        SecretString::new("token-testowy"),
+        FakeEncoder::new(Arc::new(AtomicBool::new(false))),
+    );
+    match sleeper {
+        Some(delay) => sink.with_sleeper(ShortSleeper(delay)),
+        None => sink,
+    }
+}
+
+#[test]
+fn lost_server_shows_a_warning_that_clears_after_a_successful_send() {
+    let server = FakeIcecast::start();
+    let slot = BroadcastSlot::new();
+    let live = LiveBroadcast::start(
+        &slot,
+        || Ok(Box::new(ToneSource::new(usize::MAX))),
+        LiveMode::Voice(VoiceConfig::default()),
+        // Bez flagi anulowania: test sprawdza samo ostrzeżenie, nie stop.
+        server_sink(&server.addr, 100, Some(Duration::from_millis(50))),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji do serwera");
+    wait_until("pierwsze bajty u serwera", || {
+        server.received.load(Ordering::SeqCst) > 0
+    });
+    // Serwer znika: kolejne wysyłki ponawiają połączenie.
+    server.break_first.store(true, Ordering::SeqCst);
+    wait_until("ostrzeżenie o zerwanym połączeniu", || {
+        live.snapshot().error.as_deref()
+            == Some("Brak połączenia z serwerem, próbuję połączyć ponownie.")
+    });
+    // Serwer wraca: pierwsza udana wysyłka zdejmuje ostrzeżenie.
+    server.healthy.store(true, Ordering::SeqCst);
+    wait_until("zdjęcie ostrzeżenia po udanej wysyłce", || {
+        live.snapshot().error.is_none()
+    });
+    live.stop();
+}
+
+#[test]
+fn device_loss_stops_server_retries_and_broadcast_finishes_within_two_seconds() {
+    /// Źródło: ciągły ton; utratę urządzenia zgłasza, gdy test ustawi `lost`.
+    struct DeviceLossSource {
+        lost: Arc<AtomicBool>,
+    }
+
+    impl PcmSource for DeviceLossSource {
+        fn read(&mut self, max: usize) -> Vec<f32> {
+            tone(0.3, max.min(1600))
+        }
+
+        fn error(&self) -> Option<String> {
+            self.lost
+                .load(Ordering::SeqCst)
+                .then(|| "Urządzenie audio zostało odłączone.".to_string())
+        }
+    }
+
+    let server = FakeIcecast::start();
+    let slot = BroadcastSlot::new();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let sink = server_sink(&server.addr, 8, None).with_cancel(Arc::clone(&cancel));
+    // Utrata urządzenia zależy od testu, nie od zegara: zegar mógłby ją zgłosić,
+    // zanim połączenie z serwerem wyśle pierwsze bajty (pod obciążeniem).
+    let device_lost = Arc::new(AtomicBool::new(false));
+    let source_lost = Arc::clone(&device_lost);
+    let live = LiveBroadcast::start(
+        &slot,
+        move || Ok(Box::new(DeviceLossSource { lost: source_lost }) as Box<dyn PcmSource>),
+        LiveMode::Machine {
+            engines: fake_engines(),
+            languages: languages(),
+        },
+        sink,
+        Arc::new(AtomicBool::new(false)),
+        Arc::clone(&cancel),
+    )
+    .expect("start transmisji do serwera");
+    wait_until("pierwsze bajty u serwera", || {
+        server.received.load(Ordering::SeqCst) > 0
+    });
+    server.break_first.store(true, Ordering::SeqCst);
+    device_lost.store(true, Ordering::SeqCst);
+    wait_until("błąd urządzenia", || {
+        live.snapshot()
+            .error
+            .as_deref()
+            .is_some_and(|error| error.contains("odłączone"))
+    });
+    let began = Instant::now();
+    wait_until("zakończenie transmisji", || live.snapshot().finished);
+    assert!(
+        began.elapsed() < Duration::from_secs(2),
+        "zakończenie zajęło {:?}",
+        began.elapsed()
+    );
+    live.stop();
+}
+
+struct PanicTranslator;
+
+impl Translator for PanicTranslator {
+    fn translate(&mut self, _text: &str, _from: &str, _to: &str) -> Result<String, EngineError> {
+        panic!("test: panika tłumacza")
+    }
+}
+
+#[test]
+fn aborted_pipeline_ends_the_broadcast_closes_the_source_and_keeps_the_error() {
+    /// Źródło skryptowe, które sygnalizuje zamknięcie przy `Drop`.
+    struct ClosingSource {
+        inner: ScriptedSource,
+        closed: mpsc::Sender<()>,
+    }
+
+    impl PcmSource for ClosingSource {
+        fn read(&mut self, max: usize) -> Vec<f32> {
+            self.inner.read(max)
+        }
+
+        fn error(&self) -> Option<String> {
+            self.inner.error()
+        }
+    }
+
+    impl Drop for ClosingSource {
+        fn drop(&mut self) {
+            let _ = self.closed.send(());
+        }
+    }
+
+    let (closed_tx, closed_rx) = mpsc::channel();
+    let slot = BroadcastSlot::new();
+    let live = LiveBroadcast::start(
+        &slot,
+        move || {
+            Ok(Box::new(ClosingSource {
+                inner: ScriptedSource::new(utterance()),
+                closed: closed_tx,
+            }) as Box<dyn PcmSource>)
+        },
+        LiveMode::Machine {
+            engines: Engines {
+                mode: Mode::Local,
+                stt: Box::new(FakeStt),
+                translator: Box::new(PanicTranslator),
+                tts: Box::new(FakeTts),
+            },
+            languages: languages(),
+        },
+        MemorySink::default(),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji");
+    wait_until("błąd przerwania potoku", || {
+        live.snapshot()
+            .error
+            .as_deref()
+            .is_some_and(|error| error.contains("przerwany"))
+    });
+    wait_until("zakończenie transmisji", || live.snapshot().finished);
+    closed_rx.recv_timeout(DEADLINE).expect("źródło zamknięte");
+    assert!(
+        live.snapshot().error.is_some(),
+        "błąd przerwania zostaje po zakończeniu"
+    );
+    live.stop();
+}
+
+#[test]
+fn silent_source_shows_a_warning_after_two_seconds_and_clears_with_samples() {
+    /// Źródło: jedna sekunda tonu, potem cisza; po `resumed` znowu ton.
+    struct BurstThenTone {
+        burst: Vec<f32>,
+        position: usize,
+        resumed: Arc<AtomicBool>,
+    }
+
+    impl PcmSource for BurstThenTone {
+        fn read(&mut self, max: usize) -> Vec<f32> {
+            if self.position < self.burst.len() {
+                let end = (self.position + max.min(1600)).min(self.burst.len());
+                let samples = self.burst[self.position..end].to_vec();
+                self.position = end;
+                return samples;
+            }
+            if self.resumed.load(Ordering::SeqCst) {
+                return tone(0.3, max.min(1600));
+            }
+            Vec::new()
+        }
+
+        fn error(&self) -> Option<String> {
+            None
+        }
+    }
+
+    for mode in ["voice", "machine"] {
+        let resumed = Arc::new(AtomicBool::new(false));
+        let source_resumed = Arc::clone(&resumed);
+        let (frames_tx, _frames_rx) = mpsc::channel();
+        let slot = BroadcastSlot::new();
+        let live_mode = match mode {
+            "voice" => LiveMode::Voice(VoiceConfig::default()),
+            _ => LiveMode::Machine {
+                engines: fake_engines(),
+                languages: languages(),
+            },
+        };
+        let live = LiveBroadcast::start(
+            &slot,
+            move || {
+                Ok(Box::new(BurstThenTone {
+                    burst: tone(0.3, SAMPLE_RATE as usize),
+                    position: 0,
+                    resumed: source_resumed,
+                }) as Box<dyn PcmSource>)
+            },
+            live_mode,
+            ChannelSink(frames_tx),
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicBool::new(false)),
+        )
+        .expect("start transmisji");
+        wait_until("poziom z pierwszej porcji", || {
+            live.snapshot().input_rms > 0.0
+        });
+        // Ostrzeżenie i poziom z tej samej migawki: po ciszy poziom jest zerowy.
+        let silent = wait_for("ostrzeżenie o milczącym wejściu", || {
+            let snapshot = live.snapshot();
+            (snapshot.error.as_deref()
+                == Some("Mikrofon nie przekazuje dźwięku. Sprawdź podłączenie."))
+            .then_some(snapshot)
+        });
+        assert_eq!(silent.input_rms, 0.0, "{mode}: poziom wyzerowany po ciszy");
+        resumed.store(true, Ordering::SeqCst);
+        wait_until("zdjęcie ostrzeżenia po próbkach", || {
+            live.snapshot().error.is_none()
+        });
+        wait_until("poziom wraca", || live.snapshot().input_rms > 0.0);
+        live.stop();
+    }
+}
+
+/// Tłumacz zawodzący trzy razy, potem działający. Czwarte tłumaczenie czeka
+/// (z limitem) na znak testu, że ostrzeżenie o silniku jest widoczne: inaczej
+/// udana wypowiedź mogła zdjąć błąd, zanim test go odczytał.
+struct FlakyTranslator {
+    calls: Arc<AtomicUsize>,
+    warning_seen: mpsc::Receiver<()>,
+}
+
+impl Translator for FlakyTranslator {
+    fn translate(&mut self, _text: &str, _from: &str, _to: &str) -> Result<String, EngineError> {
+        if self.calls.fetch_add(1, Ordering::SeqCst) < 3 {
+            return Err(EngineError::Failed("test".into()));
+        }
+        // Limit zamiast wiecznego czekania: przy błędzie testu wątek wróci.
+        let _ = self.warning_seen.recv_timeout(DEADLINE);
+        Ok("Zdrowaś Mario".into())
+    }
+}
+
+#[test]
+fn engine_error_clears_after_a_later_successful_utterance() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let mut script = Vec::new();
+    for _ in 0..4 {
+        script.extend(utterance());
+    }
+    // Po wypowiedziach cichy ton w czasie rzeczywistym: wejście nie milknie, więc
+    // ostrzeżenie o ciszy nie przesłoni zdjętego błędu silnika.
+    let (warning_tx, warning_rx) = mpsc::channel();
+    let slot = BroadcastSlot::new();
+    let live = LiveBroadcast::start(
+        &slot,
+        move || Ok(Box::new(ScriptThenQuiet::new(script))),
+        LiveMode::Machine {
+            engines: Engines {
+                mode: Mode::Local,
+                stt: Box::new(FakeStt),
+                translator: Box::new(FlakyTranslator {
+                    calls: Arc::clone(&calls),
+                    warning_seen: warning_rx,
+                }),
+                tts: Box::new(FakeTts),
+            },
+            languages: languages(),
+        },
+        MemorySink::default(),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji");
+    wait_until("ostrzeżenie o silniku", || {
+        live.snapshot()
+            .error
+            .as_deref()
+            .is_some_and(|error| error.contains("wielokrotnie"))
+    });
+    // Ostrzeżenie odczytane: czwarta wypowiedź może teraz zdjąć błąd. Tekst i brak
+    // błędu z jednej migawki: ukończona wypowiedź dowodzi, że silniki działają.
+    warning_tx.send(()).expect("potwierdzenie ostrzeżenia");
+    wait_for("zdjęcie błędu silnika po udanej wypowiedzi", || {
+        let snapshot = live.snapshot();
+        (snapshot.last_text.as_deref() == Some("Ave Maria") && snapshot.error.is_none())
+            .then_some(())
+    });
+    live.stop();
+}
+
+/// Wyjście liczące udane wysyłki.
+struct CountingSink(Arc<AtomicUsize>);
+
+impl Sink for CountingSink {
+    fn send(&mut self, _pcm: &[f32]) -> Result<(), SinkError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+}
+
+/// Tłumacz zawsze zawodzący: po trzech porażkach pojawia się błąd silnika.
+struct AlwaysFailingTranslator;
+
+impl Translator for AlwaysFailingTranslator {
+    fn translate(&mut self, _text: &str, _from: &str, _to: &str) -> Result<String, EngineError> {
+        Err(EngineError::Failed("test".into()))
+    }
+}
+
+#[test]
+fn a_bare_output_send_does_not_clear_the_engine_error() {
+    let sends = Arc::new(AtomicUsize::new(0));
+    let mut script = Vec::new();
+    for _ in 0..3 {
+        script.extend(utterance());
+    }
+    let slot = BroadcastSlot::new();
+    let live = LiveBroadcast::start(
+        &slot,
+        move || Ok(Box::new(ScriptedSource::new(script))),
+        LiveMode::Machine {
+            engines: Engines {
+                mode: Mode::Local,
+                stt: Box::new(FakeStt),
+                translator: Box::new(AlwaysFailingTranslator),
+                tts: Box::new(FakeTts),
+            },
+            languages: languages(),
+        },
+        CountingSink(Arc::clone(&sends)),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji");
+    wait_until("ostrzeżenie o silniku", || {
+        live.snapshot()
+            .error
+            .as_deref()
+            .is_some_and(|error| error.contains("wielokrotnie"))
+    });
+    let before = sends.load(Ordering::SeqCst);
+    wait_until("późniejsza wysyłka keep-alive", || {
+        sends.load(Ordering::SeqCst) > before
+    });
+    assert!(
+        live.snapshot()
+            .error
+            .as_deref()
+            .is_some_and(|error| error.contains("wielokrotnie")),
+        "zwykła wysyłka nie może zdjąć błędu silnika: {:?}",
+        live.snapshot().error
+    );
+    live.stop();
+}
+
+/// Wyjście: jedna porcja nieudana, następna czeka na zwolnienie i kończy się sukcesem.
+struct FailThenGateSink {
+    fail_next: Arc<AtomicBool>,
+    gated: bool,
+    failed: mpsc::Sender<()>,
+    recovering: mpsc::Sender<()>,
+    release: mpsc::Receiver<()>,
+}
+
+impl Sink for FailThenGateSink {
+    fn send(&mut self, _pcm: &[f32]) -> Result<(), SinkError> {
+        if self.fail_next.swap(false, Ordering::SeqCst) {
+            self.gated = true;
+            let _ = self.failed.send(());
+            return Err(SinkError::Io("symulowany błąd".into()));
+        }
+        if self.gated {
+            self.gated = false;
+            let _ = self.recovering.send(());
+            let _ = self.release.recv();
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn keep_alive_success_clears_the_output_error() {
+    let fail_next = Arc::new(AtomicBool::new(false));
+    let (failed_tx, failed_rx) = mpsc::channel();
+    let (recovering_tx, recovering_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let slot = BroadcastSlot::new();
+    let live = LiveBroadcast::start(
+        &slot,
+        || Ok(Box::new(ScriptThenQuiet::new(utterance()))),
+        LiveMode::Machine {
+            engines: fake_engines(),
+            languages: languages(),
+        },
+        FailThenGateSink {
+            fail_next: Arc::clone(&fail_next),
+            gated: false,
+            failed: failed_tx,
+            recovering: recovering_tx,
+            release: release_rx,
+        },
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji");
+    // Po ostatniej wypowiedzi płynie już tylko cisza keep-alive.
+    wait_until("wysłana wypowiedź", || {
+        live.snapshot().last_text.as_deref() == Some("Ave Maria")
+    });
+    fail_next.store(true, Ordering::SeqCst);
+    failed_rx.recv_timeout(DEADLINE).expect("nieudana wysyłka");
+    // Następna wysyłka (keep-alive) czeka w wyjściu: błąd nie może zniknąć sam.
+    recovering_rx
+        .recv_timeout(DEADLINE)
+        .expect("kolejna wysyłka keep-alive");
+    assert!(
+        live.snapshot().error.is_some(),
+        "błąd wyjścia jest widoczny w migawce"
+    );
+    release_tx.send(()).expect("zwolnienie wysyłki");
+    wait_until("zdjęcie błędu po udanej wysyłce", || {
+        live.snapshot().error.is_none()
+    });
     live.stop();
 }

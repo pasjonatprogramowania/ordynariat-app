@@ -642,7 +642,7 @@
 6. Wariant dostawcy API (Resend/Postmark) **nie** jest częścią tego zadania: rdzeń 0.40.5 wysyła przez SMTP (`docs/recon/04-backend-eval.md:170`), a wysyłka przez HTTP wymaga osobnego hooka i nie została zweryfikowana (`docs/recon/04-backend-eval.md:171`, luka 6). Zmienne `MAIL_API_KEY` i `SMTP_MODE` zostają w `.env.example` jako nieaktywny wariant opisany komentarzem.
 7. Zrestartuj kontener i sprawdź w logach, że nie ma błędu konfiguracji SMTP: `docker compose -f infra/docker/docker-compose.yml logs api --since 1m`.
 8. Wyślij kod na adres testowy i odczytaj wiadomość z test-mailboxa (B-07), żeby potwierdzić treść. Prawdziwej wysyłki nie wymagamy w testach — testy nie mogą zależeć od zewnętrznego SMTP (AGENTS.md § 9.3).
-9. Uzupełnij `.env.example` komentarzami: który zestaw zmiennych jest aktywny, jak wygenerować `PB_ENCRYPTION_KEY` (`openssl rand -base64 32`) i co się stanie po jej utracie (utrata skonfigurowanego SMTP).
+9. Uzupełnij `.env.example` komentarzami: który zestaw zmiennych jest aktywny, jak wygenerować `PB_ENCRYPTION_KEY` (`openssl rand -hex 16`) i co się stanie po jej utracie (utrata skonfigurowanego SMTP).
 
 **Kontrakt / interfejsy:**
 - Zmienne środowiskowe: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_FROM_NAME`, `PB_ENCRYPTION_KEY`.

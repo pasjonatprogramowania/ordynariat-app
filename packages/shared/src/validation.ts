@@ -221,6 +221,8 @@ export const pilgrimageFormSchema = z.object({
   contactEmail: emailSchema.optional(),
   privacyPolicyUrl: httpUrl('validation.sourceUrl'),
   collectPesel: z.boolean().default(false),
+  /** ADR-0117: czat całej pielgrzymki; brak pola = włączony. */
+  chatDisabled: z.boolean().default(false),
   // Przesunięcie czystki danych w miesiącach ponad `end_date + 14 dni` (ADR-0085).
   retentionMonths: z.number({ error: 'validation.retentionMonths' }).default(0),
   icalToken: z.string().optional(),

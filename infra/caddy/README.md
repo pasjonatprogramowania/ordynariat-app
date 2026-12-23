@@ -30,16 +30,10 @@ istnieje. Test: `GET /_/ → 404` i brak naglowka `Location`.
 
 ## Dostep awaryjny (tunnel SSH)
 
-Gdy trzeba zajrzec do `/_/` (np. inspekcja produkcyjnej bazy), nie otwieraj
-portu publicznie — zestaw tunel SSH na serwer i wejdz lokalnie:
-
-```bash
-ssh -L 8090:127.0.0.1:8090 uzytkownik@serwer
-# potem w przegladarce: http://127.0.0.1:8090/_/
-```
-
-Tunel omija Caddy i trafia wprost do kontenera `api`. Po zakonczeniu zamknij
-sesje SSH — nie zostawiaj tunelu w tle.
+Port 8090 nie jest publikowany na hoscie, wiec tunel celuje w adres kontenera `api`
+w sieci Dockera. Opis krok po kroku:
+[`docs/architecture/operacje.md` § 8](../../docs/architecture/operacje.md#8-dostęp-awaryjny-do-bazy).
+Po zakonczeniu zamknij sesje SSH — nie zostawiaj tunelu w tle.
 
 ## Local vs produkcja
 

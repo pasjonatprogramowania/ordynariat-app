@@ -6,7 +6,7 @@ console.log('HOOKLOAD chatMessageDelete.pb.js')
 routerAdd('POST', '/api/ordynariat/chat/messages/{id}/delete', (e) => {
   const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
   if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
-    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
+    throw new ForbiddenError(groupFeatures.denialMessageFor($app, e.auth, 'chat'))
   var helpers = require(__hooks + '/lib/chatHelpers.js')
   var info = null
   try {

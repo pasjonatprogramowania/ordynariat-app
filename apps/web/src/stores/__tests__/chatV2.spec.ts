@@ -1,12 +1,33 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as chatCacheMocks from '@/features/chat/cache'
 import { useChatStore } from '../chat'
+import { useGroupFeaturesStore } from '../groupFeatures'
 
 const mocks = vi.hoisted(() => ({
+  logout: vi.fn(),
+  /** #715: reakcje po wiadomości - test liczy żądania dociągu. */
+  reactionsListByMessage: vi.fn(async (_id: string) => ({ ok: true, data: [] })),
+  /** #715: dociąg sprawdzeń obecności - test liczy żądania. */
+  attendanceList: vi.fn(async (_room: string) => ({ ok: true, data: [] })),
+  /** #715: opcje każdego klienta realtime, żeby test mógł zasymulować utratę i powrót połączenia. */
+  realtimeOptions: [] as {
+    onReconnected?: () => void
+    onStatusChange?: (connected: boolean) => void
+  }[],
+  /** Trasa, z której store czyta otwarty pokój. */
+  currentRoute: {
+    value: { name: 'chat-room', params: { roomId: 'r-g1' } } as {
+      name: string
+      params: Record<string, string>
+    },
+  },
+  /** Reaktywny kontekst pielgrzymki (getter w mocku) - zmiana unieważnia computed store'a. */
+  pilgrimageState: { id: 'pg1' },
   pollsCreate: vi.fn(),
   sendPollMessage: vi.fn(),
   prepareRoom: vi.fn(async (_room: string) => ({ state: 'ready' as const, version: 1 })),
+  init: vi.fn(async () => 'ready' as const),
   enqueue: vi.fn(async () => ({ id: 'q1' })),
   flush: vi.fn(async () => undefined),
   mgList: vi.fn(async (_room: string) => ({
@@ -200,7 +221,7 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
     [])
   /** Silnik E2E z atrapą kryptografii (ADR-0060): szyfrogram = `enc:` + tekst, bez sieci i IndexedDB. */
   class FakeE2ee {
-    init = async () => 'ready' as const
+    init = () => mocks.init()
     prepareRoom = (room: string) => mocks.prepareRoom(room)
     encrypt = async (_room: string, text: string, files: unknown[] = []) => {
       encryptedFiles.push(files)
@@ -209,12 +230,23 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
     decrypt = async (_room: string, m: { ciphertext?: string; body?: string }) =>
       m.ciphertext === 'nokey' ? '' : m.ciphertext ? m.ciphertext.replace(/^enc:/, '') : (m.body ?? '')
     decryptContent = async (room: string, m: { ciphertext?: string; body?: string }) => ({
-      text: await this.decrypt(room, m),
-      files: [],
+      // `file:` to zaszyfrowany plik bez podpisu: treść pusta, ale klucz pliku jest w kopercie.
+      text: String(m.ciphertext ?? '').startsWith('file:') ? '' : await this.decrypt(room, m),
+      files: String(m.ciphertext ?? '').startsWith('file:')
+        ? [{ id: 'f0', name: 'zalacznik.pdf', type: 'application/pdf' }]
+        : [],
     })
+  }
+  /** Zapamiętuje opcje klienta realtime; poza tym działa jak prawdziwy klient (bez sieci w testach). */
+  class RecordingRealtimeClient extends actual.RealtimeClient {
+    constructor(opts: ConstructorParameters<typeof actual.RealtimeClient>[0]) {
+      super(opts)
+      mocks.realtimeOptions.push(opts)
+    }
   }
   return {
     ...actual,
+    RealtimeClient: RecordingRealtimeClient,
     ChatE2ee: FakeE2ee,
     createChatKeyTransport: () => ({}),
     createIndexedDbKeyStore: () => ({}),
@@ -227,7 +259,11 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
         sendWithFiles: mocks.sendWithFiles,
         sendPollMessage: mocks.sendPollMessage,
       },
-      reactions: { listByRoom: vi.fn(async () => ({ ok: true, data: [] })), toggle: vi.fn() },
+      reactions: {
+        listByRoom: vi.fn(async () => ({ ok: true, data: [] })),
+        listByMessage: mocks.reactionsListByMessage,
+        toggle: vi.fn(),
+      },
       polls: {
         get: vi.fn(async () => ({ ok: false, error: { message: 'brak' } })),
         votes: vi.fn(async () => ({ ok: false, error: { message: 'brak' } })),
@@ -237,6 +273,7 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
       mentionGroups: { listByRoom: mocks.mgList, create: mocks.mgCreate, remove: mocks.mgRemove },
       pins: { listByRoom: mocks.pinsList, create: mocks.pinsCreate, remove: mocks.pinsRemove },
       prefs: { listByUser: mocks.prefsList, setMuted: mocks.prefsSetMuted },
+      attendance: { list: mocks.attendanceList },
       directory: {
         list: mocks.dirList,
         openDirect: mocks.openDirect,
@@ -267,17 +304,35 @@ vi.mock('@/stores/session', () => ({
     isAuthenticated: true,
     isAdmin: true,
     clearSession: vi.fn(),
+    logout: mocks.logout,
   }),
 }))
 
-vi.mock('@/stores/pilgrimage', () => ({
-  usePilgrimageStore: () => ({ active: { id: 'pg1', title: 'Pielgrzymka 2026' } }),
+vi.mock('@/router', () => ({
+  router: { currentRoute: mocks.currentRoute },
 }))
+
+vi.mock('@/stores/pilgrimage', async () => {
+  const { reactive } = await import('vue')
+  mocks.pilgrimageState = reactive({ id: 'pg1' })
+  return {
+    usePilgrimageStore: () => ({
+      get active() {
+        return mocks.pilgrimageState.id ? { id: mocks.pilgrimageState.id, title: 'Pielgrzymka 2026' } : null
+      },
+      get activeId() {
+        return mocks.pilgrimageState.id
+      },
+    }),
+  }
+})
 
 describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
+    mocks.pilgrimageState.id = 'pg1'
+    localStorage.removeItem('ordynariat:web:group-features:v1')
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
   })
 
@@ -618,6 +673,167 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
     subSpy.mockRestore()
   })
 
+  it('403 z komunikatem o wyłączonym czacie nie pokazuje błędu listy pokoi (ADR-0117)', async () => {
+    mocks.roomsList.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'forbidden',
+        status: 403,
+        message: 'Brak uprawnień do tej operacji.',
+        serverMessage: 'Czat jest wyłączony w tej pielgrzymce.',
+      },
+    } as never)
+    const store = useChatStore()
+
+    await store.loadRooms()
+
+    expect(store.rooms).toEqual([])
+    expect(store.error).toBeNull()
+    expect(useGroupFeaturesStore().disabled).toContain('chat')
+  })
+
+  it('odmowa listy wiadomości z powodu wyłączonego czatu pielgrzymki ustawia flagę', async () => {
+    mocks.messagesList.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'forbidden',
+        status: 403,
+        message: 'Brak uprawnień do tej operacji.',
+        serverMessage: 'Czat jest wyłączony w tej pielgrzymce.',
+      },
+    } as never)
+    const store = useChatStore()
+
+    await store.loadMessages('r-g1')
+
+    expect(useGroupFeaturesStore().disabled).toContain('chat')
+  })
+
+  it('odmowa kluczy E2EE przy odblokowaniu pokoju ustawia flagę i nie pokazuje braku klucza', async () => {
+    mocks.prepareRoom.mockRejectedValueOnce({
+      kind: 'forbidden',
+      status: 403,
+      message: 'Brak uprawnień do tej operacji.',
+      serverMessage: 'Czat jest wyłączony w tej pielgrzymce.',
+    })
+    const store = useChatStore()
+
+    await store.loadMessages('r-g1')
+
+    expect(useGroupFeaturesStore().disabled).toContain('chat')
+    // Odmowa to nie brak sieci ani klucza - panel nie może pokazać komunikatu offline.
+    expect(store.e2eeRoomState['r-g1']).toBeUndefined()
+  })
+
+  it('odmowa tożsamości E2EE (chat_user_keys) ustawia flagę i nie pokazuje braku klucza', async () => {
+    mocks.init.mockRejectedValueOnce({
+      kind: 'forbidden',
+      status: 403,
+      message: 'Brak uprawnień do tej operacji.',
+      serverMessage: 'Czat jest wyłączony w tej pielgrzymce.',
+    })
+    const store = useChatStore()
+
+    await store.loadMessages('r-g1')
+
+    expect(useGroupFeaturesStore().disabled).toContain('chat')
+    expect(store.e2eeRoomState['r-g1']).toBeUndefined()
+  })
+
+  it('odmowa wysłania z powodu wyłączonego czatu pielgrzymki: błąd, kopia failed i flaga czatu (ADR-0117)', async () => {
+    mocks.sendText.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'forbidden',
+        status: 403,
+        message: 'Brak uprawnień do tej operacji.',
+        serverMessage: 'Czat jest wyłączony w tej pielgrzymce.',
+        retryable: false,
+      },
+    } as never)
+    const store = useChatStore()
+    await store.loadMessages('r-g1')
+    const res = await store.sendText('r-g1', 'Nie dojdzie')
+
+    expect(res.ok).toBe(false)
+    const local = (store.messagesByRoom['r-g1'] ?? []).filter((m) => m._tempId)
+    expect(local).toHaveLength(1)
+    expect(local[0]?._state).toBe('failed')
+    expect(useGroupFeaturesStore().disabled).toContain('chat')
+  })
+
+  it('odmowa z powodu funkcji grupy nie ustawia flagi czatu pielgrzymki', async () => {
+    mocks.sendText.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'forbidden',
+        status: 403,
+        message: 'Brak uprawnień do tej operacji.',
+        serverMessage: 'Ta funkcja jest wyłączona dla Twojej grupy.',
+        retryable: false,
+      },
+    } as never)
+    const store = useChatStore()
+    await store.loadMessages('r-g1')
+    const res = await store.sendText('r-g1', 'Nie dojdzie')
+
+    expect(res.ok).toBe(false)
+    expect(useGroupFeaturesStore().disabled).not.toContain('chat')
+    expect(localStorage.getItem('ordynariat:web:group-features:v1')).toBeNull()
+  })
+
+  it('po 403 realtime nowy klient startuje, gdy czat jest znów włączony (ADR-0117)', async () => {
+    const fetchMock = vi.fn(async () => ({ status: 403, ok: false, body: null }))
+    vi.stubGlobal('fetch', fetchMock)
+    const features = useGroupFeaturesStore()
+    const store = useChatStore()
+    try {
+      await store.loadRooms()
+      store.ensureRealtime()
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+      // Klient po 403 sam się zatrzymał - referencja w store nie może blokować nowego.
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      features.setPilgrimageChatDisabled(true)
+      features.setPilgrimageChatDisabled(false)
+      store.ensureRealtime()
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    } finally {
+      store.stopRealtime()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('401 realtime nadal wylogowuje (ADR-0117)', async () => {
+    const fetchMock = vi.fn(async () => ({ status: 401, ok: false, body: null }))
+    vi.stubGlobal('fetch', fetchMock)
+    const store = useChatStore()
+    try {
+      await store.loadRooms()
+      store.ensureRealtime()
+      await vi.waitFor(() => expect(mocks.logout).toHaveBeenCalled())
+    } finally {
+      store.stopRealtime()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('przy zapisanym wyłączonym czacie ensureRealtime nic nie subskrybuje (ADR-0117)', async () => {
+    localStorage.setItem(
+      'ordynariat:web:group-features:v1',
+      JSON.stringify({ groupId: '', disabled: [], chatDisabled: true }),
+    )
+    const { RealtimeClient } = await import('@ordynariat/api-client')
+    const subSpy = vi.spyOn(RealtimeClient.prototype, 'subscribe')
+    try {
+      const store = useChatStore()
+      store.ensureRealtime()
+      expect(subSpy).not.toHaveBeenCalled()
+    } finally {
+      subSpy.mockRestore()
+      localStorage.removeItem('ordynariat:web:group-features:v1')
+    }
+  })
+
   it('SSE: zaszyfrowana wiadomość z załącznikiem bez klucza (rotacja) dociąga klucze pokoju', async () => {
     const { RealtimeClient } = await import('@ordynariat/api-client')
     const handlers: Record<string, (ev: { action: string; record: unknown }) => unknown> = {}
@@ -651,5 +867,1147 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
 
     expect(mocks.prepareRoom).toHaveBeenCalledWith('r-g1')
     subSpy.mockRestore()
+  })
+})
+
+/** Strona odpowiedzi serwera: elementy podajemy rosnąco, API zwraca malejąco. */
+const serverPage = (itemsAsc: unknown[], totalPages = 1) => ({
+  ok: true,
+  data: { page: 1, perPage: 30, totalItems: itemsAsc.length, totalPages, items: [...itemsAsc].reverse() },
+})
+
+const serverRow = (id: string, created: string, body = id) => ({
+  id,
+  room: 'r-g1',
+  author: 'u2',
+  authorName: 'Anna N.',
+  body,
+  type: 'text',
+  attachments: [],
+  linkUrls: [],
+  pilgrimage: 'pg1',
+  group: 'g1',
+  dmParticipants: [],
+  mentions: [],
+  created,
+})
+
+/** Mocki odpowiadają od razu, bez timerów: wystarczy jedno przejście przez kolejkę makrozadań. */
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+describe('useChatStore: dociąg po ponownym połączeniu (#715)', () => {
+  const defaultMessagesList = mocks.messagesList.getMockImplementation()
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    mocks.pilgrimageState.id = 'pg1'
+    mocks.realtimeOptions.length = 0
+    mocks.currentRoute.value = { name: 'chat-room', params: { roomId: 'r-g1' } }
+    localStorage.removeItem('ordynariat:web:group-features:v1')
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+    // Strumień z ramką PB_CONNECT, który nie kończy się sam; POST subskrypcji dostaje 200.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') return new Response('{}', { status: 200 })
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start: (c) =>
+              c.enqueue(new TextEncoder().encode('event: PB_CONNECT\ndata: {"clientId":"c1"}\n\n')),
+          }),
+          { status: 200 },
+        )
+      }),
+    )
+  })
+
+  afterEach(() => {
+    useChatStore().stopRealtime()
+    if (defaultMessagesList) mocks.messagesList.mockImplementation(defaultMessagesList)
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+    localStorage.removeItem('ordynariat:web:group-features:v1')
+  })
+
+  /** Ponowne połączenie tak, jak zgłasza je klient realtime po udanej subskrypcji. */
+  const reconnect = () => mocks.realtimeOptions.at(-1)?.onReconnected?.()
+
+  const ids = (store: ReturnType<typeof useChatStore>) =>
+    (store.messagesByRoom['r-g1'] ?? []).map((m) => m.id)
+
+  const m1 = serverRow('m1', '2026-08-15T09:00:00Z')
+  const m2 = serverRow('m2', '2026-08-15T10:00:00Z')
+  const m3 = serverRow('m3', '2026-08-15T11:00:00Z')
+
+  it('ponowne połączenie dociąga listę pokoi i otwarty pokój: bez duplikatów, z kopią w kolejce i pinami', async () => {
+    const store = useChatStore()
+    mocks.messagesList.mockResolvedValueOnce(serverPage([m1, m2, m3]) as never)
+    await store.loadMessages('r-g1')
+    // Wiadomość wysłana offline zostaje kopią w kolejce, aż serwer ją potwierdzi.
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    await store.sendText('r-g1', 'w kolejce')
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+    mocks.roomsList.mockClear()
+    mocks.pinsList.mockClear()
+    // Serwer: m3 z poprawioną treścią oraz dwie wiadomości z przerwy.
+    mocks.messagesList.mockImplementation((async () =>
+      serverPage([
+        serverRow('m3', m3.created, 'poprawiona'),
+        serverRow('m4', '2026-08-15T12:00:00Z'),
+        serverRow('m5', '2026-08-15T13:00:00Z'),
+      ])) as never)
+
+    store.ensureRealtime()
+    reconnect()
+    await settle()
+    await settle()
+
+    const list = store.messagesByRoom['r-g1'] ?? []
+    expect(list.map((m) => m.id).slice(0, 5)).toEqual(['m1', 'm2', 'm3', 'm4', 'm5'])
+    expect(list).toHaveLength(6)
+    expect(new Set(list.map((m) => m.id)).size).toBe(list.length)
+    expect(list.find((m) => m.id === 'm3')?.body).toBe('poprawiona')
+    expect(list.at(-1)?._state).toBe('queued')
+    expect(mocks.roomsList).toHaveBeenCalledTimes(1)
+    expect(mocks.pinsList).toHaveBeenCalledWith('r-g1')
+  })
+
+  it('dziura większa niż strona: strony idą wstecz do najnowszej znanej wiadomości, starsze zostają', async () => {
+    const store = useChatStore()
+    mocks.messagesList.mockResolvedValueOnce(serverPage([m1, m2, m3]) as never)
+    await store.loadMessages('r-g1')
+    const gap = Array.from({ length: 9 }, (_, i) =>
+      serverRow(`m${i + 4}`, `2026-08-15T${String(12 + i).padStart(2, '0')}:00:00Z`),
+    )
+    mocks.messagesList.mockImplementation((async (_room: string, opts?: { before?: string }) =>
+      opts?.before ? serverPage([m1, m2, m3]) : serverPage(gap, 2)) as never)
+
+    store.ensureRealtime()
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(ids(store)).toEqual(['m1', 'm2', 'm3', ...gap.map((m) => m.id)])
+    // Kursor obejmuje czas najstarszego wiersza (+1 ms): API filtruje ścisłym `created <`.
+    const inclusive = new Date(Date.parse(String(gap[0]!.created)) + 1).toISOString()
+    expect(mocks.messagesList).toHaveBeenLastCalledWith('r-g1', { perPage: 30, before: inclusive })
+  })
+
+  it('serwer nie łączy się ze znaną listą: lista zastępuje się najnowszą stroną, bez dziury', async () => {
+    const store = useChatStore()
+    mocks.messagesList.mockResolvedValueOnce(serverPage([m1, m2, m3]) as never)
+    await store.loadMessages('r-g1')
+    mocks.messagesList.mockImplementation((async () =>
+      serverPage([
+        serverRow('m7', '2026-08-15T15:00:00Z'),
+        serverRow('m8', '2026-08-15T16:00:00Z'),
+      ])) as never)
+
+    store.ensureRealtime()
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(ids(store)).toEqual(['m7', 'm8'])
+    expect(store.olderExhaustedByRoom['r-g1']).toBe(false)
+  })
+
+  it('zatrzymanie realtime w trakcie dociągu: odpowiedź po wylogowaniu nie trafia do stanu', async () => {
+    const store = useChatStore()
+    mocks.messagesList.mockResolvedValueOnce(serverPage([m1, m2, m3]) as never)
+    await store.loadMessages('r-g1')
+    let release!: (value: unknown) => void
+    const held = new Promise((resolve) => {
+      release = resolve
+    })
+    mocks.messagesList.mockImplementation((() => held) as never)
+
+    store.ensureRealtime()
+    reconnect()
+    await settle()
+    store.stopRealtime()
+    release(serverPage([m3, serverRow('m4', '2026-08-15T12:00:00Z')]))
+    await settle()
+    await settle()
+
+    expect(ids(store)).toEqual(['m1', 'm2', 'm3'])
+  })
+
+  it('odpowiedź dla pokoju, który nie jest już otwarty, jest pomijana', async () => {
+    const store = useChatStore()
+    mocks.messagesList.mockResolvedValueOnce(serverPage([m1, m2, m3]) as never)
+    await store.loadMessages('r-g1')
+    let release!: (value: unknown) => void
+    const held = new Promise((resolve) => {
+      release = resolve
+    })
+    mocks.messagesList.mockImplementation((() => held) as never)
+
+    store.ensureRealtime()
+    reconnect()
+    await settle()
+    mocks.currentRoute.value = { name: 'chat-room', params: { roomId: 'r-dm1' } }
+    release(serverPage([m3, serverRow('m4', '2026-08-15T12:00:00Z')]))
+    await settle()
+    await settle()
+
+    expect(ids(store)).toEqual(['m1', 'm2', 'm3'])
+    expect(store.messagesByRoom['r-dm1']).toBeUndefined()
+  })
+
+  it('przy wyłączonym czacie pielgrzymki ponowne połączenie nie wysyła żadnego żądania (ADR-0117)', async () => {
+    const store = useChatStore()
+    store.ensureRealtime()
+    useGroupFeaturesStore().setPilgrimageChatDisabled(true)
+    reconnect()
+    await settle()
+
+    expect(mocks.roomsList).not.toHaveBeenCalled()
+    expect(mocks.messagesList).not.toHaveBeenCalled()
+  })
+
+  it('utrata połączenia, wyłączenie czatu, powrót: zero żądań wiadomości i żadnego oczekującego ponowienia', async () => {
+    vi.useFakeTimers()
+    try {
+      const store = useChatStore()
+      mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+      await store.loadMessages('r-g1')
+      store.ensureRealtime()
+      const opts = mocks.realtimeOptions.at(-1)!
+      // Nieudana strona dociągu zostawia oczekujące ponowienie (timer odstępu).
+      mocks.messagesList.mockImplementation((async () => ({
+        ok: false,
+        error: { kind: 'timeout', message: 'timeout', retryable: true },
+      })) as never)
+      mocks.messagesList.mockClear()
+      opts.onStatusChange?.(false) // utrata połączenia
+      opts.onReconnected?.()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(mocks.messagesList).toHaveBeenCalledTimes(1)
+      expect(vi.getTimerCount()).toBe(1)
+
+      useGroupFeaturesStore().setPilgrimageChatDisabled(true) // czat wyłączony
+      opts.onStatusChange?.(true) // połączenie wróciło
+      opts.onReconnected?.()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(vi.getTimerCount()).toBe(0)
+
+      await vi.advanceTimersByTimeAsync(2500)
+      expect(mocks.messagesList).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('kilka ponownych połączeń pod rząd: jeden przebieg w toku i co najwyżej jeden oczekujący', async () => {
+    const store = useChatStore()
+    let release!: (value: unknown) => void
+    const held = new Promise((resolve) => {
+      release = resolve
+    })
+    mocks.messagesList.mockImplementation((() => held) as never)
+
+    store.ensureRealtime()
+    reconnect()
+    reconnect()
+    reconnect()
+    await settle()
+    expect(mocks.messagesList).toHaveBeenCalledTimes(1)
+
+    release(serverPage([m3, serverRow('m4', '2026-08-15T12:00:00Z')]))
+    await settle()
+    await settle()
+    await settle()
+
+    expect(mocks.messagesList).toHaveBeenCalledTimes(2)
+    expect(mocks.roomsList).toHaveBeenCalledTimes(2)
+  })
+
+  it('lista pokoi wczytana po zatrzymaniu realtime nie wraca do stanu', async () => {
+    const store = useChatStore()
+    let releaseRooms!: (value: unknown) => void
+    mocks.roomsList.mockImplementationOnce(
+      (() => new Promise((resolve) => (releaseRooms = resolve))) as never,
+    )
+
+    store.ensureRealtime()
+    reconnect()
+    await settle()
+    store.stopRealtime()
+    releaseRooms({ ok: true, data: [{ id: 'r-stale' }] })
+    await settle()
+
+    expect(store.rooms).toEqual([])
+  })
+
+  /** Czas ISO rosnący z numerem wiadomości - kolejność listy jest kolejnością czasu. */
+  const T = (n: number): string => new Date(Date.UTC(2026, 7, 15, 9, 0, 0) + n * 1000).toISOString()
+  const range = (a: number, b: number) =>
+    Array.from({ length: b - a + 1 }, (_, i) => serverRow(`s${a + i}`, T(a + i)))
+  /** Serwer z prawdziwą semantyką: malejąco po czasie (remis: id malejąco), ścisłe `before`, 30 na stronę. */
+  const serverOf =
+    (rows: ReturnType<typeof serverRow>[]) =>
+    async (_room?: string, opts: { before?: string } = {}) => {
+      // PocketBase trzyma `created` jako tekst ze spacją, a repozytorium normalizuje `before` do tej postaci (#715).
+      const key = (r: ReturnType<typeof serverRow>) => String(r.created).replace('T', ' ')
+      const before = opts.before?.replace('T', ' ')
+      const filtered = rows
+        .filter((r) => !before || key(r) < before)
+        .sort((a, b) => key(b).localeCompare(key(a)) || b.id.localeCompare(a.id))
+      return {
+        ok: true as const,
+        data: {
+          page: 1,
+          perPage: 30,
+          totalItems: filtered.length,
+          totalPages: Math.max(1, Math.ceil(filtered.length / 30)),
+          items: filtered.slice(0, 30),
+        },
+      } as never
+    }
+  /** Handlery subskrypcji przechwycone od klienta realtime - test podaje zdarzenia live. */
+  const handlers: Record<string, (ev: { action: string; record: unknown }) => unknown> = {}
+  const spySubscribe = async () => {
+    const { RealtimeClient } = await import('@ordynariat/api-client')
+    return vi.spyOn(RealtimeClient.prototype, 'subscribe').mockImplementation(((
+      topic: string,
+      cb: (ev: { action: string; record: unknown }) => unknown,
+    ) => {
+      handlers[topic] = cb
+      return () => {}
+    }) as never)
+  }
+  const liveCreate = async (n: number) => {
+    const record = {
+      id: `s${n}`,
+      room: 'r-g1',
+      author: 'u2',
+      author_name: 'Anna N.',
+      body: `s${n}`,
+      type: 'text',
+      pilgrimage: 'pg1',
+      group: 'g1',
+      dm_participants: [],
+      created: T(n).replace('T', ' '),
+    }
+    await handlers.chat_messages?.({ action: 'create', record })
+  }
+
+  it('kotwica sprzed loadRooms: 50 wiadomości w przerwie i live podczas listy bez dziury', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    let release!: (value: unknown) => void
+    mocks.roomsList.mockImplementationOnce((() => new Promise((resolve) => (release = resolve))) as never)
+
+    reconnect()
+    await settle()
+    await liveCreate(54)
+    mocks.messagesList.mockImplementation(serverOf(range(1, 54)))
+    release({ ok: true, data: [] })
+    await settle()
+    await settle()
+
+    expect(ids(store)).toEqual(range(1, 54).map((m) => m.id))
+    s.mockRestore()
+  })
+
+  it('własna wiadomość wysłana w przerwie nie psuje kolejności dociągu', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadRooms()
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    mocks.sendText.mockImplementationOnce((async () => ({
+      ok: true,
+      data: serverRow('s5', T(5), 'moja'),
+    })) as never)
+    await store.sendText('r-g1', 'moja')
+
+    mocks.messagesList.mockImplementation(serverOf(range(1, 6)))
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(ids(store)).toEqual(['s1', 's2', 's3', 's4', 's5', 's6'])
+    s.mockRestore()
+  })
+
+  it('wiadomość live w trakcie dociągu zachowuje kolejność czasu', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    let release!: (value: unknown) => void
+    mocks.messagesList.mockImplementationOnce((() => new Promise((resolve) => (release = resolve))) as never)
+
+    reconnect()
+    await settle()
+    await liveCreate(6)
+    release(serverPage(range(1, 5)))
+    await settle()
+    await settle()
+
+    expect(ids(store)).toEqual(['s1', 's2', 's3', 's4', 's5', 's6'])
+    s.mockRestore()
+  })
+
+  it('nagrobek z realtime w trakcie strony nie wraca do treści', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    let release!: (value: unknown) => void
+    mocks.messagesList.mockImplementationOnce((() => new Promise((resolve) => (release = resolve))) as never)
+
+    reconnect()
+    await settle()
+    await handlers.chat_messages?.({
+      action: 'update',
+      record: {
+        id: 's3',
+        room: 'r-g1',
+        author: 'u2',
+        author_name: 'Anna N.',
+        body: '',
+        type: 'text',
+        pilgrimage: 'pg1',
+        group: 'g1',
+        dm_participants: [],
+        created: T(3).replace('T', ' '),
+        deleted_at: '2026-08-15 12:00:00.000Z',
+        deleted_by: 'u2',
+      },
+    })
+    release(serverPage(range(1, 4)))
+    await settle()
+
+    const message = store.messagesByRoom['r-g1']?.find((m) => m.id === 's3')
+    expect(message?.deletedAt).toBeTruthy()
+    expect(message?.body).toBe('')
+    s.mockRestore()
+  })
+
+  it('nieudana strona ponawia po odstępie, a kotwica zostaje', async () => {
+    vi.useFakeTimers()
+    try {
+      const s = await spySubscribe()
+      const store = useChatStore()
+      mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+      await store.loadMessages('r-g1')
+      store.ensureRealtime()
+      const all = serverOf(range(1, 60))
+      let calls = 0
+      mocks.messagesList.mockImplementation((async (room: string, opts: { before?: string }) => {
+        calls += 1
+        if (calls === 2) {
+          return { ok: false, error: { kind: 'timeout', message: 'timeout', retryable: true } }
+        }
+        return all(room, opts)
+      }) as never)
+
+      reconnect()
+      await vi.advanceTimersByTimeAsync(2000)
+
+      expect(calls).toBe(3)
+      expect(ids(store)).toHaveLength(60)
+      s.mockRestore()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('nowe połączenie w trakcie odstępu nie czeka: dociąg rusza od kotwicy', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const all = serverOf(range(1, 60))
+    let fail = true
+    mocks.messagesList.mockImplementation((async (room: string, opts: { before?: string }) => {
+      if (opts.before && fail) {
+        fail = false
+        return { ok: false, error: { kind: 'timeout', message: 'timeout', retryable: true } }
+      }
+      return all(room, opts)
+    }) as never)
+
+    reconnect()
+    await settle() // pierwsza strona, druga nieudana: czekanie 2 s
+    reconnect() // nowe połączenie przerywa czekanie
+    await settle()
+    await settle()
+    await settle()
+
+    expect(ids(store)).toHaveLength(60)
+    s.mockRestore()
+  })
+
+  it('dociąg 300 wiadomości: 5 stron, reakcje tylko najnowszej strony, lista zastąpiona najnowszą', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 30)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    mocks.messagesList.mockClear()
+    mocks.reactionsListByMessage.mockClear()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 330)))
+
+    reconnect()
+    await settle()
+    await settle()
+    await settle()
+
+    expect(mocks.messagesList).toHaveBeenCalledTimes(5)
+    expect(mocks.reactionsListByMessage).toHaveBeenCalledTimes(30)
+    expect(ids(store)).toHaveLength(30)
+    expect(ids(store).at(-1)).toBe('s330')
+    expect(store.olderExhaustedByRoom['r-g1']).toBe(false)
+
+    // Drugi dociąg to nowy przebieg: reakcje najnowszej strony odświeżają się jeszcze raz.
+    reconnect()
+    await settle()
+    await settle()
+    expect(mocks.reactionsListByMessage).toHaveBeenCalledTimes(60)
+    s.mockRestore()
+  })
+
+  it('start offline: po powrocie zasięgu dociąg wczytuje pokój', async () => {
+    const s = await spySubscribe()
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    const store = useChatStore()
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    mocks.messagesList.mockClear()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 5)))
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(mocks.messagesList).toHaveBeenCalled()
+    expect(ids(store)).toEqual(['s1', 's2', 's3', 's4', 's5'])
+    s.mockRestore()
+  })
+
+  it('ten sam czas na granicy strony: kursor obejmuje tę chwilę i kotwica wraca', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    const rows = [
+      ...Array.from({ length: 10 }, (_, i) => serverRow(`s${i + 1}`, T(i - 10))),
+      serverRow('s11', T(20)),
+    ]
+    mocks.messagesList.mockImplementation(serverOf(rows))
+    await store.loadMessages('r-g1')
+
+    const all = [
+      ...rows,
+      serverRow('s12', T(20)),
+      serverRow('s13', T(20)),
+      ...Array.from({ length: 28 }, (_, i) => serverRow(`s${i + 14}`, T(21 + i))),
+    ]
+    mocks.messagesList.mockImplementation(serverOf(all))
+
+    store.ensureRealtime()
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(ids(store)).toHaveLength(41)
+    expect(ids(store)).toContain('s11')
+    s.mockRestore()
+  })
+
+  it('ten sam czas na granicy strony bez remisu w ostatnich dwóch: kursor i tak obejmuje tę chwilę', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    // Kotwica na dole historii. W pełnej historii s5 i s6 mają ten sam czas, a granica
+    // pierwszej strony wypada między s6 i s5 - ostatnie dwie mają różne czasy, więc brak
+    // remisu nie dowodzi, że na następnej stronie nie ma kolejnej wiadomości z tego czasu.
+    mocks.messagesList.mockImplementation(serverOf([serverRow('s1', T(1))]))
+    await store.loadMessages('r-g1')
+    const all = Array.from({ length: 35 }, (_, i) => serverRow(`s${i + 1}`, i + 1 === 6 ? T(5) : T(i + 1)))
+    mocks.messagesList.mockImplementation(serverOf(all))
+
+    store.ensureRealtime()
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(ids(store)).toEqual(all.map((m) => m.id))
+    s.mockRestore()
+  })
+
+  it('dociąg bez zmian nie podmienia listy', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const before = store.messagesByRoom['r-g1']
+
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(store.messagesByRoom['r-g1']).toBe(before)
+    s.mockRestore()
+  })
+
+  it('dociąg uzupełnia klucz pokoju i sprawdzenie obecności, jak live handler', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    mocks.prepareRoom.mockClear()
+    mocks.attendanceList.mockClear()
+    const rotated = {
+      ...serverRow('s4', T(4)),
+      body: '',
+      ciphertext: 'nokey',
+      iv: 'iv',
+      keyVersion: 2,
+    }
+    const attendance = {
+      ...serverRow('s5', T(5)),
+      systemKind: 'attendance',
+      systemMeta: { checkId: 'c9' },
+    }
+    mocks.messagesList.mockImplementation(serverOf([...range(1, 3), rotated, attendance]))
+
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(mocks.prepareRoom).toHaveBeenCalled()
+    expect(mocks.attendanceList).toHaveBeenCalledWith('r-g1')
+    s.mockRestore()
+  })
+
+  it('kotwica z chwili utraty połączenia: live wiadomość nie przesuwa punktu startu', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    mocks.realtimeOptions.at(-1)?.onStatusChange?.(false)
+    await liveCreate(54)
+    mocks.messagesList.mockImplementation(serverOf(range(1, 54)))
+
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(ids(store)).toEqual(range(1, 54).map((m) => m.id))
+    s.mockRestore()
+  })
+
+  it('kotwica znika po udanym dociągu: następny startuje od najnowszej wiadomości', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const opts = mocks.realtimeOptions.at(-1)!
+    opts.onStatusChange?.(false)
+    mocks.messagesList.mockImplementation(serverOf(range(100, 129)))
+    reconnect()
+    await settle()
+    await settle()
+    opts.onStatusChange?.(false)
+    mocks.messagesList.mockClear()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 129)))
+
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(mocks.messagesList).toHaveBeenCalledTimes(1)
+    s.mockRestore()
+  })
+
+  it('live zmiana w trakcie strony nie jest nadpisana pobranym wierszem', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    let release!: (v: unknown) => void
+    mocks.messagesList.mockImplementationOnce(() => new Promise((r) => (release = r)) as never)
+
+    reconnect()
+    await settle()
+    await handlers.chat_messages?.({
+      action: 'update',
+      record: {
+        id: 's3',
+        room: 'r-g1',
+        author: 'u2',
+        author_name: 'Anna N.',
+        body: 'live',
+        type: 'text',
+        pilgrimage: 'pg1',
+        group: 'g1',
+        dm_participants: [],
+        created: T(3).replace('T', ' '),
+      },
+    })
+    release(serverPage(range(1, 3)))
+    await settle()
+    await settle()
+
+    expect(store.messagesByRoom['r-g1']?.find((m) => m.id === 's3')?.body).toBe('live')
+    s.mockRestore()
+  })
+
+  it('live usunięcie w trakcie strony nie wraca z pobranej strony', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    let release!: (v: unknown) => void
+    mocks.messagesList.mockImplementationOnce(() => new Promise((r) => (release = r)) as never)
+
+    reconnect()
+    await settle()
+    await handlers.chat_messages?.({ action: 'delete', record: { id: 's3', room: 'r-g1' } })
+    release(serverPage(range(1, 3)))
+    await settle()
+    await settle()
+
+    expect(ids(store)).toEqual(['s1', 's2'])
+    s.mockRestore()
+  })
+
+  it('zastąpienie listy zachowuje kopie lokalne, zmiany live i wiadomości nowsze od strony', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const all = serverOf(range(100, 400))
+    let gate!: () => void
+    const opened = new Promise<void>((resolve) => (gate = resolve))
+    mocks.messagesList.mockImplementation((async (room: string, opts: { before?: string }) => {
+      await opened
+      return all(room, opts)
+    }) as never)
+    mocks.sendText.mockImplementationOnce((async () => ({
+      ok: true,
+      data: serverRow('s500', T(500), 'moja'),
+    })) as never)
+
+    reconnect()
+    await settle()
+    await liveCreate(9)
+    await handlers.chat_messages?.({
+      action: 'update',
+      record: {
+        id: 's3',
+        room: 'r-g1',
+        author: 'u2',
+        author_name: 'Anna N.',
+        body: 'live',
+        type: 'text',
+        pilgrimage: 'pg1',
+        group: 'g1',
+        dm_participants: [],
+        created: T(3).replace('T', ' '),
+      },
+    })
+    await store.sendText('r-g1', 'moja')
+    gate()
+    await settle()
+    await settle()
+
+    const list = store.messagesByRoom['r-g1'] ?? []
+    // Stare zmiany live wypadły razem z resztą historii sprzed najnowszej strony - inaczej
+    // zostałaby dziura, której nie da się dociągnąć. Nowsza własna wiadomość zostaje.
+    expect(list.find((m) => m.id === 's3')).toBeUndefined()
+    expect(list.some((m) => m.id === 's9')).toBe(false)
+    expect(list.some((m) => m.id === 's500')).toBe(true)
+    expect(list.some((m) => m.id === 's400')).toBe(true)
+    expect(new Set(list.map((m) => m.id)).size).toBe(list.length)
+    s.mockRestore()
+  })
+
+  it('zastąpienie: zmieniony live stary wiersz nie zostaje poza najnowszą stroną (bez dziury)', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 10)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const all = serverOf(range(1, 330))
+    let calls = 0
+    mocks.messagesList.mockImplementation((async (room: string, opts: { before?: string }) => {
+      calls += 1
+      const res = await all(room, opts)
+      if (calls === 1) await liveCreate(5)
+      return res
+    }) as never)
+
+    reconnect()
+    await settle()
+    await settle()
+    await settle()
+
+    expect(ids(store)).toEqual(range(301, 330).map((m) => m.id))
+    s.mockRestore()
+  })
+
+  it('zastąpienie porównuje czasy jednym formatem: wiersz z tekstem PocketBase zostaje', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    // Cache może trzymać czas w postaci PocketBase (spacja) - string nie porówna go z ISO.
+    mocks.messagesList.mockImplementation(serverOf([serverRow('s335', T(335).replace('T', ' '))]))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 330)))
+
+    reconnect()
+    await settle()
+    await settle()
+    await settle()
+
+    expect(ids(store)).toContain('s335')
+    s.mockRestore()
+  })
+
+  it('zatrzymanie realtime kończy pracowników reakcji: bez nowych żądań po wylogowaniu', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 330)))
+    let release: (() => void)[] = []
+    mocks.reactionsListByMessage.mockImplementation(
+      () => new Promise((r) => release.push(() => r({ ok: true, data: [] }))) as never,
+    )
+    try {
+      reconnect()
+      await settle()
+      const inFlight = mocks.reactionsListByMessage.mock.calls.length
+      expect(inFlight).toBe(4)
+      store.stopRealtime()
+      for (let round = 0; round < 40 && release.length; round += 1) {
+        const waiting = release
+        release = []
+        waiting.forEach((done) => done())
+        await settle()
+      }
+      expect(mocks.reactionsListByMessage.mock.calls.length).toBe(inFlight)
+    } finally {
+      mocks.reactionsListByMessage.mockImplementation(async () => ({ ok: true, data: [] }))
+    }
+    s.mockRestore()
+  })
+
+  it('zatrzymanie realtime anuluje oczekujące ponowienie dociągu', async () => {
+    vi.useFakeTimers()
+    try {
+      const s = await spySubscribe()
+      const store = useChatStore()
+      mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+      await store.loadMessages('r-g1')
+      store.ensureRealtime()
+      mocks.messagesList.mockImplementation((async () => ({
+        ok: false,
+        error: { kind: 'timeout', message: 'timeout', retryable: true },
+      })) as never)
+      reconnect()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(vi.getTimerCount()).toBe(1)
+      store.stopRealtime()
+      expect(vi.getTimerCount()).toBe(0)
+      s.mockRestore()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('dwie nieudane strony ponawiają po 2 s i 5 s', async () => {
+    vi.useFakeTimers()
+    try {
+      const s = await spySubscribe()
+      const store = useChatStore()
+      mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+      await store.loadMessages('r-g1')
+      store.ensureRealtime()
+      const all = serverOf(range(1, 60))
+      let calls = 0
+      mocks.messagesList.mockImplementation((async (room: string, opts: { before?: string }) => {
+        calls += 1
+        if (calls === 2 || calls === 3) {
+          return { ok: false, error: { kind: 'timeout', message: 'timeout', retryable: true } }
+        }
+        return all(room, opts)
+      }) as never)
+      reconnect()
+      await vi.advanceTimersByTimeAsync(2000)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(calls).toBe(4)
+      s.mockRestore()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('dociąg prosi o klucz i obecność najwyżej raz na pokój', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    mocks.prepareRoom.mockClear()
+    mocks.attendanceList.mockClear()
+    const keyless = range(4, 40).map((r) => ({
+      ...r,
+      body: '',
+      ciphertext: 'nokey',
+      iv: 'iv',
+      keyVersion: 2,
+    }))
+    const attendance = range(41, 50).map((r) => ({
+      ...r,
+      systemKind: 'attendance',
+      systemMeta: { checkId: 'c1' },
+    }))
+    mocks.messagesList.mockImplementation(serverOf([...range(1, 3), ...keyless, ...attendance]))
+
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(mocks.prepareRoom).toHaveBeenCalledTimes(1)
+    expect(mocks.attendanceList).toHaveBeenCalledTimes(1)
+    s.mockRestore()
+  })
+
+  it('zaszyfrowany plik bez podpisu nie jest wiadomością bez klucza', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    mocks.prepareRoom.mockClear()
+    const fileNoCaption = {
+      ...serverRow('s4', T(4)),
+      body: '',
+      ciphertext: 'file:bez-podpisu',
+      iv: 'iv',
+      keyVersion: 1,
+    }
+    mocks.messagesList.mockImplementation(serverOf([...range(1, 3), fileNoCaption]))
+
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(mocks.prepareRoom).not.toHaveBeenCalled()
+    s.mockRestore()
+  })
+
+  it('reakcje wiadomości z przerwy są odświeżane także wtedy, gdy były już znane', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    await store.loadReactions('s3')
+    mocks.reactionsListByMessage.mockClear()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 5)))
+
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(mocks.reactionsListByMessage).toHaveBeenCalledWith('s3')
+    s.mockRestore()
+  })
+
+  it('druga utrata odświeża reakcje znanych wiadomości', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 20)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const opts = mocks.realtimeOptions.at(-1)!
+    opts.onStatusChange?.(false)
+    opts.onStatusChange?.(true)
+    reconnect()
+    await settle()
+    await settle()
+    // Reakcja dodana do starej wiadomości podczas drugiej przerwy.
+    mocks.reactionsListByMessage.mockImplementation((async (id: string) => ({
+      ok: true,
+      data: id === 's5' ? [{ id: 'x5', message: 's5', emoji: '👍', user: 'u2' }] : [],
+    })) as never)
+    opts.onStatusChange?.(false)
+    opts.onStatusChange?.(true)
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(store.reactionsByMessage['s5']).toHaveLength(1)
+    s.mockRestore()
+  })
+
+  it('pierwsze online nie liczy kotwicy: 200 live i przerwa jednej wiadomości to jedno żądanie', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 30)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const opts = mocks.realtimeOptions.at(-1)!
+    opts.onStatusChange?.(true)
+    for (let i = 31; i <= 230; i += 1) await liveCreate(i)
+    opts.onStatusChange?.(false)
+    mocks.messagesList.mockClear()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 231)))
+    opts.onStatusChange?.(true)
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(mocks.messagesList).toHaveBeenCalledTimes(1)
+    expect(ids(store)).toHaveLength(231)
+    expect(ids(store)[0]).toBe('s1')
+    s.mockRestore()
+  })
+
+  it('puste mieszkanie przy pierwszym połączeniu: 50 live i przerwa jednej wiadomości daje 51', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf([]))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const opts = mocks.realtimeOptions.at(-1)!
+    opts.onStatusChange?.(true)
+    for (let i = 1; i <= 50; i += 1) await liveCreate(i)
+    opts.onStatusChange?.(false)
+    mocks.messagesList.mockClear()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 51)))
+    opts.onStatusChange?.(true)
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(mocks.messagesList).toHaveBeenCalledTimes(1)
+    expect(ids(store)).toHaveLength(51)
+    s.mockRestore()
+  })
+
+  it('online bez wcześniejszej utraty: kotwica z bieżącej listy, live jej nie przesuwa', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    // Pierwsze `online` tylko otwiera klienta; kotwicę liczy dopiero kolejne, jak po utracie.
+    mocks.realtimeOptions.at(-1)?.onStatusChange?.(true)
+    mocks.realtimeOptions.at(-1)?.onStatusChange?.(true)
+    await liveCreate(54)
+    mocks.messagesList.mockImplementation(serverOf(range(1, 54)))
+
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(ids(store)).toEqual(range(1, 54).map((m) => m.id))
+    s.mockRestore()
+  })
+
+  it('spóźniona odpowiedź listy pokoi nie zdejmuje wskaźnika nowszego żądania', async () => {
+    const store = useChatStore()
+    let releaseFirst!: (v: unknown) => void
+    let releaseSecond!: (v: unknown) => void
+    mocks.roomsList
+      .mockImplementationOnce(() => new Promise((r) => (releaseFirst = r)) as never)
+      .mockImplementationOnce(() => new Promise((r) => (releaseSecond = r)) as never)
+    const first = store.loadRooms()
+    const second = store.loadRooms()
+    releaseFirst({ ok: true, data: [] })
+    await first
+    expect(store.loadingRooms).toBe(true)
+    releaseSecond({ ok: true, data: [] })
+    await second
+    expect(store.loadingRooms).toBe(false)
+  })
+
+  it('odpowiedź listy pokoi dla pielgrzymki, która przestała być aktywna, jest pomijana', async () => {
+    const store = useChatStore()
+    let release!: (v: unknown) => void
+    mocks.roomsList.mockImplementationOnce(() => new Promise((r) => (release = r)) as never)
+    const pending = store.loadRooms()
+    mocks.pilgrimageState.id = 'pg2'
+    release({ ok: true, data: [{ id: 'r-stale' }] })
+    await pending
+
+    expect(store.rooms).toEqual([])
+  })
+
+  it('udane wczytanie najnowszej strony resetuje kotwicę dociągu', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const opts = mocks.realtimeOptions.at(-1)!
+    opts.onStatusChange?.(false)
+    mocks.messagesList.mockImplementation(serverOf(range(1, 90)))
+    await store.loadMessages('r-g1')
+    opts.onStatusChange?.(false)
+    mocks.messagesList.mockClear()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 120)))
+
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(mocks.messagesList).toHaveBeenCalledTimes(2)
+    s.mockRestore()
+  })
+
+  it('pusta lista przy pierwszej utracie nie udaje połączenia po jednej stronie', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    store.ensureRealtime()
+    mocks.realtimeOptions.at(-1)?.onStatusChange?.(false)
+    mocks.messagesList.mockImplementation(serverOf(range(1, 100)))
+
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(mocks.messagesList).toHaveBeenCalledTimes(4)
+    s.mockRestore()
+  })
+
+  it('pusta lista przy utracie i koniec historii: cała dociągnięta historia zostaje', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    store.ensureRealtime()
+    mocks.realtimeOptions.at(-1)?.onStatusChange?.(false)
+    mocks.messagesList.mockClear()
+    mocks.messagesList.mockImplementation(serverOf(range(1, 100)))
+
+    reconnect()
+    await settle()
+    await settle()
+
+    expect(ids(store)).toHaveLength(100)
+    s.mockRestore()
   })
 })

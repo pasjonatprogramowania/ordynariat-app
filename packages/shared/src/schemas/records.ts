@@ -89,6 +89,8 @@ export const pilgrimageRecordSchema = z.object({
   contact_email: optionalText(320),
   privacy_policy_url: optionalText(512),
   collect_pesel: z.boolean(),
+  /** ADR-0117: brak pola w starym cache/API = czat włączony. */
+  chat_disabled: optionalBool,
   retention_months: z.number(),
   ical_token: optionalText(128),
   updated: optionalText(64),
