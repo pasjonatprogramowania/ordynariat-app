@@ -23,11 +23,13 @@ if [ -n "${PB_ENCRYPTION_KEY:-}" ] && [ ${#PB_ENCRYPTION_KEY} -ne 32 ]; then
 fi
 # ADR-0120: klucz główny automatycznego odzyskiwania czatu. Brak zmiennej = funkcja
 # wyłączona, więc nie przerywamy startu; w produkcji ostrzegamy (#814).
-if [ -n "${CHAT_E2EE_KEK_V1:-}" ] && [ ${#CHAT_E2EE_KEK_V1} -lt 32 ]; then
+# Długość liczymy bez białych znaków na brzegach, tak samo jak hook.
+chat_kek=$(printf '%s' "${CHAT_E2EE_KEK_V1:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+if [ -n "$chat_kek" ] && [ ${#chat_kek} -lt 32 ]; then
     echo "[entrypoint] BŁĄD: CHAT_E2EE_KEK_V1 musi mieć co najmniej 32 znaki." >&2
     exit 1
 fi
-if [ "$APP_ENV_NORM" = "production" ] && [ -z "${CHAT_E2EE_KEK_V1:-}" ]; then
+if [ "$APP_ENV_NORM" = "production" ] && [ -z "$chat_kek" ]; then
     echo "[entrypoint] UWAGA: brak CHAT_E2EE_KEK_V1 - automatyczne odzyskiwanie czatu jest wyłączone." >&2
 fi
 if [ "$APP_ENV_NORM" = "production" ]; then

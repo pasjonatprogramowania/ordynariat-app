@@ -140,8 +140,11 @@ test('klucz odzyskiwania czatu: krótki przerywa start, brak w produkcji daje os
   assert.equal(krotki.status, 1)
   assert.match(krotki.stderr, /CHAT_E2EE_KEK_V1 musi mieć co najmniej 32 znaki/)
 
-  const brak = uruchom(produkcja({}))
-  assert.match(brak.stderr, /UWAGA: brak CHAT_E2EE_KEK_V1/)
+  // Hook przycina białe znaki, więc start liczy długość tak samo.
+  assert.equal(uruchom(produkcja({ CHAT_E2EE_KEK_V1: 'x'.repeat(31) + ' ' })).status, 1)
+
+  for (const brak of [{}, { CHAT_E2EE_KEK_V1: ' '.repeat(40) }])
+    assert.match(uruchom(produkcja(brak)).stderr, /UWAGA: brak CHAT_E2EE_KEK_V1/)
   assert.doesNotMatch(uruchom(produkcja({ CHAT_E2EE_KEK_V1: WARTOSC_SEKRETU })).stderr, /CHAT_E2EE_KEK_V1/)
 })
 

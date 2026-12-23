@@ -28,7 +28,7 @@
 | `VAPID_PRIVATE_KEY` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | wysyłka powiadomień push w imieniu aplikacji; rotacja unieważnia subskrypcje | § 4.12 | § 4.12 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `VAPID_PUBLIC_KEY` (klucz publiczny, jawny) | `.env` + `VITE_VAPID_PUBLIC_KEY` w buildzie frontendu | administrator systemu | razem z parą VAPID | podmiana klucza publicznego bez zgodności z prywatnym psuje subskrypcje | § 4.12 | § 4.12 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `PB_WORKER_PASSWORD` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po zmianie personelu | konto techniczne workera czyta i zapisuje `push_outbox` oraz usuwa martwe subskrypcje | § 4.13 | § 4.13 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
-| `CHAT_E2EE_KEK_V1` (ADR-0120) | `.env` na serwerze + menedżer haseł, osobno od kopii bazy | administrator systemu | tylko po incydencie | razem z kopią bazy pozwala otworzyć kopie kodów odzyskiwania, a przez nie historię szyfrowanego czatu; utrata klucza wyłącza automatyczne odzyskiwanie istniejących kopii, zostają passkey, kod QR i kod z kartki | wygeneruj nową wartość (`openssl rand -hex 32`), zmień w `.env`, zastosuj `$DC up -d --wait api`; stare kopie nie otwierają się nowym kluczem i nie są przepisywane, nowe powstają przy tworzeniu nowych kluczy czatu | odzyskanie starej kopii zwraca `unseal_failed` | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `CHAT_E2EE_KEK_V1` (ADR-0120) | `.env` na serwerze + menedżer haseł, osobno od kopii bazy | administrator systemu | tylko po incydencie | razem z bazą lub jej kopią pozwala otworzyć kopie kodów odzyskiwania, a przez nie historię szyfrowanego czatu; po utracie klucza nie działa automatyczne odzyskiwanie istniejących kopii, zostają passkey, kod QR i kod z kartki | § 4.15 (sama zamiana klucza **nie** zabezpiecza starych kopii) | § 4.15 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `LIVE_MASS_SECRET` (ADR-0105) | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | podrobienie tokenu nadawcy (nadawanie własnego dźwięku do wszystkich słuchaczy) i biletów słuchaczy; rotacja unieważnia aktywne tokeny i bilety | wygeneruj nową wartość (`openssl rand -hex 32`), zmień w `.env`, zastosuj `$DC up -d --wait api`, nadawca pobiera nowy token | stary token nadawcy odrzucany przez `source-auth` (403) | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `ICECAST_SOURCE_PASSWORD`, `ICECAST_RELAY_PASSWORD`, `ICECAST_ADMIN_PASSWORD` (ADR-0105) | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | hasło admina: panel Icecasta (rozłączanie słuchaczy i źródła); hasła źródła/przekaźnika są losowe i nieużywane przez nadawcę (ten loguje się tokenem z API) | nowe losowe wartości w `.env`, zastosuj `$DC up -d --wait icecast` (restart nie czyta `.env` ponownie) | stare hasło admina odrzucane przez `/admin/` Icecasta (401) | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `PB_MEDIA_WORKER_PASSWORD` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po zmianie personelu | konto techniczne konwersji nagrań czyta oczekujące `recordings` i oryginały oraz zapisuje wynik konwersji | § 4.13 | § 4.13 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
@@ -371,6 +371,39 @@ Jeśli `PB_WORKER_PASSWORD` było wcześniej hasłem superusera, **zrotuj też
 Serwer nie używa już tych sekretów. Jeśli były ustawione, unieważnij token w panelu Cloudflare
 (My Profile -> API Tokens -> Revoke) i usuń obie zmienne z `.env` na serwerze.
 Token do wgrywania modeli na R2 trzyma się tylko w środowisku użytkownika ([operacje.md](operacje.md) § 15).
+
+### 4.15 `CHAT_E2EE_KEK_V1`
+
+Sama zamiana klucza nie wystarcza: stare kopie zostają w bazie i nadal otwierają się
+**starym** kluczem. Dlatego po wycieku kasujemy je wszystkie przy zatrzymanym API.
+
+```bash
+DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
+
+# 1. Nowy klucz do .env (CHAT_E2EE_KEK_V1) i menedżera haseł:
+openssl rand -hex 32
+
+# 2. Zatrzymaj API i skasuj kopie zaszyfrowane starym kluczem:
+$DC stop api && $DC run --rm -T --no-deps --entrypoint node api --input-type=module - <<'JS'
+import { DatabaseSync } from 'node:sqlite'
+const db = new DatabaseSync('/pb/pb_data/data.db')
+const { changes } = db
+  .prepare("UPDATE chat_key_backups SET auto_blob = '', auto_recovery_enabled = 0 WHERE auto_blob != ''")
+  .run()
+console.log(`Skasowano kopie: ${changes}. Teraz uruchom api.`)
+JS
+
+# 3. Uruchom API z nowym kluczem:
+$DC up -d --wait api
+```
+
+**Weryfikacja:** drugie uruchomienie kroku 2 wypisuje `Skasowano kopie: 0`.
+**Skutek:** automatyczne odzyskiwanie wraca u każdej osoby dopiero po zresetowaniu
+przez nią kluczy czatu; passkey, kod QR i kod z kartki działają dalej.
+
+Jeśli razem z kluczem mogła wyciec baza lub jej kopia zapasowa, traktuj kody odzyskiwania
+i historię czatu jako ujawnione: wpisz incydent (§ 6) i poproś użytkowników o reset kluczy czatu.
+Ten sam klucz otwiera też kopie w starych backupach, dopóki nie miną ich terminy retencji.
 
 ## 5. Rejestr rotacji
 

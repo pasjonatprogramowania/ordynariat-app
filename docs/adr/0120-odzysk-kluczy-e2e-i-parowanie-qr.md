@@ -43,7 +43,7 @@ Warstwy są próbowane w kolejności 2 → 3 → 4, a warstwa 1 działa stale w 
 ### Warstwa 3 (auto-odzysk po świeżym OTP)
 
 1. Kontrakt API (własne trasy PocketBase):
-   - `POST /api/ordynariat/chat/e2ee/auto-recovery/seal` — zapis `auto_blob` (po weryfikacji OTP),
+   - `POST /api/ordynariat/chat/e2ee/auto-recovery/seal` — zapis `auto_blob` (wymaga zalogowania; świeże OTP jest potrzebne dopiero do odczytu),
    - `POST /api/ordynariat/chat/e2ee/auto-recovery/unseal` — zwraca `auto_blob` po świeżym OTP i limitach,
    - `DELETE /api/ordynariat/chat/e2ee/auto-recovery` — usuwa blob („Tryb ścisły").
 2. `auto_blob` jest szyfrowany **serwerowym KEK**: AES-256-GCM, klucz per użytkownik = HKDF-Expand-SHA256(master `CHAT_E2EE_KEK_V1`, `info = "ordynariat-chat-auto-recovery-v1|<userId>"`), pierwsze 32 znaki hex wyniku (128 bitów, bo `$security.encrypt` w PocketBase przyjmuje klucz jako 32 znaki; etap Extract pominięty wg RFC 5869 § 3.3, bo master jest losowy). Master żyje wyłącznie w zmiennych środowiskowych/secrets serwera (nigdy w repo), z rotacją wg ADR-0010.
@@ -71,7 +71,7 @@ Serwer jest przekaźnikiem i nie poznaje kluczy:
 | --- | --- | --- |
 | Kopia bazy/backupu `pb_data` (same bloby) | **Nie** | `passkey_blob` jest zero-knowledge, kod 20 znaków to PBKDF2 600k po stronie klienta, a `auto_blob` bez KEK jest bezużyteczny. |
 | Kompromitacja kontenera API (env z `CHAT_E2EE_KEK_V1` + baza) | **Warstwa 3: tak**; warstwy 2 i 4: nie | Świadomy koszt do czasu Split-Key 2-of-2 z kustodianem. Limity prób są obroną w głąb, nie ochroną przed pełną kompromitacją serwera. |
-| Przejęcie skrzynki e-mail | **Nie samo z siebie** | OTP daje logowanie, ale `unseal` wymaga jeszcze KEK serwera; passkey i kod pozostają poza zasięgiem. E-mail + kompromitacja kontenera → warstwa 3. |
+| Przejęcie skrzynki e-mail | **Warstwa 3: tak**; warstwy 2 i 4: nie | Kod OTP z przejętej skrzynki daje logowanie i świeże okno, a serwer sam używa KEK, więc `unseal` zwraca kod odzyskiwania. Łagodzą to: alert e-mail (trafia do tej samej skrzynki), wpis w `security_events` i „Tryb ścisły”, który wyłącza warstwę 3. To koszt odzysku bez kartki; włączenie klucza na produkcji jest decyzją właściciela. |
 | Przejęcie sesji/przeglądarki na urządzeniu użytkownika | **Tak, dopóki klucze są odblokowane** | `non-extractable` chroni przed eksportem, nie przed użyciem w kontekście strony. |
 | Superadmin/operator PocketBase bez KEK i bez urządzenia | **Nie** | Widzi tylko szyfrogramy. |
 | Dostawca passkey (iCloud/Google) | **Nie** | Synchronizuje poświadczenie, ale PRF liczy się lokalnie w authenticatorze, a blob zostaje na naszym serwerze. |
@@ -102,10 +102,10 @@ Serwer jest przekaźnikiem i nie poznaje kluczy:
 
 - Warstwa 3 to świadomy kompromis zaufania: serwer (kontener) potrafi odszyfrować `auto_blob`. Do spłaty jest Split-Key 2-of-2 z zewnętrznym kustodianem.
 - Passkey PRF nie działa wszędzie (macierz przeglądarek i authenticatorów), a Safari może usuwać magazyn: więcej komunikatów degradacji i stanów UI do przetestowania.
-- Dochodzi sekret operacyjny `CHAT_E2EE_KEK_V1`: zarządzanie, rotacja (re-seal blobów) i zakaz w repo.
+- Dochodzi sekret operacyjny `CHAT_E2EE_KEK_V1`: zarządzanie, wymiana po incydencie (kasuje kopie, bez ponownego szyfrowania; [sekrety.md](../architecture/sekrety.md) § 4.15) i zakaz w repo.
 - Warstwy odzysku to nowy, wrażliwy kod kryptograficzny: wymagany przegląd kryptograficzny i testy wektorowe przed produkcją.
 - Cztery warstwy mogą mylić użytkownika 30–70 lat: UI musi pokazywać jedną zalecaną ścieżkę, a szczegóły chować pod „Bezpieczeństwo czatu".
-- Licznik prób w pamięci procesu (`$app.store()`) nie przetrwa restartu API; trwały licznik w bazie to [PLANOWANE] (świeże OTP i tak jest wymagane po restarcie).
+- Licznik prób i blokada są w bazie (`failed_unseal_attempts`, `unseal_locked_until`) i przetrwają restart API; w pamięci procesu jest tylko okno świeżego OTP.
 
 ### Neutralne
 
