@@ -93,6 +93,9 @@ const LOCAL_ENGINE_ROLES: &[(&str, &str)] = &[
 const ENGINE_PROBE_TIMEOUT: Duration = Duration::from_millis(300);
 /// Ostrzeżenie, gdy proces tunelu przestał działać w trakcie transmisji.
 const TUNNEL_DEAD: &str = "Tunel przestał działać, słuchacze nie słyszą transmisji. Zatrzymaj i uruchom transmisję ponownie.";
+/// Ostrzeżenie, gdy serwer tunelu nie przyjmuje nowych słuchaczy.
+const TUNNEL_ACCEPT_FAILING: &str =
+    "Nowi słuchacze nie mogą dołączyć. Zatrzymaj i uruchom transmisję ponownie.";
 
 /// Stan transmisji widoczny w UI.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -552,7 +555,17 @@ impl BroadcastController {
 
     /// Bieżący stan transmisji dla UI (bez tokenów).
     pub fn status(&self) -> BroadcastStatus {
-        let (state, error, mode, translation, tunnel_url, listeners, output_error, tunnel_dead) = {
+        let (
+            state,
+            error,
+            mode,
+            translation,
+            tunnel_url,
+            listeners,
+            output_error,
+            tunnel_dead,
+            accept_failing,
+        ) = {
             let mut session = lock(&self.session);
             self.reap_finished(&mut session);
             let (state, error) = match &session.state {
@@ -571,6 +584,7 @@ impl BroadcastController {
                 .output
                 .as_ref()
                 .and_then(|output| output.tunnel.as_ref());
+            let accept_failing = tunnel.is_some_and(|tunnel| tunnel.server.accept_failing());
             (
                 state,
                 error,
@@ -580,10 +594,13 @@ impl BroadcastController {
                 tunnel.map_or(0, |tunnel| tunnel.server.listener_count()),
                 output_error,
                 tunnel_dead,
+                accept_failing,
             )
         };
         // Silniki sprawdzamy poza blokadą stanu: wolna kontrola nie opóźnia Stop.
-        // Kolejność wg wagi: martwy tunel, martwy silnik lokalny (z nazwą), błąd migawki.
+        // Kolejność wg wagi: martwy tunel, martwy silnik lokalny (z nazwą), błąd
+        // migawki, a na końcu nieświeża awaria accept (bez nowego nasłuchu mogła
+        // już nie opisywać bieżącego stanu).
         let warning = if state == "live" {
             tunnel_dead
                 .then(|| TUNNEL_DEAD.to_string())
@@ -595,6 +612,7 @@ impl BroadcastController {
                     }
                 })
                 .or(output_error)
+                .or_else(|| accept_failing.then(|| TUNNEL_ACCEPT_FAILING.to_string()))
         } else {
             None
         };
