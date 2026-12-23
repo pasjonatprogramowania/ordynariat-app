@@ -30,20 +30,20 @@ bez haseł** (kod jednorazowy na e-mail), **całość na Dockerze**.
 
 ## 2. Stack
 
-| Warstwa       | Technologia                                                           | Decyzja                                                  |
-| ------------- | --------------------------------------------------------------------- | -------------------------------------------------------- |
-| Backend       | PocketBase 0.40.5 (Go + SQLite) na Dockerze                           | [ADR-0002](docs/adr/0002-backend-pocketbase.md)          |
-| Baza danych   | SQLite w wolumenie PocketBase                                         | [ADR-0002](docs/adr/0002-backend-pocketbase.md)          |
-| Frontend      | Vue 3 + Vite 8 + TypeScript + Pinia                                   | [ADR-0001](docs/adr/0001-monorepo-npm-workspaces.md)     |
-| Biblioteka UI | Quasar 2 (motyw własny, zero dodatkowego CSS)                         | [ADR-0015](docs/adr/0015-quasar-zamiast-vuetify.md)      |
-| Routing       | Vue Router 5 (history mode)                                           | [ADR-0007](docs/adr/0007-routing-history-mode.md)        |
-| Logowanie     | OTP na e-mail (bez haseł, bez resetu hasła)                           | [ADR-0003](docs/adr/0003-auth-email-otp.md)              |
-| PWA           | vite-plugin-pwa + Workbox                                             | [ADR-0005](docs/adr/0005-pwa-offline-first.md)           |
-| Testy         | Vitest (unit), Playwright (E2E), PocketBase w kontenerze (integracja) | [ADR-0006](docs/adr/0006-strategia-testow.md)            |
-| CI/CD         | GitHub Actions + Docker Compose                                       | [ADR-0009](docs/adr/0009-cicd-github-actions.md)         |
-| Reverse proxy | Caddy (automatyczny HTTPS)                                            | [ADR-0009](docs/adr/0009-cicd-github-actions.md)         |
-| Powiadomienia | Web Push (`apps/push-worker`)                                         | [ADR-0012](docs/adr/0012-powiadomienia-push.md)          |
-| Msza na żywo  | aplikacja nadawcy (Rust, Tauri 2) i serwer dźwięku Icecast            | [ADR-0105](docs/adr/0105-transmisja-tlumaczenia-mszy.md) |
+| Warstwa       | Technologia                                                      | Decyzja                                                  |
+| ------------- | ---------------------------------------------------------------- | -------------------------------------------------------- |
+| Backend       | PocketBase 0.40.5 (Go + SQLite) na Dockerze                      | [ADR-0002](docs/adr/0002-backend-pocketbase.md)          |
+| Baza danych   | SQLite w wolumenie PocketBase                                    | [ADR-0002](docs/adr/0002-backend-pocketbase.md)          |
+| Frontend      | Vue 3 + Vite 8 + TypeScript + Pinia                              | [ADR-0001](docs/adr/0001-monorepo-npm-workspaces.md)     |
+| Biblioteka UI | Quasar 2 (motyw własny, zero dodatkowego CSS)                    | [ADR-0015](docs/adr/0015-quasar-zamiast-vuetify.md)      |
+| Routing       | Vue Router 5 (history mode)                                      | [ADR-0007](docs/adr/0007-routing-history-mode.md)        |
+| Logowanie     | OTP na e-mail (bez haseł, bez resetu hasła)                      | [ADR-0003](docs/adr/0003-auth-email-otp.md)              |
+| PWA           | vite-plugin-pwa + Workbox                                        | [ADR-0005](docs/adr/0005-pwa-offline-first.md)           |
+| Testy         | Vitest (unit), Playwright (E2E), lokalny PocketBase (integracja) | [ADR-0006](docs/adr/0006-strategia-testow.md)            |
+| CI/CD         | GitHub Actions + Docker Compose                                  | [ADR-0009](docs/adr/0009-cicd-github-actions.md)         |
+| Reverse proxy | Caddy (automatyczny HTTPS)                                       | [ADR-0009](docs/adr/0009-cicd-github-actions.md)         |
+| Powiadomienia | Web Push (`apps/push-worker`)                                    | [ADR-0012](docs/adr/0012-powiadomienia-push.md)          |
+| Msza na żywo  | aplikacja nadawcy (Rust, Tauri 2) i serwer dźwięku Icecast       | [ADR-0105](docs/adr/0105-transmisja-tlumaczenia-mszy.md) |
 
 Wszystkie decyzje architektoniczne wraz z uzasadnieniem i odrzuconymi
 alternatywami: [`docs/adr/`](docs/adr/README.md).
@@ -142,9 +142,9 @@ Uzupełnij w nim:
   Zostają w `.env`: compose wymaga ich przy każdym starcie. Hasło zmieniaj
   w `.env` (i w menedżerze haseł), nie w panelu `/_/`.
 - `PB_MEDIA_WORKER_EMAIL`, `PB_MEDIA_WORKER_PASSWORD` - konto techniczne
-  konwersji nagrań; bez niego `media-worker` kończy start, a nagrania zostają
-  w statusie `pending`.
-- `SMTP_*` (albo `MAIL_API_KEY` + `MAIL_FROM`) — wysyłka kodów OTP.
+  konwersji nagrań; bez niego `media-worker` działa, ale nic nie robi, a nagrania
+  zostają w statusie `pending`.
+- `SMTP_*` i `MAIL_FROM` — wysyłka kodów OTP.
   **Bez skonfigurowanego SMTP nie da się zalogować** (kod nigdy nie dotrze);
   z pustymi polami stack wstanie, ale logowanie nie zadziała.
 - `ICECAST_SOURCE_PASSWORD`, `ICECAST_RELAY_PASSWORD`, `ICECAST_ADMIN_PASSWORD` -
@@ -154,8 +154,9 @@ Uzupełnij w nim:
 
 Dla lokalnego developmentu ustaw także:
 
-- `APP_ENV=development` — bez tego compose użyje `production` i wyłączy
-  endpointy testowe/demo.
+- `APP_ENV` — zostaw puste albo wpisz `development`; lokalna nakładka
+  (`docker-compose.override.yml`) i tak ustawia `development`. Bez tej nakładki
+  compose użyje `production` i wyłączy endpointy testowe i demo.
 - `SEED_ON_START=true` — przy starcie API wstawi dane demonstracyjne.
 - `VITE_DEMO_ACCOUNTS=true` — build aplikacji pielgrzyma pokaże konta demo.
 - `OTP_TEST_ENDPOINT_ENABLED=true` i `DEMO_LOGIN_ENABLED=true` — włączają
@@ -200,8 +201,8 @@ Nigdy nie używaj `down -v` — kasuje wolumen z bazą danych.
 Migracje i import treści wykonują się automatycznie przy każdym starcie API
 (`docker-entrypoint.sh`). Nie uruchamiaj ich ręcznie.
 
-Dane demonstracyjne wstawia `SEED_ON_START=true` (sekcja 4.4). Dodatkowy seed
-pielgrzymek — Lourdes 2026, Rzym 2025 i Jasna Góra 2026 — uruchom ręcznie:
+Dane demonstracyjne, w tym pielgrzymki Lourdes 2026, Rzym 2025 i Jasna Góra 2026,
+wstawia `SEED_ON_START=true` (sekcja 4.4). Bez tej zmiennej same pielgrzymki dodasz ręcznie:
 
 ```bash
 docker compose --env-file .env \
@@ -251,7 +252,7 @@ Portów nie zmieniamy w konfiguracji (AGENTS.md § 11).
 | Błąd ładowania `/assets/src-*.js` po przebudowie | Stary service worker serwuje poprzedni `index.html`; wyrejestruj go (DevTools → Application → Service Workers → Unregister), wyczyść dane witryny i odśwież                                                                                           |
 | Biała strona po starcie                          | Brak `VITE_PB_URL` w zbudowanym obrazie (zmienne `VITE_*` są wstrzykiwane w czasie budowy) — przebuduj obraz                                                                                                                                          |
 | Kod OTP odrzucany mimo poprawnego przepisania    | Brak `TZ=UTC` w kontenerach — sprawdź `.env` i zrestartuj stack                                                                                                                                                                                       |
-| Brak e-maila z kodem                             | SMTP nieskonfigurowane albo wiadomość w spamie; sprawdź `SMTP_*`/`MAIL_API_KEY` i tabelę `email_messages` w panelu PocketBase                                                                                                                         |
+| Brak e-maila z kodem                             | SMTP nieskonfigurowane albo wiadomość w spamie; sprawdź `SMTP_*` i tabelę `email_messages` w panelu PocketBase                                                                                                                                        |
 | 404 po odświeżeniu głębokiego adresu             | Brak fallbacku SPA w Caddy — sprawdź `infra/caddy/Caddyfile`                                                                                                                                                                                          |
 | Puste `/admin/`                                  | Zły `base` w buildzie panelu — `VITE_BASE_PATH` musi kończyć się ukośnikiem (`/admin/`), potem przebudowa                                                                                                                                             |
 | Wolumen `pb_data` pusty po restarcie             | Dane trzyma nazwany wolumen — nigdy nie używaj `down -v` (kasuje bazę)                                                                                                                                                                                |
@@ -397,9 +398,9 @@ objęte odrębnymi prawami; ich źródło i licencję zapisuje panel
 
 Osiem zakładek panelu (uczestnicy, plan, pieśni, modlitwy, ogłoszenia, dokumenty,
 punkty mapy, grupy) ma przycisk **Importuj** (ikona `mdi-upload` na dolnym
-pasku). Import działa w trzech krokach: wybór pliku → **dry-run** (podgląd
-walidacji każdego wiersza, zapis zablokowany przy błędach) → confirm (zapis
-wyłącznie poprawnych wierszy) → raport liczbowy (zaimportowane / pominięte).
+pasku). Import działa w trzech krokach: wybór pliku → podgląd ze sprawdzeniem
+każdego wiersza → **Importuj**. Zapisują się tylko poprawne wiersze, a na końcu
+widać, ile zaimportowano i ile pominięto.
 
 ### 9.1 Zasady wspólne
 
@@ -444,6 +445,14 @@ Każda z tych zakładek ma obok przycisk **Eksportuj** (ikona `mdi-download`). P
 dane bieżącej pielgrzymki do pliku z separatorem `;` i BOM (otwiera się w polskim Excelu).
 
 - Plan, pieśni, modlitwy, ogłoszenia, dokumenty, punkty mapy i grupy: te same kolumny
-  co we wzorze importu, więc plik można zaimportować ponownie. Eksport punktów mapy
-  nie obejmuje tras.
+  co we wzorze importu. Eksport punktów mapy nie obejmuje tras.
 - Uczestnicy: w oknie eksportu wybierasz kolumny, więc taki plik nie musi pasować do importu.
+
+Eksport **nie jest kopią zapasową**. Przy ponownym imporcie takiego pliku:
+
+- plan: wydarzenia dodają się drugi raz, a dni bez wydarzeń są odrzucane,
+- pieśni: import nie przenosi akordów,
+- wartości zaczynające się od `+` lub `-` (telefon, ujemne współrzędne) mają
+  w pliku apostrof na początku i trzeba go usunąć.
+
+Kopie zapasowe bazy opisuje [runbook operacyjny](docs/architecture/operacje.md).
