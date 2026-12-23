@@ -13,6 +13,7 @@
  *
  * Wymaga PB_URL, PB_ADMIN_EMAIL, PB_ADMIN_PASSWORD (jak seed).
  */
+import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -28,11 +29,11 @@ const args = process.argv.slice(2)
 const fileArg = args.find((arg) => arg.startsWith('--file='))
 const fileIndex = args.indexOf('--file')
 const fileValue = fileIndex !== -1 ? args[fileIndex + 1] : undefined
-const file = fileArg
-  ? fileArg.slice('--file='.length)
-  : fileValue && !fileValue.startsWith('--')
-    ? fileValue
-    : DEFAULT_CATALOG
+if (fileIndex !== -1 && (!fileValue || fileValue.startsWith('--'))) {
+  console.error('content:import: podaj ścieżkę po --file.')
+  process.exit(1)
+}
+const file = fileArg?.slice('--file='.length) || fileValue || DEFAULT_CATALOG
 const write = args.includes('--write')
 const dryRun = !write || args.includes('--dry-run')
 
@@ -149,7 +150,7 @@ async function main() {
     process.exit(1)
   }
 
-  const report = { created: 0, updated: 0, accepted: 0, rejected: 0 }
+  const report = { created: 0, updated: 0 }
   if (dryRun) {
     console.log(
       `content:import: DRY-RUN (${file}) - ${validation.counts.song} pieśni, ` +
@@ -199,11 +200,11 @@ async function main() {
   let failure = null
   for (const entry of plan) {
     // Wpis w dzienniku przed żądaniem: połączenie może się zerwać już po zapisie na serwerze.
+    // Id nowego rekordu nadaje skrypt, więc cofnięcie nigdy nie trafi w rekord innej osoby.
     const change = {
       collection: entry.collection,
-      id: entry.existing?.id,
+      id: entry.existing?.id ?? randomBytes(8).toString('hex').slice(0, 15),
       previous: entry.existing && previousValues(entry.existing, entry.payload),
-      payload: entry.payload,
     }
     journal.push(change)
     try {
@@ -216,16 +217,12 @@ async function main() {
         )
         report.updated += 1
       } else {
-        const created = await api(
-          `/api/collections/${entry.collection}/records`,
-          'POST',
-          token,
-          entry.payload,
-        )
-        change.id = created.id
+        await api(`/api/collections/${entry.collection}/records`, 'POST', token, {
+          ...entry.payload,
+          id: change.id,
+        })
         report.created += 1
       }
-      report.accepted += 1
     } catch (error) {
       // 4xx = serwer odrzucił zapis, więc nie ma czego cofać.
       if (error.status >= 400 && error.status < 500) journal.pop()
@@ -248,22 +245,17 @@ async function main() {
           )
           continue
         }
-        if (!change.id) {
-          const { pilgrimage, slug } = change.payload
-          const found = await lookupExisting(change.collection, pilgrimage, slug, token)
-          change.id = found.items?.[0]?.id
-        }
-        if (change.id) {
-          await api(`/api/collections/${change.collection}/records/${change.id}`, 'DELETE', token)
-        }
+        await api(`/api/collections/${change.collection}/records/${change.id}`, 'DELETE', token)
       } catch (undoError) {
+        // 404 przy usuwaniu: serwer nie zdążył utworzyć rekordu, więc nie ma czego cofać.
+        if (!change.previous && undoError.status === 404) continue
         undoFailures.push({ change, error: undoError })
       }
     }
     if (undoFailures.length > 0) {
       console.error('content:import: nie udało się cofnąć wszystkich zmian:')
       for (const { change, error: undoError } of undoFailures) {
-        console.error(` - ${change.collection}/${change.id ?? change.payload.slug}: ${undoError.message}`)
+        console.error(` - ${change.collection}/${change.id}: ${undoError.message}`)
       }
     }
     console.error(
@@ -275,11 +267,7 @@ async function main() {
     return
   }
 
-  console.log(
-    `content:import: utworzone=${report.created} zaktualizowane=${report.updated} ` +
-      `odrzucone=${report.rejected}`,
-  )
-  if (report.rejected > 0) process.exit(1)
+  console.log(`content:import: utworzone=${report.created} zaktualizowane=${report.updated} odrzucone=0`)
 }
 
 main().catch((error) => {

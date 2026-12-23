@@ -2,6 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { spawn } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const SCRIPT = fileURLToPath(new URL('../../scripts/content-import.mjs', import.meta.url))
@@ -112,7 +115,12 @@ async function startFakePb() {
       }
       if (info.method === 'POST' && !id) {
         state.seq += 1
-        const created = { ...body, id: `${collection}-${state.seq}` }
+        // Jak w bazie: para (pielgrzymka, slug) jest unikalna, a id można podać z góry.
+        const taken = [...bucket.values()].some(
+          (record) => record.pilgrimage === body.pilgrimage && record.slug === body.slug,
+        )
+        if (taken) return send(400, { message: 'Slug zajęty' })
+        const created = { ...body, id: body.id ?? `${collection}-${state.seq}` }
         bucket.set(created.id, created)
         state.writes.push({ method: 'POST', collection, id: created.id, body })
         return send(200, created)
@@ -296,3 +304,57 @@ for (const [name, method, path] of [
     }
   })
 }
+
+for (const [name, reply] of [
+  ['serwer odrzuca zajęty slug', null],
+  ['brak odpowiedzi serwera', 502],
+]) {
+  test(`content-import: cofanie nie usuwa rekordu innej osoby (${name})`, async () => {
+    const pb = await startFakePb()
+    const foreign = { id: 'cudzy', pilgrimage: 'pil-1', slug: 'testowa-modlitwa', title: 'Cudza' }
+    pb.state.fail = (info) => {
+      if (info.method !== 'POST' || info.path !== '/api/collections/prayers/records') return null
+      pb.state.records.prayers.set(foreign.id, foreign)
+      return reply
+    }
+    try {
+      const result = await runImport(['--file', VALID, '--write'], pb.url)
+      assert.equal(result.code, 1)
+      assert.match(result.stderr, /nic nie zostało zmienione/)
+      assert.deepEqual([...pb.state.records.prayers.values()], [foreign])
+      assert.equal(pb.state.records.songs.size, 0)
+    } finally {
+      await pb.close()
+    }
+  })
+}
+
+test('content-import: brak pielgrzymki dla jednego rekordu = zero zapisów', async () => {
+  const pb = await startFakePb()
+  const dir = mkdtempSync(join(tmpdir(), 'content-import-'))
+  const file = join(dir, 'catalog.json')
+  const catalog = JSON.parse(readFileSync(VALID, 'utf8'))
+  catalog.items.at(-1).pilgrimage_slug = 'nie-ma-takiej'
+  writeFileSync(file, JSON.stringify(catalog))
+  try {
+    const result = await runImport(['--file', file, '--write'], pb.url)
+    assert.equal(result.code, 1)
+    assert.match(result.stderr, /prayer\/testowa-modlitwa.*nie-ma-takiej/)
+    assert.equal(pb.state.writes.length, 0)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+    await pb.close()
+  }
+})
+
+test('content-import: --file bez ścieżki nie importuje domyślnego katalogu', async () => {
+  const pb = await startFakePb()
+  try {
+    const result = await runImport(['--file', '--write'], pb.url)
+    assert.equal(result.code, 1)
+    assert.match(result.stderr, /--file/)
+    assert.equal(pb.state.requests.length, 0)
+  } finally {
+    await pb.close()
+  }
+})

@@ -30,7 +30,7 @@ modlitw z prototypu pozostaje `unknown`/`blocked` — ich prawa są nieustalone.
    (wymaga `PB_URL`, `PB_ADMIN_EMAIL`, `PB_ADMIN_PASSWORD`).
 5. Import jest idempotentny: klucz naturalny to `(pielgrzymka, slug)`.
 
-Import z `--write` jest all-or-nothing: najpierw sprawdza wszystkie rekordy, a przy błędzie zapisu cofa zmiany (usuwa utworzone rekordy, przywraca poprzednie wartości zaktualizowanych) i kończy się kodem 1. Jeden błędny rekord oznacza zero zmian.
+Import z `--write` jest all-or-nothing: najpierw sprawdza wszystkie rekordy, a przy błędzie zapisu cofa zmiany (usuwa utworzone rekordy, przywraca poprzednie wartości zaktualizowanych) i kończy się kodem 1. Jeden błędny rekord oznacza zero zmian. Wyjątek: gdy serwer przestanie odpowiadać także przy cofaniu, skrypt wypisze kolekcję i id rekordów, które zostały zmienione; przywróć je z kopii zapasowej albo popraw w panelu.
 
 Rekord bez `verified_at` i `verified_by` pozostaje `is_published = false`.
 `verified_by` wpisuje **człowiek** — recenzent, nie autor wpisu i nie agent AI.
