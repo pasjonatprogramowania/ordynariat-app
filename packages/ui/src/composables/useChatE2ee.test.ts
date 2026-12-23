@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ChatMessage } from '@ordynariat/shared'
 import { useChatE2ee, type E2eeEngine } from './useChatE2ee.js'
 
 const engine = (over: Partial<E2eeEngine> = {}): E2eeEngine => ({
@@ -138,6 +139,40 @@ describe('useChatE2ee', () => {
     await vi.advanceTimersByTimeAsync(10_000)
     expect(s.roomState.value.r1).toBe('ready')
     expect(onRoomReady).toHaveBeenCalledWith('r1')
+  })
+
+  it('#832: odczytana wiadomość w czekającym pokoju odświeża stan bez czekania na ponowienie', async () => {
+    const prepareRoom = vi
+      .fn<E2eeEngine['prepareRoom']>()
+      .mockResolvedValueOnce({ state: 'waiting', version: 1 })
+      .mockResolvedValue({ state: 'ready', version: 1 })
+    const s = useChatE2ee(() => engine({ prepareRoom }))
+    await s.ensureRoom('r1')
+
+    s.noteDecrypted('r1', [{ ciphertext: 'c', body: '' }, { body: 'jawna' }])
+    expect(prepareRoom).toHaveBeenCalledTimes(1)
+
+    s.noteDecrypted('r1', [{ ciphertext: 'c', body: 'odczytana' }])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(s.roomState.value.r1).toBe('ready')
+
+    s.noteDecrypted('r1', [{ ciphertext: 'c', body: 'odczytana' }])
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(prepareRoom).toHaveBeenCalledTimes(2)
+  })
+
+  it('#832: czytelny plik ze starszym kluczem to jedno sprawdzenie, a pokój dalej czeka', async () => {
+    const prepareRoom = vi.fn<E2eeEngine['prepareRoom']>().mockResolvedValue({ state: 'waiting', version: 2 })
+    const onRoomReady = vi.fn()
+    const s = useChatE2ee(() => engine({ prepareRoom }), { onRoomReady })
+    await s.ensureRoom('r1')
+
+    const encryptedFiles = [{ id: 'f0' }] as unknown as ChatMessage['encryptedFiles']
+    s.noteDecrypted('r1', [{ ciphertext: 'c', body: '', encryptedFiles }])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(prepareRoom).toHaveBeenCalledTimes(2)
+    expect(s.roomState.value.r1).toBe('waiting')
+    expect(onRoomReady).not.toHaveBeenCalled()
   })
 
   it('reset tożsamości pokazuje nowy kod i czyści stany pokoi', async () => {

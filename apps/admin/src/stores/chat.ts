@@ -139,6 +139,11 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     requestStoragePersistence,
     getOwner: () => session.userId,
   })
+  const decryptForRoom = async <T extends ChatMessage>(roomId: string, messages: T[]): Promise<T[]> => {
+    const plain = await decryptMessages(getE2ee(), roomId, messages)
+    e2ee.noteDecrypted(roomId, plain)
+    return plain
+  }
   const e2eeLocked = {
     ok: false as const,
     error: {
@@ -279,7 +284,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
       const changed = changes
       const res = await getRepos().messages.list(roomId, { perPage: 30 })
       if (res.ok) {
-        const incoming = await decryptMessages(getE2ee(), roomId, [...res.data.items].reverse())
+        const incoming = await decryptForRoom(roomId, [...res.data.items].reverse())
         // Po wylogowaniu, zatrzymaniu realtime albo zmianie pielgrzymki strona jest nieaktualna.
         if (epoch !== realtimeEpoch || pid !== context.activeId) return
         // Spóźniona odpowiedź starszego żądania nie nadpisze listy, którą nowsze już zastosowało.
@@ -463,7 +468,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
         }
         retry = 0
         const items = res.data.items // API zwraca malejąco
-        pagesNewestFirst.push(await decryptMessages(getE2ee(), roomId, [...items].reverse()))
+        pagesNewestFirst.push(await decryptForRoom(roomId, [...items].reverse()))
         // Pusta kotwica (pokój bez wiadomości przy utracie) nie dowodzi połączenia po jednej stronie.
         bridged = anchorId !== undefined && items.some((m) => m.id === anchorId)
         if (bridged) break
@@ -1134,7 +1139,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
         return
       }
       if (!decoded.ok || !decoded.data.room) return
-      const msg = (await decryptMessages(getE2ee(), decoded.data.room, [decoded.data]))[0]!
+      const msg = (await decryptForRoom(decoded.data.room, [decoded.data]))[0]!
       // #715: zmiana live w trakcie dociągu - pobrana strona nie nadpisze tej wiadomości.
       noteRealtimeChange(msg.room, msg.id)
       if (msg.ciphertext && !msg.body) void e2ee.ensureRoom(msg.room)
