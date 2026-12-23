@@ -91,91 +91,205 @@
         </fieldset>
 
         <fieldset id="online-keys-section" hidden>
-          <legend>Klucze usług chmurowych</legend>
+          <legend>Usługi chmurowe</legend>
           <p id="keyring-warning" class="warning" hidden>
             Magazyn kluczy systemu jest niedostępny. Klucze mogą być zapisane tylko lokalnie na dysku.
           </p>
-          <label class="field" for="online-provider">
-            <span>Provider online</span>
-            <select id="online-provider" name="online_provider">
-              <option value="soniox">Soniox</option>
-              <option value="google_cloud">Google Cloud</option>
-              <option value="gemini">Gemini</option>
-              <option value="open_router">OpenRouter</option>
-              <option value="workers_ai">Cloudflare Workers AI</option>
+          <fieldset class="stage-choice">
+            <legend>Zestaw usług</legend>
+            <label class="option">
+              <input type="radio" name="online_preset" value="gemini" checked />
+              <span>
+                <strong>Gemini - wszystko jednym kluczem (zalecane)</strong>
+                <small>Rozpoznawanie mowy, tłumaczenie i synteza mowy przez Gemini API.</small>
+              </span>
+            </label>
+            <label class="option">
+              <input type="radio" name="online_preset" value="custom" />
+              <span>
+                <strong>Własny wybór usług</strong>
+                <small>Osobny provider dla każdego etapu.</small>
+              </span>
+            </label>
+          </fieldset>
+
+          <div id="custom-stages" hidden>
+            <label class="field" for="online-stt">
+              <span>Rozpoznawanie mowy</span>
+              <select id="online-stt" name="online_stt">
+                <option value="gemini">Gemini</option>
+                <option value="google_cloud">Google Cloud</option>
+                <option value="soniox">Soniox</option>
+              </select>
+            </label>
+            <label class="field" for="online-mt">
+              <span>Tłumaczenie</span>
+              <select id="online-mt" name="online_mt">
+                <option value="gemini">Gemini</option>
+                <option value="open_router">OpenRouter</option>
+                <option value="workers_ai">Cloudflare Workers AI</option>
+              </select>
+            </label>
+            <label class="field" for="online-tts">
+              <span>Synteza mowy</span>
+              <select id="online-tts" name="online_tts">
+                <option value="gemini">Gemini</option>
+                <option value="google_cloud">Google Cloud</option>
+                <option value="inworld">Inworld</option>
+              </select>
+            </label>
+            <label class="field" for="workers-account-id">
+              <span>Identyfikator konta Cloudflare</span>
+              <input
+                id="workers-account-id"
+                name="workers_ai_account_id"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </label>
+          </div>
+
+          <div id="online-secrets">
+            <div class="secret" data-key="soniox_api_key">
+              <label class="field" for="secret-soniox_api_key">
+                <span>Klucz Soniox</span>
+                <input id="secret-soniox_api_key" type="password" autocomplete="off" />
+              </label>
+              <div class="actions">
+                <button type="button" data-save-secret>Zapisz</button>
+                <button type="button" class="secondary" data-clear-secret>Usuń</button>
+                <span class="hint" data-secret-status>Nie zapisano</span>
+              </div>
+            </div>
+
+            <div class="secret" data-key="openrouter_api_key">
+              <label class="field" for="secret-openrouter_api_key">
+                <span>Klucz OpenRouter</span>
+                <input id="secret-openrouter_api_key" type="password" autocomplete="off" />
+              </label>
+              <div class="actions">
+                <button type="button" data-save-secret>Zapisz</button>
+                <button type="button" class="secondary" data-clear-secret>Usuń</button>
+                <span class="hint" data-secret-status>Nie zapisano</span>
+              </div>
+            </div>
+
+            <div class="secret" data-key="workers_ai_api_key">
+              <label class="field" for="secret-workers_ai_api_key">
+                <span>Klucz Cloudflare Workers AI</span>
+                <input id="secret-workers_ai_api_key" type="password" autocomplete="off" />
+              </label>
+              <div class="actions">
+                <button type="button" data-save-secret>Zapisz</button>
+                <button type="button" class="secondary" data-clear-secret>Usuń</button>
+                <span class="hint" data-secret-status>Nie zapisano</span>
+              </div>
+            </div>
+
+            <div class="secret" data-key="inworld_api_key">
+              <label class="field" for="secret-inworld_api_key">
+                <span>Klucz Inworld</span>
+                <input id="secret-inworld_api_key" type="password" autocomplete="off" />
+              </label>
+              <div class="actions">
+                <button type="button" data-save-secret>Zapisz</button>
+                <button type="button" class="secondary" data-clear-secret>Usuń</button>
+                <span class="hint" data-secret-status>Nie zapisano</span>
+              </div>
+            </div>
+
+            <div class="secret" data-key="google_cloud_api_key">
+              <label class="field" for="secret-google_cloud_api_key">
+                <span>Klucz Google Cloud</span>
+                <input id="secret-google_cloud_api_key" type="password" autocomplete="off" />
+              </label>
+              <div class="actions">
+                <button type="button" data-save-secret>Zapisz</button>
+                <button type="button" class="secondary" data-clear-secret>Usuń</button>
+                <span class="hint" data-secret-status>Nie zapisano</span>
+              </div>
+            </div>
+
+            <div class="secret" data-key="gemini_api_key">
+              <label class="field" for="secret-gemini_api_key">
+                <span>Klucz Gemini</span>
+                <input id="secret-gemini_api_key" type="password" autocomplete="off" />
+              </label>
+              <div class="actions">
+                <button type="button" data-save-secret>Zapisz</button>
+                <button type="button" class="secondary" data-clear-secret>Usuń</button>
+                <span class="hint" data-secret-status>Nie zapisano</span>
+              </div>
+            </div>
+          </div>
+
+          <label class="field" for="source-lang">
+            <span>Język mszy</span>
+            <select id="source-lang" name="source_lang">
+              <option value="fr">francuski</option>
+              <option value="it">włoski</option>
+              <option value="es">hiszpański</option>
+              <option value="pt">portugalski</option>
+              <option value="de">niemiecki</option>
+              <option value="en">angielski</option>
+              <option value="pl">polski</option>
             </select>
           </label>
-
-          <div class="secret" data-key="soniox_api_key">
-            <label class="field" for="secret-soniox_api_key">
-              <span>Klucz Soniox</span>
-              <input id="secret-soniox_api_key" type="password" autocomplete="off" />
+          <label class="field" for="target-lang">
+            <span>Język tłumaczenia</span>
+            <select id="target-lang" name="target_lang">
+              <option value="fr">francuski</option>
+              <option value="it">włoski</option>
+              <option value="es">hiszpański</option>
+              <option value="pt">portugalski</option>
+              <option value="de">niemiecki</option>
+              <option value="en">angielski</option>
+              <option value="pl" selected>polski</option>
+            </select>
+          </label>
+          <div class="voice-field" data-voice="gemini">
+            <label class="field" for="online-voice-gemini">
+              <span>Głos Gemini</span>
+              <select
+                id="online-voice-gemini"
+                name="online_voice_gemini"
+                aria-describedby="online-voice-gemini-hint"
+              >
+                <option value="">Domyślny</option>
+              </select>
             </label>
-            <div class="actions">
-              <button type="button" data-save-secret>Zapisz</button>
-              <button type="button" class="secondary" data-clear-secret>Usuń</button>
-              <span class="hint" data-secret-status>Nie zapisano</span>
-            </div>
+            <p id="online-voice-gemini-hint" class="hint field-hint">
+              „Domyślny” oznacza głos wybrany przez aplikację.
+            </p>
           </div>
-
-          <div class="secret" data-key="openrouter_api_key">
-            <label class="field" for="secret-openrouter_api_key">
-              <span>Klucz OpenRouter</span>
-              <input id="secret-openrouter_api_key" type="password" autocomplete="off" />
+          <div class="voice-field" data-voice="google_cloud" hidden>
+            <label class="field" for="online-voice-google-cloud">
+              <span>Głos Google Cloud</span>
+              <input
+                id="online-voice-google-cloud"
+                name="online_voice_google_cloud"
+                type="text"
+                autocomplete="off"
+                aria-describedby="online-voice-google-cloud-hint"
+              />
             </label>
-            <div class="actions">
-              <button type="button" data-save-secret>Zapisz</button>
-              <button type="button" class="secondary" data-clear-secret>Usuń</button>
-              <span class="hint" data-secret-status>Nie zapisano</span>
-            </div>
+            <p id="online-voice-google-cloud-hint" class="hint field-hint">
+              Puste pole = domyślny głos polski.
+            </p>
           </div>
-
-          <div class="secret" data-key="workers_ai_api_key">
-            <label class="field" for="secret-workers_ai_api_key">
-              <span>Klucz Cloudflare Workers AI</span>
-              <input id="secret-workers_ai_api_key" type="password" autocomplete="off" />
+          <div class="voice-field" data-voice="inworld" hidden>
+            <label class="field" for="online-voice-inworld">
+              <span>Głos Inworld</span>
+              <input
+                id="online-voice-inworld"
+                name="online_voice_inworld"
+                type="text"
+                autocomplete="off"
+                aria-describedby="online-voice-inworld-hint"
+              />
             </label>
-            <div class="actions">
-              <button type="button" data-save-secret>Zapisz</button>
-              <button type="button" class="secondary" data-clear-secret>Usuń</button>
-              <span class="hint" data-secret-status>Nie zapisano</span>
-            </div>
-          </div>
-
-          <div class="secret" data-key="inworld_api_key">
-            <label class="field" for="secret-inworld_api_key">
-              <span>Klucz Inworld</span>
-              <input id="secret-inworld_api_key" type="password" autocomplete="off" />
-            </label>
-            <div class="actions">
-              <button type="button" data-save-secret>Zapisz</button>
-              <button type="button" class="secondary" data-clear-secret>Usuń</button>
-              <span class="hint" data-secret-status>Nie zapisano</span>
-            </div>
-          </div>
-
-          <div class="secret" data-key="google_cloud_api_key">
-            <label class="field" for="secret-google_cloud_api_key">
-              <span>Klucz Google Cloud</span>
-              <input id="secret-google_cloud_api_key" type="password" autocomplete="off" />
-            </label>
-            <div class="actions">
-              <button type="button" data-save-secret>Zapisz</button>
-              <button type="button" class="secondary" data-clear-secret>Usuń</button>
-              <span class="hint" data-secret-status>Nie zapisano</span>
-            </div>
-          </div>
-
-          <div class="secret" data-key="gemini_api_key">
-            <label class="field" for="secret-gemini_api_key">
-              <span>Klucz Gemini</span>
-              <input id="secret-gemini_api_key" type="password" autocomplete="off" />
-            </label>
-            <div class="actions">
-              <button type="button" data-save-secret>Zapisz</button>
-              <button type="button" class="secondary" data-clear-secret>Usuń</button>
-              <span class="hint" data-secret-status>Nie zapisano</span>
-            </div>
+            <p id="online-voice-inworld-hint" class="hint field-hint">Inworld wymaga nazwy głosu.</p>
           </div>
         </fieldset>
 
@@ -280,7 +394,15 @@
           <h2 id="broadcast-title">Transmisja</h2>
           <span id="broadcast-state" class="badge" data-state="stopped">Zatrzymane</span>
         </div>
-        <button id="toggle-broadcast" type="button">Rozpocznij transmisję</button>
+        <p
+          id="broadcast-warning"
+          class="warning broadcast-message"
+          role="status"
+          aria-live="polite"
+          hidden
+        ></p>
+        <p id="broadcast-error" class="warning broadcast-message" role="alert" hidden></p>
+        <button id="toggle-broadcast" type="button" data-action="start">Rozpocznij transmisję</button>
 
         <section id="translation-pause" class="translation-pause" aria-label="Pauza tłumaczenia" hidden>
           <button id="toggle-translation-pause" type="button" class="pause-toggle" aria-pressed="false">
@@ -349,9 +471,8 @@
           </div>
           <div class="preview-stats">
             <span class="stat-chip">Wysłane <strong id="stat-sent">0</strong></span>
-            <span class="stat-chip">Pominięte <strong id="stat-dropped">0</strong></span>
-            <span class="stat-chip">Błędy silnika <strong id="stat-failed">0</strong></span>
-            <span class="stat-chip">W kolejce <strong id="stat-queued">0</strong></span>
+            <span class="stat-chip">Pominięte porcje <strong id="stat-dropped">0</strong></span>
+            <span class="stat-chip">Błędy wysyłki <strong id="stat-failed">0</strong></span>
           </div>
         </section>
       </section>
@@ -379,11 +500,24 @@
         </div>
       </dialog>
 
+      <dialog
+        id="distribution-dialog"
+        class="pairing-dialog"
+        aria-labelledby="distribution-dialog-title"
+        aria-describedby="distribution-dialog-text"
+      >
+        <h2 id="distribution-dialog-title">Zmienić tryb w trakcie transmisji?</h2>
+        <p id="distribution-dialog-text"></p>
+        <div class="actions">
+          <button id="distribution-dialog-confirm" type="button">Zmień tryb</button>
+          <button id="distribution-dialog-cancel" type="button" class="secondary">Anuluj</button>
+        </div>
+      </dialog>
+
       <footer>
         <p id="status" role="status" aria-live="polite">Wczytywanie ustawień…</p>
-        <p class="note">Nadawanie dźwięku, silniki tłumaczenia i strumień są w budowie (#583).</p>
       </footer>
     </main>
-    <script src="main.js"></script>
+    <script type="module" src="main.js"></script>
   </body>
 </html>

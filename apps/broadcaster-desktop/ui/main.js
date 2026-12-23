@@ -1,3 +1,21 @@
+import {
+  BROADCAST_BUSY_POLL_MS,
+  BROADCAST_POLL_MS,
+  describeBroadcastState,
+  isBroadcastActive,
+} from './broadcast-status.js'
+import {
+  GEMINI_VOICES,
+  formFromSettings,
+  needsReorder,
+  needsWorkersAccount,
+  settingsFromForm,
+  showsCustomStages,
+  visibleKeyFields,
+  visibleVoiceFields,
+  voiceHint,
+} from './online-stages.js'
+
 const invoke = window.__TAURI__?.core?.invoke
 
 const form = document.querySelector('#settings')
@@ -10,6 +28,8 @@ const saveToken = document.querySelector('#save-token')
 const clearToken = document.querySelector('#clear-token')
 const tokenStatus = document.querySelector('#token-status')
 const broadcastState = document.querySelector('#broadcast-state')
+const broadcastWarning = document.querySelector('#broadcast-warning')
+const broadcastError = document.querySelector('#broadcast-error')
 const toggleBroadcast = document.querySelector('#toggle-broadcast')
 const tunnelBox = document.querySelector('#tunnel-box')
 const tunnelUrl = document.querySelector('#tunnel-url')
@@ -35,7 +55,6 @@ const voiceLevelText = document.querySelector('#voice-level-text')
 const statSent = document.querySelector('#stat-sent')
 const statDropped = document.querySelector('#stat-dropped')
 const statFailed = document.querySelector('#stat-failed')
-const statQueued = document.querySelector('#stat-queued')
 const audioTestStart = document.querySelector('#start-audio-test')
 const audioTestStop = document.querySelector('#stop-audio-test')
 const audioTestStatus = document.querySelector('#audio-test-status')
@@ -44,7 +63,32 @@ const audioTestFill = document.querySelector('#audio-test-fill')
 const onlineKeysSection = document.querySelector('#online-keys-section')
 const localModelsSection = document.querySelector('#local-models-section')
 const keyringWarning = document.querySelector('#keyring-warning')
-const onlineProvider = document.querySelector('#online-provider')
+const customStages = document.querySelector('#custom-stages')
+const onlineStt = document.querySelector('#online-stt')
+const onlineMt = document.querySelector('#online-mt')
+const onlineTts = document.querySelector('#online-tts')
+const workersAccountId = document.querySelector('#workers-account-id')
+const onlineSecrets = document.querySelector('#online-secrets')
+const sourceLang = document.querySelector('#source-lang')
+const targetLang = document.querySelector('#target-lang')
+const voiceInputs = {
+  gemini: document.querySelector('#online-voice-gemini'),
+  google_cloud: document.querySelector('#online-voice-google-cloud'),
+  inworld: document.querySelector('#online-voice-inworld'),
+}
+const voiceHints = {
+  gemini: document.querySelector('#online-voice-gemini-hint'),
+  google_cloud: document.querySelector('#online-voice-google-cloud-hint'),
+  inworld: document.querySelector('#online-voice-inworld-hint'),
+}
+
+// Lista głosów Gemini z jednego miejsca (online-stages.js); „Domyślny” jest w HTML.
+for (const name of GEMINI_VOICES) {
+  const option = document.createElement('option')
+  option.value = name
+  option.textContent = name
+  voiceInputs.gemini.append(option)
+}
 const gpuStatus = document.querySelector('#gpu-status')
 const modelsList = document.querySelector('#models-list')
 const modelsTotal = document.querySelector('#models-total')
@@ -64,6 +108,10 @@ const updateDialog = document.querySelector('#update-dialog')
 const updateDialogText = document.querySelector('#update-dialog-text')
 const updateDialogInstall = document.querySelector('#update-dialog-install')
 const updateDialogCancel = document.querySelector('#update-dialog-cancel')
+const distributionDialog = document.querySelector('#distribution-dialog')
+const distributionDialogText = document.querySelector('#distribution-dialog-text')
+const distributionDialogConfirm = document.querySelector('#distribution-dialog-confirm')
+const distributionDialogCancel = document.querySelector('#distribution-dialog-cancel')
 
 const TOKEN_KEY = 'broadcaster_token'
 const SECRET_KEYS = [
@@ -80,14 +128,14 @@ const DEVICE_GROUPS = [
   { kind: 'jack', label: 'Jack' },
 ]
 const AUDIO_TEST_POLL_MS = 250
-const STATE_LABELS = {
-  stopped: 'Zatrzymane',
-  connecting: 'Łączenie…',
-  live: 'Na żywo',
-  error: 'Błąd',
-}
 
 let previousDistribution = 'server'
+// Tryb ostatnio zapisany na dysku: po nieudanej zmianie trybu radio wraca do niego.
+let savedDistribution = 'server'
+// Tryb, na który trwa zmiana w transmisji (okno pyta albo sekwencja biegnie); null = nic nie trwa.
+let distributionSwitchTo = null
+// Rozstrzygnięcie otwartego okna zmiany trybu: true tylko po „Zmień tryb”.
+let resolveDistributionChoice = null
 let currentSettings = null
 let audioDevices = []
 let audioTestTimer = null
@@ -96,6 +144,14 @@ let translationPaused = false
 let availableUpdate = null
 let updateInstalling = false
 let updateCheckDisabled = false
+// Ostatni zapis formularza: start transmisji czeka na niego (patrz startBroadcast).
+let pendingSave = Promise.resolve(true)
+// Odpytywanie stanu: jedna prośba naraz, a starsza odpowiedź nie nadpisuje nowszej.
+let statusPollTimer = null
+let statusPollSeq = 0
+let statusPollInFlight = false
+// Ostatni klucz danych, od których zależy kod parowania (bez zbędnych odświeżeń).
+let lastPairingKey = ''
 
 function setStatus(text) {
   status.textContent = text
@@ -160,6 +216,54 @@ function currentTranslation() {
   return form.querySelector('input[name="translation"]:checked')?.value ?? 'machine_online'
 }
 
+/** Bieżące wartości wyboru usług online (te same nazwy pól co OnlineStages). */
+function onlineValues() {
+  return {
+    preset: form.querySelector('input[name="online_preset"]:checked')?.value ?? 'gemini',
+    stt: onlineStt.value,
+    mt: onlineMt.value,
+    tts: onlineTts.value,
+    source_lang: sourceLang.value,
+    target_lang: targetLang.value,
+    voices: {
+      gemini: voiceInputs.gemini.value,
+      google_cloud: voiceInputs.google_cloud.value,
+      inworld: voiceInputs.inworld.value,
+    },
+    workers_ai_account_id: workersAccountId.value,
+  }
+}
+
+// Widoczność pól zależy od wyboru usług; ukryte pola zachowują swoje wartości.
+// Widoczne klucze idą w kolejności etapów zaraz po wyborze.
+function syncOnlineSections() {
+  const values = onlineValues()
+  customStages.hidden = !showsCustomStages(values.preset)
+  workersAccountId.closest('.field').hidden = !needsWorkersAccount(values)
+  syncSecretRows(visibleKeyFields(values))
+  const voices = visibleVoiceFields(values)
+  for (const [provider, input] of Object.entries(voiceInputs)) {
+    input.closest('.voice-field').hidden = !voices.includes(provider)
+    voiceHints[provider].textContent = voiceHint(values, provider)
+  }
+}
+
+// Kolejność wierszy kluczy zmienia tylko kolejność widocznych.
+// Przenoszenie węzłów DOM (append) przy każdej synchronizacji gubiło klik „Zapisz”,
+// bo blur pola wywoływał change tuż przed kliknięciem.
+function syncSecretRows(keys) {
+  const rows = keys.map(secretRow).filter(Boolean)
+  const visible = [...onlineSecrets.querySelectorAll('.secret')]
+    .filter((row) => keys.includes(row.dataset.key))
+    .map((row) => row.dataset.key)
+  if (needsReorder(visible, keys)) {
+    for (const row of rows) onlineSecrets.append(row)
+  }
+  for (const row of onlineSecrets.querySelectorAll('.secret')) {
+    row.hidden = !keys.includes(row.dataset.key)
+  }
+}
+
 function syncPreviewMode(mode = currentTranslation()) {
   const voice = mode === 'voice'
   previewMachine.hidden = voice
@@ -195,13 +299,27 @@ async function startLocalEngines() {
   }
 }
 
+/** Czy ustawienia są zapisane. Nieudany zapis ponawiamy raz: formularz mógł się poprawić. */
+async function settingsSaved() {
+  return (await pendingSave) || saveSettings()
+}
+
 /** Tryb lokalny: silniki muszą działać przed transmisją (działające zostają bez zmian). */
 async function startBroadcast(mode) {
+  // Zapis mógł zostać odrzucony (np. błędny identyfikator konta): nie startuj
+  // ze starymi ustawieniami z dysku, gdy okno pokazuje nowe. Wciąż błędny
+  // formularz pokaże błąd i nie wystartuje (nigdy ciche nic).
+  if (!(await settingsSaved())) return null
   if (currentTranslation() === 'machine_local') {
     setStatus('Uruchamianie silników lokalnych…')
     await invoke('start_local_engines')
+    // Formularz mógł być edytowany w czasie startu silników: zapis mógł zostać odrzucony.
+    if (!(await settingsSaved())) return null
     setStatus('Silniki lokalne uruchomione.')
   }
+  // Start w Rust wraca dopiero po całym starcie (nawet kilkadziesiąt sekund): krótkie
+  // odpytanie pokaże „Łączenie…” i „Anuluj”, zanim przyjdzie odpowiedź.
+  scheduleStatusPoll(BROADCAST_BUSY_POLL_MS)
   return invoke('start_broadcast', { mode, cloudflaredBin: null })
 }
 
@@ -263,7 +381,6 @@ function applyPreview(preview) {
   statSent.textContent = String(preview.sent)
   statDropped.textContent = String(preview.dropped)
   statFailed.textContent = String(preview.failed)
-  statQueued.textContent = String(preview.queued)
   statDropped.parentElement.classList.toggle('warn', preview.dropped > 0)
 }
 
@@ -276,53 +393,90 @@ async function refreshPreview() {
   }
 }
 
-function applyStatus(result) {
-  broadcastState.textContent = STATE_LABELS[result.state] ?? result.state
-  broadcastState.dataset.state = result.state
-  broadcastState.className = `badge badge-${result.state}`
-  toggleBroadcast.textContent = result.state === 'live' ? 'Zatrzymaj transmisję' : 'Rozpocznij transmisję'
+// Komunikat ostrzeżenia/błędu nie jest ogłaszany ponownie, gdy odpytanie przyniosło ten sam tekst.
+function renderBroadcastMessage(element, text) {
+  if (element.textContent !== text) element.textContent = text
+  element.hidden = !text
+}
 
-  const modeInput = form.querySelector(`input[name="distribution"][value="${result.mode}"]`)
-  if (modeInput) modeInput.checked = true
-  previousDistribution = result.mode
+/** Pokazuje status transmisji; zwraca opis (etykieta, ton, komunikat, akcja przycisku). */
+function applyStatus(broadcast) {
+  const view = describeBroadcastState(broadcast)
+  const state = broadcast?.state ?? ''
+  broadcastState.textContent = view.label
+  broadcastState.dataset.state = state
+  broadcastState.className = `badge badge-${view.tone}`
+  toggleBroadcast.textContent = view.buttonLabel
+  toggleBroadcast.dataset.action = view.buttonAction
+  // Podczas łączenia ten sam przycisk anuluje start; zmiana trybu trzyma go zablokowanego.
+  if (view.isBusy && distributionSwitchTo === null) toggleBroadcast.disabled = false
+  toggleBroadcast.setAttribute('aria-busy', String(view.isBusy))
+  renderBroadcastMessage(broadcastWarning, view.tone === 'warning' ? view.message : '')
+  renderBroadcastMessage(broadcastError, view.tone === 'error' ? view.message : '')
 
-  if (result.tunnel_url) {
+  // Bez transmisji o radiu decyduje zapisany formularz: kontroler trzyma tryb ostatniej
+  // sesji (domyślnie serwer), więc jego odpytanie nie może nadpisywać wyboru operatora.
+  if (isBroadcastActive(broadcast)) {
+    const modeInput = form.querySelector(`input[name="distribution"][value="${broadcast?.mode}"]`)
+    if (modeInput) modeInput.checked = true
+    if (broadcast?.mode) previousDistribution = broadcast.mode
+  }
+
+  if (broadcast?.tunnel_url) {
     tunnelBox.hidden = false
-    tunnelUrl.value = result.tunnel_url
+    tunnelUrl.value = broadcast.tunnel_url
   } else {
     tunnelBox.hidden = true
     tunnelUrl.value = ''
   }
 
-  if (result.error) setStatus(result.error)
-  if (result.state !== 'live' && translationPaused) {
+  if (state !== 'live' && translationPaused) {
     // Zatrzymanie transmisji zdejmuje pauzę także w kontrolerze (Rust).
     translationPaused = false
     renderTranslationPause()
   }
   syncTranslationPause()
-  refreshPairing()
   syncUpdateControls()
+  // Tryb parowania to tryb widoczny w oknie: przy transmisji z jej statusu (radio już go
+  // pokazuje), bez transmisji z formularza.
+  const pairingKey = `${state}|${currentDistribution()}|${broadcast?.tunnel_url}`
+  if (pairingKey !== lastPairingKey) {
+    lastPairingKey = pairingKey
+    refreshPairing()
+  }
+  return view
 }
 
-async function saveSettings() {
-  if (!invoke) return
+/** Ustawienia z formularza (dokładnie pola `Settings` w Rust). */
+function formSettings() {
   const data = new FormData(form)
-  const settings = {
+  return {
     audio_source: data.get('audio_source') ?? 'microphone',
     translation: data.get('translation') ?? 'machine_online',
     distribution: data.get('distribution') ?? 'server',
     selected_device_id: audioDevice.disabled ? null : audioDevice.value || null,
-    online_provider: onlineProvider.value || 'soniox',
+    online: settingsFromForm(onlineValues()),
     app_url: appUrl.value.trim() || null,
     server_url: serverUrl.value.trim() || null,
   }
-  try {
-    await invoke('save_settings', { settings })
-    setStatus('Zapisano.')
-  } catch (error) {
-    setStatus(String(error))
-  }
+}
+
+/** Zapisuje formularz; zwraca fałsz, gdy Rust odrzucił ustawienia (błąd zostaje w statusie). */
+function saveSettings() {
+  if (!invoke) return Promise.resolve(true)
+  const settings = formSettings()
+  pendingSave = (async () => {
+    try {
+      await invoke('save_settings', { settings })
+      savedDistribution = settings.distribution
+      setStatus('Zapisano.')
+      return true
+    } catch (error) {
+      setStatus(String(error))
+      return false
+    }
+  })()
+  return pendingSave
 }
 
 async function refreshTokenStatus() {
@@ -347,10 +501,24 @@ async function loadSettings() {
       const input = form.querySelector(`input[name="${key}"][value="${currentSettings[key]}"]`)
       if (input) input.checked = true
     }
-    if (currentSettings.online_provider) onlineProvider.value = currentSettings.online_provider
+    const online = formFromSettings(currentSettings.online ?? {})
+    for (const input of form.querySelectorAll('input[name="online_preset"]')) {
+      input.checked = input.value === online.preset
+    }
+    onlineStt.value = online.stt
+    onlineMt.value = online.mt
+    onlineTts.value = online.tts
+    workersAccountId.value = online.workers_ai_account_id
+    sourceLang.value = online.source_lang
+    targetLang.value = online.target_lang
+    voiceInputs.gemini.value = online.voices.gemini
+    voiceInputs.google_cloud.value = online.voices.google_cloud
+    voiceInputs.inworld.value = online.voices.inworld
     appUrl.value = currentSettings.app_url ?? ''
     serverUrl.value = currentSettings.server_url ?? ''
     previousDistribution = currentDistribution()
+    savedDistribution = currentDistribution()
+    syncOnlineSections()
     syncTranslationSections()
     setStatus('Ustawienia zapisane na tym komputerze.')
   } catch {
@@ -393,10 +561,57 @@ function renderAudioDevices() {
   if (selected && audioDevices.some((device) => device.id === selected)) audioDevice.value = selected
 }
 
+function stopStatusPoll() {
+  if (statusPollTimer !== null) clearTimeout(statusPollTimer)
+  statusPollTimer = null
+}
+
+/** Unieważnia odpowiedzi odpytywania sprzed akcji użytkownika (starsza nie nadpisze nowszej). */
+function invalidateStatusPoll() {
+  statusPollSeq += 1
+  stopStatusPoll()
+}
+
+function scheduleStatusPoll(delay) {
+  stopStatusPoll()
+  if (!invoke) return
+  statusPollTimer = setTimeout(pollBroadcastStatus, delay)
+}
+
+async function pollBroadcastStatus() {
+  statusPollTimer = null
+  if (!invoke) return
+  if (statusPollInFlight) {
+    // Poprzednia odpowiedź jeszcze idzie: bez drugiej prośby, wracamy później.
+    scheduleStatusPoll(BROADCAST_POLL_MS)
+    return
+  }
+  statusPollInFlight = true
+  // Numer akcji użytkownika: odpowiedź starsza niż kliknięcie jest odrzucana.
+  const seq = statusPollSeq
+  try {
+    const result = await invoke('get_status')
+    if (seq !== statusPollSeq) return
+    scheduleStatusPoll(applyStatus(result).nextPollMs)
+  } catch {
+    scheduleStatusPoll(BROADCAST_POLL_MS)
+  } finally {
+    statusPollInFlight = false
+  }
+}
+
+/** Pokazuje status i planuje następne odpytanie według jego stanu (łączenie: krótko). */
+function applyStatusAndPoll(broadcast) {
+  invalidateStatusPoll()
+  const view = applyStatus(broadcast)
+  scheduleStatusPoll(view.nextPollMs)
+  return view
+}
+
 async function loadBroadcastStatus() {
   if (!invoke) return
   try {
-    applyStatus(await invoke('get_status'))
+    applyStatusAndPoll(await invoke('get_status'))
   } catch (error) {
     setStatus(String(error))
   }
@@ -649,36 +864,136 @@ updateDialog.addEventListener('close', () => {
   if (!updateInstalling) installUpdate.focus()
 })
 
+// Okno zamiast natywnego potwierdzenia (webview macOS go nie obsługuje). Wynik daje tylko „Zmień tryb”;
+// Escape, „Anuluj” i każde inne zamknięcie to false. returnValue zerujemy przed otwarciem,
+// bo przeglądarka zostawia wartość z poprzedniego zamknięcia.
+function askDistributionSwitch(pause) {
+  return new Promise((resolve) => {
+    resolveDistributionChoice = resolve
+    distributionDialogText.textContent = `Zmiana trybu zatrzyma transmisję na ${pause} i uruchomi ją ponownie. Kontynuować?`
+    distributionDialog.returnValue = ''
+    try {
+      distributionDialog.showModal()
+    } catch {
+      // Webview bez obsługi okna (stary macOS): bez pytania nie ma zmiany.
+      resolveDistributionChoice = null
+      setStatus('Nie udało się otworzyć okna potwierdzenia. Tryb bez zmian.')
+      resolve(false)
+    }
+  })
+}
+
+distributionDialogConfirm.addEventListener('click', () => distributionDialog.close('confirm'))
+distributionDialogCancel.addEventListener('click', () => distributionDialog.close('cancel'))
+distributionDialog.addEventListener('close', () => {
+  const resolve = resolveDistributionChoice
+  resolveDistributionChoice = null
+  resolve?.(distributionDialog.returnValue === 'confirm')
+})
+
+function distributionInput(mode) {
+  return form.querySelector(`input[name="distribution"][value="${mode}"]`)
+}
+
+/**
+ * Po nieudanej zmianie trybu radio wraca do trybu naprawdę zapisanego na dysku,
+ * żeby okno i ustawienia mówiły to samo. Działającą transmisję zostawia statusowi.
+ */
+function restoreSavedDistribution() {
+  if (isBroadcastActive({ state: broadcastState.dataset.state })) return
+  const input = distributionInput(savedDistribution)
+  if (input) input.checked = true
+  previousDistribution = savedDistribution
+}
+
+/** Zmiana trybu w transmisji: okno, potem to samo co dotąd (sprawdzenie, zatrzymanie, zmiana, zapis, start). */
+async function switchDistributionLive(next) {
+  distributionSwitchTo = next
+  toggleBroadcast.disabled = true
+  try {
+    // Zatrzymanie transmisji zatrzymuje też silniki lokalne; ich ponowny start trwa dłużej.
+    const pause = currentTranslation() === 'machine_local' ? 'kilkanaście sekund' : '1–2 s'
+    if (!(await askDistributionSwitch(pause))) {
+      // Anulowanie (Escape, „Anuluj” albo inne zamknięcie): wraca tryb aktywny, nic nie jest wywoływane.
+      const active = distributionInput(previousDistribution)
+      if (active) active.checked = true
+      active?.focus()
+      return
+    }
+    // Fokus od razu: zmiana z silnikami lokalnymi trwa, a operator może przejść do innego pola.
+    const chosen = distributionInput(next)
+    chosen?.focus()
+    try {
+      // Unieważnij trwające odpytanie: jego stara odpowiedź nie nadpisze stanu po zmianie.
+      invalidateStatusPoll()
+      // Odpytanie mogło w międzyczasie przestawić radio na tryb aktywny: wybór operatora wraca.
+      if (chosen) chosen.checked = true
+      // Okno mogło być otwarte długo: transmisja mogła się w tym czasie zakończyć.
+      const current = await invoke('get_status')
+      if (!isBroadcastActive(current)) {
+        // Nic nie startujemy, zapisujemy tylko wybór (jak poza transmisją).
+        applyStatusAndPoll({ ...current, mode: next })
+        await saveSettings()
+        return
+      }
+      // Najpierw to, co sprawdza start i zapis: odrzucenie zostawia transmisję bez zmian.
+      const settings = formSettings()
+      await invoke('validate_settings', { settings })
+      await invoke('check_start', { settings, mode: next })
+      // stop_broadcast ustawia stan Stopped przed powrotem; zamknięcie w tle czeka sam start_broadcast.
+      applyStatusAndPoll(await invoke('stop_broadcast'))
+      applyStatusAndPoll(await invoke('switch_distribution', { mode: next }))
+      await saveSettings()
+      const started = await startBroadcast(next)
+      if (started) {
+        applyStatusAndPoll(started)
+        await refreshPreview()
+      } else {
+        // Start się nie uruchomił (np. zapis odrzucony po zatrzymaniu): stan z kontrolera.
+        await loadBroadcastStatus()
+        restoreSavedDistribution()
+      }
+    } catch (error) {
+      setStatus(String(error))
+      // Nieudana zmiana wraca do trybu, który naprawdę działa: działająca transmisja ma go
+      // w statusie, a zatrzymana w zapisanych ustawieniach. Odczyt stanu może się nie udać
+      // (brak odpowiedzi): błąd wraca do wołającego, a finally i tak zwalnia przycisk.
+      applyStatusAndPoll(await invoke('get_status'))
+      restoreSavedDistribution()
+    }
+    const active = distributionInput(currentDistribution())
+    if (active !== chosen && document.activeElement === chosen) active?.focus()
+  } finally {
+    distributionSwitchTo = null
+    toggleBroadcast.disabled = false
+  }
+}
+
 form.addEventListener('change', async (event) => {
   if (!invoke || !event.target.name) return
 
-  if (event.target.name === 'distribution' && broadcastState.dataset.state === 'live') {
-    const next = currentDistribution()
-    // Zatrzymanie transmisji zatrzymuje też silniki lokalne; ich ponowny start trwa dłużej.
-    const pause = currentTranslation() === 'machine_local' ? 'kilkanaście sekund' : '1–2 s'
-    if (
-      !window.confirm(`Zmiana trybu zatrzyma transmisję na ${pause} i uruchomi ją ponownie. Kontynuować?`)
-    ) {
-      const previous = form.querySelector(`input[name="distribution"][value="${previousDistribution}"]`)
-      if (previous) previous.checked = true
-      return
-    }
-    try {
-      applyStatus(await invoke('stop_broadcast'))
-      applyStatus(await invoke('switch_distribution', { mode: next }))
-      await saveSettings()
-      applyStatus(await startBroadcast(next))
-      await refreshPreview()
-    } catch (error) {
-      setStatus(String(error))
-      applyStatus(await invoke('get_status'))
-    }
+  if (event.target.name === 'distribution' && distributionSwitchTo !== null) {
+    // Zmiana już trwa (okno albo sekwencja): druga nie startuje, a wybór wraca do pierwszego.
+    const pending = distributionInput(distributionSwitchTo)
+    if (pending) pending.checked = true
+    return
+  }
+
+  if (event.target.name === 'distribution' && isBroadcastActive({ state: broadcastState.dataset.state })) {
+    await switchDistributionLive(currentDistribution())
     return
   }
 
   if (event.target.name === 'translation') {
     syncPreviewMode(event.target.value)
     syncTranslationSections({ toggleEngines: true })
+  }
+  if (
+    event.target.name.startsWith('online_') ||
+    event.target.name === 'workers_ai_account_id' ||
+    event.target.name === 'target_lang'
+  ) {
+    syncOnlineSections()
   }
   previousDistribution = currentDistribution()
   await saveSettings()
@@ -815,18 +1130,32 @@ clearToken.addEventListener('click', async () => {
 
 toggleBroadcast.addEventListener('click', async () => {
   if (!invoke) return
+  // Zmiana trybu w toku (okno albo sekwencja): Start/Stop nie wchodzi między jej kroki.
+  if (distributionSwitchTo !== null) return
+  // Przycisk w „Łączeniu…” anuluje start (stop_broadcast), w pozostałych stanach startuje.
+  const action = toggleBroadcast.dataset.action === 'stop' ? 'stop' : 'start'
+  invalidateStatusPoll()
+  // Numer akcji: późna odpowiedź startu sprzed Anuluj (albo drugiego startu) jest odrzucana.
+  const seq = statusPollSeq
   toggleBroadcast.disabled = true
+  setStatus('') // stary błąd nie może wisieć przy działającej transmisji
   try {
     const result =
-      broadcastState.dataset.state === 'live'
-        ? await invoke('stop_broadcast')
-        : await startBroadcast(currentDistribution())
-    applyStatus(result)
+      action === 'stop' ? await invoke('stop_broadcast') : await startBroadcast(currentDistribution())
+    if (seq !== statusPollSeq) return
+    if (!result) {
+      await loadBroadcastStatus()
+      return
+    }
+    applyStatusAndPoll(result)
     await refreshPreview()
   } catch (error) {
+    if (seq !== statusPollSeq) return
     setStatus(String(error))
+    await loadBroadcastStatus()
   } finally {
-    toggleBroadcast.disabled = false
+    // Zmiana trybu mogła przejąć przycisk w trakcie: nie włączaj go przed jej końcem.
+    toggleBroadcast.disabled = distributionSwitchTo !== null
   }
 })
 
@@ -865,6 +1194,7 @@ toggleTheme.addEventListener('click', () => {
 
 syncThemeButton()
 renderTranslationPause()
+syncOnlineSections()
 
 enlargePairing.addEventListener('click', () => {
   if (pairingUrl.value) pairingDialog.showModal()
