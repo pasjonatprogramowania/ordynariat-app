@@ -6,6 +6,8 @@ import { useGroupFeaturesStore } from '../groupFeatures'
 
 const mocks = vi.hoisted(() => ({
   logout: vi.fn(),
+  /** #755: wymuszone szyfrogramy kolejnych wywołań `encrypt` - prawdziwe szyfrowanie nigdy się nie powtarza. */
+  cipherQueue: [] as string[],
   /** #715: reakcje po wiadomości - test liczy żądania dociągu. */
   reactionsListByMessage: vi.fn(async (_id: string) => ({ ok: true, data: [] })),
   /** #715: dociąg sprawdzeń obecności - test liczy żądania. */
@@ -24,11 +26,81 @@ const mocks = vi.hoisted(() => ({
   },
   /** Reaktywny kontekst pielgrzymki (getter w mocku) - zmiana unieważnia computed store'a. */
   pilgrimageState: { id: 'pg1' },
-  pollsCreate: vi.fn(),
-  sendPollMessage: vi.fn(),
+  pollsVote: vi.fn(
+    async (
+      _poll: string,
+      _option: string,
+      _user: string,
+      _key?: string,
+    ): Promise<{
+      ok: boolean
+      data?: unknown
+      error?: { kind?: string; message?: string; retryable?: boolean }
+    }> => ({ ok: true, data: undefined }),
+  ),
+  pollsCreate: vi.fn(
+    async (_input: {
+      room: string
+      question: string
+      options: { id: string; label: string }[]
+      multi?: boolean
+      idempotencyKey?: string
+    }): Promise<{
+      ok: boolean
+      data?: { id: string }
+      error?: { kind?: string; message?: string; retryable?: boolean }
+    }> => ({ ok: true, data: { id: 'p1' } }),
+  ),
+  pollsUnvote: vi.fn(
+    async (
+      _poll: string,
+      _option: string,
+      _user: string,
+    ): Promise<{
+      ok: boolean
+      data?: unknown
+      error?: { kind?: string; message?: string; retryable?: boolean }
+    }> => ({ ok: true, data: undefined }),
+  ),
+  reactionsToggle: vi.fn(
+    async (
+      _message: string,
+      _emoji: string,
+      _user: string,
+    ): Promise<{
+      ok: boolean
+      data?: { added: boolean }
+      error?: { kind?: string; message?: string; retryable?: boolean }
+    }> => ({ ok: true, data: { added: true } }),
+  ),
+  sendPollMessage: vi.fn(
+    async (_input: {
+      room: string
+      body: string
+      pollId: string
+      pilgrimage: string
+      group?: string
+      idempotencyKey?: string
+    }): Promise<{
+      ok: boolean
+      data?: unknown
+      error?: { kind?: string; message?: string; retryable?: boolean }
+    }> => ({ ok: true, data: { id: 'm-poll' } }),
+  ),
   prepareRoom: vi.fn(async (_room: string) => ({ state: 'ready' as const, version: 1 })),
   init: vi.fn(async () => 'ready' as const),
-  enqueue: vi.fn(async () => ({ id: 'q1' })),
+  /** Wpisy kolejki w kolejności dodania - kierunek cofnięcia czyta ostatni z nich (#762). */
+  queueEntries: [] as { kind: string; ownerId?: string; payload: unknown; createdAt: string }[],
+  enqueue: vi.fn(
+    async (input: { kind: string; payload: unknown; ownerId?: string; idempotencyKey?: string }) => {
+      mocks.queueEntries.push({
+        ...input,
+        createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, mocks.queueEntries.length)).toISOString(),
+      })
+      return { id: `q${mocks.queueEntries.length}` }
+    },
+  ),
+  queueList: vi.fn(async () => mocks.queueEntries),
   flush: vi.fn(async () => undefined),
   mgList: vi.fn(async (_room: string) => ({
     ok: true as boolean,
@@ -89,25 +161,33 @@ const mocks = vi.hoisted(() => ({
       ],
     },
   })),
-  sendText: vi.fn(async (p: Record<string, unknown>) => ({
-    ok: true,
-    data: {
-      id: 'm2',
-      room: String(p.room),
-      author: 'u1',
-      authorName: 'Jan K.',
-      body: String(p.body),
-      type: 'text',
-      attachments: [],
-      linkUrls: [],
-      pilgrimage: 'pg1',
-      group: 'g1',
-      dmParticipants: [],
-      replyTo: p.replyTo,
-      mentions: p.mentions || [],
-      created: '2026-08-15T12:05:00Z',
-    },
-  })),
+  sendText: vi.fn(
+    async (
+      p: Record<string, unknown>,
+    ): Promise<{
+      ok: boolean
+      data?: unknown
+      error?: { kind?: string; message?: string; retryable?: boolean }
+    }> => ({
+      ok: true,
+      data: {
+        id: 'm2',
+        room: String(p.room),
+        author: 'u1',
+        authorName: 'Jan K.',
+        body: String(p.body),
+        type: 'text',
+        attachments: [],
+        linkUrls: [],
+        pilgrimage: 'pg1',
+        group: 'g1',
+        dmParticipants: [],
+        replyTo: p.replyTo,
+        mentions: p.mentions || [],
+        created: '2026-08-15T12:05:00Z',
+      },
+    }),
+  ),
   pinsList: vi.fn(async () => ({
     ok: true,
     data: [
@@ -225,11 +305,18 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
     prepareRoom = (room: string) => mocks.prepareRoom(room)
     encrypt = async (_room: string, text: string, files: unknown[] = []) => {
       encryptedFiles.push(files)
-      return { ciphertext: `enc:${text}`, iv: 'iv', keyVersion: 1 }
+      return { ciphertext: mocks.cipherQueue.shift() ?? `enc:${text}`, iv: 'iv', keyVersion: 1 }
     }
     decrypt = async (_room: string, m: { ciphertext?: string; body?: string }) =>
       m.ciphertext === 'nokey' ? '' : m.ciphertext ? m.ciphertext.replace(/^enc:/, '') : (m.body ?? '')
-    decryptContent = async (room: string, m: { ciphertext?: string; body?: string }) => ({
+    decryptContent = async (room: string, m: { ciphertext?: string; body?: string }) => {
+      // Test może wstrzymać odszyfrowanie (`__gate`) albo zasymulować brak klucza (`__locked`).
+      const gate = (globalThis as { __gate?: (m: unknown) => unknown }).__gate
+      if (gate) await gate(m)
+      if ((globalThis as { __locked?: boolean }).__locked) throw new Error('no key')
+      return this.decryptContent0(room, m)
+    }
+    decryptContent0 = async (room: string, m: { ciphertext?: string; body?: string }) => ({
       // `file:` to zaszyfrowany plik bez podpisu: treść pusta, ale klucz pliku jest w kopercie.
       text: String(m.ciphertext ?? '').startsWith('file:') ? '' : await this.decrypt(room, m),
       files: String(m.ciphertext ?? '').startsWith('file:')
@@ -262,12 +349,14 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
       reactions: {
         listByRoom: vi.fn(async () => ({ ok: true, data: [] })),
         listByMessage: mocks.reactionsListByMessage,
-        toggle: vi.fn(),
+        toggle: mocks.reactionsToggle,
       },
       polls: {
         get: vi.fn(async () => ({ ok: false, error: { message: 'brak' } })),
         votes: vi.fn(async () => ({ ok: false, error: { message: 'brak' } })),
         create: mocks.pollsCreate,
+        vote: mocks.pollsVote,
+        unvote: mocks.pollsUnvote,
         toggleVote: vi.fn(),
       },
       mentionGroups: { listByRoom: mocks.mgList, create: mocks.mgCreate, remove: mocks.mgRemove },
@@ -284,7 +373,7 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
 })
 
 vi.mock('@/app/queue', () => ({
-  writeQueue: { enqueue: mocks.enqueue, flush: mocks.flush },
+  writeQueue: { enqueue: mocks.enqueue, flush: mocks.flush, list: mocks.queueList },
 }))
 
 vi.mock('@/features/chat/cache', () => ({
@@ -325,6 +414,11 @@ vi.mock('@/stores/pilgrimage', async () => {
       },
     }),
   }
+})
+
+// Kierunek cofnięcia czytający kolejkę (#762) nie może dziedziczyć wpisów z poprzedniego testu.
+beforeEach(() => {
+  mocks.queueEntries.length = 0
 })
 
 describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
@@ -871,7 +965,7 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
 })
 
 /** Strona odpowiedzi serwera: elementy podajemy rosnąco, API zwraca malejąco. */
-const serverPage = (itemsAsc: unknown[], totalPages = 1) => ({
+const serverPage = <T>(itemsAsc: T[], totalPages = 1) => ({
   ok: true,
   data: { page: 1, perPage: 30, totalItems: itemsAsc.length, totalPages, items: [...itemsAsc].reverse() },
 })
@@ -2009,5 +2103,1119 @@ describe('useChatStore: dociąg po ponownym połączeniu (#715)', () => {
 
     expect(ids(store)).toHaveLength(100)
     s.mockRestore()
+  })
+})
+
+/** #755: zaszyfrowany wiersz serwera (szyfrogram `enc:` + treść, jak w atrapie E2EE); autor domyślnie z sesji. */
+const encryptedRow = (id: string, created: string, text: string, author = 'u1') => ({
+  id,
+  room: 'r-g1',
+  author,
+  authorName: author === 'u1' ? 'Jan K.' : 'Anna N.',
+  body: '',
+  ciphertext: `enc:${text}`,
+  iv: 'iv',
+  keyVersion: 1,
+  type: 'text',
+  attachments: [],
+  linkUrls: [],
+  pilgrimage: 'pg1',
+  group: 'g1',
+  dmParticipants: [],
+  mentions: [],
+  created,
+})
+
+describe('useChatStore: kopia offline potwierdzona przez serwer (#755)', () => {
+  const at = (minute: number) => `2026-08-15T10:${String(minute).padStart(2, '0')}:00Z`
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    mocks.pilgrimageState.id = 'pg1'
+    mocks.currentRoute.value = { name: 'chat-room', params: { roomId: 'r-g1' } }
+    mocks.cipherQueue.length = 0
+    localStorage.removeItem('ordynariat:web:group-features:v1')
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+  })
+
+  const setOnline = (online: boolean) =>
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: online })
+
+  /** Wysyłka offline: kopia trafia do kolejki, a serwer o niej jeszcze nie wie. */
+  const sendOffline = async (store: ReturnType<typeof useChatStore>, text: string) => {
+    setOnline(false)
+    await store.sendText('r-g1', text)
+    setOnline(true)
+  }
+
+  /** Dociąg najnowszej strony tak, jak serwer zwraca ją w chwili wywołania. */
+  const fetchPage = async (
+    store: ReturnType<typeof useChatStore>,
+    rows: ReturnType<typeof encryptedRow>[],
+    totalPages = 1,
+  ) => {
+    mocks.messagesList.mockResolvedValueOnce(serverPage(rows, totalPages))
+    await store.loadMessages('r-g1')
+  }
+
+  /** Stary wiersz serwera sprzed szyfrowania: ta sama treść jawna, bez szyfrogramu. */
+  const plaintextRow = (id: string, created: string, body: string, extra: Record<string, unknown> = {}) => ({
+    ...encryptedRow(id, created, body),
+    body,
+    ciphertext: '',
+    ...extra,
+  })
+
+  const listOf = (store: ReturnType<typeof useChatStore>) => store.messagesByRoom['r-g1'] ?? []
+
+  it('(a) wiadomość wysłana offline i potwierdzona po utracie odpowiedzi jest widoczna raz', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [])
+    await sendOffline(store, 'Jeden')
+    await fetchPage(store, [encryptedRow('s1', at(1), 'Jeden')])
+    expect(listOf(store).map((m) => m.id)).toEqual(['s1'])
+  })
+
+  it('(b) dwie wysyłki tej samej treści, potwierdzona jedna: jeden wiersz serwera i jedna kopia w kolejce', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [])
+    await sendOffline(store, 'Hej')
+    await sendOffline(store, 'Hej')
+    await fetchPage(store, [encryptedRow('s1', at(1), 'Hej')])
+    const list = listOf(store)
+    expect(list).toHaveLength(2)
+    expect(list[0]?.id).toBe('s1')
+    expect(list[1]?._state).toBe('queued')
+  })
+
+  it('(c) kopia nieznana serwerowi zostaje w kolejce i nie jest dublowana', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [])
+    await sendOffline(store, 'Nieznana')
+    await fetchPage(store, [encryptedRow('s1', at(1), 'Inna')])
+    const list = listOf(store)
+    expect(list.map((m) => m.body)).toEqual(['Inna', 'Nieznana'])
+    expect(list[1]?._state).toBe('queued')
+    expect(mocks.enqueue).toHaveBeenCalledTimes(1)
+  })
+
+  it('(d) szyfrogram bez odczytanej treści (brak klucza) potwierdza kopię po szyfrogramie', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [])
+    await sendOffline(store, 'Raz')
+    await fetchPage(store, [{ ...encryptedRow('s1', at(1), 'Raz'), keyVersion: 0 }])
+    const list = listOf(store)
+    expect(list.map((m) => m.id)).toEqual(['s1'])
+    expect(list[0]?.body).toBe('')
+  })
+
+  it('(e) cudza wiadomość o tej samej treści nie zużywa mojej kopii', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [])
+    await sendOffline(store, 'Hej')
+    await fetchPage(store, [encryptedRow('s2', at(1), 'Hej', 'u2')])
+    const list = listOf(store)
+    expect(list).toHaveLength(2)
+    expect(list[0]?.id).toBe('s2')
+    expect(list[1]).toMatchObject({ author: 'u1', _state: 'queued' })
+  })
+
+  it('(f) wiersz już znany na liście nie zużywa kopii, która czeka na własne potwierdzenie', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [encryptedRow('s1', at(1), 'Hej')])
+    await sendOffline(store, 'Hej')
+    await fetchPage(store, [encryptedRow('s1', at(1), 'Hej')])
+    const list = listOf(store)
+    expect(list).toHaveLength(2)
+    expect(list[0]?.id).toBe('s1')
+    expect(list[1]?._state).toBe('queued')
+  })
+
+  it('(g) kopia w kolejce zostaje przy starym jawnym wierszu o tej samej treści', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [])
+    await sendOffline(store, 'Amen')
+    await fetchPage(store, [plaintextRow('old', at(1), 'Amen')])
+    const list = listOf(store)
+    expect(list.map((m) => m.id)).toEqual(['old', expect.stringMatching(/^tmp_/)])
+    expect(list[1]?._state).toBe('queued')
+  })
+
+  it('(h) nieudana kopia zostaje przy starym jawnym wierszu o tej samej treści', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [])
+    mocks.enqueue.mockRejectedValueOnce(new Error('idb') as never)
+    await sendOffline(store, 'Amen')
+    await fetchPage(store, [plaintextRow('old', at(1), 'Amen')])
+    const list = listOf(store)
+    expect(list.map((m) => m.id)).toEqual(['old', expect.stringMatching(/^tmp_/)])
+    expect(list[1]?._state).toBe('failed')
+  })
+
+  it('(i) kopia w kolejce zostaje przy własnej ankiecie o tym samym pytaniu', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [])
+    await sendOffline(store, 'Kto jedzie?')
+    await fetchPage(store, [plaintextRow('poll', at(1), 'Kto jedzie?', { type: 'poll', poll: 'p1' })])
+    const list = listOf(store)
+    expect(list.map((m) => m.id)).toEqual(['poll', expect.stringMatching(/^tmp_/)])
+    expect(list[1]?._state).toBe('queued')
+  })
+
+  it('(j) strona dociera w trakcie POST, potem POST się udaje: wiadomość raz jako wysłana, stary wiersz zostaje', async () => {
+    const store = useChatStore()
+    await store.loadRooms()
+    let release!: (v: unknown) => void
+    mocks.sendText.mockImplementationOnce((() => new Promise((r) => (release = r))) as never)
+    const sending = store.sendText('r-g1', 'Amen')
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'))
+    await fetchPage(store, [plaintextRow('old', at(1), 'Amen')])
+    release({ ok: true, data: encryptedRow('new', at(2), 'Amen') })
+    await sending
+    expect(listOf(store).map((m) => m.id)).toEqual(['old', 'new'])
+  })
+
+  it('(k) starsza strona z potwierdzonym wierszem zużywa kopię, potem pełne przeładowanie jej nie wskrzesza', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [])
+    await sendOffline(store, 'Raz')
+    await fetchPage(store, [encryptedRow('n1', at(2), 'nowsza')], 2)
+    mocks.messagesList.mockResolvedValueOnce(serverPage([encryptedRow('s1', at(1), 'Raz')]) as never)
+    await store.loadOlderMessages('r-g1')
+    const afterOlder = listOf(store).map((m) => m.id)
+    await fetchPage(store, [encryptedRow('s1', at(1), 'Raz'), encryptedRow('n1', at(2), 'nowsza')])
+    expect({ afterOlder, afterReload: listOf(store).map((m) => m.id) }).toEqual({
+      afterOlder: ['s1', 'n1'],
+      afterReload: ['s1', 'n1'],
+    })
+  })
+
+  // Prawdziwe szyfrowanie nie powtarza szyfrogramu dla tej samej treści - atrapa domyślnie tak robi,
+  // więc ten test wymusza różne szyfrogramy: potwierdzenie trafia w kopię po szyfrogramie, nie po treści.
+  it('(l) ta sama treść, różne szyfrogramy: potwierdzony wiersz zużywa tylko pasującą kopię', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [])
+    mocks.cipherQueue.push('enc:Hej-1', 'enc:Hej-2')
+    await sendOffline(store, 'Hej')
+    await sendOffline(store, 'Hej')
+    await fetchPage(store, [{ ...encryptedRow('s1', at(1), 'Hej'), ciphertext: 'enc:Hej-2' }])
+    const list = listOf(store)
+    expect(list.map((m) => m.id)).toEqual(['s1', expect.stringMatching(/^tmp_/)])
+    expect(list[1]?.ciphertext).toBe('enc:Hej-1')
+    expect(list[1]?._state).toBe('queued')
+  })
+})
+
+describe('useChatStore: jeden klucz idempotencji na wiadomość (#756)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    mocks.pilgrimageState.id = 'pg1'
+    mocks.currentRoute.value = { name: 'chat-room', params: { roomId: 'r-g1' } }
+    localStorage.removeItem('ordynariat:web:group-features:v1')
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+  })
+
+  const lastSentKey = () => mocks.sendText.mock.calls.at(-1)?.[0].idempotencyKey
+  const lastQueuedKey = () => mocks.enqueue.mock.calls.at(-1)?.[0]?.idempotencyKey
+
+  it('po błędzie ponawialnym ten sam klucz trafia do pierwszego POST i do kolejki', async () => {
+    mocks.sendText.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+    const store = useChatStore()
+    await store.loadRooms()
+
+    await store.sendText('r-g1', 'Raz')
+
+    expect(lastSentKey()).toEqual(expect.any(String))
+    expect(lastQueuedKey()).toBe(lastSentKey())
+  })
+
+  it('offline też używa klucza (bez pierwszego POST)', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    const store = useChatStore()
+    await store.loadRooms()
+
+    await store.sendText('r-g1', 'Offline')
+
+    expect(mocks.sendText).not.toHaveBeenCalled()
+    expect(lastQueuedKey()).toEqual(expect.any(String))
+  })
+
+  it('dwie wiadomości dostają dwa różne klucze', async () => {
+    const store = useChatStore()
+    await store.loadRooms()
+
+    await store.sendText('r-g1', 'Raz')
+    await store.sendText('r-g1', 'Dwa')
+
+    const keys = mocks.sendText.mock.calls.slice(-2).map(([input]) => input.idempotencyKey)
+    expect(keys[0]).toEqual(expect.any(String))
+    expect(keys[1]).not.toBe(keys[0])
+  })
+
+  it('po odmowie 4xx kolejna próba użytkownika ma nowy klucz i się udaje', async () => {
+    mocks.sendText.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'validation', message: 'Złe dane', retryable: false },
+    })
+    const store = useChatStore()
+    await store.loadRooms()
+
+    const refused = await store.sendText('r-g1', 'Raz')
+    expect(refused.ok).toBe(false)
+    expect(mocks.enqueue).not.toHaveBeenCalled()
+    const refusedKey = lastSentKey()
+
+    const retried = await store.sendText('r-g1', 'Raz')
+    expect(retried.ok).toBe(true)
+    expect(lastSentKey()).not.toBe(refusedKey)
+  })
+
+  it('głos: klucz z pierwszego POST trafia też do kolejki po błędzie ponawialnym', async () => {
+    mocks.pollsVote.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+    const store = useChatStore()
+
+    await store.votePoll('p1', 'o1')
+
+    const sentKey = mocks.pollsVote.mock.calls.at(-1)?.[3]
+    expect(sentKey).toEqual(expect.any(String))
+    expect(mocks.enqueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'chat.poll.vote', idempotencyKey: sentKey }),
+    )
+  })
+
+  it('głos offline trafia do kolejki z kluczem, bez POST', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    const store = useChatStore()
+
+    await store.votePoll('p1', 'o1')
+
+    expect(mocks.pollsVote).not.toHaveBeenCalled()
+    expect(mocks.enqueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'chat.poll.vote', idempotencyKey: expect.any(String) }),
+    )
+  })
+
+  it('dwa głosy dostają dwa różne klucze', async () => {
+    const store = useChatStore()
+
+    await store.votePoll('p1', 'o1')
+    await store.votePoll('p2', 'o2')
+
+    const keys = mocks.pollsVote.mock.calls.slice(-2).map(([, , , key]) => key)
+    expect(keys[0]).toEqual(expect.any(String))
+    expect(keys[1]).not.toBe(keys[0])
+  })
+
+  it('ankieta: jeden klucz dla POST ankiety, wiadomości i kolejki', async () => {
+    mocks.sendPollMessage.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+    const store = useChatStore()
+    await store.loadRooms()
+
+    await store.createPoll('r-g1', 'Kiedy zbiórka?', ['Rano', 'Wieczorem'])
+
+    const pollKey = mocks.pollsCreate.mock.calls.at(-1)?.[0]?.idempotencyKey
+    expect(pollKey).toEqual(expect.any(String))
+    expect(mocks.sendPollMessage.mock.calls.at(-1)?.[0]?.idempotencyKey).toBe(pollKey)
+    expect(mocks.enqueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'chat.poll.create', idempotencyKey: pollKey }),
+    )
+  })
+
+  it('ankieta offline trafia do kolejki z kluczem, bez POST', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    const store = useChatStore()
+    await store.loadRooms()
+
+    await store.createPoll('r-g1', 'Kiedy zbiórka?', ['Rano'])
+
+    expect(mocks.pollsCreate).not.toHaveBeenCalled()
+    expect(mocks.enqueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'chat.poll.create', idempotencyKey: expect.any(String) }),
+    )
+  })
+
+  it('ankieta: błąd POST ankiety trafia do kolejki z tym samym kluczem', async () => {
+    mocks.pollsCreate.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+    const store = useChatStore()
+    await store.loadRooms()
+
+    await store.createPoll('r-g1', 'Kiedy zbiórka?', ['Rano'])
+
+    const pollKey = mocks.pollsCreate.mock.calls.at(-1)?.[0]?.idempotencyKey
+    expect(pollKey).toEqual(expect.any(String))
+    expect(mocks.enqueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'chat.poll.create', idempotencyKey: pollKey }),
+    )
+  })
+})
+
+describe('useChatStore: przeładowanie pokoju w trakcie zmian (#757)', () => {
+  const t = (n: number) => new Date(Date.UTC(2026, 7, 15, 9, 0, 0) + n * 1000).toISOString()
+  const ids = (store: ReturnType<typeof useChatStore>) =>
+    (store.messagesByRoom['r-g1'] ?? []).map((m) => m.id)
+  /** Handlery subskrypcji przechwycone od klienta realtime - test podaje zdarzenia live. */
+  const handlers: Record<string, (ev: { action: string; record: unknown }) => unknown> = {}
+  const spySubscribe = async () => {
+    const { RealtimeClient } = await import('@ordynariat/api-client')
+    return vi.spyOn(RealtimeClient.prototype, 'subscribe').mockImplementation(((
+      topic: string,
+      cb: (ev: { action: string; record: unknown }) => unknown,
+    ) => {
+      handlers[topic] = cb
+      return () => {}
+    }) as never)
+  }
+  /** Następne żądanie strony czeka, aż test je zwolni - w trakcie może przyjść realtime. */
+  const holdNextPage = () => {
+    let release!: (v: unknown) => void
+    const held = new Promise((resolve) => (release = resolve))
+    mocks.messagesList.mockImplementationOnce((() => held) as never)
+    return { release }
+  }
+  const live = (action: string, id: string, created: string, extra: Record<string, unknown> = {}) => ({
+    action,
+    record: {
+      id,
+      room: 'r-g1',
+      author: 'u2',
+      author_name: 'Anna N.',
+      body: id,
+      type: 'text',
+      pilgrimage: 'pg1',
+      group: 'g1',
+      dm_participants: [],
+      created: created.replace('T', ' '),
+      ...extra,
+    },
+  })
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    mocks.pilgrimageState.id = 'pg1'
+    mocks.currentRoute.value = { name: 'chat-room', params: { roomId: 'r-g1' } }
+    localStorage.removeItem('ordynariat:web:group-features:v1')
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+    // Strumień z ramką PB_CONNECT, który nie kończy się sam; POST subskrypcji dostaje 200.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') return new Response('{}', { status: 200 })
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start: (c) =>
+              c.enqueue(new TextEncoder().encode('event: PB_CONNECT\ndata: {"clientId":"c1"}\n\n')),
+          }),
+          { status: 200 },
+        )
+      }),
+    )
+  })
+
+  afterEach(() => {
+    useChatStore().stopRealtime()
+    const g = globalThis as { __gate?: unknown; __locked?: boolean }
+    g.__gate = undefined
+    g.__locked = false
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    localStorage.removeItem('ordynariat:web:group-features:v1')
+  })
+
+  it('potwierdzenie realtime w trakcie strony zostaje', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockResolvedValueOnce(
+      serverPage([serverRow('s1', t(1)), serverRow('s2', t(2))]) as never,
+    )
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    await store.sendText('r-g1', 'moja')
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    await handlers.chat_messages?.(
+      live('create', 's9', t(9), { author: 'u1', author_name: 'Jan K.', body: '', ciphertext: 'enc:moja' }),
+    )
+    held.release(serverPage([serverRow('s1', t(1)), serverRow('s2', t(2))]))
+    await loading
+
+    expect(ids(store)).toEqual(['s1', 's2', 's9'])
+    expect(ids(store).filter((id) => id.startsWith('tmp_'))).toEqual([])
+    s.mockRestore()
+  })
+
+  it('cudza wiadomość odebrana w trakcie strony zostaje', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockResolvedValueOnce(serverPage([serverRow('s1', t(1))]) as never)
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    await handlers.chat_messages?.(live('create', 's9', t(9)))
+    held.release(serverPage([serverRow('s1', t(1))]))
+    await loading
+
+    expect(ids(store)).toEqual(['s1', 's9'])
+    s.mockRestore()
+  })
+
+  it('usunięcie realtime w trakcie strony nie wraca z pobranej strony', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockResolvedValueOnce(
+      serverPage([serverRow('s1', t(1)), serverRow('s2', t(2)), serverRow('s3', t(3))]) as never,
+    )
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    await handlers.chat_messages?.({ action: 'delete', record: { id: 's3', room: 'r-g1' } })
+    held.release(serverPage([serverRow('s1', t(1)), serverRow('s2', t(2)), serverRow('s3', t(3))]))
+    await loading
+
+    expect(ids(store)).toEqual(['s1', 's2'])
+    s.mockRestore()
+  })
+
+  it('wiersz nieobecny na serwerze i nietknięty przez realtime znika przy przeładowaniu', async () => {
+    const store = useChatStore()
+    mocks.messagesList.mockResolvedValueOnce(
+      serverPage([serverRow('s1', t(1)), serverRow('s2', t(2))]) as never,
+    )
+    await store.loadMessages('r-g1')
+    mocks.messagesList.mockResolvedValueOnce(serverPage([serverRow('s2', t(2))]) as never)
+    await store.loadMessages('r-g1')
+
+    expect(ids(store)).toEqual(['s2'])
+  })
+
+  it('własna wiadomość potwierdzona odpowiedzią POST w trakcie strony zostaje', async () => {
+    const store = useChatStore()
+    await store.loadRooms()
+    mocks.messagesList.mockResolvedValueOnce(serverPage([serverRow('s1', t(1))]) as never)
+    await store.loadMessages('r-g1')
+    let releaseSend!: (v: unknown) => void
+    mocks.sendText.mockImplementationOnce((() => new Promise((r) => (releaseSend = r))) as never)
+    const sending = store.sendText('r-g1', 'moja')
+    await vi.waitFor(() => expect(releaseSend).toBeTypeOf('function'))
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    releaseSend({
+      ok: true,
+      data: { ...serverRow('s9', t(9), 'moja'), author: 'u1', authorName: 'Jan K.' },
+    })
+    await sending
+    held.release(serverPage([serverRow('s1', t(1))]))
+    await loading
+
+    expect(ids(store)).toContain('s9')
+  })
+
+  it('cache z IndexedDB: wiersz usunięty na serwerze znika po przeładowaniu', async () => {
+    const store = useChatStore()
+    vi.mocked(chatCacheMocks.loadRoomCache).mockResolvedValueOnce([
+      encryptedRow('c1', t(1), 'stara'),
+      encryptedRow('c2', t(2), 'jest'),
+    ] as never)
+    mocks.messagesList.mockResolvedValueOnce(serverPage([encryptedRow('c2', t(2), 'jest')]) as never)
+    await store.loadMessages('r-g1')
+
+    expect(ids(store)).toEqual(['c2'])
+  })
+
+  const defer = () => {
+    let go!: (v?: unknown) => void
+    const p = new Promise((resolve) => (go = resolve))
+    return { p, go }
+  }
+  const chatGlobals = globalThis as { __gate?: (m: unknown) => unknown; __locked?: boolean }
+  /** Pokój otwarty z gotową listą i działającym realtime. */
+  const open = async (rows: unknown[]) => {
+    await spySubscribe()
+    const store = useChatStore()
+    await store.loadRooms()
+    mocks.messagesList.mockResolvedValueOnce(serverPage(rows) as never)
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    return store
+  }
+
+  it('wiadomość live bez klucza przy przybyciu nie zostaje pusta, gdy strona ma ją odszyfrowaną', async () => {
+    await spySubscribe()
+    const store = useChatStore()
+    store.ensureRealtime()
+    const key = defer()
+    chatGlobals.__locked = true
+    mocks.prepareRoom.mockImplementationOnce((async () => {
+      await key.p
+      return { state: 'ready' as const, version: 1 }
+    }) as never)
+    mocks.messagesList.mockResolvedValueOnce(
+      serverPage([encryptedRow('s1', t(1), 'a'), encryptedRow('s9', t(9), 'tajne')]) as never,
+    )
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    await handlers.chat_messages?.(
+      live('create', 's9', t(9), { body: '', ciphertext: 'enc:tajne', iv: 'iv', key_version: 1 }),
+    )
+    chatGlobals.__locked = false
+    key.go()
+    await loading
+    await settle()
+
+    expect(store.messagesByRoom['r-g1']!.map((m) => m.id + ':' + m.body)).toEqual(['s1:a', 's9:tajne'])
+  })
+
+  const fail = () => ({ ok: false, error: { kind: 'timeout', message: 'timeout', retryable: true } })
+
+  it('wiadomość live w trakcie odszyfrowania cache nie znika, gdy strona się nie uda', async () => {
+    await spySubscribe()
+    const store = useChatStore()
+    store.ensureRealtime()
+    vi.mocked(chatCacheMocks.loadRoomCache).mockResolvedValueOnce([encryptedRow('s1', t(1), 'a')] as never)
+    const gate = defer()
+    let first = true
+    chatGlobals.__gate = () => (first ? ((first = false), gate.p) : undefined)
+    mocks.messagesList.mockResolvedValueOnce(fail() as never)
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    await handlers.chat_messages?.(live('create', 's9', t(9)))
+    gate.go()
+    await loading
+
+    expect(ids(store)).toEqual(['s1', 's9'])
+  })
+
+  it('wylogowanie w trakcie odszyfrowania cache: cache nie wraca do stanu', async () => {
+    await spySubscribe()
+    const store = useChatStore()
+    store.ensureRealtime()
+    vi.mocked(chatCacheMocks.loadRoomCache).mockResolvedValueOnce([encryptedRow('s1', t(1), 'a')] as never)
+    const gate = defer()
+    chatGlobals.__gate = () => gate.p
+    mocks.messagesList.mockResolvedValueOnce(serverPage([]) as never)
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    store.resetState()
+    gate.go()
+    await loading
+
+    expect(ids(store)).toEqual([])
+  })
+
+  it('starsze wczytanie kończy się pierwsze, nowsze nie udaje się: strona starszego zostaje', async () => {
+    await spySubscribe()
+    const store = useChatStore()
+    await store.loadRooms()
+    const first = holdNextPage()
+    const a = store.loadMessages('r-g1')
+    await settle()
+    const second = holdNextPage()
+    const b = store.loadMessages('r-g1')
+    await settle()
+    first.release(serverPage([serverRow('s1', t(1))]))
+    await a
+    second.release(fail())
+    await b
+
+    expect(ids(store)).toEqual(['s1'])
+  })
+
+  it('wskaźnik wczytywania trzyma się do końca ostatniego otwartego żądania', async () => {
+    await spySubscribe()
+    const store = useChatStore()
+    await store.loadRooms()
+    const first = holdNextPage()
+    const a = store.loadMessages('r-g1')
+    await settle()
+    const second = holdNextPage()
+    const b = store.loadMessages('r-g1')
+    await settle()
+    second.release(fail())
+    await b
+    expect(store.loadingMessages['r-g1']).toBe(true)
+    first.release(serverPage([serverRow('s1', t(1))]))
+    await a
+
+    expect([ids(store), store.loadingMessages['r-g1']]).toEqual([['s1'], false])
+  })
+
+  it('wyjątek w jednym wczytaniu nie zostawia wskaźnika ani nie blokuje drugiego', async () => {
+    await spySubscribe()
+    const store = useChatStore()
+    await store.loadRooms()
+    const first = holdNextPage()
+    const a = store.loadMessages('r-g1')
+    await settle()
+    mocks.messagesList.mockRejectedValueOnce(new Error('boom') as never)
+    await expect(store.loadMessages('r-g1')).rejects.toThrow('boom')
+    expect(store.loadingMessages['r-g1']).toBe(true)
+    first.release(serverPage([serverRow('s1', t(1))]))
+    await a
+
+    expect([ids(store), store.loadingMessages['r-g1']]).toEqual([['s1'], false])
+  })
+
+  it('onRoomReady: pokój był oczekujący, potem gotowy; nieudane żądanie nie gubi strony', async () => {
+    await spySubscribe()
+    const store = useChatStore()
+    await store.loadRooms()
+    mocks.prepareRoom.mockResolvedValueOnce({ state: 'waiting', version: 0 } as never)
+    mocks.messagesList.mockResolvedValueOnce(fail() as never)
+    await store.loadMessages('r-g1')
+    mocks.messagesList.mockClear()
+    mocks.messagesList
+      .mockResolvedValueOnce(serverPage([serverRow('s1', t(1))]) as never)
+      .mockResolvedValueOnce(fail() as never)
+    await store.loadMessages('r-g1')
+    await settle()
+    await settle()
+
+    expect([mocks.messagesList.mock.calls.length, ids(store)]).toEqual([2, ['s1']])
+  })
+
+  it('nowsze wczytanie wraca wcześniej offline: strona starszego zostaje', async () => {
+    await spySubscribe()
+    const store = useChatStore()
+    await store.loadRooms()
+    const first = holdNextPage()
+    const a = store.loadMessages('r-g1')
+    await settle()
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    await store.loadMessages('r-g1')
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+    first.release(serverPage([serverRow('s1', t(1))]))
+    await a
+
+    expect(ids(store)).toEqual(['s1'])
+  })
+
+  it('wiersz live bez odczytanej treści ustępuje czytelnej wersji ze strony', async () => {
+    const store = await open([encryptedRow('s1', t(1), 'a')])
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    chatGlobals.__locked = true
+    await handlers.chat_messages?.(
+      live('create', 's9', t(9), { body: '', ciphertext: 'enc:tajne', iv: 'iv', key_version: 2 }),
+    )
+    chatGlobals.__locked = false
+    held.release(serverPage([encryptedRow('s1', t(1), 'a'), encryptedRow('s9', t(9), 'tajne')]))
+    await loading
+    await settle()
+
+    expect(store.messagesByRoom['r-g1']!.map((m) => m.id + ':' + m.body)).toEqual(['s1:a', 's9:tajne'])
+  })
+
+  it('dociąg zastosowany, spóźniona odpowiedź starszego wczytania nie cofa dociągniętych wierszy', async () => {
+    const store = await open([serverRow('s1', t(1))])
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    mocks.messagesList.mockResolvedValueOnce(
+      serverPage([serverRow('s1', t(1)), serverRow('s2', t(2))]) as never,
+    )
+    mocks.realtimeOptions.at(-1)!.onReconnected?.()
+    await settle()
+    await settle()
+    await settle()
+    const mid = ids(store)
+    held.release(serverPage([serverRow('s1', t(1))]))
+    await loading
+
+    expect([mid, ids(store)]).toEqual([
+      ['s1', 's2'],
+      ['s1', 's2'],
+    ])
+  })
+
+  it('wskaźnik wczytywania należy do nowego wczytania po wylogowaniu', async () => {
+    const store = await open([serverRow('s1', t(1))])
+    const first = holdNextPage()
+    const a = store.loadMessages('r-g1')
+    await settle()
+    store.resetState()
+    const second = holdNextPage()
+    const b = store.loadMessages('r-g1')
+    await settle()
+    first.release(serverPage([serverRow('s1', t(1))]))
+    await a
+    expect(store.loadingMessages['r-g1']).toBe(true)
+    second.release(serverPage([serverRow('s2', t(2))]))
+    await b
+
+    expect([ids(store), store.loadingMessages['r-g1']]).toEqual([['s2'], false])
+  })
+
+  it('jedna strona: zmieniony wiersz starszy od strony zostaje', async () => {
+    const store = await open([serverRow('s1', t(1))])
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    await handlers.chat_messages?.(live('create', 's5', t(5)))
+    const mid = ids(store)
+    held.release(serverPage([serverRow('s10', t(10)), serverRow('s11', t(11))]))
+    await loading
+
+    expect([mid, ids(store)]).toEqual([
+      ['s1', 's5'],
+      ['s5', 's10', 's11'],
+    ])
+  })
+
+  it('zmiana live starsza od strony nie zostaje: starsze strony ruszają od najstarszego wiersza strony', async () => {
+    const store = await open([serverRow('m100', t(100))])
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    await handlers.chat_messages?.(live('update', 'm5', t(5), { deleted_at: t(200), body: '' }))
+    held.release(serverPage([serverRow('m99', t(99)), serverRow('m100', t(100))], 4))
+    await loading
+
+    expect(ids(store)).toEqual(['m99', 'm100'])
+    mocks.messagesList.mockClear()
+    await store.loadOlderMessages('r-g1')
+    expect(mocks.messagesList).toHaveBeenCalledWith('r-g1', { perPage: 30, before: t(99) })
+  })
+
+  it('odpowiedź POST ankiety w trakcie odszyfrowania strony zostaje', async () => {
+    const store = await open([encryptedRow('s1', t(1), 'a')])
+    const gate = defer()
+    chatGlobals.__gate = () => gate.p
+    mocks.messagesList.mockResolvedValueOnce(serverPage([encryptedRow('s1', t(1), 'a')]) as never)
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    mocks.sendPollMessage.mockResolvedValueOnce({
+      ok: true,
+      data: { ...serverRow('mp', t(9)), type: 'poll', poll: 'p1' },
+    } as never)
+    await store.createPoll('r-g1', 'q', ['a', 'b'])
+    expect(ids(store)).toEqual(['s1', 'mp'])
+    gate.go()
+    await loading
+
+    expect(ids(store)).toEqual(['s1', 'mp'])
+  })
+
+  it('własne usunięcie w trakcie strony nie wraca z pobranej strony', async () => {
+    const store = await open([serverRow('s1', t(1)), serverRow('s2', t(2)), serverRow('s3', t(3))])
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    await store.deleteMessage('s2')
+    held.release(serverPage([serverRow('s1', t(1)), serverRow('s2', t(2)), serverRow('s3', t(3))]))
+    await loading
+
+    expect(store.messagesByRoom['r-g1']!.map((m) => m.id + (m.deletedAt ? ':del' : ''))).toEqual([
+      's1',
+      's2:del',
+      's3',
+    ])
+  })
+
+  it('nagrobek sprzed przeładowania zostaje, gdy strona jeszcze go nie zna', async () => {
+    const store = await open([serverRow('s1', t(1)), serverRow('s2', t(2))])
+    await store.deleteMessage('s2')
+    mocks.messagesList.mockResolvedValueOnce(
+      serverPage([serverRow('s1', t(1)), serverRow('s2', t(2))]) as never,
+    )
+    await store.loadMessages('r-g1')
+
+    expect(store.messagesByRoom['r-g1']!.find((m) => m.id === 's2')?.deletedAt).toBeTruthy()
+  })
+
+  it('zatrzymanie w trakcie pobierania strony: odpowiedź nie trafia do stanu ani do cache', async () => {
+    const store = await open([serverRow('s1', t(1))])
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    store.resetState()
+    vi.mocked(chatCacheMocks.saveRoomCache).mockClear()
+    held.release(serverPage([serverRow('s1', t(1))]))
+    await loading
+
+    expect(ids(store)).toEqual([])
+    expect(vi.mocked(chatCacheMocks.saveRoomCache)).not.toHaveBeenCalled()
+  })
+
+  it('dwa wczytania pokoju: starsza odpowiedź nie nadpisze nowszej', async () => {
+    const store = await open([serverRow('s1', t(1))])
+    const first = holdNextPage()
+    const a = store.loadMessages('r-g1')
+    await settle()
+    const second = holdNextPage()
+    const b = store.loadMessages('r-g1')
+    await settle()
+    second.release(serverPage([serverRow('s1', t(1)), serverRow('s2', t(2))]))
+    await b
+    first.release(serverPage([serverRow('s1', t(1))]))
+    await a
+
+    expect(ids(store)).toEqual(['s1', 's2'])
+    expect(store.loadingMessages['r-g1']).toBe(false)
+  })
+
+  it('wczytanie czeka na tożsamość: dociąg bez klucza nie unieważnia późniejszej czytelnej strony', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    await store.loadRooms()
+    store.ensureRealtime()
+    const key = defer()
+    mocks.init.mockImplementationOnce((async () => {
+      await key.p
+      return 'ready'
+    }) as never)
+    chatGlobals.__locked = true
+    const page = () => serverPage([encryptedRow('s1', t(1), 'a'), encryptedRow('s2', t(2), 'b')])
+    mocks.messagesList.mockResolvedValueOnce(page() as never).mockResolvedValueOnce(page() as never)
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    mocks.realtimeOptions.at(-1)!.onReconnected?.()
+    await settle()
+    await settle()
+    await settle()
+    const mid = store.messagesByRoom['r-g1']!.map((m) => m.id + ':' + m.body)
+    chatGlobals.__locked = false
+    key.go()
+    await loading
+    await settle()
+    await settle()
+
+    expect([mid, store.messagesByRoom['r-g1']!.map((m) => m.id + ':' + m.body)]).toEqual([
+      ['s1:', 's2:'],
+      ['s1:a', 's2:b'],
+    ])
+    s.mockRestore()
+  })
+
+  it('wczytanie w trakcie czekania na pokój: dociąg nie unieważnia późniejszej nowszej strony', async () => {
+    const store = await open([serverRow('s1', t(1))])
+    const room = defer()
+    mocks.prepareRoom.mockImplementationOnce((async () => {
+      await room.p
+      return { state: 'ready' as const, version: 1 }
+    }) as never)
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    mocks.messagesList.mockResolvedValueOnce(
+      serverPage([serverRow('s1', t(1)), serverRow('s2', t(2))]) as never,
+    )
+    mocks.realtimeOptions.at(-1)!.onReconnected?.()
+    await settle()
+    await settle()
+    await settle()
+    mocks.messagesList.mockResolvedValueOnce(
+      serverPage([serverRow('s1', t(1)), serverRow('s2', t(2)), serverRow('s3', t(3))]) as never,
+    )
+    room.go()
+    await loading
+
+    expect(ids(store)).toEqual(['s1', 's2', 's3'])
+  })
+
+  it('plik wysłany w trakcie strony zostaje', async () => {
+    const store = await open([serverRow('s1', t(1))])
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    await store.sendFiles('r-g1', [new File(['x'], 'a.pdf', { type: 'application/pdf' })], 'file')
+    held.release(serverPage([serverRow('s1', t(1))]))
+    await loading
+
+    expect(ids(store)).toEqual(['s1', 'm3'])
+  })
+
+  it('wczytanie kończy się w trakcie dociągu: późniejsza zmiana live trafia do dociągu', async () => {
+    const rows = [serverRow('s1', t(1)), serverRow('s2', t(2)), serverRow('s3', t(3)), serverRow('s4', t(4))]
+    const store = await open(rows)
+    const opts = mocks.realtimeOptions.at(-1)!
+    const catchUpPage = holdNextPage()
+    opts.onReconnected?.()
+    await settle()
+    await settle()
+    const loadPage = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    loadPage.release(fail())
+    await loading
+    await handlers.chat_messages?.(live('update', 's2', t(2), { body: 'live' }))
+    catchUpPage.release(serverPage([serverRow('s1', t(1)), serverRow('s3', t(3))]))
+    await settle()
+    await settle()
+
+    expect(ids(store)).toContain('s2')
+  })
+
+  it('nieudane żądanie kończy wczytywanie i nie zostawia zmian dla następnego', async () => {
+    const store = await open([serverRow('s1', t(1), 'stare')])
+    mocks.messagesList.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'timeout', message: 'timeout', retryable: true },
+    } as never)
+    await store.loadMessages('r-g1')
+    expect(store.loadingMessages['r-g1']).toBe(false)
+    // Zmiana po nieudanym żądaniu nie może wrócić w następnym: strona zaczęła się później.
+    await handlers.chat_messages?.(live('update', 's1', t(1), { body: 'live' }))
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    held.release(serverPage([serverRow('s1', t(1), 'page')]))
+    await loading
+
+    expect(store.messagesByRoom['r-g1']![0]?.body).toBe('page')
+  })
+
+  it('nowsze wczytanie wyprzedza dociąg: piny i reakcje i tak się odświeżają', async () => {
+    const store = await open([serverRow('s1', t(1))])
+    mocks.pinsList.mockClear()
+    mocks.reactionsListByMessage.mockClear()
+    const catchUpPage = holdNextPage()
+    mocks.realtimeOptions.at(-1)!.onReconnected?.()
+    await settle()
+    await settle()
+    mocks.messagesList.mockResolvedValueOnce(
+      serverPage([serverRow('s1', t(1)), serverRow('s2', t(2))]) as never,
+    )
+    await store.loadMessages('r-g1')
+    catchUpPage.release(serverPage([serverRow('s1', t(1)), serverRow('s2', t(2))]))
+    await settle()
+    await settle()
+
+    expect([
+      ids(store),
+      mocks.pinsList.mock.calls.length,
+      mocks.reactionsListByMessage.mock.calls.length > 0,
+    ]).toEqual([['s1', 's2'], 1, true])
+  })
+})
+
+describe('useChatStore: kierunek cofnięcia głosu i reakcji (#762)', () => {
+  const offline = () => Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+  const lastQueued = () => mocks.enqueue.mock.calls.at(-1)?.[0]
+  const queuedPayloads = () => mocks.enqueue.mock.calls.map(([input]) => input.payload)
+  const ownVote = { id: 'v1', poll: 'p1', user: 'u1', optionId: 'o1' }
+  const ownReaction = { id: 'r1', message: 'm1', user: 'u1', emoji: '👍' }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    mocks.queueEntries.length = 0
+    localStorage.removeItem('ordynariat:web:group-features:v1')
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+  })
+
+  // Mutacja: gałąź ponowienia bez `undo: true` (dzisiejszy błąd) - test widzi oddanie głosu.
+  it('nieudane cofnięcie głosu trafia do kolejki jako cofnięcie', async () => {
+    mocks.pollsUnvote.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+    const store = useChatStore()
+    store.votesByPoll['p1'] = [ownVote]
+
+    await store.votePoll('p1', 'o1')
+
+    expect(mocks.pollsUnvote).toHaveBeenCalledWith('p1', 'o1', 'u1')
+    // Ekran od razu pokazuje wybór, który czeka w kolejce.
+    expect(store.votesByPoll['p1']).toEqual([])
+    expect(lastQueued()).toMatchObject({
+      kind: 'chat.poll.vote',
+      payload: { poll: 'p1', optionId: 'o1', undo: true },
+    })
+  })
+
+  // Mutacja: kierunek zawsze „oddaj" - zaznaczona opcja znów dostaje głos.
+  it('offline dotknięcie własnego głosu kolejkuje cofnięcie', async () => {
+    offline()
+    const store = useChatStore()
+    store.votesByPoll['p1'] = [ownVote]
+
+    await store.votePoll('p1', 'o1')
+
+    expect(mocks.pollsVote).not.toHaveBeenCalled()
+    expect(lastQueued()).toMatchObject({ payload: { poll: 'p1', optionId: 'o1', undo: true } })
+  })
+
+  // Mutacja: kierunek tylko z votesByPoll - drugi tap (stan bez zmian) znów oddaje głos.
+  it('dwa dotknięcia offline kończą tam, gdzie zaczęły', async () => {
+    offline()
+    const store = useChatStore()
+
+    await store.votePoll('p1', 'o1')
+    await store.votePoll('p1', 'o1')
+
+    expect(queuedPayloads()).toEqual([
+      { poll: 'p1', optionId: 'o1' },
+      { poll: 'p1', optionId: 'o1', undo: true },
+    ])
+  })
+
+  // Mutacja: pominięcie wpisu kolejki przy kierunku - trzeci tap byłby cofnięciem.
+  it('trzy dotknięcia offline kończą jednym głosem', async () => {
+    offline()
+    const store = useChatStore()
+
+    await store.votePoll('p1', 'o1')
+    await store.votePoll('p1', 'o1')
+    await store.votePoll('p1', 'o1')
+
+    expect(queuedPayloads()).toEqual([
+      { poll: 'p1', optionId: 'o1' },
+      { poll: 'p1', optionId: 'o1', undo: true },
+      { poll: 'p1', optionId: 'o1' },
+    ])
+  })
+
+  // Mutacja: gałąź ponowienia reakcji bez `undo: true` - test widzi dodanie reakcji.
+  it('nieudane cofnięcie reakcji trafia do kolejki jako cofnięcie', async () => {
+    mocks.reactionsToggle.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+    const store = useChatStore()
+    store.reactionsByMessage['m1'] = [ownReaction]
+
+    await store.toggleReaction('m1', '👍')
+
+    expect(lastQueued()).toMatchObject({
+      kind: 'chat.reaction.toggle',
+      payload: { message: 'm1', emoji: '👍', undo: true },
+    })
+  })
+
+  // Mutacja: kierunek zawsze „dodaj" - własna reakcja nie zostaje cofnięta.
+  it('offline dotknięcie własnej reakcji kolejkuje cofnięcie, a dwa dotknięcia wracają do stanu', async () => {
+    offline()
+    const store = useChatStore()
+    store.reactionsByMessage['m1'] = [ownReaction]
+
+    await store.toggleReaction('m1', '👍')
+    await store.toggleReaction('m1', '👍')
+
+    expect(queuedPayloads()).toEqual([
+      { message: 'm1', emoji: '👍', undo: true },
+      { message: 'm1', emoji: '👍' },
+    ])
   })
 })

@@ -6,6 +6,7 @@ import {
   createMemoryStorage,
   createWriteQueue,
   RETRY_BACKOFF_MS,
+  WRITE_QUEUE_LIMIT,
   WRITE_QUEUE_MAX_ATTEMPTS,
 } from '../writeQueue.js'
 
@@ -75,6 +76,17 @@ describe('writeQueue', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('bez podanego klucza zakłada własny, a dwa wpisy dostają różne klucze', async () => {
+    const queue = createWriteQueue(senderReturning(ok(null)), createMemoryStorage())
+
+    await queue.enqueue({ kind: 'registration.submit', payload: {} })
+    await queue.enqueue({ kind: 'registration.submit', payload: {} })
+
+    const [first, second] = await queue.list()
+    expect(first?.idempotencyKey).toBeTruthy()
+    expect(first?.idempotencyKey).not.toBe(second?.idempotencyKey)
   })
 
   it('po pięciu nieudanych próbach błędu serwera oznacza operację jako failed i nie usuwa jej', async () => {
@@ -325,6 +337,99 @@ describe('writeQueue', () => {
       'Brak miejsca na urządzeniu',
     )
     expect(await queue.pendingCount()).toBe(0)
+  })
+
+  it('#762: wpis odrzucony w trakcie wysyłki nie wychodzi i nie wraca do kolejki', async () => {
+    const sent: string[] = []
+    const ids: string[] = []
+    const queue = createWriteQueue(async (write) => {
+      sent.push(write.id)
+      // Użytkownik zmienia zdanie, gdy pierwszy wpis jest w drodze.
+      for (const id of ids) await queue.discard(id)
+      return networkFailure()
+    }, createMemoryStorage())
+    ids.push(await queue.enqueue({ kind: 'chat.message.send', payload: { n: 1 } }))
+    ids.push(await queue.enqueue({ kind: 'chat.message.send', payload: { n: 2 } }))
+
+    const report = await queue.flush()
+
+    expect(sent).toHaveLength(1)
+    expect(report.remaining).toBe(0)
+    expect(await queue.list()).toEqual([])
+  })
+
+  it('#762: dwa żądania wysłania przy timeoutach nie zapętlają kolejki', async () => {
+    vi.useFakeTimers()
+    try {
+      const sender = vi.fn<WriteSender>(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 3_000))
+        return fail({ kind: 'timeout' as const, message: 'Serwer nie odpowiada.', retryable: true })
+      })
+      const queue = createWriteQueue(sender, createMemoryStorage())
+      await queue.enqueue({ kind: 'chat.message.send', payload: {}, ownerId: 'u1' })
+      // Zdarzenie `online`: baner i reconnect wołają `flush` niezależnie od siebie.
+      const settled = vi.fn()
+      void queue.flush().then(settled)
+      void queue.flush('u1')
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      expect(settled).toHaveBeenCalled()
+      // Przebieg, przebieg na drugie żądanie i jedna automatyczna próba.
+      expect(sender).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('#762: żądanie w trakcie automatycznej próby dostaje własne ponowienie', async () => {
+    vi.useFakeTimers()
+    try {
+      const sender = vi.fn<WriteSender>(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 3_000))
+        return fail({ kind: 'timeout' as const, message: 'Serwer nie odpowiada.', retryable: true })
+      })
+      const queue = createWriteQueue(sender, createMemoryStorage())
+      await queue.enqueue({ kind: 'chat.message.send', payload: {}, ownerId: 'u1' })
+      await Promise.all([queue.flush('u1'), vi.advanceTimersByTimeAsync(3_000)])
+      // Trwa automatyczna próba, gdy osoba wysyła coś jeszcze.
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(sender).toHaveBeenCalledTimes(2)
+      await queue.enqueue({ kind: 'chat.message.send', payload: { later: true }, ownerId: 'u1' })
+      void queue.flush('u1')
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      const later = sender.mock.calls.filter(([write]) => (write.payload as { later?: boolean }).later)
+      expect(later).toHaveLength(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('#762: głos poprzedniej osoby na telefonie nie wstrzymuje głosu następnej', async () => {
+    const sender = vi.fn<WriteSender>(async ({ ownerId }) =>
+      ownerId === 'u1'
+        ? fail({ kind: 'unauthorized' as const, message: 'Inna osoba.', retryable: false })
+        : ok({}),
+    )
+    const queue = createWriteQueue(sender, createMemoryStorage())
+    const vote = (ownerId: string, undo: boolean) =>
+      queue.enqueue({ kind: 'chat.poll.vote', payload: { poll: 'p1', optionId: 'o1', undo }, ownerId })
+    await vote('u2', false)
+    await vote('u1', true)
+    await queue.flush()
+    expect((await queue.list()).map(({ ownerId }) => ownerId)).toEqual(['u1'])
+  })
+
+  it('#768: pełna kolejka jednej osoby nie blokuje drugiej na tym samym telefonie', async () => {
+    const queue = createWriteQueue(senderReturning(ok(null)), createMemoryStorage())
+    for (let n = 0; n < WRITE_QUEUE_LIMIT; n++) {
+      await queue.enqueue({ kind: 'chat.message.send', payload: { n }, ownerId: 'user-a' })
+    }
+
+    await expect(
+      queue.enqueue({ kind: 'chat.message.send', payload: {}, ownerId: 'user-a' }),
+    ).rejects.toThrow('pełna')
+    await expect(
+      queue.enqueue({ kind: 'chat.message.send', payload: {}, ownerId: 'user-b' }),
+    ).resolves.toBeTruthy()
   })
 
   it('magazyn w pamięci jest oznaczony jako ulotny', () => {
