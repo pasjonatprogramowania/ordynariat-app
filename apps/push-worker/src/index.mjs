@@ -309,7 +309,7 @@ async function main() {
   }
 
   const { default: PocketBase } = await import('pocketbase')
-  const { default: webPush } = await import('web-push')
+  const webPush = await import('web-push')
   webPush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY)
 
   const pb = new PocketBase(PB_URL)
