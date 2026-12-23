@@ -124,9 +124,20 @@ test('pielgrzym widzi, czy wiadomość czeka na zasięg, i ponawia nieudaną (#7
       return route.abort('connectionreset')
     })
 
+    // Zanim wiadomość wyjdzie, telefon pyta o klucz pokoju: też przy słabym zasięgu ma ją być widać.
+    let giveKeys = (): void => {}
+    const waitingForKeys = new Promise<void>((resolve) => (giveKeys = resolve))
+    await page.route('**/keys/status', async (route) => {
+      await waitingForKeys
+      await route.continue()
+    })
     await page.getByTestId('chat-composer-input').fill(text)
     await page.getByTestId('chat-send-btn').click()
     const state = page.getByTestId('chat-msg-state')
+    await expect(state).toContainText('Wysyłanie…')
+    expect(keys, 'przed kluczem pokoju nic nie wychodzi').toEqual([])
+    giveKeys()
+    await expect.poll(() => keys.length).toBe(1)
     await expect(state).toContainText('Wysyłanie…')
     await shots('1-wysylanie')
 

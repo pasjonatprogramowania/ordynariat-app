@@ -341,6 +341,17 @@ describe('OfflineQueueBanner — zmiana konta na tym samym telefonie (#768)', ()
       expect(shown('offline-queue-banner')).toBe(true)
     })
 
+    it('zamknięcie panelu przez jedną osobę nie ukrywa kolejki następnej', async () => {
+      login('u-a')
+      mountBanner({ floating: true })
+      await flushPromises()
+      await close('offline-queue-banner')
+      queueState.entries = [{ id: 'z', kind: 'chat.message.send', state: 'queued', ownerId: 'u-b' }]
+      login('u-b')
+      await flushPromises()
+      expect(shown('offline-queue-banner')).toBe(true)
+    })
+
     it('zamknięta odmowa nie wraca, ale następna odmowa znowu pokazuje panel', async () => {
       login('u-a')
       queueState.entries = [failedEntry('x')]

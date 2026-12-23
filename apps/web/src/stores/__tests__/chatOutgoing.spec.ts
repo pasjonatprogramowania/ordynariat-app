@@ -12,6 +12,8 @@ const fake = vi.hoisted(() => ({
   /** Kolejne odpowiedzi POST: status błędu, 'lost' = zapisane, ale odpowiedź zginęła. */
   replies: [] as (number | 'lost')[],
   locked: false,
+  /** Zalogowana osoba. */
+  userId: 'u1' as string | null,
   /** Wersja klucza pokoju: inną serwer odrzuca (rotacja po zmianie składu grupy). */
   keyVersion: 1,
   /** Wstrzymuje pobranie klucza pokoju. */
@@ -125,7 +127,9 @@ vi.mock('@/stores/session', async () => {
   return {
     sessionClient: client,
     useSessionStore: () => ({
-      userId: 'u1',
+      get userId() {
+        return fake.userId
+      },
       user: { name: 'Jan' },
       isAuthenticated: true,
       logout: () => undefined,
@@ -170,6 +174,7 @@ beforeEach(async () => {
     replies: [],
     posts: 0,
     locked: false,
+    userId: 'u1',
     keyVersion: 1,
     keyGate: null,
     diskGate: null,
@@ -309,6 +314,74 @@ describe('wysłanie wiadomości przy słabym zasięgu (#763)', () => {
     fake.locked = false
     await store.retryText(lastId())
     expect(states()).toEqual(['Jestem:sent'])
+  })
+
+  it('„Ponów" znowu odrzucone: wpis zostaje w kolejce na telefonie', async () => {
+    const store = useChatStore()
+    network(false)
+    await store.sendText('r1', 'Jestem')
+    network(true)
+    fake.replies = [400, 400]
+    await writeQueue.flush('u1')
+    await idle()
+    await store.retryText(lastId())
+    expect(states()).toEqual(['Jestem:failed'])
+    expect(await writeQueue.list()).toMatchObject([{ state: 'failed' }])
+    await store.retryText(lastId())
+    expect(states()).toEqual(['Jestem:sent'])
+    expect(await writeQueue.list()).toEqual([])
+  })
+
+  it('klucz pokoju pobiera się długo: wiadomość od razu widać jako wysyłaną', async () => {
+    const store = useChatStore()
+    let open = (): void => undefined
+    fake.keyGate = new Promise<void>((resolve) => (open = resolve))
+    const sending = store.sendText('r1', 'Jestem')
+    expect(states()).toEqual(['Jestem:sending'])
+    open()
+    await sending
+    expect(states()).toEqual(['Jestem:sent'])
+    expect(store.messagesByRoom['r1']![0]).toMatchObject({ pilgrimage: 'pg1', group: 'g1' })
+  })
+
+  describe('zmiana konta w trakcie (#768)', () => {
+    const switchAccount = (store: ReturnType<typeof useChatStore>): void => {
+      store.resetState()
+      fake.userId = 'u2'
+    }
+
+    it('pierwsza wysyłka: następna osoba nie widzi tekstu i nic nie wychodzi z jej konta', async () => {
+      const store = useChatStore()
+      let open = (): void => undefined
+      fake.keyGate = new Promise<void>((resolve) => (open = resolve))
+      const sending = store.sendText('r1', 'Jestem')
+      switchAccount(store)
+      open()
+      await sending
+      await idle()
+      expect(fake.posts).toBe(0)
+      expect(store.messagesByRoom).toEqual({})
+      expect(await writeQueue.list()).toEqual([])
+    })
+
+    it('„Ponów": nic nie wychodzi, a wpis czeka na swoją osobę', async () => {
+      const store = useChatStore()
+      network(false)
+      await store.sendText('r1', 'Jestem')
+      network(true)
+      fake.replies = [400]
+      await writeQueue.flush('u1')
+      await idle()
+      fake.posts = 0
+      let open = (): void => undefined
+      fake.keyGate = new Promise<void>((resolve) => (open = resolve))
+      const retry = store.retryText(lastId())
+      switchAccount(store)
+      open()
+      await retry
+      expect(fake.posts).toBe(0)
+      expect(await writeQueue.list()).toMatchObject([{ ownerId: 'u1', state: 'failed' }])
+    })
   })
 
   it('pełna kolejka: „Nie wysłano" z powodem, bez obietnicy wysłania', async () => {

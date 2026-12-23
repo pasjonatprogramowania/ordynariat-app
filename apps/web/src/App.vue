@@ -5,7 +5,7 @@
  * żeby bootstrap nie blokował głównego wątku (P-09).
  */
 import { MotionConfig } from 'motion-v'
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { notifyLater } from '@/app/notifyLater'
@@ -35,6 +35,14 @@ let disposeBackButton: (() => void) | undefined
 const { offlineReady, dismissOfflineReady } = useUpdatePrompt()
 
 const inChat = computed(() => route.name === 'chat' || route.name === 'chat-room')
+/** Zamknięty panel zabiera swój przycisk: fokus przechodzi na następny panel albo na treść. */
+const keepFocus = async (event: MouseEvent): Promise<void> => {
+  const stack = event.currentTarget as HTMLElement
+  await nextTick()
+  if (document.activeElement !== document.body) return
+  const next = stack.querySelector('button') ?? document.getElementById('main-content')
+  next?.focus({ preventScroll: true })
+}
 
 const title = computed(() => {
   const name = route.name as string | undefined
@@ -121,7 +129,7 @@ watch(offlineReady, (ready) => {
 
       <!-- W czacie komunikaty leżą nad ekranem i nie przesuwają rozmowy (#763). -->
       <div :class="{ 'floating-notices': inChat }">
-        <div class="floating-notices__stack">
+        <div class="floating-notices__stack" @click="keepFocus">
           <OfflineQueueBanner :floating="inChat" />
           <div id="chat-notices" />
         </div>

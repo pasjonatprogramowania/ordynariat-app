@@ -294,16 +294,13 @@ export const useChatStore = defineStore('chat', () => {
     const known = hydration.get(roomId)
     if (known) return known
     const epoch = realtimeEpoch
-    const job = (async () => {
+    const read = async (): Promise<void> => {
       const cached = await loadRoomCache(roomId)
       if (!cached?.length) return
       await e2ee.ensureRoom(roomId)
       const plain = await decryptMessages(getE2ee(), roomId, cached)
       // Po wylogowaniu zapis nie wraca do stanu; następne wejście wczyta go od nowa.
-      if (epoch !== realtimeEpoch) {
-        hydration.delete(roomId)
-        return
-      }
+      if (epoch !== realtimeEpoch) return
       // Zapisane wiadomości już raz przyszły na ten telefon, więc nie są teraz nowe.
       const newest = plain.at(-1)?.created
       if (newest && !unread.value[roomId]) unread.value[roomId] = newest
@@ -315,7 +312,10 @@ export const useChatStore = defineStore('chat', () => {
         isLocalCopy,
         changedDuringCatchUp: new Set(now.map((m) => m.id)),
       })
-    })()
+    }
+    const job: Promise<void> = read().then(() => {
+      if (epoch !== realtimeEpoch && hydration.get(roomId) === job) hydration.delete(roomId)
+    })
     hydration.set(roomId, job)
     return job
   }
@@ -529,9 +529,34 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  /** Wspólna droga pierwszej wysyłki i „Ponów". */
-  const deliverText = async (tempId: string, out: OutgoingText, room: ChatRoom) => {
+  const roomMissing = () => ({
+    ok: false as const,
+    error: { kind: 'not_found' as const, message: 'Nie znaleziono pokoju czatu.', retryable: false },
+  })
+  // ADR-0117: pielgrzymka wyłączyła czat - to nie brak sieci ani klucza, więc nie próbujemy szyfrować.
+  const pilgrimageChatOff = () => ({
+    ok: false as const,
+    error: { kind: 'forbidden' as const, message: pilgrimageChatOffMessage(), retryable: false },
+  })
+
+  /** #768: konto zmieniło się w trakcie wysyłania - tekst poprzedniej osoby nie wychodzi z nowego. */
+  const isForeign = (out: OutgoingText): boolean => out.ownerId !== (session.userId ?? 'anon')
+
+  /** Wspólna droga pierwszej wysyłki i „Ponów". `undefined`: konto się zmieniło, nic nie wysłano. */
+  const deliverText = async (tempId: string, out: OutgoingText) => {
     const { roomId, body } = out
+    const room = await ensureRoom(roomId)
+    if (isForeign(out)) return undefined
+    if (!room) {
+      markOutgoing(tempId, 'failed')
+      return roomMissing()
+    }
+    await e2ee.ensureRoom(roomId)
+    if (isForeign(out)) return undefined
+    if (groupFeatures.pilgrimageChatDisabled) {
+      markOutgoing(tempId, 'failed')
+      return pilgrimageChatOff()
+    }
     // ADR-0060: tekst nigdy nie opuszcza urządzenia jawnie — do kolejki i na serwer idzie szyfrogram.
     try {
       const fresh = await getE2ee()?.encrypt(roomId, body)
@@ -540,6 +565,7 @@ export const useChatStore = defineStore('chat', () => {
     } catch {
       /* brak klucza pokoju: niżej */
     }
+    if (isForeign(out)) return undefined
     const { cipher } = out
     if (!cipher) {
       markOutgoing(tempId, 'failed')
@@ -550,6 +576,9 @@ export const useChatStore = defineStore('chat', () => {
       copy.ciphertext = cipher.ciphertext
       copy.iv = cipher.iv
       copy.keyVersion = cipher.keyVersion
+      copy.pilgrimage = room.pilgrimage
+      copy.group = room.group
+      copy.dmParticipants = room.dmParticipants
     }
     const payload = {
       room: roomId,
@@ -592,21 +621,9 @@ export const useChatStore = defineStore('chat', () => {
     return res
   }
 
-  const roomMissing = () => ({
-    ok: false as const,
-    error: { kind: 'not_found' as const, message: 'Nie znaleziono pokoju czatu.', retryable: false },
-  })
-  // ADR-0117: pielgrzymka wyłączyła czat - to nie brak sieci ani klucza, więc nie próbujemy szyfrować.
-  const pilgrimageChatOff = () => ({
-    ok: false as const,
-    error: { kind: 'forbidden' as const, message: pilgrimageChatOffMessage(), retryable: false },
-  })
-
   const sendText = async (roomId: string, body: string, opts?: { replyTo?: string; mentions?: string[] }) => {
-    const room = await ensureRoom(roomId)
-    if (!room) return roomMissing()
-    await e2ee.ensureRoom(roomId)
-    if (groupFeatures.pilgrimageChatDisabled) return pilgrimageChatOff()
+    // Kopia od razu na ekranie: pokój i jego klucz mogą się pobierać długo (#763).
+    const room = rooms.value.find((r) => r.id === roomId)
     const tempId = `tmp_${Date.now()}_${Math.random().toString(36).slice(2)}`
     const replyMsg = opts?.replyTo
       ? (messagesByRoom.value[roomId] || []).find((m) => m.id === opts.replyTo)
@@ -623,9 +640,9 @@ export const useChatStore = defineStore('chat', () => {
       type: 'text',
       attachments: [],
       linkUrls: [],
-      pilgrimage: room.pilgrimage,
-      group: room.group,
-      dmParticipants: room.dmParticipants,
+      pilgrimage: room?.pilgrimage ?? '',
+      group: room?.group,
+      dmParticipants: room?.dmParticipants ?? [],
       replyTo: opts?.replyTo,
       replyAuthorName: replyMsg?.authorName,
       replyPreview: replyMsg?.body?.slice(0, 120),
@@ -641,7 +658,7 @@ export const useChatStore = defineStore('chat', () => {
       ownerId: session.userId ?? 'anon',
     }
     outgoing.set(tempId, out)
-    return deliverText(tempId, out, room)
+    return deliverText(tempId, out)
   }
 
   /** „Ponów" przy „Nie wysłano" (#763): ta sama wiadomość i ten sam klucz, więc nie powstaje druga. */
@@ -654,17 +671,11 @@ export const useChatStore = defineStore('chat', () => {
     // Od teraz stan prowadzi ponowienie, a nie stary wpis w kolejce.
     const { queueId } = out
     out.queueId = undefined
-    const giveUp = <T>(reason: T): T => {
-      out.queueId = queueId
-      markOutgoing(tempId, 'failed')
-      return reason
-    }
-    const room = await ensureRoom(out.roomId)
-    if (!room) return giveUp(roomMissing())
-    await e2ee.ensureRoom(out.roomId)
-    if (groupFeatures.pilgrimageChatDisabled) return giveUp(pilgrimageChatOff())
-    if (queueId) await writeQueue.discard(queueId).catch(() => undefined)
-    return deliverText(tempId, out, room)
+    const res = await deliverText(tempId, out)
+    // Odrzucony wpis to jedyna kopia na telefonie: znika dopiero, gdy wiadomość wyszła albo znów czeka.
+    if (!res?.ok) out.queueId ??= queueId
+    else if (queueId) await writeQueue.discard(queueId).catch(() => undefined)
+    return res
   }
 
   const sendFiles = async (
@@ -1031,10 +1042,12 @@ export const useChatStore = defineStore('chat', () => {
       onReconnected: () => catchUpAfterReconnect(),
     })
     realtime.subscribe('chat_messages', async (ev) => {
+      const epoch = realtimeEpoch
       const decoded = toChatMessage(ev.record)
       if (ev.action === 'create' || ev.action === 'update') {
         if (!decoded.ok || !decoded.data.room) return
         const msg = (await decryptMessages(getE2ee(), decoded.data.room, [decoded.data]))[0]!
+        if (epoch !== realtimeEpoch) return
         // #715: zmiana live w trakcie dociągu - pobrana strona nie nadpisze tej wiadomości.
         noteRealtimeChange(msg.room, msg.id)
         // Nowa wersja klucza (rotacja) mogła jeszcze do nas nie dotrzeć — dociągnij klucze pokoju.
@@ -1089,6 +1102,7 @@ export const useChatStore = defineStore('chat', () => {
         messagesByRoom.value[roomId] = list.filter((m) => m.id !== id)
         // #771: zapis na telefonie wciąż ma tę wiadomość - po jego wczytaniu znika drugi raz.
         await hydrateRoom(roomId)
+        if (epoch !== realtimeEpoch) return
         messagesByRoom.value[roomId] = (messagesByRoom.value[roomId] || []).filter((m) => m.id !== id)
         void persistRoom(roomId)
       }

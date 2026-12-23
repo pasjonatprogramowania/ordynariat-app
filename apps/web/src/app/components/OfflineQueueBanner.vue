@@ -105,6 +105,8 @@ watch(
   () => session.userId,
   () => {
     chatDisabledNotice.value = false
+    pendingClosed.value = false
+    closedFailures.value = new Set()
     void refresh()
   },
 )
