@@ -359,3 +359,24 @@ test('S-06: superadministrator usuwa zwykłe konto, log nie zawiera PII', async 
   assert.equal(JSON.stringify(entry).includes(target.email), false, 'log zawiera adres e-mail')
   assert.equal(JSON.stringify(entry).includes('Testowe-haslo'), false, 'log zawiera hasło')
 })
+
+// ADR-0125: pośrednika już nie ma, ale kolekcja zostaje i może nadal trzymać identyfikator konta i token.
+test('ai_provider_settings: gość, pielgrzym, admin i superadministrator nie odczytają ani nie zapiszą ustawień', async () => {
+  await setup()
+  const path = '/api/collections/ai_provider_settings/records'
+  const saved = await api('POST', path, su, { provider: 'cloudflare', account_id: 'konto-testowe' })
+  assert.equal(saved.status, 200, JSON.stringify(saved.body))
+  for (const token of [null, userA.token, adminA.token, appSuper.token]) {
+    for (const [method, target, body] of [
+      ['GET', path],
+      ['GET', `${path}/${saved.body.id}`],
+      ['POST', path, { provider: 'cloudflare' }],
+      ['PATCH', `${path}/${saved.body.id}`, { enabled: true }],
+      ['DELETE', `${path}/${saved.body.id}`],
+    ]) {
+      const refused = await api(method, target, token, body)
+      assert.ok([403, 404].includes(refused.status), `${method} ${target}: ${refused.status}`)
+      assert.equal(JSON.stringify(refused.body).includes('konto-testowe'), false)
+    }
+  }
+})
