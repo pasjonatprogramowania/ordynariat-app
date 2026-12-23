@@ -38,6 +38,13 @@ export const GEMINI_VOICES = [
   'Sulafat',
 ]
 
+/** Zestawy usług; nieznany wraca do pierwszego, nigdy do droższego. */
+const PRESETS = ['gemini', 'custom', 'speech_to_speech']
+
+/** Koszt trybu mowa na mowę, pokazywany przed startem (ADR-0124). */
+export const SPEECH_COST =
+  'Tłumaczenie mowa na mowę kosztuje około 2,2 USD za godzinę, także w czasie ciszy. Opłata idzie z konta Twojego klucza Gemini.'
+
 /** Providerzy rozpoznawania mowy. */
 export const STT_PROVIDERS = ['gemini', 'google_cloud', 'soniox']
 
@@ -81,7 +88,7 @@ function normalizeVoices(voices = {}) {
 /** Ustawienia z formularza z domyślnymi wartościami (także dla starego settings.json). */
 function normalize(values = {}) {
   return {
-    preset: values.preset === 'custom' ? 'custom' : 'gemini',
+    preset: pick(PRESETS, values.preset, 'gemini'),
     stt: pick(STT_PROVIDERS, values.stt, 'gemini'),
     mt: pick(MT_PROVIDERS, values.mt, 'gemini'),
     tts: pick(TTS_PROVIDERS, values.tts, 'gemini'),
@@ -92,10 +99,10 @@ function normalize(values = {}) {
   }
 }
 
-/** Etapy po uwzględnieniu presetu: Gemini wymusza Gemini wszędzie. */
+/** Etapy po uwzględnieniu presetu: gotowe zestawy używają tylko klucza i głosu Gemini. */
 export function effectiveStages(values) {
   const settings = normalize(values)
-  if (settings.preset === 'gemini') {
+  if (settings.preset !== 'custom') {
     return { stt: 'gemini', mt: 'gemini', tts: 'gemini' }
   }
   return { stt: settings.stt, mt: settings.mt, tts: settings.tts }
