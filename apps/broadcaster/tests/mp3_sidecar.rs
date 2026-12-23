@@ -39,7 +39,11 @@ fn temp_script(name: &str, body: &str) -> PathBuf {
     }
 }
 
-const ENCODE_OK: &str = "echo FAKE-MP3-DATA";
+/// Czyta stdin do końca jak ffmpeg: proces zakończony przed zapisem PCM dałby „Broken pipe”.
+#[cfg(windows)]
+const ENCODE_OK: &str = "echo FAKE-MP3-DATA\r\nmore >nul";
+#[cfg(unix)]
+const ENCODE_OK: &str = "echo FAKE-MP3-DATA\ncat >/dev/null";
 
 #[cfg(windows)]
 const ENCODE_FAIL: &str = "echo boom 1>&2\r\nexit /b 2";
