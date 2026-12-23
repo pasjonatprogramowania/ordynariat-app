@@ -791,6 +791,8 @@ fn a_broadcast_that_ends_after_reaping_does_not_keep_an_ignored_pause() {
         !controller.translation_paused(),
         "pauza po zamknięciu jest ignorowana"
     );
+    loud.store(false, Ordering::SeqCst);
+    silent.store(false, Ordering::SeqCst);
     controller
         .start(Distribution::Tunnel, None, &tunnel_voice_settings())
         .expect("ponowny start");
