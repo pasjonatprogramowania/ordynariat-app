@@ -178,6 +178,8 @@ pub struct Stats {
     pub sink_errors: u64,
     /// Próbki mowy pominięte przez pacer (limit bufora albo pauza).
     pub pacer_dropped: u64,
+    /// Z tego bez pauzy: mowa, na którą zabrakło miejsca w buforze pacera.
+    pub pacer_lost: u64,
 }
 
 /// Potok jednej transmisji.

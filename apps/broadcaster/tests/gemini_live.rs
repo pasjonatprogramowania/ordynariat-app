@@ -5,6 +5,7 @@
 
 use std::io::Read;
 use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -637,6 +638,7 @@ fn reconnect_buffer_keeps_the_newest_audio_within_the_limit_and_counts_the_rest(
     }
     assert_eq!(received, expected(35_200, 16_000));
     assert_eq!(stt.dropped_ms(), 2_200);
+    assert_eq!(stt.lost_ms(), 2_200, "nadmiar bufora to zgubiona mowa");
 }
 
 #[test]
@@ -932,6 +934,7 @@ fn outage_audio_is_counted_as_dropped() {
         thread::sleep(Duration::from_millis(2));
     }
     assert_eq!(stt.dropped_ms(), 100, "audio z przerwy jest policzone");
+    assert_eq!(stt.lost_ms(), 0, "przerwę przejmują segmenty");
 }
 
 #[test]
@@ -1397,14 +1400,22 @@ fn a_drop_after_a_healthy_silent_session_restarts_the_outage_clock() {
         let _ = next_json(&mut ws);
         let _ = ws.send(setup_complete());
         if index == 0 {
-            // Zdrowa sesja żyje dłużej niż connect_timeout, potem jedno zerwanie.
-            thread::sleep(Duration::from_millis(1200));
+            // Zdrowa sesja żyje dłużej niż connect_timeout: czyta 1200 ms i odpowiada na Pingi, potem jedno zerwanie.
+            let _ = ws
+                .get_ref()
+                .set_read_timeout(Some(Duration::from_millis(20)));
+            let until = Instant::now() + Duration::from_millis(1200);
+            while Instant::now() < until {
+                let _ = ws.read();
+                let _ = ws.flush();
+            }
             return;
         }
         while next_json(&mut ws).is_some() {}
     });
     let mut config = local_config(addr);
     config.knobs.connect_timeout = Duration::from_secs(1);
+    config.knobs.ping_every = Duration::from_millis(50);
     let mut stt = GeminiLiveStt::with_config(config);
     conn_rx.recv_timeout(WAIT).expect("pierwsza sesja");
     conn_rx
@@ -1645,6 +1656,40 @@ fn audio_waiting_in_the_queue_when_the_outage_is_reported_is_counted() {
         stt.dropped_ms() >= 100,
         "kolejka odrzucona bez licznika: {} ms",
         stt.dropped_ms()
+    );
+}
+
+/// Usługa przyjmuje połączenie i milknie: każda sesja kończy się brakiem Ponga. Zegar przerwy
+/// ma biec dalej, inaczej klient łączyłby się bez końca i bez ostrzeżenia.
+#[test]
+fn a_service_that_never_answers_a_ping_is_reported_unavailable() {
+    let connections = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&connections);
+    let addr = serve(move |_, stream| {
+        count.fetch_add(1, Ordering::SeqCst);
+        let Some(mut ws) = accept_ws(stream, None, discard()) else {
+            return;
+        };
+        let _ = next_json(&mut ws);
+        let _ = ws.send(setup_complete());
+        // Socket zostaje otwarty, ale nikt go nie czyta, więc Pong nie wraca.
+        thread::sleep(WAIT);
+    });
+    let mut config = local_config(addr);
+    config.knobs.connect_timeout = Duration::from_millis(1000);
+    config.knobs.pong_timeout = Duration::from_millis(1100);
+    config.knobs.ping_every = Duration::from_millis(50);
+    let mut stt = GeminiLiveStt::with_config(config);
+    let mut events = Vec::new();
+    assert!(
+        collect_until(&mut stt, &mut events, |events| unavailable_count(events)
+            > 0),
+        "brak ostrzeżenia: {events:?}"
+    );
+    let attempts = connections.load(Ordering::SeqCst);
+    assert!(
+        attempts < 3,
+        "za dużo prób przed ostrzeżeniem ({attempts}): zegar przerwy musi biec przez nieudane próby, {events:?}"
     );
 }
 

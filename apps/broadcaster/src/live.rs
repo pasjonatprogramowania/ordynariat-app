@@ -35,6 +35,8 @@ mod speech;
 const READ_SAMPLES: usize = 3200;
 /// Odstęp odpytania źródła, gdy nic nie jest gotowe.
 const POLL_INTERVAL: Duration = Duration::from_millis(5);
+/// Długość porcji (w ms), w której licznik pominięć podaje zgubioną mowę.
+const PORTION_MS: u64 = 100;
 /// Pojemność kolejki wyjścia głosu (porcje 200 ms; ok. 10 s audio).
 const VOICE_QUEUE_CHUNKS: usize = 48;
 /// Po ilu kolejnych błędach silnika migawka pokazuje błąd.
@@ -1027,7 +1029,8 @@ fn spawn_machine_capture(
                     }
                 }
             }
-            if drain_steps(&pipeline, &state, lost) {
+            let client_lost_ms = streaming.as_ref().map_or(0, |client| client.lost_ms());
+            if drain_steps(&pipeline, &state, lost, client_lost_ms) {
                 // Panika silnika albo wyjścia: potok nie wznowi pracy, transmisja się kończy.
                 state.request_stop();
                 break;
@@ -1052,6 +1055,7 @@ fn drain_steps<S: Sink + Send + 'static>(
     pipeline: &ParallelPipeline<S>,
     state: &LiveState,
     lost: u64,
+    client_lost_ms: u64,
 ) -> bool {
     let mut aborted = false;
     while let Ok(step) = pipeline.steps().try_recv() {
@@ -1059,7 +1063,9 @@ fn drain_steps<S: Sink + Send + 'static>(
             aborted = true;
         }
     }
-    state.set_dropped(pipeline.stats().dropped + lost);
+    let stats = pipeline.stats();
+    let lost_ms = client_lost_ms + stats.pacer_lost * 1000 / u64::from(SAMPLE_RATE);
+    state.set_dropped(stats.dropped + lost + lost_ms.div_ceil(PORTION_MS));
     aborted
 }
 

@@ -902,11 +902,13 @@ mod tests {
         spec_with(file, body, hex(&Sha256::digest(body)))
     }
 
+    /// Krótkie limity testów. 200 ms nie starczało na obciążonym komputerze: żywe źródło
+    /// wyglądało na martwe i klient przechodził do następnego.
     fn fast() -> Timeouts {
         Timeouts {
-            connect: Duration::from_millis(200),
-            response: Duration::from_millis(200),
-            read: Duration::from_millis(200),
+            connect: Duration::from_secs(2),
+            response: Duration::from_secs(2),
+            read: Duration::from_secs(2),
         }
     }
 

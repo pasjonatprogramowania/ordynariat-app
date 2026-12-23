@@ -28,7 +28,7 @@ W `apps/broadcaster` nie ma dziś klienta WebSocket.
    Porcje z czasu łączenia czekają w buforze do 30 s; starsze wypadają, a licznik to pokazuje.
 6. Gdy sesji nie da się otworzyć przez 5 s, nadawca przechodzi na rozpoznawanie fragmentami (`gemini-transcribe-1`)
    i co 30 s próbuje wrócić. Zegar tych 5 s startuje od utraty połączenia (albo od pierwszej próby), nie od początku pracy klienta;
-   utrata sesji, która żyła krócej niż 5 s, nie zeruje zegara, bo seria szybkich zerwań to jedna przerwa. Odrzucony klucz pokazuje błąd w oknie i nie jest ponawiany w pętli.
+   utrata sesji, która żyła krócej niż 5 s, nie zeruje zegara, bo seria szybkich zerwań to jedna przerwa. Sesja, w której usługa nie odpowiedziała nawet na jeden Ping, też nie zeruje zegara. Odrzucony klucz pokazuje błąd w oknie i nie jest ponawiany w pętli.
 7. Klucz idzie wyłącznie w nagłówku `x-goog-api-key`. Nie trafia do adresu, logów, błędów ani stanu okna.
    Adres serwera można podmienić tylko w testach.
 8. Klient WebSocket to `tungstenite` (synchroniczny, MIT/Apache-2.0) z `native-tls`, tak jak obecny klient HTTP i źródło Icecasta.
