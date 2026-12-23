@@ -13,6 +13,8 @@ readonly MAX_ATTEMPTS=3
 readonly ATTEMPT_SECONDS="${APT_ATTEMPT_SECONDS:-240}"
 # Limit naprawy dpkg - jedyne polecenie poza run_apt, które mogłoby się zawiesić.
 readonly REPAIR_TIMEOUT_SECONDS=15
+# Lista luster na maszynach GitHuba: Azure pierwsze, archive.ubuntu.com zapasowe.
+readonly MIRRORS_FILE="${APT_MIRRORS_FILE:-/etc/apt/apt-mirrors.txt}"
 
 if [[ $# -eq 0 ]]; then
   echo "Użycie: $0 PAKIET..." >&2
@@ -73,6 +75,15 @@ try_install() {
   run_apt "$left" install -y --no-install-recommends "${missing[@]}"
 }
 
+# apt sam zmienia lustro tylko po błędzie, a nie wtedy, gdy pobiera zbyt wolno (#788).
+skip_slow_mirror() {
+  grep -q 'azure\.' "$MIRRORS_FILE" 2>/dev/null || return 0
+  # Bez lustra zapasowego zostaje to, które jest.
+  grep -v 'azure\.' "$MIRRORS_FILE" | grep -q '://' || return 0
+  echo "Następna próba omija lustro Azure." >&2
+  "${SUDO[@]}" sed -i '/azure\./d' "$MIRRORS_FILE" || true
+}
+
 for (( attempt = 1; attempt <= MAX_ATTEMPTS; attempt++ )); do
   if try_install; then
     echo "Pakiety zainstalowane: ${missing[*]}"
@@ -83,6 +94,7 @@ for (( attempt = 1; attempt <= MAX_ATTEMPTS; attempt++ )); do
     # Przerwany w połowie dpkg zostaje w stanie częściowej konfiguracji.
     # timeout nie obejmuje dpkg, które apt uruchamia we własnej sesji; kolejna próba czeka wtedy na blokadę przez DPkg::Lock::Timeout.
     "${SUDO[@]}" timeout -k 5 "$REPAIR_TIMEOUT_SECONDS" env DEBIAN_FRONTEND=noninteractive dpkg --configure -a || true
+    skip_slow_mirror
   fi
 done
 

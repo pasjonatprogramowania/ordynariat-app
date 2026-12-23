@@ -200,6 +200,32 @@ test('install dostaje resztę limitu próby, a nie pełny limit', (t) => {
   assert.equal(limits[1], 1, 'install ma dostać resztę limitu, nie pełne 5 s')
 })
 
+const AZURE_MIRROR = 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\n'
+const BACKUP_MIRROR = 'https://archive.ubuntu.com/ubuntu/\tpriority:2\n'
+
+test('po nieudanej próbie następna omija powolne lustro Azure', (t) => {
+  const { env, log } = createFakes(t, { FAKE_APT_FAIL_TIMES: '1' })
+  const mirrors = `${log}.mirrors`
+  writeFileSync(mirrors, AZURE_MIRROR + BACKUP_MIRROR)
+  const result = runScript({ ...env, APT_MIRRORS_FILE: posix(mirrors) }, ['age'])
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(readFileSync(mirrors, 'utf8'), BACKUP_MIRROR)
+})
+
+test('udana pierwsza próba i brak lustra zapasowego: lista luster bez zmian', (t) => {
+  for (const [failTimes, content] of [
+    ['0', AZURE_MIRROR + BACKUP_MIRROR],
+    ['1', AZURE_MIRROR],
+  ]) {
+    const { env, log } = createFakes(t, { FAKE_APT_FAIL_TIMES: failTimes })
+    const mirrors = `${log}.mirrors`
+    writeFileSync(mirrors, content)
+    const result = runScript({ ...env, APT_MIRRORS_FILE: posix(mirrors) }, ['age'])
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(readFileSync(mirrors, 'utf8'), content)
+  }
+})
+
 test('trzy nieudane próby: ::error:: i kod wyjścia 1', (t) => {
   const { env, log } = createFakes(t, { FAKE_APT_FAIL_TIMES: '99' })
   const result = runScript(env, ['rsync'])
