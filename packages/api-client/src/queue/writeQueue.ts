@@ -39,6 +39,12 @@ const randomId = (): string =>
     ? globalThis.crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 
+/**
+ * Klucz idempotencji dla zapisu, który może trafić też do kolejki (#756):
+ * pierwsza próba i ponowienie muszą nieść ten sam klucz, więc powstaje raz, przed nimi.
+ */
+export const newIdempotencyKey = (): string => randomId()
+
 export const createMemoryStorage = (seed: QueuedWrite[] = []): WriteQueueStorage => {
   const entries = new Map(seed.map((write) => [write.id, write]))
   return {
@@ -277,7 +283,7 @@ export const createWriteQueue = (
       await storage.put(write)
     } catch (error) {
       if (isQuotaExceededError(error)) {
-        throw new Error('Brak miejsca na urządzeniu. Zwolnij miejsce i spróbuj ponownie.')
+        throw new Error('Brak miejsca na urządzeniu. Zwolnij miejsce i spróbuj ponownie.', { cause: error })
       }
       throw error
     }

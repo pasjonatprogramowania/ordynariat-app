@@ -39,6 +39,11 @@ export default tseslint.config(
   ...vue.configs['flat/recommended'],
   prettier,
   {
+    // ESLint 10 dodał tę regułę do zestawu domyślnego (#787). Zostaje wyłączona, żeby
+    // podniesienie wersji nie wymagało 120 zmian w działającym kodzie.
+    rules: { 'no-useless-assignment': 'off' },
+  },
+  {
     // Reguły JS dla plików JS/TS - nie ruszamy parsera .vue ustawionego wyżej.
     files: ['**/*.js', '**/*.mjs', '**/*.cjs', '**/*.ts', '**/*.mts'],
     languageOptions: {
