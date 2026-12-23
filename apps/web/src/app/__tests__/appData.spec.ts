@@ -20,7 +20,7 @@ const state = vi.hoisted(() => {
     pilgrimage: {
       pilgrimages: [] as { id: string }[],
       activeId: '',
-      active: null as { id: string } | null,
+      active: null as { id: string; chatDisabled?: boolean } | null,
       loading: false,
       load: vi.fn().mockResolvedValue(undefined),
     },
@@ -31,7 +31,11 @@ const state = vi.hoisted(() => {
     },
     favorites: { load: vi.fn().mockResolvedValue(undefined), clear: vi.fn() },
     userPoints: { load: vi.fn().mockResolvedValue(undefined), clear: vi.fn() },
-    groupFeatures: { refresh: vi.fn().mockResolvedValue(undefined), clear: vi.fn() },
+    groupFeatures: {
+      disabled: [] as string[],
+      refresh: vi.fn().mockResolvedValue(undefined),
+      clear: vi.fn(),
+    },
     feedback: { loadSettings: vi.fn().mockResolvedValue(undefined) },
     chat: { stopRealtime: vi.fn(), resetState: vi.fn() },
     queue: {
@@ -51,6 +55,7 @@ const state = vi.hoisted(() => {
 const proxies = vi.hoisted(() => ({
   session: null as unknown as typeof state.session,
   pilgrimage: null as unknown as typeof state.pilgrimage,
+  groupFeatures: null as unknown as typeof state.groupFeatures,
 }))
 
 vi.mock('@/stores/session', async () => {
@@ -82,7 +87,8 @@ vi.mock('@/stores/userPoints', async () => {
 
 vi.mock('@/stores/groupFeatures', async () => {
   const { reactive } = await import('vue')
-  return { useGroupFeaturesStore: () => reactive(state.groupFeatures) }
+  proxies.groupFeatures = reactive(state.groupFeatures)
+  return { useGroupFeaturesStore: () => proxies.groupFeatures }
 })
 
 vi.mock('@/stores/feedback', async () => {
@@ -101,6 +107,7 @@ vi.mock('@/app/queue', () => ({
 }))
 
 import { initAppData } from '../appData'
+import { chatUnreadTotal } from '@/stores/chatUnread'
 
 describe('initAppData', () => {
   beforeEach(() => {
@@ -113,6 +120,7 @@ describe('initAppData', () => {
     state.pilgrimage.active = null
     state.pilgrimage.activeId = ''
     state.pilgrimage.pilgrimages = []
+    state.groupFeatures.disabled = []
     state.order.length = 0
     for (const fn of Object.values(state.pilgrimage)) {
       if (typeof fn === 'function' && 'mockClear' in fn) fn.mockClear()
@@ -246,12 +254,30 @@ describe('initAppData', () => {
 
   it('zalogowany: odświeża wyłączone funkcje grupy dla aktywnej pielgrzymki (ADR-0093)', async () => {
     state.session.isAuthenticated = true
+    state.pilgrimage.active = { id: 'p1', chatDisabled: false }
     state.pilgrimage.activeId = 'p1'
     state.groupFeatures.refresh.mockClear()
     const dispose = initAppData(() => {})
     await flushPromises()
 
     expect(state.groupFeatures.refresh).toHaveBeenCalledWith('p1')
+    dispose()
+  })
+
+  it('wyłączenie czatu w trakcie sesji zatrzymuje realtime, czyści store i zeruje licznik (ADR-0117)', async () => {
+    state.session.isAuthenticated = true
+    chatUnreadTotal.value = 5
+    const dispose = initAppData(() => {})
+    await flushPromises()
+    state.chat.stopRealtime.mockClear()
+    state.chat.resetState.mockClear()
+
+    proxies.groupFeatures.disabled = ['chat']
+    await flushPromises()
+
+    expect(state.chat.stopRealtime).toHaveBeenCalled()
+    expect(state.chat.resetState).toHaveBeenCalled()
+    expect(chatUnreadTotal.value).toBe(0)
     dispose()
   })
 

@@ -155,6 +155,40 @@ test('czat: pokoje, wiadomości, ankiety i głosy (PB 0.40.5)', async () => {
     assert.equal(message.status, 200, 'K-2: wiadomość bez pola author jest przyjmowana')
     assert.equal(message.body.author, u1.user.id)
 
+    // #715: `created` to tekst ze spacją, a klient liczy kursor w ISO (`T`). Porównanie tekstowe
+    // z ISO łapie cały dzień, więc repozytorium normalizuje `before` przed wysłaniem filtra.
+    const dayMsgs = []
+    for (const tag of ['d1', 'd2', 'd3']) {
+      const res = await api('POST', '/api/collections/chat_messages/records', u1.token, {
+        room: groupARoom.id,
+        ...(await enc(base, su, groupARoom.id, u1.user.id, tag)),
+        type: 'text',
+        pilgrimage: pilgrimage.id,
+        group: groupA.body.id,
+        author_name: '',
+      })
+      assert.equal(res.status, 200, JSON.stringify(res.body))
+      dayMsgs.push(res.body)
+    }
+    const newestIso = new Date(dayMsgs[2].created).toISOString()
+    const listBefore = (before) =>
+      api(
+        'GET',
+        `/api/collections/chat_messages/records?filter=${encodeURIComponent(
+          `room="${groupARoom.id}" && created < "${before}"`,
+        )}&sort=-created&perPage=30`,
+        u1.token,
+      )
+    const isoPage = await listBefore(newestIso)
+    assert.equal(
+      isoPage.body.items.length,
+      3,
+      'ISO nie zawęża dnia - to naprawia normalizacja w repozytorium',
+    )
+    const olderPage = await listBefore(newestIso.replace('T', ' '))
+    assert.equal(olderPage.body.items.length, 2, 'before w postaci serwera zwraca dokładnie 2 starsze')
+    assert.deepEqual(olderPage.body.items.map((m) => m.id).sort(), [dayMsgs[0].id, dayMsgs[1].id].sort())
+
     const poll = await api('POST', '/api/collections/chat_polls/records', u1.token, {
       room: pilgrimageRoom.id,
       question: 'Kawa czy herbata?',

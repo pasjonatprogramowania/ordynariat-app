@@ -6,9 +6,14 @@
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// Co ile start tunelu sprawdza flagę anulowania (zatrzymanie widoczne najwyżej
+/// po dwóch sprawdzeniach).
+const CANCEL_CHECK: Duration = Duration::from_millis(250);
 
 /// Wyciąga publiczny adres quick tunnel z linii wyjścia `cloudflared`.
 pub fn parse_tunnel_url(line: &str) -> Option<String> {
@@ -32,6 +37,8 @@ pub enum CloudflaredError {
     Spawn(String),
     /// Proces nie wypisał adresu w podanym czasie.
     Timeout,
+    /// Start przerwany zatrzymaniem transmisji.
+    Cancelled,
 }
 
 impl std::fmt::Display for CloudflaredError {
@@ -39,6 +46,7 @@ impl std::fmt::Display for CloudflaredError {
         match self {
             Self::Spawn(why) => write!(f, "nie udało się uruchomić cloudflared: {why}"),
             Self::Timeout => f.write_str("cloudflared nie podał adresu tunelu w czasie"),
+            Self::Cancelled => f.write_str("start tunelu anulowany"),
         }
     }
 }
@@ -54,10 +62,13 @@ pub struct Cloudflared {
 
 impl Cloudflared {
     /// Uruchamia `cloudflared tunnel --url <local_url> --no-autoupdate` i czeka na adres.
+    ///
+    /// `cancel` przerywa czekanie (start sprawdza ją co [`CANCEL_CHECK`]) i zabija proces.
     pub fn start(
         binary: &Path,
         local_url: &str,
         timeout: Duration,
+        cancel: &AtomicBool,
     ) -> Result<Self, CloudflaredError> {
         let mut command = Command::new(binary);
         command
@@ -85,12 +96,12 @@ impl Cloudflared {
             // Drenuje resztę wyjścia, żeby cloudflared nie zablokował się na pełnym potoku.
             for _ in lines {}
         });
-        match rx.recv_timeout(timeout) {
+        match wait_for_url(&rx, timeout, cancel) {
             Ok(url) => Ok(Self { child, url }),
-            Err(_) => {
+            Err(error) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                Err(CloudflaredError::Timeout)
+                Err(error)
             }
         }
     }
@@ -100,8 +111,36 @@ impl Cloudflared {
         &self.url
     }
 
+    /// Czy proces tunelu nadal działa (zakończony proces jest zwalniany).
+    pub fn is_running(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+
     /// Zatrzymuje proces tunelu (to samo, co drop).
     pub fn stop(self) {}
+}
+
+/// Czeka na adres tunelu z wątku czytającego; przerywa po anulowaniu albo limicie czasu.
+fn wait_for_url(
+    rx: &mpsc::Receiver<String>,
+    timeout: Duration,
+    cancel: &AtomicBool,
+) -> Result<String, CloudflaredError> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if cancel.load(Ordering::SeqCst) {
+            return Err(CloudflaredError::Cancelled);
+        }
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(CloudflaredError::Timeout);
+        }
+        match rx.recv_timeout(left.min(CANCEL_CHECK)) {
+            Ok(url) => return Ok(url),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return Err(CloudflaredError::Timeout),
+        }
+    }
 }
 
 impl Drop for Cloudflared {
@@ -132,5 +171,77 @@ mod tests {
             None
         );
         assert_eq!(parse_tunnel_url("brak adresu"), None);
+    }
+
+    #[test]
+    fn wait_for_url_returns_the_address_from_the_reader() {
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            let _ = tx.send("https://slow-words.trycloudflare.com".to_string());
+        });
+        let url =
+            wait_for_url(&rx, Duration::from_secs(5), &AtomicBool::new(false)).expect("adres");
+        assert_eq!(url, "https://slow-words.trycloudflare.com");
+    }
+
+    #[test]
+    fn wait_for_url_gives_up_after_the_timeout() {
+        let (_tx, rx) = mpsc::channel::<String>();
+        let began = Instant::now();
+        let result = wait_for_url(&rx, Duration::from_millis(50), &AtomicBool::new(false));
+        assert_eq!(result, Err(CloudflaredError::Timeout));
+        assert!(began.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn wait_for_url_observes_cancel_within_half_a_second() {
+        let (_tx, rx) = mpsc::channel::<String>();
+        let cancel = std::sync::Arc::new(AtomicBool::new(false));
+        let setter = {
+            let cancel = std::sync::Arc::clone(&cancel);
+            thread::spawn(move || {
+                thread::sleep(Duration::from_millis(50));
+                cancel.store(true, Ordering::SeqCst);
+            })
+        };
+        let began = Instant::now();
+        let result = wait_for_url(&rx, Duration::from_secs(30), &cancel);
+        setter.join().expect("wątek anulowania");
+        assert_eq!(result, Err(CloudflaredError::Cancelled));
+        assert!(
+            began.elapsed() < Duration::from_millis(500),
+            "anulowanie trwało {:?}",
+            began.elapsed()
+        );
+    }
+
+    /// Proces testowy żyjący kilka sekund (bez sieci poza pętlą zwrotną).
+    fn spawn_sleeper() -> Child {
+        if cfg!(windows) {
+            Command::new("cmd")
+                .args(["/C", "ping -n 30 127.0.0.1 >NUL"])
+                .spawn()
+                .expect("proces testowy")
+        } else {
+            Command::new("sh")
+                .args(["-c", "sleep 30"])
+                .spawn()
+                .expect("proces testowy")
+        }
+    }
+
+    #[test]
+    fn is_running_follows_the_process_lifecycle() {
+        let mut tunnel = Cloudflared {
+            child: spawn_sleeper(),
+            url: "https://test.trycloudflare.com".to_string(),
+        };
+        assert!(tunnel.is_running());
+        tunnel.child.kill().expect("zabicie procesu testowego");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while tunnel.is_running() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(!tunnel.is_running());
     }
 }

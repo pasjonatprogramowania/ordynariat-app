@@ -13,10 +13,12 @@ import {
 import { useChatE2ee } from '@ordynariat/ui/composables/useChatE2ee'
 import { writeQueue } from '@/app/queue'
 import { notifyLater } from '@/app/notifyLater'
+import { router } from '@/router'
 import { requestPersistentStorage } from '@/app/storagePersistence'
 import {
   buildPinExpiresAt,
   generateIdentity,
+  mergeCaughtUp,
   toChatMessage,
   unwrapPairingPayload,
   wrapPairingPayload,
@@ -38,8 +40,10 @@ import { messageMentionsUser } from '@ordynariat/ui/utils/chat'
 import { makeChatThumbnail } from '@ordynariat/ui/utils/image'
 import { sessionClient, useSessionStore } from './session'
 import { usePilgrimageStore } from './pilgrimage'
+import { useGroupFeaturesStore } from './groupFeatures'
 import { chatUnreadTotal } from './chatUnread'
 import { loadRoomCache, saveRoomCache, clearAllChatCache } from '@/features/chat/cache'
+import { isChatOffError, isPilgrimageChatOffError, pilgrimageChatOffMessage } from '@/utils/chatAvailability'
 
 type MsgState = 'sending' | 'sent' | 'failed' | 'queued'
 export interface UiMessage extends ChatMessage {
@@ -50,6 +54,20 @@ export interface UiMessage extends ChatMessage {
 export const useChatStore = defineStore('chat', () => {
   const session = useSessionStore()
   const pilgrimageStore = usePilgrimageStore()
+  const groupFeatures = useGroupFeaturesStore()
+  const chatDisabled = (): boolean => groupFeatures.disabled.includes('chat')
+
+  /** ADR-0117: odmowa z powodu wyłączonego czatu pielgrzymki domyka czat (strażnik tras wyprowadza). */
+  const noteChatOff = (error: unknown): void => {
+    if (isPilgrimageChatOffError(error)) groupFeatures.setPilgrimageChatDisabled(true)
+  }
+
+  /** Jak `noteChatOff`, ale dla obietnic żądań: wynik i błąd lecą dalej bez zmian. */
+  const guardChatOff = <T>(work: Promise<T>): Promise<T> =>
+    work.catch((error: unknown) => {
+      noteChatOff(error)
+      throw error
+    })
 
   const rooms = ref<ChatRoom[]>([])
   const messagesByRoom = ref<Record<string, UiMessage[]>>({})
@@ -74,6 +92,16 @@ export const useChatStore = defineStore('chat', () => {
 
   let realtime: RealtimeClient | null = null
   let chatRepos: ReturnType<typeof createChatRepositories> | null = null
+  /** Rośnie przy stopRealtime: odpowiedź dociągu sprzed zatrzymania (wylogowanie, wyłączony czat) jest nieaktualna. */
+  let realtimeEpoch = 0
+  /**
+   * #715: czy ten klient realtime był już połączony. Pierwsze `online` nie liczy kotwicy -
+   * lista sprzed połączenia nie dowodzi przerwy; reset przy tworzeniu klienta (także po 403).
+   */
+  let realtimeEverConnected = false
+  /** #715: dociąg po ponownym połączeniu - co najwyżej jeden trwający i jeden oczekujący. */
+  let catchUpRun: Promise<void> | null = null
+  let catchUpPending = false
 
   const getRepos = () => {
     if (!chatRepos) chatRepos = createChatRepositories(sessionClient)
@@ -92,12 +120,33 @@ export const useChatStore = defineStore('chat', () => {
     })
     return e2eeEngine
   }
-  const e2ee = useChatE2ee(getE2ee, {
-    onRoomReady: (roomId) => void loadMessages(roomId),
-    // Klucze E2E żyją w IndexedDB obok cache wiadomości: bez trwałego magazynu
-    // przeglądarka może je usunąć przy braku miejsca, a wtedy czat trzeba odblokować kodem.
-    requestStoragePersistence: requestPersistentStorage,
-  })
+  /**
+   * ADR-0117: useChatE2ee połyka błędy silnika, więc odmowę czatu rozpoznajemy tutaj,
+   * przy źródle - inaczej 403 z `chat_user_keys` wygląda jak brak sieci albo klucza.
+   * Proxy przekazuje każdą metodę silnika (także dodane później), z `this` silnika.
+   */
+  const guardedEngine = (engine: ChatE2ee): ChatE2ee =>
+    new Proxy(engine, {
+      get(target, prop) {
+        if (prop === 'init') return () => guardChatOff(target.init())
+        if (prop === 'prepareRoom') return (room: string) => guardChatOff(target.prepareRoom(room))
+        const value = Reflect.get(target, prop)
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+
+  const e2ee = useChatE2ee(
+    () => {
+      const engine = getE2ee()
+      return engine ? guardedEngine(engine) : null
+    },
+    {
+      onRoomReady: (roomId) => void loadMessages(roomId),
+      // Klucze E2E żyją w IndexedDB obok cache wiadomości: bez trwałego magazynu
+      // przeglądarka może je usunąć przy braku miejsca, a wtedy czat trzeba odblokować kodem.
+      requestStoragePersistence: requestPersistentStorage,
+    },
+  )
   const E2EE_LOCKED_MESSAGE = 'Czat jest odblokowywany. Poczekaj chwilę i spróbuj ponownie.'
   const e2eeError = (retryable: boolean) => ({
     ok: false as const,
@@ -165,20 +214,34 @@ export const useChatStore = defineStore('chat', () => {
     ),
   )
 
+  /** Numer żądania listy pokoi: spóźniona odpowiedź nie zdejmuje wskaźnika nowszego żądania. */
+  let roomsRequestId = 0
+
   const loadRooms = async () => {
     const pid = activePilgrimageId.value
     if (!pid) {
       rooms.value = []
       return
     }
+    const requestId = ++roomsRequestId
     loadingRooms.value = true
     error.value = null
     try {
+      const epoch = realtimeEpoch
       const res = await getRepos().rooms.listByPilgrimage(pid)
+      // Odpowiedź po wylogowaniu albo dla pielgrzymki, która przestała być aktywna, nie wraca do stanu.
+      if (epoch !== realtimeEpoch || pid !== activePilgrimageId.value) return
       if (res.ok) rooms.value = res.data
-      else error.value = res.error.message
+      else {
+        noteChatOff(res.error)
+        if (isChatOffError(res.error)) {
+          // Wyścig z wyłączeniem czatu: cisza zamiast błędu i pustej listy.
+          rooms.value = []
+          error.value = null
+        } else error.value = res.error.message
+      }
     } finally {
-      loadingRooms.value = false
+      if (requestId === roomsRequestId) loadingRooms.value = false
     }
   }
 
@@ -204,6 +267,7 @@ export const useChatStore = defineStore('chat', () => {
       }
       if (typeof navigator !== 'undefined' && !navigator.onLine) return
       const res = await getRepos().messages.list(roomId, { perPage: 30, before: opts.before })
+      if (!res.ok) noteChatOff(res.error)
       if (res.ok) {
         const existing = messagesByRoom.value[roomId] || []
         const incoming = await decryptMessages(getE2ee(), roomId, (res.data.items as UiMessage[]).reverse()) // API returns desc
@@ -214,6 +278,9 @@ export const useChatStore = defineStore('chat', () => {
           messagesByRoom.value[roomId] = mergeOptimistic(roomId, incoming)
           // Lista wraca do najnowszych 30 — starsze strony trzeba będzie dociągnąć od nowa.
           olderExhaustedByRoom.value = { ...olderExhaustedByRoom.value, [roomId]: false }
+          // #715: świeża najnowsza strona unieważnia kotwicę dociągu; offline liczymy ją od nowa.
+          forgetCatchUpAnchor(roomId)
+          if (!realtimeConnected.value) rememberCatchUpAnchor(roomId)
           void saveRoomCache(roomId, messagesByRoom.value[roomId])
         }
       }
@@ -236,7 +303,10 @@ export const useChatStore = defineStore('chat', () => {
       return { ok: true, added: 0 }
     }
     const res = await getRepos().messages.list(roomId, { perPage: OLDER_PAGE, before: oldest.created })
-    if (!res.ok) return { ok: false, added: 0 }
+    if (!res.ok) {
+      noteChatOff(res.error)
+      return { ok: false, added: 0 }
+    }
     const items = res.data.items as UiMessage[]
     const incoming = await decryptMessages(getE2ee(), roomId, [...items].reverse())
     const current = messagesByRoom.value[roomId] || []
@@ -285,6 +355,13 @@ export const useChatStore = defineStore('chat', () => {
     }
     // ADR-0060: tekst nigdy nie opuszcza urządzenia jawnie — do kolejki i na serwer idzie szyfrogram.
     await e2ee.ensureRoom(roomId)
+    // ADR-0117: pielgrzymka wyłączyła czat - to nie brak sieci ani klucza, więc nie próbujemy szyfrować.
+    if (groupFeatures.pilgrimageChatDisabled) {
+      return {
+        ok: false as const,
+        error: { kind: 'forbidden' as const, message: pilgrimageChatOffMessage(), retryable: false },
+      }
+    }
     let cipher: Awaited<ReturnType<ChatE2ee['encrypt']>>
     try {
       const engine = getE2ee()
@@ -357,6 +434,16 @@ export const useChatStore = defineStore('chat', () => {
       replyTo: opts?.replyTo,
       mentions: opts?.mentions,
     })
+    if (!res.ok && isChatOffError(res.error)) {
+      // ADR-0117: odmowa nie jest sukcesem - kopia zostaje oznaczona jako failed
+      // (widoczna tylko do wyjścia z pokoju), a flaga pielgrzymki pozwala
+      // strażnikowi tras wyprowadzić z czatu. Widok pokazuje jeden komunikat.
+      noteChatOff(res.error)
+      const list = messagesByRoom.value[roomId] || []
+      const item = list.find((m) => m._tempId === tempId)
+      if (item) item._state = 'failed'
+      return res
+    }
     const list = messagesByRoom.value[roomId] || []
     const idx = list.findIndex((m) => m._tempId === tempId)
     const item = list[idx]
@@ -402,6 +489,13 @@ export const useChatStore = defineStore('chat', () => {
     // ADR-0062: pliki i podpis szyfrowane na urządzeniu; serwer dostaje tylko `file<i>.bin`,
     // a nazwy, typy i klucze plików są w kopercie szyfrogramu (rodzaj pliku też: `type` z koperty).
     await e2ee.ensureRoom(roomId)
+    // ADR-0117: pielgrzymka wyłączyła czat - odmowa zamiast pozornego problemu z kluczem.
+    if (groupFeatures.pilgrimageChatDisabled) {
+      return {
+        ok: false as const,
+        error: { kind: 'forbidden' as const, message: pilgrimageChatOffMessage(), retryable: false },
+      }
+    }
     let cipher: Awaited<ReturnType<ChatE2ee['encrypt']>>
     let sealed: Awaited<ReturnType<typeof sealAttachments>>
     try {
@@ -423,6 +517,7 @@ export const useChatStore = defineStore('chat', () => {
       mentions: opts?.mentions,
       files: sealed.uploads,
     })
+    if (!res.ok) noteChatOff(res.error)
     if (res.ok) {
       if (!messagesByRoom.value[roomId]) messagesByRoom.value[roomId] = []
       const exists = messagesByRoom.value[roomId].some((m) => m.id === res.data.id)
@@ -439,21 +534,276 @@ export const useChatStore = defineStore('chat', () => {
     return res
   }
 
+  /**
+   * #715: najwięcej stron wstecz przy dociąganiu jednego pokoju. Dalej lista zastępuje się
+   * najnowszą stroną, bo dociąganie setek wiadomości to seria żądań i reakcji.
+   */
+  const CATCH_UP_MAX_PAGES = 5
+  /** #715: odstępy ponowień nieudanej strony; po nich kotwica czeka na następne połączenie. */
+  const CATCH_UP_RETRY_MS = [2000, 5000, 15000]
+  /** #715: reakcje dociągane tylko dla najnowszej strony i najwyżej tyle żądań naraz. */
+  const CATCH_UP_REACTIONS_CONCURRENCY = 4
+
+  /** Kopia lokalna (wysyłana, w kolejce albo nieudana) zostaje, dopóki serwer jej nie potwierdzi. */
+  const isLocalCopy = (m: UiMessage): boolean =>
+    m._state === 'sending' || m._state === 'queued' || m._state === 'failed'
+
+  /** #715: czas wiadomości jako liczba - `created` bywa ISO (T) albo tekstem PocketBase (spacja). */
+  const createdTime = (value?: string): number => {
+    const time = Date.parse(String(value ?? ''))
+    return Number.isNaN(time) ? 0 : time
+  }
+
+  /** Pokój otwarty teraz (trasa `chat-room`); poza pokojem pusty identyfikator. */
+  const openRoomId = (): string => {
+    const route = router.currentRoute.value
+    return route.name === 'chat-room' ? String(route.params.roomId || '') : ''
+  }
+
+  /**
+   * #715: kotwica dociągu na pokój - najnowsza znana wiadomość serwera z chwili utraty połączenia.
+   * Trzymana, dopóki dociąg połączy listę (albo ją zastąpi); `has` odróżnia brak kotwicy od pustej listy.
+   */
+  const catchUpAnchors = new Map<string, string | undefined>()
+  /** #715: wiadomości zmienione przez realtime w trakcie dociągu - pobrana strona ich nie nadpisze. */
+  const catchUpChangedByRoom = new Map<string, Set<string>>()
+  /** #715: reakcje już zamówione w dociągu - drugi przebieg ich nie powtarza. */
+  const catchUpReactions = new Set<string>()
+
+  const rememberCatchUpAnchor = (roomId: string): void => {
+    if (!roomId || catchUpAnchors.has(roomId)) return
+    const list = messagesByRoom.value[roomId] || []
+    catchUpAnchors.set(roomId, [...list].reverse().find((m) => !isLocalCopy(m))?.id)
+  }
+
+  /** Kotwica po udanym wczytaniu najnowszej strony jest nieaktualna - następna liczy się od nowa. */
+  const forgetCatchUpAnchor = (roomId: string): void => {
+    catchUpAnchors.delete(roomId)
+  }
+
+  /** Zmiana listy przez realtime w trakcie dociągu: pobrana strona nie nadpisze tej wiadomości. */
+  const noteCatchUpChange = (roomId: string, messageId: string): void => {
+    catchUpChangedByRoom.get(roomId)?.add(messageId)
+  }
+
+  /** Przerwanie oczekiwania na ponowienie: nowe połączenie albo stopRealtime kończy czekanie od razu. */
+  let catchUpRetryAbort: (() => void) | null = null
+
+  /** Czeka przed ponowieniem strony; `false`, gdy dociąg stracił aktualność (epoch albo inny pokój). */
+  const waitCatchUpRetry = (ms: number, stale: () => boolean): Promise<boolean> =>
+    new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        catchUpRetryAbort = null
+        resolve(!stale())
+      }, ms)
+      catchUpRetryAbort = () => {
+        clearTimeout(timer)
+        catchUpRetryAbort = null
+        resolve(false)
+      }
+    })
+
+  /** Reakcje najnowszej strony, najwyżej `CATCH_UP_REACTIONS_CONCURRENCY` żądań naraz. */
+  const loadCatchUpReactions = async (messages: UiMessage[], stale: () => boolean): Promise<void> => {
+    // Znane reakcje też odświeżamy: w przerwie mogły dojść zdarzenia, których nie widzieliśmy.
+    // `catchUpReactions` chroni przed powtarzaniem w tej samej sesji realtime.
+    const ids = messages.map((m) => m.id).filter((id) => !id.startsWith('tmp_') && !catchUpReactions.has(id))
+    for (const id of ids) catchUpReactions.add(id)
+    let next = 0
+    const worker = async (): Promise<void> => {
+      while (next < ids.length) {
+        // Po stopRealtime dociąg jest nieaktualny - pracownicy kończą bez nowych żądań.
+        if (stale()) return
+        await loadReactions(ids[next++]!)
+      }
+    }
+    await Promise.all(
+      Array.from({ length: Math.min(CATCH_UP_REACTIONS_CONCURRENCY, ids.length) }, () => worker()),
+    )
+  }
+
+  /**
+   * #715: dociąga otwarty pokój po ponownym połączeniu. Strony idą wstecz od kotwicy z chwili
+   * utraty połączenia, więc wiadomości z przerwy (także live w trakcie) nie przesuwają punktu
+   * startu i nie zostawiają dziury. Gdy serwer nie łączy w limicie stron, lista zastępuje się
+   * najnowszą stroną jak przy otwarciu pokoju; starsze wczytuje się przyciskiem w panelu
+   * wyszukiwania (tylko web), nie przewijaniem.
+   */
+  const catchUpRoom = async (roomId: string, epoch: number): Promise<void> => {
+    rememberCatchUpAnchor(roomId)
+    const anchorId = catchUpAnchors.get(roomId)
+    const changed = new Set<string>()
+    catchUpChangedByRoom.set(roomId, changed)
+    const stale = (): boolean => epoch !== realtimeEpoch || openRoomId() !== roomId || chatDisabled()
+    const pagesNewestFirst: UiMessage[][] = []
+    let bridged = false
+    /** Ostatnia strona historii: dociągnięte strony to cała dostępna historia, także bez kotwicy. */
+    let reachedEnd = false
+    let before: string | undefined
+    let retry = 0
+    try {
+      while (pagesNewestFirst.length < CATCH_UP_MAX_PAGES && !bridged) {
+        if (stale()) return
+        const res = await getRepos().messages.list(roomId, { perPage: 30, before })
+        if (stale()) return
+        if (!res.ok) {
+          noteChatOff(res.error)
+          if (!res.error.retryable || retry >= CATCH_UP_RETRY_MS.length) return
+          // Kotwica zostaje: ponowienie (albo następne połączenie) rusza z tego samego miejsca.
+          if (!(await waitCatchUpRetry(CATCH_UP_RETRY_MS[retry++]!, stale))) return
+          continue
+        }
+        retry = 0
+        const items = res.data.items // API zwraca malejąco
+        pagesNewestFirst.push(await decryptMessages(getE2ee(), roomId, [...items].reverse()))
+        // Pusta kotwica (pokój bez wiadomości przy utracie) nie dowodzi połączenia po jednej stronie.
+        bridged = anchorId !== undefined && items.some((m) => m.id === anchorId)
+        if (bridged) break
+        const oldest = items[items.length - 1]?.created
+        if (res.data.totalPages <= 1 || !oldest) {
+          reachedEnd = true
+          break
+        }
+        // API filtruje ścisłym `created <` i sortuje tylko po czasie, więc kolejna wiadomość
+        // z tym samym czasem może wypaść za granicą strony - kursor zawsze obejmuje tę chwilę
+        // (+1 ms). Powtórzony wiersz scala się po id, a powtórzona strona kończy dociąg.
+        const next = new Date(Date.parse(oldest) + 1).toISOString()
+        if (next === before) break
+        before = next
+      }
+    } finally {
+      if (catchUpChangedByRoom.get(roomId) === changed) catchUpChangedByRoom.delete(roomId)
+    }
+    if (stale() || !pagesNewestFirst.length) return
+    const current = messagesByRoom.value[roomId] || []
+    const newestPage = pagesNewestFirst[0]!
+    // Połączenie albo cała historia: dociągnięta historia. Zastąpienie: najnowsza strona,
+    // kopie lokalne, wiadomości zmienione przez realtime i te nowsze od pobranej strony.
+    const complete = bridged || reachedEnd
+    const fetched = complete ? pagesNewestFirst.slice().reverse().flat() : newestPage
+    const newestFetched = newestPage[newestPage.length - 1]
+    const oldestFetched = newestPage[0]
+    // Strona obejmuje [najstarszy, najnowszy]; wiersz starszy od niej zostawiłby dziurę,
+    // której nie da się już dociągnąć (starsze strony idą tylko wstecz od najstarszego).
+    const pageOldest = createdTime(oldestFetched?.created)
+    const pageNewest = createdTime(newestFetched?.created)
+    const keepAfterReplace = (m: UiMessage): boolean => {
+      if (isLocalCopy(m)) return true
+      if (!oldestFetched) return changed.has(m.id)
+      const created = createdTime(m.created)
+      return created >= pageOldest && (changed.has(m.id) || created >= pageNewest)
+    }
+    const base = bridged ? current : current.filter(keepAfterReplace)
+    const merged = mergeCaughtUp({
+      current: base,
+      fetched,
+      isLocalCopy,
+      changedDuringCatchUp: changed,
+    })
+    // Bez zmian merge zwraca tę samą tablicę - wtedy nie podmieniamy stanu.
+    if (merged !== current) messagesByRoom.value[roomId] = merged
+    forgetCatchUpAnchor(roomId)
+    if (!bridged) olderExhaustedByRoom.value = { ...olderExhaustedByRoom.value, [roomId]: false }
+    void saveRoomCache(roomId, messagesByRoom.value[roomId] || [])
+    // To samo co live handler: nowa wersja klucza, sprawdzenie obecności i ankiety -
+    // żądania raz na pokój, nie raz na wiadomość.
+    const roomsNeedingKeys = new Set<string>()
+    const roomsNeedingAttendance = new Set<string>()
+    for (const m of fetched) {
+      // Plik bez podpisu ma puste body, ale klucz przyszedł w kopercie - to nie brak klucza.
+      if (m.ciphertext && !m.body && !m.encryptedFiles?.length) roomsNeedingKeys.add(m.room)
+      if (m.systemKind === 'attendance') roomsNeedingAttendance.add(m.room)
+      if (m.type === 'poll' && m.poll) void loadPoll(m.poll)
+    }
+    for (const room of roomsNeedingKeys) void e2ee.ensureRoom(room)
+    for (const room of roomsNeedingAttendance) void loadAttendance(room)
+    void loadPins(roomId)
+    // Reakcje tylko dla najnowszej strony: dociąg 300 wiadomości nie wyśle 300 żądań.
+    await loadCatchUpReactions(newestPage, stale)
+  }
+
+  /** #715: jeden przebieg dociągu - lista pokoi, potem otwarty pokój. */
+  const catchUpOnce = async (epoch: number): Promise<void> => {
+    if (epoch !== realtimeEpoch || chatDisabled()) return
+    // Kotwica przed `loadRooms`: wiadomość live z trakcie wczytywania listy nie może stać się punktem startu.
+    rememberCatchUpAnchor(openRoomId())
+    await loadRooms()
+    const roomId = openRoomId()
+    if (roomId && epoch === realtimeEpoch && !chatDisabled()) await catchUpRoom(roomId, epoch)
+  }
+
+  const runCatchUp = async (epoch: number): Promise<void> => {
+    // Reakcje należą do jednego dociągu: każdy przebieg odświeża je od nowa, a przebieg
+    // oczekujący (ta sama pętla) nie powtarza już zamówionych.
+    catchUpReactions.clear()
+    do {
+      catchUpPending = false
+      try {
+        await catchUpOnce(epoch)
+      } catch {
+        // Dociąg jest pomocniczy: błąd nie przerywa czatu, a następne ponowne połączenie spróbuje znowu.
+      }
+    } while (catchUpPending && epoch === realtimeEpoch && !chatDisabled())
+  }
+
+  /**
+   * #715: po ponownym połączeniu z udaną subskrypcją (realtime wywołuje to tylko przy drugim i kolejnym
+   * połączeniu). Przy wyłączonym czacie nic nie dociągamy. Kolejne ponowienia w trakcie tylko ustawiają
+   * jeden oczekujący przebieg.
+   */
+  const catchUpAfterReconnect = (): void => {
+    if (chatDisabled()) {
+      // Wyłączony czat: oczekujące ponowienie nie zostaje z timerem ani nie wyśle żądania.
+      catchUpRetryAbort?.()
+      return
+    }
+    if (catchUpRun) {
+      catchUpPending = true
+      // Nowe połączenie nie czeka na koniec odstępu: przebieg kończy się, a oczekujący startuje od kotwicy.
+      catchUpRetryAbort?.()
+      return
+    }
+    const run: Promise<void> = runCatchUp(realtimeEpoch).finally(() => {
+      if (catchUpRun === run) catchUpRun = null
+    })
+    catchUpRun = run
+  }
+
   const ensureRealtime = () => {
-    if (realtime) return
+    if (chatDisabled() || realtime) return
+    realtimeEverConnected = false
     realtime = new RealtimeClient({
       baseUrl: sessionClient.url,
       getToken: () => sessionClient.authToken,
-      onUnauthorized: () => session.logout(),
+      // ADR-0117: 403 (np. wyłączony czat) to brak dostępu, nie utrata sesji.
+      // Wylogowuje tylko 401; wygasły token i tak zgłosi zwykłe API.
+      onUnauthorized: (status: number) => {
+        if (status === 403) {
+          // Klient po 403 sam się zatrzymuje - zwalniamy referencję, żeby po
+          // ponownym włączeniu czatu `ensureRealtime` mógł zacząć od nowa.
+          realtime = null
+          return
+        }
+        session.logout()
+      },
       onStatusChange: (connected) => {
         realtimeConnected.value = connected
+        // #715: kotwica liczona przy utracie połączenia, zanim cokolwiek nowego dojdzie do listy.
+        // Pierwsze `online` tego klienta nic nie liczy: inaczej stara kotwica czekałaby na pierwszą
+        // prawdziwą utratę i dociąg cofałby się przez wiadomości odebrane live. Start offline
+        // liczy kotwicę przy zgłoszonej utracie, a wczytanie listy offline - samo.
+        if (!connected || realtimeEverConnected) rememberCatchUpAnchor(openRoomId())
+        if (connected) realtimeEverConnected = true
       },
+      onReconnected: () => catchUpAfterReconnect(),
     })
     realtime.subscribe('chat_messages', async (ev) => {
       const decoded = toChatMessage(ev.record)
       if (ev.action === 'create' || ev.action === 'update') {
         if (!decoded.ok || !decoded.data.room) return
         const msg = (await decryptMessages(getE2ee(), decoded.data.room, [decoded.data]))[0]!
+        // #715: zmiana live w trakcie dociągu - pobrana strona nie nadpisze tej wiadomości.
+        noteCatchUpChange(msg.room, msg.id)
         // Nowa wersja klucza (rotacja) mogła jeszcze do nas nie dotrzeć — dociągnij klucze pokoju.
         if (msg.ciphertext && !msg.body) void e2ee.ensureRoom(msg.room)
         if (!messagesByRoom.value[msg.room]) messagesByRoom.value[msg.room] = []
@@ -500,6 +850,7 @@ export const useChatStore = defineStore('chat', () => {
             ? recObj.room
             : ''
         if (!roomId || !id) return
+        noteCatchUpChange(roomId, id)
         const list = messagesByRoom.value[roomId] || []
         messagesByRoom.value[roomId] = list.filter((m) => m.id !== id)
         void saveRoomCache(roomId, messagesByRoom.value[roomId] || [])
@@ -542,8 +893,16 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   const stopRealtime = () => {
+    realtimeEpoch += 1
+    catchUpRun = null
+    catchUpPending = false
+    catchUpRetryAbort?.()
     realtime?.stop()
     realtime = null
+    // Po zatrzymaniu kotwica i zmiany z realtime nie mają właściciela; nowa sesja zaczyna od nowa.
+    catchUpAnchors.clear()
+    catchUpChangedByRoom.clear()
+    catchUpReactions.clear()
     realtimeConnected.value = false
   }
 
@@ -602,7 +961,9 @@ export const useChatStore = defineStore('chat', () => {
       getRepos().polls.votes(pollId),
     ])
     if (pollRes.ok) polls.value[pollId] = pollRes.data
+    else noteChatOff(pollRes.error)
     if (votesRes.ok) votesByPoll.value[pollId] = votesRes.data
+    else noteChatOff(votesRes.error)
   }
 
   const votePoll = async (pollId: string, optionId: string) => {
@@ -624,6 +985,7 @@ export const useChatStore = defineStore('chat', () => {
     const res = existing
       ? await getRepos().polls.unvote(pollId, optionId, uid)
       : await getRepos().polls.vote(pollId, optionId, uid)
+    if (!res.ok) noteChatOff(res.error)
     if (!res.ok && res.error?.retryable) {
       try {
         await writeQueue.enqueue({
@@ -666,6 +1028,7 @@ export const useChatStore = defineStore('chat', () => {
       multi,
     })
     if (!pollRes.ok) {
+      noteChatOff(pollRes.error)
       if (pollRes.error?.retryable) {
         try {
           await writeQueue.enqueue({ kind: 'chat.poll.create', payload, ownerId: session.userId ?? 'anon' })
@@ -683,6 +1046,7 @@ export const useChatStore = defineStore('chat', () => {
         pilgrimage: room.pilgrimage,
         group: room.group || '',
       })
+      if (!msgRes.ok) noteChatOff(msgRes.error)
       if (msgRes.ok) {
         const roomIdKey = roomId
         // Realtime mógł już dodać tę wiadomość (SSE szybsze niż odpowiedź POST).

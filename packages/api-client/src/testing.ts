@@ -9,6 +9,8 @@ export interface RecordedCall {
   method: string
   body: unknown
   headers: Record<string, string>
+  /** Tryb `fetch.cache` (ADR-0117: `no-store` omija cache service workera). */
+  cache?: RequestCache
 }
 
 export const jsonResponse = (body: unknown, status = 200): Response =>
@@ -32,6 +34,7 @@ export const installFetch = (
         method: init?.method ?? 'GET',
         body: init?.body === undefined ? undefined : JSON.parse(String(init.body)),
         headers: (init?.headers ?? {}) as Record<string, string>,
+        cache: init?.cache,
       }
       calls.push(call)
       return handler(call, calls.length - 1)

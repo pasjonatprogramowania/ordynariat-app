@@ -89,7 +89,10 @@ export class ChatMessagesRepository {
       const page = options.page ?? 1
       const perPage = options.perPage ?? 30
       let filter = `room = "${esc(roomId)}"`
-      if (options.before) filter += ` && created < "${esc(options.before)}"`
+      // #715: PocketBase trzyma `created` jako tekst ze spacją, a klient liczy daty w ISO (`T`).
+      // Tekstowe porównanie z `T` łapie cały dzień - normalizujemy do postaci serwera.
+      const before = options.before?.replace('T', ' ')
+      if (before) filter += ` && created < "${esc(before)}"`
       const res = await this.client.list<unknown>(COLLECTIONS.chatMessages, {
         query: {
           filter,

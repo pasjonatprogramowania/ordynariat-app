@@ -1495,6 +1495,7 @@ fn slow_uplink_backlog_is_not_a_dead_connection() {
 /// Otwarta sesja nie może dostać `Unavailable`, nawet gdy minie `connect_timeout`.
 #[test]
 fn an_open_session_is_never_reported_unavailable() {
+    let (ready_tx, ready_rx) = mpsc::channel::<()>();
     let (live_tx, live_rx) = mpsc::channel::<()>();
     let addr = serve(move |_, stream| {
         let Some(mut ws) = accept_ws(stream, None, discard()) else {
@@ -1502,6 +1503,8 @@ fn an_open_session_is_never_reported_unavailable() {
         };
         let _ = next_json(&mut ws);
         let _ = ws.send(setup_complete());
+        // Uzgadnianie skończone: dopiero teraz pchanie porcji ma sens.
+        let _ = ready_tx.send(());
         // Sygnał, że sesja naprawdę żyje: porcja audio przeszła przez gniazdo.
         while let Some(message) = next_json(&mut ws) {
             if audio_samples(&message).is_some() {
@@ -1511,9 +1514,25 @@ fn an_open_session_is_never_reported_unavailable() {
     });
     let mut config = local_config(addr);
     config.knobs.connect_timeout = Duration::from_millis(100);
+    // Krótkie limity, żeby po wolnym łączeniu test doszedł do żywej sesji w terminie WAIT:
+    // dowód życia zwalnia kolejkę, a nieudana próba wraca szybko.
+    config.knobs.retry_after = Duration::from_millis(50);
+    config.knobs.proven_after = Duration::from_millis(250);
     let mut stt = GeminiLiveStt::with_config(config);
-    stt.push(&ramp(0, 1600));
-    live_rx.recv_timeout(WAIT).expect("sesja otwarta");
+    ready_rx
+        .recv_timeout(WAIT)
+        .expect("serwer wysłał setupComplete");
+    // Wolne łączenie mogło odrzucić wcześniejsze porcje: pchamy, aż serwer potwierdzi jedną.
+    let deadline = Instant::now() + WAIT;
+    let mut offset = 0;
+    loop {
+        stt.push(&ramp(offset, 1600));
+        offset += 1600;
+        match live_rx.recv_timeout(Duration::from_millis(20)) {
+            Ok(()) => break,
+            Err(_) => assert!(Instant::now() < deadline, "sesja otwarta"),
+        }
+    }
     // Zdarzenia z wolnego łączenia nie dotyczą już otwartej sesji.
     let _ = stt.poll();
     thread::sleep(Duration::from_millis(300));

@@ -19,6 +19,7 @@
     "privacy_policy_url": "string|null",
     "ical_token": "string|null",
     "collect_pesel": "boolean",
+    "chat_disabled": "boolean",
     "retention_months": "number"
   },
   "songs": {
