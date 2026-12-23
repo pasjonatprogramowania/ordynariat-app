@@ -757,9 +757,19 @@ impl BroadcastController {
 
     /// Wstrzymuje albo wznawia tłumaczenie („Wycisz tłumaczenie (pieśń/cisza)”).
     ///
-    /// Działająca transmisja zmienia pauzę od razu; bez transmisji pauza czeka na następny start.
+    /// Działająca transmisja (także w trakcie startu) zmienia pauzę od razu. Poza nimi
+    /// wstrzymanie jest ignorowane — spóźniony klik nie wyciszy następnej transmisji.
+    /// Wznowienie działa zawsze.
     pub fn set_translation_paused(&self, paused: bool) {
         let session = lock(&self.session);
+        if paused
+            && !matches!(
+                session.state,
+                BroadcastState::Live | BroadcastState::Connecting
+            )
+        {
+            return;
+        }
         if let Some(live) = session.live.as_ref() {
             live.set_paused(paused);
         }
@@ -1051,10 +1061,17 @@ impl BroadcastController {
         running
     }
 
-    /// Wyjście z trybu lokalnego w oknie. Trwająca transmisja nadal używa silników, więc
-    /// obejrzenie innego trybu ich nie zatrzymuje.
+    /// Wyjście z trybu lokalnego w oknie. Trwająca transmisja korzystająca z silników
+    /// lokalnych musi je zatrzymać dopiero po swoim końcu.
     pub(crate) fn leave_local_mode(&self) {
-        if !self.is_broadcasting() {
+        let in_use = {
+            let session = lock(&self.session);
+            matches!(
+                session.state,
+                BroadcastState::Live | BroadcastState::Connecting
+            ) && session.translation == TranslationMode::MachineLocal
+        };
+        if !in_use {
             self.stop_local_engines();
         }
     }

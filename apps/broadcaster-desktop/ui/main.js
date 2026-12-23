@@ -1065,6 +1065,12 @@ async function switchDistributionLive(next) {
     if (active !== chosen && document.activeElement === chosen) active?.focus()
   } finally {
     distributionSwitchTo = null
+    if (
+      !isBroadcastActive({ state: broadcastState.dataset.state }) &&
+      currentTranslation() !== 'machine_local'
+    ) {
+      stopLocalEngines()
+    }
     toggleBroadcast.disabled = false
     // Przyciski instalacji zależą też od trwającej zmiany trybu: po jej końcu wracają do stanu transmisji.
     syncUpdateControls()

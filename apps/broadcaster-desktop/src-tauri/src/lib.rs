@@ -2036,6 +2036,13 @@ mod tests {
     #[test]
     fn translation_pause_flag_is_shared_and_reset_on_stop() {
         let controller = crate::broadcast::tests::controller();
+        let settings = crate::broadcast::tests::tunnel_voice_settings();
+        controller
+            .start(Distribution::Tunnel, None, &settings)
+            .expect("start");
+        crate::broadcast::tests::wait_until("transmisja trwa", || {
+            controller.status().state == "live"
+        });
         assert!(!controller.translation_paused());
         let flag = controller.translation_pause_flag();
         controller.set_translation_paused(true);
@@ -2043,6 +2050,7 @@ mod tests {
         assert!(controller.translation_paused());
         controller.stop();
         assert!(!controller.translation_paused());
+        crate::broadcast::tests::wait_until("zamknięcie transmisji", || !controller.is_live());
     }
 
     #[test]
