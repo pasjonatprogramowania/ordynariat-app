@@ -7,6 +7,8 @@ import lib from '../hooks/lib/chatAutoRecovery.js'
 
 const NOW = Date.parse('2026-12-22T10:00:00.000Z')
 const RECOVERY_KEY = 'k'.repeat(32)
+// To samo co $security.hs256 w JSVM: HMAC-SHA256 jako hex.
+const hmac = (text, key) => crypto.createHmac('sha256', key).update(text).digest('hex')
 
 // --- adapter kryptograficzny (AES-256-GCM, format: iv|tag|ciphertext, base64) ---
 
@@ -15,6 +17,7 @@ function keyBytes(key) {
 }
 
 const cryptoAdapter = {
+  hmac,
   encrypt(plain, key) {
     const iv = crypto.randomBytes(12)
     const cipher = crypto.createCipheriv('aes-256-gcm', keyBytes(key), iv)
@@ -136,7 +139,7 @@ test('seal -> unseal zwraca payload, zeruje liczniki, loguje i wysyła alert, OT
 
 test('OTP starsze niż 5 minut daje 403 fresh_otp_required i wpis denied', () => {
   const record = backup('user-a', {
-    auto_blob: cryptoAdapter.encrypt('x', RECOVERY_KEY),
+    auto_blob: cryptoAdapter.encrypt('x', lib.userRecoveryKey(hmac, RECOVERY_KEY, 'user-a')),
     auto_recovery_enabled: true,
   })
   const deps = makeDeps([record])
@@ -212,6 +215,14 @@ test('5 nieudanych prób odszyfrowania blokuje unseal na 15 minut (429 unseal_lo
   const stillLocked = lib.handleUnseal({ ...deps, authId: 'user-a', nowMs: lockedAt })
   assert.equal(stillLocked.status, 429)
   assert.equal(stillLocked.body.code, 'unseal_locked')
+  // Każda próba i blokada zostawia ślad w dzienniku (ADR-0120, warstwa 3 pkt 4).
+  assert.deepEqual(
+    deps.logs.map(([, action]) => action),
+    [
+      ...Array(4).fill('e2ee_auto_recovery_unseal_failed'),
+      ...Array(2).fill('e2ee_auto_recovery_unseal_locked'),
+    ],
+  )
 
   // Po wygaśnięciu blokady poprawny klucz znów działa.
   const afterLock = NOW + lib.UNSEAL_LOCKOUT_MS + 1000
@@ -245,7 +256,36 @@ test('disable czyści auto_blob, a kolejny unseal daje 404', () => {
 
 // --- klucz odzyskiwania -------------------------------------------------------
 
-test('brak lub krótki CHAT_RECOVERY_KEY daje 503', () => {
+test('kopia jest szyfrowana kluczem osoby, nie kluczem głównym (ADR-0120)', () => {
+  const alice = backup('user-a')
+  const bob = backup('user-b')
+  const deps = makeDeps([alice, bob])
+  assert.equal(lib.handleSeal({ ...deps, authId: 'user-a', payload: 'kod-A' }).status, 200)
+  assert.equal(lib.handleSeal({ ...deps, authId: 'user-b', payload: 'kod-B' }).status, 200)
+
+  const info = 'ordynariat-chat-auto-recovery-v1|user-a'
+  const expected = hmac(info + '\u0001', RECOVERY_KEY).slice(0, 32) // HKDF-Expand, RFC 5869 § 2.3
+  assert.equal(lib.userRecoveryKey(hmac, RECOVERY_KEY, 'user-a'), expected)
+  assert.equal(cryptoAdapter.decrypt(alice.get('auto_blob'), expected), 'kod-A')
+  assert.throws(() => cryptoAdapter.decrypt(alice.get('auto_blob'), RECOVERY_KEY))
+
+  // Szyfrogram Alicji podłożony Bobowi nie otwiera się jego kluczem.
+  bob.set('auto_blob', alice.get('auto_blob'))
+  lib.recordFreshOtpAuth(deps.store, 'user-b', NOW)
+  const res = lib.handleUnseal({ ...deps, authId: 'user-b' })
+  assert.equal(res.status, 500)
+  assert.deepEqual(res.body, { code: 'unseal_failed' })
+})
+
+test('klucz główny liczy się w całości, także powyżej 32 znaków', () => {
+  const start = 'x'.repeat(32)
+  assert.notEqual(
+    lib.userRecoveryKey(hmac, start + 'a', 'user-a'),
+    lib.userRecoveryKey(hmac, start + 'b', 'user-a'),
+  )
+})
+
+test('brak lub krótki CHAT_E2EE_KEK_V1 daje 503', () => {
   const record = backup('user-a', { auto_blob: 'blob', auto_recovery_enabled: true })
   const noKey = makeDeps([record], { recoveryKey: '' })
   lib.recordFreshOtpAuth(noKey.store, 'user-a', NOW)
@@ -261,7 +301,7 @@ test('brak lub krótki CHAT_RECOVERY_KEY daje 503', () => {
   assert.equal(lib.normalizeRecoveryKey('  '), null)
   assert.equal(lib.normalizeRecoveryKey('x'.repeat(31)), null)
   assert.equal(lib.normalizeRecoveryKey('x'.repeat(32)), 'x'.repeat(32))
-  assert.equal(lib.normalizeRecoveryKey('  ' + 'y'.repeat(40)), 'y'.repeat(32))
+  assert.equal(lib.normalizeRecoveryKey('  ' + 'y'.repeat(40)), 'y'.repeat(40))
 })
 
 // --- walidacja payloadu i kopii ----------------------------------------------

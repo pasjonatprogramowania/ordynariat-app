@@ -25,7 +25,7 @@ test('czat E2E: klucze, członkostwo, rotacja i brak jawnej treści (PB 0.40.5)'
         SMTP_HOST: '127.0.0.1',
         SMTP_PORT: '1041',
         SMTP_TLS: 'false',
-        CHAT_RECOVERY_KEY: 'k'.repeat(32),
+        CHAT_E2EE_KEK_V1: 'k'.repeat(32),
       },
     })
     const base = server.base
@@ -162,6 +162,25 @@ test('czat E2E: klucze, członkostwo, rotacja i brak jawnej treści (PB 0.40.5)'
     bkRow = await ownBackup(alice.token)
     assert.equal(bkRow.auto_recovery_enabled, true)
     assert.ok(bkRow.auto_blob)
+
+    // Osobny klucz dla każdej osoby (ADR-0120): szyfrogram Alicji podłożony w bazie
+    // Bobowi nie otwiera się, choć Bob ma świeże logowanie i działającą własną kopię.
+    const bobBackup = await api('POST', '/api/collections/chat_key_backups/records', bob.token, {
+      user: bob.user.id,
+      blob: '{"v":1,"ct":"BBBB"}',
+    })
+    assert.equal(bobBackup.status, 200, JSON.stringify(bobBackup.body))
+    assert.equal((await seal(bob.token, 'kod-boba')).status, 200)
+    const bobPath = `/api/collections/chat_key_backups/records/${bobBackup.body.id}`
+    const bobBlob = (await ownBackup(bob.token)).auto_blob
+    assert.equal((await api('PATCH', bobPath, su, { auto_blob: bkRow.auto_blob })).status, 200)
+    const swapped = await unseal(bob.token)
+    assert.equal(swapped.status, 500)
+    assert.deepEqual(swapped.body, { code: 'unseal_failed' })
+    assert.equal((await api('PATCH', bobPath, su, { auto_blob: bobBlob })).status, 200)
+    const bobOpened = await unseal(bob.token)
+    assert.equal(bobOpened.status, 200, JSON.stringify(bobOpened.body))
+    assert.equal(bobOpened.body.payload, 'kod-boba')
 
     // Odpieczętowanie wymaga świeżego logowania kodem. Odświeżenie sesji nim nie jest,
     // także wtedy, gdy treść żądania wygląda jak logowanie kodem.

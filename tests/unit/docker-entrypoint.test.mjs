@@ -134,3 +134,22 @@ test('tymczasowy serwer startowy słucha na 127.0.0.1:8091 i przekazuje PB_URL d
     assert.ok(tresc.includes(`PB_URL="$TEMP_URL" node ${sciezka}`), `brak PB_URL="$TEMP_URL" dla ${sciezka}`)
   }
 })
+
+test('klucz odzyskiwania czatu: krótki przerywa start, brak w produkcji daje ostrzeżenie (#814)', () => {
+  const krotki = uruchom(produkcja({ CHAT_E2EE_KEK_V1: 'x'.repeat(31) }))
+  assert.equal(krotki.status, 1)
+  assert.match(krotki.stderr, /CHAT_E2EE_KEK_V1 musi mieć co najmniej 32 znaki/)
+
+  // Hook przycina białe znaki, więc start liczy długość tak samo.
+  assert.equal(uruchom(produkcja({ CHAT_E2EE_KEK_V1: 'x'.repeat(31) + ' ' })).status, 1)
+
+  for (const brak of [{}, { CHAT_E2EE_KEK_V1: ' '.repeat(40) }])
+    assert.match(uruchom(produkcja(brak)).stderr, /UWAGA: brak CHAT_E2EE_KEK_V1/)
+  assert.doesNotMatch(uruchom(produkcja({ CHAT_E2EE_KEK_V1: WARTOSC_SEKRETU })).stderr, /CHAT_E2EE_KEK_V1/)
+})
+
+test('compose i .env.example przekazują klucz odzyskiwania czatu do API (#814)', () => {
+  const compose = readFileSync(join(ROOT, 'infra', 'docker', 'docker-compose.yml'), 'utf8')
+  assert.match(compose, /^ {6}CHAT_E2EE_KEK_V1: '\$\{CHAT_E2EE_KEK_V1:-\}'$/m)
+  assert.match(readFileSync(join(ROOT, '.env.example'), 'utf8'), /^CHAT_E2EE_KEK_V1=$/m)
+})

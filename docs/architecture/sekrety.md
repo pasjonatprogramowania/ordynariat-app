@@ -28,6 +28,7 @@
 | `VAPID_PRIVATE_KEY` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | wysyłka powiadomień push w imieniu aplikacji; rotacja unieważnia subskrypcje | § 4.12 | § 4.12 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `VAPID_PUBLIC_KEY` (klucz publiczny, jawny) | `.env` + `VITE_VAPID_PUBLIC_KEY` w buildzie frontendu | administrator systemu | razem z parą VAPID | podmiana klucza publicznego bez zgodności z prywatnym psuje subskrypcje | § 4.12 | § 4.12 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `PB_WORKER_PASSWORD` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po zmianie personelu | konto techniczne workera czyta i zapisuje `push_outbox` oraz usuwa martwe subskrypcje | § 4.13 | § 4.13 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
+| `CHAT_E2EE_KEK_V1` (ADR-0120) | `.env` na serwerze + menedżer haseł, osobno od kopii bazy | administrator systemu | tylko po incydencie | razem z bazą lub jej kopią pozwala otworzyć kopie kodów odzyskiwania, a przez nie historię szyfrowanego czatu; po utracie klucza nie działa automatyczne odzyskiwanie istniejących kopii, zostają passkey, kod QR i kod z kartki | § 4.15 (sama zamiana klucza **nie** zabezpiecza starych kopii) | § 4.15 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `LIVE_MASS_SECRET` (ADR-0105) | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | podrobienie tokenu nadawcy (nadawanie własnego dźwięku do wszystkich słuchaczy) i biletów słuchaczy; rotacja unieważnia aktywne tokeny i bilety | wygeneruj nową wartość (`openssl rand -hex 32`), zmień w `.env`, zastosuj `$DC up -d --wait api`, nadawca pobiera nowy token | stary token nadawcy odrzucany przez `source-auth` (403) | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `ICECAST_SOURCE_PASSWORD`, `ICECAST_RELAY_PASSWORD`, `ICECAST_ADMIN_PASSWORD` (ADR-0105) | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | hasło admina: panel Icecasta (rozłączanie słuchaczy i źródła); hasła źródła/przekaźnika są losowe i nieużywane przez nadawcę (ten loguje się tokenem z API) | nowe losowe wartości w `.env`, zastosuj `$DC up -d --wait icecast` (restart nie czyta `.env` ponownie) | stare hasło admina odrzucane przez `/admin/` Icecasta (401) | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `PB_MEDIA_WORKER_PASSWORD` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po zmianie personelu | konto techniczne konwersji nagrań czyta oczekujące `recordings` i oryginały oraz zapisuje wynik konwersji | § 4.13 | § 4.13 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
@@ -372,6 +373,55 @@ Serwer nie używa już tych sekretów. Jeśli były ustawione, unieważnij token
 Unieważnij też token zapisany dawniej w panelu organizatora, najlepiej przed wdrożeniem migracji
 `1751011200_drop_ai_provider_settings.js`: usuwa ona z bazy także maskę, po której można go rozpoznać.
 Token do wgrywania modeli na R2 trzyma się tylko w środowisku użytkownika ([operacje.md](operacje.md) § 15).
+
+### 4.15 `CHAT_E2EE_KEK_V1`
+
+Ten klucz wymienia się tylko po incydencie. Sama zamiana nie wystarcza: stare kopie zostają
+w bazie i nadal otwierają się **starym** kluczem. Dlatego kasujemy je przy zatrzymanym API.
+
+**Najpierw dowody:** wykonaj krok 2 z [`incydenty.md`](incydenty.md) i przejdź dalej dopiero
+po linii `DOWODY OK`. Ten krok zapisuje logi i kopię bazy, które poniższe kroki zmieniają.
+
+```bash
+DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
+
+# 1. Zatrzymaj API i skasuj kopie zaszyfrowane starym kluczem:
+$DC stop api && $DC run --rm -T --no-deps --entrypoint node api --input-type=module - <<'JS'
+import { DatabaseSync } from 'node:sqlite'
+const db = new DatabaseSync('/pb/pb_data/data.db')
+const { changes } = db
+  .prepare("UPDATE chat_key_backups SET auto_blob = '', auto_recovery_enabled = 0 WHERE auto_blob != ''")
+  .run()
+console.log(`Skasowano kopie: ${changes}.`)
+JS
+```
+
+Poczekaj na linię `Skasowano kopie: N.` i uruchom ten sam blok jeszcze raz: musi wypisać
+`Skasowano kopie: 0.` Bez tej linii nic się nie skasowało. Znajdź przyczynę i nie uruchamiaj API.
+
+```bash
+# 2. Wygeneruj nowy klucz:
+openssl rand -hex 32
+```
+
+Wpisz nową wartość do `.env` jako `CHAT_E2EE_KEK_V1` i do menedżera haseł. Dopiero potem:
+
+```bash
+# 3. Uruchom API z nowym kluczem:
+$DC up -d --wait api
+```
+
+**Weryfikacja:** API działa, a w jego logach nie ma `UWAGA: brak CHAT_E2EE_KEK_V1`.
+**Skutek:** automatyczne odzyskiwanie wraca u każdej osoby dopiero po zresetowaniu przez nią
+kluczy czatu. Do tego czasu działają passkey, kod QR i awaryjny kod.
+
+**Powiadom użytkowników:** kto miał automatyczną kopię, zwykle nigdy nie widział awaryjnego
+kodu, bo aplikacja go wtedy nie pokazuje. Niech na telefonie z odblokowanym czatem otworzy
+„Bezpieczeństwo czatu” i zapisze ten kod. Inaczej po utracie telefonu straci historię czatu.
+
+Jeśli razem z kluczem mogła wyciec baza lub jej kopia zapasowa, zapisanie kodu nie wystarczy:
+traktuj kody i historię czatu jako ujawnione i poproś o reset kluczy czatu. Stary klucz otwiera
+też kopie w dawnych backupach, dopóki nie minie ich termin przechowywania.
 
 ## 5. Rejestr rotacji
 
