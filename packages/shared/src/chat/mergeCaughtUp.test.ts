@@ -8,6 +8,7 @@ interface TestMessage {
   body?: string
   author?: string
   ciphertext?: string
+  encryptedFiles?: unknown[]
   _state?: 'sending' | 'sent' | 'queued' | 'failed'
 }
 
@@ -157,6 +158,74 @@ describe('mergeCaughtUp', () => {
       changedDuringCatchUp: none,
     })
     expect(merged.map((m) => m.id)).toEqual(['s1', 's2', 's3'])
+  })
+
+  // #757: przeładowanie pokoju zostawia tylko wiersze wskazane przez keepCurrent.
+  it('keepCurrent usuwa wiersz bez potwierdzenia na stronie, a wiersz ze strony zostaje', () => {
+    const merged = mergeCaughtUp({
+      current: [
+        msg('m1', '2026-08-15T10:00:00Z', { body: 'stara' }),
+        msg('m2', '2026-08-15T11:00:00Z'),
+        msg('m3', '2026-08-15T09:00:00Z'),
+      ],
+      fetched: [msg('m1', '2026-08-15T10:00:00Z', { body: 'nowa' })],
+      isLocalCopy,
+      changedDuringCatchUp: new Set(['m2']),
+      keepCurrent: (m) => m.id === 'm2',
+    })
+    expect(merged.map((m) => m.id)).toEqual(['m1', 'm2'])
+    expect(merged[0]?.body).toBe('nowa')
+  })
+
+  it('keepCurrent nie usuwa kopii lokalnej', () => {
+    const local = msg('tmp_1', '2026-08-15T12:00:00Z', { _state: 'queued' })
+    const merged = mergeCaughtUp({
+      current: [local],
+      fetched: [],
+      isLocalCopy,
+      changedDuringCatchUp: none,
+      keepCurrent: () => false,
+    })
+    expect(merged).toEqual([local])
+  })
+
+  // #757: wiersz live, którego nie udało się odszyfrować, ustępuje czytelnej wersji ze strony.
+  it('czytelna wersja ze strony zastępuje nieodszyfrowany wiersz zmieniony przez realtime', () => {
+    const undecrypted = msg('m1', '2026-08-15T10:00:00Z', {
+      author: 'u2',
+      body: '',
+      ciphertext: 'enc:tajne',
+    })
+    const merged = mergeCaughtUp({
+      current: [undecrypted],
+      fetched: [msg('m1', '2026-08-15T10:00:00Z', { author: 'u2', body: 'tajne' })],
+      isLocalCopy,
+      changedDuringCatchUp: new Set(['m1']),
+    })
+    expect(merged[0]?.body).toBe('tajne')
+  })
+
+  // #757: zdjęcie bez podpisu ma puste body także po odszyfrowaniu - klucz pliku siedzi w kopercie.
+  // Nieodszyfrowany wiersz live (bez plików) musi ustąpić czytelnej wersji ze strony.
+  it('nieodszyfrowany wiersz pliku live ustępuje stronie z odszyfrowanym plikiem', () => {
+    const liveFile = msg('m1', '2026-08-15T10:00:00Z', {
+      author: 'u2',
+      body: '',
+      ciphertext: 'file:m1',
+    })
+    const pageFile = msg('m1', '2026-08-15T10:00:00Z', {
+      author: 'u2',
+      body: '',
+      ciphertext: 'file:m1',
+      encryptedFiles: [{ id: 'f0' }],
+    })
+    const merged = mergeCaughtUp({
+      current: [liveFile],
+      fetched: [pageFile],
+      isLocalCopy,
+      changedDuringCatchUp: new Set(['m1']),
+    })
+    expect(merged[0]?.encryptedFiles).toHaveLength(1)
   })
 
   // #755: wiersz już na liście nie zużywa kopii - pasująca kopia może być następną wysyłką.
