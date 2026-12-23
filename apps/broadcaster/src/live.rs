@@ -12,6 +12,7 @@
 
 use crate::capture::CpalCapture;
 use crate::chunking::{FRAME_SAMPLES, Vad};
+use crate::gemini_live::{StreamingStt, TranscriptEvent};
 use crate::pacer::Pacer;
 use crate::parallel::{ParallelPipeline, PauseControl};
 use crate::pipeline::{Engines, Languages, Step};
@@ -46,6 +47,19 @@ const INPUT_SILENCE_WARNING: &str = "Mikrofon nie przekazuje dźwięku. Sprawdź
 const SEND_WARNING_AFTER: Duration = Duration::from_secs(3);
 /// Ostrzeżenie o zerwanym połączeniu z serwerem nadawczym.
 const SEND_WARNING: &str = "Brak połączenia z serwerem, próbuję połączyć ponownie.";
+/// Ile audio zachowujemy na zapas przy utracie strumienia (ostatnie 20 s): utrata
+/// zerwanego połączenia wychodzi na jaw po ok. 10 s (ping, brak odpowiedzi, ponowienie).
+const KEPT_LIMIT_SAMPLES: usize = 20 * SAMPLE_RATE as usize;
+/// Po tylu próbkach ciszy wysłanej w pauzie usługa zamknęła wypowiedź sprzed pauzy (3 s;
+/// tekst końcowy przychodzi ok. 1,2 s po końcu mowy).
+const PAUSE_ENDS_UTTERANCE_SAMPLES: usize = 3 * SAMPLE_RATE as usize;
+/// Tekst, który przyszedł tak szybko po wznowieniu, uznajemy za mowę sprzed pauzy: w pomiarze
+/// nowa mowa dawała pierwszy tekst po ok. 0,8 s od jej początku. To przybliżenie: przy pauzie
+/// krótszej niż ok. 0,3 s słowo zaczęte tuż przed nią może jeszcze przejść.
+const RESUME_TEXT_GUARD: Duration = Duration::from_millis(500);
+/// Ostrzeżenie po przejściu na rozpoznawanie fragmentami.
+const STREAMING_UNAVAILABLE_WARNING: &str =
+    "Rozpoznawanie na żywo niedostępne. Działa rozpoznawanie fragmentami.";
 
 /// Źródło próbek 16 kHz mono.
 ///
@@ -70,6 +84,11 @@ impl PcmSource for CpalCapture {
     }
 }
 
+/// Tworzy klienta rozpoznawania strumieniowego. Klient łączy się od razu po utworzeniu,
+/// więc powstaje dopiero po otwarciu mikrofonu: inaczej zawieszony mikrofon zostawiałby
+/// płatną sesję bez nadawania.
+pub type StreamingFactory = Box<dyn FnOnce() -> Box<dyn StreamingStt> + Send>;
+
 /// Tryb transmisji na żywo.
 pub enum LiveMode {
     /// Żywy głos tłumacza: mikrofon wprost do wyjścia.
@@ -80,6 +99,8 @@ pub enum LiveMode {
         engines: Engines,
         /// Języki transmisji.
         languages: Languages,
+        /// Strumieniowe rozpoznawanie mowy; `None` = tylko segmenty z VAD.
+        streaming: Option<StreamingFactory>,
     },
 }
 
@@ -159,6 +180,8 @@ struct Errors {
     fatal: Option<String>,
     /// Wejście milczy; znika z pierwszymi próbkami.
     input: Option<String>,
+    /// Rozpoznawanie strumieniowe padło; znika po `Connected`.
+    streaming: Option<String>,
     /// Wysłanie do wyjścia trwa od tego czasu (ostrzeżenie po [`SEND_WARNING_AFTER`]).
     send_started: Option<Instant>,
 }
@@ -268,6 +291,14 @@ impl LiveState {
         self.errors().input = None;
     }
 
+    fn set_streaming_warning(&self, warning: impl Into<String>) {
+        self.errors().streaming = Some(warning.into());
+    }
+
+    fn clear_streaming_warning(&self) {
+        self.errors().streaming = None;
+    }
+
     fn begin_send(&self) {
         self.errors().send_started = Some(Instant::now());
     }
@@ -294,10 +325,14 @@ impl LiveState {
         {
             return Some(SEND_WARNING.to_string());
         }
+        // Milczący mikrofon przed błędami usług: bez dźwięku nic innego nie pomoże.
+        if let Some(warning) = &errors.input {
+            return Some(warning.clone());
+        }
         if let Some(error) = &errors.engine {
             return Some(error.clone());
         }
-        errors.input.clone()
+        errors.streaming.clone()
     }
 }
 
@@ -519,7 +554,11 @@ impl LiveBroadcast {
                     config,
                 ));
             }
-            LiveMode::Machine { engines, languages } => {
+            LiveMode::Machine {
+                engines,
+                languages,
+                streaming,
+            } => {
                 state.expect_threads(1);
                 handles.push(spawn_machine_capture(
                     source,
@@ -528,6 +567,7 @@ impl LiveBroadcast {
                     Arc::clone(&pause),
                     engines,
                     languages,
+                    streaming,
                     sink,
                 ));
                 wait_ready(&ready_rx, &mut handles, &state, open_timeout)?;
@@ -776,6 +816,7 @@ fn spawn_machine_capture(
     pause: Arc<PauseControl>,
     engines: Engines,
     languages: Languages,
+    streaming: Option<StreamingFactory>,
     sink: impl Sink + Send + 'static,
 ) -> JoinHandle<()> {
     thread::spawn(move || {
@@ -800,6 +841,21 @@ fn spawn_machine_capture(
             .with_pacer(Pacer::new(SAMPLE_RATE, 100))
             .with_pause_control(Arc::clone(&pause));
         pipeline.begin();
+        let mut streaming = streaming.map(|create| create());
+        // Po `Unavailable` strumień nie dostaje dźwięku, dopóki `Connected` nie wróci.
+        let mut fallback = false;
+        // Segmenty zakończone po ostatnim finale: zapas na przejście na fragmenty.
+        let mut kept: VecDeque<Vec<f32>> = VecDeque::new();
+        let mut kept_samples = 0usize;
+        // Segmenty wypchnięte z zapasu przepadają dopiero, gdy strumień ich nie rozpozna.
+        let mut evicted = 0u64;
+        let mut lost = 0u64;
+        // Epoka pierwszej cząstkowej wypowiedzi; bez niej epoka finału.
+        let mut utterance_epoch: Option<u64> = None;
+        let mut last_epoch = pause.epoch();
+        let mut quiet_in_pause = 0usize;
+        let mut was_paused = false;
+        let mut stale_text_until: Option<Instant> = None;
         let mut vad = Vad::default();
         let mut pending: Vec<f32> = Vec::new();
         let mut last_input = Instant::now();
@@ -814,7 +870,6 @@ fn spawn_machine_capture(
             }
             if !samples.is_empty() {
                 state.set_level(&samples);
-                pending.extend_from_slice(&samples);
                 last_input = Instant::now();
                 if input_silent {
                     input_silent = false;
@@ -826,16 +881,120 @@ fn spawn_machine_capture(
                 state.set_level(&[]);
                 state.set_input_warning(INPUT_SILENCE_WARNING);
             }
+            let epoch = pause.epoch();
+            let paused = pause.is_paused();
+            if epoch != last_epoch {
+                // Pauza wycofuje wszystko sprzed niej: zapas, otwarty segment i dźwięk
+                // czekający w kliencie, żeby nie wróciły po wznowieniu.
+                last_epoch = epoch;
+                quiet_in_pause = 0;
+                // Pauza krótsza niż jeden obrót pętli też jest pauzą.
+                was_paused = true;
+                kept.clear();
+                kept_samples = 0;
+                evicted = 0;
+                pending.clear();
+                vad.reset_segment();
+                if let Some(client) = streaming.as_mut() {
+                    client.discard_pending();
+                }
+            }
+            if paused {
+                quiet_in_pause += samples.len();
+                if quiet_in_pause >= PAUSE_ENDS_UTTERANCE_SAMPLES {
+                    // Wypowiedź sprzed pauzy jest zamknięta: jej epoka nie może wycofać
+                    // pierwszego zdania po wznowieniu.
+                    utterance_epoch = None;
+                }
+            } else {
+                pending.extend_from_slice(&samples);
+            }
+            if was_paused && !paused && quiet_in_pause < PAUSE_ENDS_UTTERANCE_SAMPLES {
+                stale_text_until = Some(Instant::now() + RESUME_TEXT_GUARD);
+            }
+            was_paused = paused;
+            if let Some(client) = streaming.as_mut()
+                && !fallback
+            {
+                // Każda próbka idzie do strumienia; w pauzie cisza tej samej długości.
+                if paused {
+                    client.push(&vec![0.0; samples.len()]);
+                } else {
+                    client.push(&samples);
+                }
+            }
             let full = pending.len() / FRAME_SAMPLES * FRAME_SAMPLES;
             if full > 0 {
                 let frames: Vec<f32> = pending.drain(..full).collect();
                 for frame in frames.chunks(FRAME_SAMPLES) {
                     for segment in vad.push_frame(frame) {
-                        pipeline.push_segment(&segment);
+                        if streaming.is_some() && !fallback {
+                            kept_samples += segment.len();
+                            kept.push_back(segment);
+                            while kept_samples > KEPT_LIMIT_SAMPLES {
+                                if let Some(old) = kept.pop_front() {
+                                    kept_samples -= old.len();
+                                    evicted += 1;
+                                }
+                            }
+                        } else {
+                            pipeline.push_segment(&segment);
+                        }
                     }
                 }
             }
-            if drain_steps(&pipeline, &state) {
+            if let Some(client) = streaming.as_mut() {
+                // W pauzie do usługi płynie cisza, więc tekst z tej chwili to mowa sprzed pauzy.
+                let stale = paused || stale_text_until.is_some_and(|until| Instant::now() < until);
+                let epoch = if stale { epoch.wrapping_sub(1) } else { epoch };
+                for event in client.poll() {
+                    match event {
+                        TranscriptEvent::Interim(_) => {
+                            utterance_epoch.get_or_insert(epoch);
+                        }
+                        TranscriptEvent::Final(text) => {
+                            let epoch = utterance_epoch.take().unwrap_or(epoch);
+                            pipeline.push_transcript(&text, epoch);
+                            // Finał pokrywa dotychczasowe segmenty: nie wracają w zapasie.
+                            kept.clear();
+                            kept_samples = 0;
+                            evicted = 0;
+                        }
+                        TranscriptEvent::Connected => {
+                            let was_fallback = std::mem::take(&mut fallback);
+                            utterance_epoch = None;
+                            kept.clear();
+                            kept_samples = 0;
+                            evicted = 0;
+                            state.clear_streaming_warning();
+                            if was_fallback {
+                                // Otwarty segment kończy ścieżka segmentów: jego dźwięk
+                                // nie pójdzie drugi raz do strumienia.
+                                for segment in vad.flush() {
+                                    pipeline.push_segment(&segment);
+                                }
+                            }
+                        }
+                        TranscriptEvent::Unavailable(error) => {
+                            fallback = true;
+                            utterance_epoch = None;
+                            // Osobne pole: udany fragment zdejmuje błąd silnika, a powód
+                            // utraty strumienia ma zostać do powrotu połączenia.
+                            state.set_streaming_warning(format!(
+                                "{STREAMING_UNAVAILABLE_WARNING} Powód: {error}"
+                            ));
+                            lost += std::mem::take(&mut evicted);
+                            // Klient nie powtórzy po połączeniu tego, co powiedziały segmenty.
+                            client.discard_pending();
+                            for segment in kept.drain(..) {
+                                pipeline.push_segment(&segment);
+                            }
+                            kept_samples = 0;
+                        }
+                    }
+                }
+            }
+            if drain_steps(&pipeline, &state, lost) {
                 // Panika silnika albo wyjścia: potok nie wznowi pracy, transmisja się kończy.
                 state.request_stop();
                 break;
@@ -845,6 +1004,10 @@ fn spawn_machine_capture(
             }
         }
         // Stop: bez opróżniania VAD i kolejki; potok zamyka wątki szybko.
+        // Najpierw płatna sesja: zablokowane wyjście może trzymać potok dłużej.
+        if let Some(mut client) = streaming.take() {
+            client.stop();
+        }
         pipeline.stop();
     })
 }
@@ -855,6 +1018,7 @@ fn spawn_machine_capture(
 fn drain_steps<S: Sink + Send + 'static>(
     pipeline: &ParallelPipeline<S>,
     state: &LiveState,
+    lost: u64,
 ) -> bool {
     let mut aborted = false;
     while let Ok(step) = pipeline.steps().try_recv() {
@@ -862,7 +1026,7 @@ fn drain_steps<S: Sink + Send + 'static>(
             aborted = true;
         }
     }
-    state.set_dropped(pipeline.stats().dropped);
+    state.set_dropped(pipeline.stats().dropped + lost);
     aborted
 }
 
