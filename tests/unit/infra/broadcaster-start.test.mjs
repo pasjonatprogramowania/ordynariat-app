@@ -1114,7 +1114,7 @@ test('okno potwierdzenia zmiany trybu jest w index.html jak okno aktualizacji', 
   assert.match(dialog, /<button id="distribution-dialog-confirm" type="button">Zmień tryb<\/button>/)
   assert.match(
     dialog,
-    /<button id="distribution-dialog-cancel" type="button" class="secondary">Anuluj<\/button>/,
+    /<button id="distribution-dialog-cancel" type="button" class="secondary" autofocus>Anuluj<\/button>/,
   )
   assert.doesNotMatch(dialog, /class="hint"/, 'tekst okna poniżej 16 px')
 })

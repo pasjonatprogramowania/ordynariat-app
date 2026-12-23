@@ -314,12 +314,12 @@ async function settingsSaved() {
   return (await pendingSave) || saveSettings()
 }
 
-/** Tryb lokalny: silniki muszą działać przed transmisją (działające zostają bez zmian). */
 /** Czy start uruchomi płatne tłumaczenie mowa na mowę. */
 function startsSpeechMode() {
   return currentTranslation() === 'machine_online' && onlineValues().preset === 'speech_to_speech'
 }
 
+/** Tryb lokalny: silniki muszą działać przed transmisją (działające zostają bez zmian). */
 async function startBroadcast(mode) {
   // Zapis mógł zostać odrzucony (np. błędny identyfikator konta): nie startuj
   // ze starymi ustawieniami z dysku, gdy okno pokazuje nowe. Wciąż błędny

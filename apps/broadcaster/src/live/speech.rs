@@ -22,11 +22,16 @@ use std::time::{Duration, Instant};
 
 /// Długość porcji wyjścia; w takich porcjach okno liczy też pominięty dźwięk.
 const FRAME_MS: u32 = 100;
-/// Tyle od początku pauzy nadchodzi tłumaczenie mowy sprzed niej. Nowa mowa nie odezwie
-/// się wcześniej, bo model potrzebuje ok. 1,7 s od jej początku.
+/// Tyle od początku pauzy nadchodzi tłumaczenie mowy sprzed niej.
 const PAUSE_TAIL: Duration = Duration::from_secs(2);
+/// Cisza po wznowieniu, na spóźnione końce zdań. Nowej mowy nie utnie: model odzywa się
+/// ok. 1,7 s od jej początku.
+const RESUME_TAIL: Duration = Duration::from_millis(1500);
 /// Najdłuższy podgląd tekstu w oknie (znaki, zostaje koniec).
 const PREVIEW_CHARS: usize = 300;
+/// Klucz jest pobierany przy starcie, więc poprawiony działa dopiero w następnej transmisji.
+const REJECTED_HINT: &str =
+    "Słuchacze słyszą ciszę. Po poprawieniu klucza zatrzymaj i uruchom transmisję ponownie.";
 const UNAVAILABLE_WARNING: &str =
     "Tłumaczenie na żywo niedostępne. Słuchacze słyszą ciszę, próbuję połączyć ponownie.";
 
@@ -107,6 +112,7 @@ pub(super) fn spawn_capture(
                 muted_until = Some(Instant::now() + PAUSE_TAIL);
             }
             if paused {
+                muted_until = muted_until.max(Some(Instant::now() + RESUME_TAIL));
                 translator.push(&vec![0.0; samples.len()]);
             } else {
                 translator.push(&samples);
@@ -131,7 +137,9 @@ pub(super) fn spawn_capture(
                     }
                     TranslateEvent::FormatError(error) => state.set_engine_error(error.to_string()),
                     // Klient już nie ponawia, a transmisja trwa: ciszę kończy decyzja nadawcy.
-                    TranslateEvent::Rejected(error) => state.set_fatal_error(error.to_string()),
+                    TranslateEvent::Rejected(error) => {
+                        state.set_fatal_error(format!("{error} {REJECTED_HINT}"));
+                    }
                 }
             }
             if !heard.is_empty() || !spoken.is_empty() {

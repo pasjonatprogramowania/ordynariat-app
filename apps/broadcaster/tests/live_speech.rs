@@ -205,7 +205,7 @@ fn a_pause_silences_the_translation_and_the_microphone() {
     let _ = kit.listen(Duration::from_millis(200));
     kit.fake.pushed.lock().unwrap().clear();
     kit.fake.speak(TRANSLATION, Duration::from_millis(500));
-    assert_eq!(loud(&kit.listen(Duration::from_millis(600))), 0, "pauza");
+    assert_eq!(loud(&kit.listen(Duration::from_millis(1200))), 0, "pauza");
     let pushed = kit.fake.pushed.lock().unwrap().clone();
     assert!(!pushed.is_empty(), "sesja dostaje ciszę");
     assert!(pushed.iter().all(|sample| *sample == 0.0), "bez mikrofonu");
@@ -215,6 +215,14 @@ fn a_pause_silences_the_translation_and_the_microphone() {
     kit.fake.speak(TRANSLATION, Duration::from_millis(200));
     assert_eq!(loud(&kit.listen(Duration::from_millis(400))), 0, "ogon");
     assert_eq!(kit.snapshot().dropped, 0, "pauza to nie strata");
+    // Pauza trwała ponad sekundę: liczenie od jej początku przepuściłoby spóźniony koniec zdania.
+    let _ = kit.listen(Duration::from_millis(500));
+    kit.fake.speak(TRANSLATION, Duration::from_millis(200));
+    assert_eq!(
+        loud(&kit.listen(Duration::from_millis(300))),
+        0,
+        "spóźniony ogon"
+    );
     wait_until("mikrofon wraca do tłumacza", || {
         kit.fake.pushed.lock().unwrap().contains(&MICROPHONE)
     });
@@ -242,9 +250,9 @@ fn an_outage_warns_and_a_refused_key_stays_as_an_error_while_silence_flows() {
             "Klucz odrzucony".into(),
         )));
     wait_until("błąd klucza", || {
-        kit.snapshot()
-            .error
-            .is_some_and(|text| text.contains("Klucz odrzucony"))
+        kit.snapshot().error.is_some_and(|text| {
+            text.contains("Klucz odrzucony") && text.contains("uruchom transmisję ponownie")
+        })
     });
     assert!(
         !kit.listen(Duration::from_millis(400)).is_empty(),

@@ -2247,8 +2247,9 @@ fn speech_to_speech_opens_one_live_session_and_a_refused_key_ends_in_a_warning_n
     assert!(warning.contains("Gemini"), "{warning}");
     assert_eq!(status.state, "live", "słuchacze słyszą ciszę, a nie koniec");
     assert!(!format!("{status:?}").contains(GEMINI_TEST_KEY));
-    // Dłużej niż najdłuższy odstęp pierwszego ponowienia i niż najkrótsza wypowiedź.
-    std::thread::sleep(Duration::from_secs(3));
+    // Dłużej niż pierwsze ponowienie i niż limit wypowiedzi (5 s), który przy ciągłym
+    // tonie kończy pierwszy segment zwykłego rozpoznawania.
+    std::thread::sleep(Duration::from_secs(7));
     listener.set_nonblocking(true).expect("nasłuch");
     assert!(
         listener.accept().is_err(),
