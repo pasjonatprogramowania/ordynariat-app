@@ -9,6 +9,11 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
+import {
+  BROADCAST_BUSY_POLL_MS,
+  BROADCAST_POLL_MS,
+  describeBroadcastState,
+} from '../../../apps/broadcaster-desktop/ui/broadcast-status.js'
 
 const uiFile = (name) =>
   readFileSync(
@@ -17,7 +22,11 @@ const uiFile = (name) =>
   )
 
 const ONLINE_STAGES_JS = uiFile('online-stages.js')
-const MAIN_JS = uiFile('main.js').replace(/^import[\s\S]*?from '\.\/online-stages\.js'\r?\n/, '')
+// vm nie zna modułów ES: oba lokalne importy main.js są wycinane, a ich eksporty
+// trafiają do kontekstu (online-stages.js jako skrypt, broadcast-status.js wprost).
+const MAIN_JS = uiFile('main.js')
+  .replace(/^import[\s\S]*?from '\.\/broadcast-status\.js'\r?\n/, '')
+  .replace(/^import[\s\S]*?from '\.\/online-stages\.js'\r?\n/, '')
 
 const ONLINE_STAGES_SCRIPT = `${ONLINE_STAGES_JS.replace(/^export /gm, '')}
 Object.assign(globalThis, {
@@ -159,6 +168,9 @@ async function createApp({
     document,
     navigator: {},
     console,
+    BROADCAST_BUSY_POLL_MS,
+    BROADCAST_POLL_MS,
+    describeBroadcastState,
     setInterval() {},
     setTimeout() {},
     clearInterval() {},

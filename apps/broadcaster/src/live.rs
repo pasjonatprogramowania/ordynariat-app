@@ -16,7 +16,7 @@ use crate::pacer::Pacer;
 use crate::parallel::{ParallelPipeline, PauseControl};
 use crate::pipeline::{Engines, Languages, Step};
 use crate::session::{BroadcastGuard, BroadcastSlot};
-use crate::sink::Sink;
+use crate::sink::{Sink, SinkError};
 use crate::voice::{SAMPLE_RATE, VoiceConfig, VoicePipeline};
 use std::collections::VecDeque;
 use std::fmt;
@@ -37,7 +37,15 @@ const ENGINE_FAILURE_LIMIT: u32 = 3;
 /// Pojemność kolejek równoległego potoku trybu maszynowego.
 const MACHINE_QUEUE_CAPACITY: usize = 8;
 /// Ile czekamy na otwarcie źródła audio, zanim uznamy, że mikrofon nie odpowiada.
-const SOURCE_OPEN_TIMEOUT: Duration = Duration::from_secs(10);
+pub const SOURCE_OPEN_TIMEOUT: Duration = Duration::from_secs(10);
+/// Po jakim czasie bez próbek wejście uznajemy za milczące i ostrzegamy.
+const INPUT_SILENCE_LIMIT: Duration = Duration::from_secs(2);
+/// Ostrzeżenie o milczącym wejściu; znika z pierwszymi próbkami.
+const INPUT_SILENCE_WARNING: &str = "Mikrofon nie przekazuje dźwięku. Sprawdź podłączenie.";
+/// Po jakim czasie trwającej wysyłki ostrzegamy o ponownym łączeniu.
+const SEND_WARNING_AFTER: Duration = Duration::from_secs(3);
+/// Ostrzeżenie o zerwanym połączeniu z serwerem nadawczym.
+const SEND_WARNING: &str = "Brak połączenia z serwerem, próbuję połączyć ponownie.";
 
 /// Źródło próbek 16 kHz mono.
 ///
@@ -131,8 +139,28 @@ struct LiveState {
     dropped: AtomicU64,
     latency_ms: AtomicU64,
     engine_failures: AtomicU32,
-    error: Mutex<Option<String>>,
+    errors: Mutex<Errors>,
     texts: Mutex<Texts>,
+}
+
+/// Błędy i ostrzeżenia transmisji, każde źródło osobno.
+///
+/// Źródła nie kasują się nawzajem: udana wysyłka zdejmuje tylko błąd wyjścia,
+/// ukończona wypowiedź także błąd silnika, a błąd urządzenia i nieodwracalny zostają.
+#[derive(Default)]
+struct Errors {
+    /// Wyjście (sink); znika po pierwszej udanej wysyłce.
+    output: Option<String>,
+    /// Silnik; osobny od wyjścia, znika po ukończonej wypowiedzi.
+    engine: Option<String>,
+    /// Urządzenie wejściowe; trwały do końca transmisji.
+    device: Option<String>,
+    /// Nieodwracalny błąd wątku potoku; trwały.
+    fatal: Option<String>,
+    /// Wejście milczy; znika z pierwszymi próbkami.
+    input: Option<String>,
+    /// Wysłanie do wyjścia trwa od tego czasu (ostrzeżenie po [`SEND_WARNING_AFTER`]).
+    send_started: Option<Instant>,
 }
 
 impl LiveState {
@@ -146,7 +174,7 @@ impl LiveState {
             dropped: AtomicU64::new(0),
             latency_ms: AtomicU64::new(0),
             engine_failures: AtomicU32::new(0),
-            error: Mutex::new(None),
+            errors: Mutex::new(Errors::default()),
             texts: Mutex::new(Texts {
                 source: None,
                 translated: None,
@@ -201,25 +229,75 @@ impl LiveState {
         texts.translated = Some(translated);
     }
 
-    fn set_error(&self, error: impl Into<String>) {
-        *self
-            .error
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(error.into());
-    }
-
-    fn clear_error(&self) {
-        *self
-            .error
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
-    }
-
-    fn error(&self) -> Option<String> {
-        self.error
+    fn errors(&self) -> MutexGuard<'_, Errors> {
+        self.errors
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
+    }
+
+    fn set_output_error(&self, error: impl Into<String>) {
+        self.errors().output = Some(error.into());
+    }
+
+    fn clear_output_error(&self) {
+        self.errors().output = None;
+    }
+
+    fn set_engine_error(&self, error: impl Into<String>) {
+        self.errors().engine = Some(error.into());
+    }
+
+    fn clear_engine_error(&self) {
+        self.errors().engine = None;
+    }
+
+    /// Błąd urządzenia zostaje do końca transmisji, nawet gdy wyjście znów wysyła.
+    fn set_device_error(&self, error: impl Into<String>) {
+        self.errors().device = Some(error.into());
+    }
+
+    fn set_fatal_error(&self, error: impl Into<String>) {
+        self.errors().fatal = Some(error.into());
+    }
+
+    fn set_input_warning(&self, warning: impl Into<String>) {
+        self.errors().input = Some(warning.into());
+    }
+
+    fn clear_input_warning(&self) {
+        self.errors().input = None;
+    }
+
+    fn begin_send(&self) {
+        self.errors().send_started = Some(Instant::now());
+    }
+
+    fn end_send(&self) {
+        self.errors().send_started = None;
+    }
+
+    /// Najpoważniejszy komunikat dla migawki; trwająca wysyłka po
+    /// [`SEND_WARNING_AFTER`] to ostrzeżenie o ponownym łączeniu.
+    fn error(&self) -> Option<String> {
+        let errors = self.errors();
+        if let Some(error) = &errors.fatal {
+            return Some(error.clone());
+        }
+        if let Some(error) = &errors.device {
+            return Some(error.clone());
+        }
+        if let Some(error) = &errors.output {
+            return Some(error.clone());
+        }
+        if let Some(started) = errors.send_started
+            && started.elapsed() >= SEND_WARNING_AFTER
+        {
+            return Some(SEND_WARNING.to_string());
+        }
+        if let Some(error) = &errors.engine {
+            return Some(error.clone());
+        }
+        errors.input.clone()
     }
 }
 
@@ -329,6 +407,40 @@ impl Drop for ThreadDone {
     }
 }
 
+/// Strażnik trwającej wysyłki: zdejmuje znacznik także przy panice wyjścia.
+struct SendWatch(Arc<LiveState>);
+
+impl Drop for SendWatch {
+    fn drop(&mut self) {
+        self.0.end_send();
+    }
+}
+
+/// Wyjście obserwowane przez transmisję: wynik każdej wysyłki trafia do migawki.
+///
+/// Udana wysyłka (także cisza keep-alive) zdejmuje błąd wyjścia, a wysyłka
+/// trwająca dłużej niż [`SEND_WARNING_AFTER`] daje ostrzeżenie o ponownym
+/// łączeniu, jeszcze zanim [`Sink::send`] wróci.
+struct WatchedSink<S> {
+    inner: S,
+    state: Arc<LiveState>,
+}
+
+impl<S: Sink> Sink for WatchedSink<S> {
+    fn send(&mut self, pcm: &[f32]) -> Result<(), SinkError> {
+        self.state.begin_send();
+        let result = {
+            let _watch = SendWatch(Arc::clone(&self.state));
+            self.inner.send(pcm)
+        };
+        match &result {
+            Ok(()) => self.state.clear_output_error(),
+            Err(error) => self.state.set_output_error(error.user_message()),
+        }
+        result
+    }
+}
+
 /// Długość porcji głosu w próbkach (jak w [`VoicePipeline`]: 100–250 ms).
 fn chunk_samples(config: &VoiceConfig) -> usize {
     let sample_rate = config.sample_rate.max(1);
@@ -365,8 +477,8 @@ impl LiveBroadcast {
         Self::start_with_timeout(slot, source, mode, sink, pause, cancel, SOURCE_OPEN_TIMEOUT)
     }
 
-    /// Jak [`Self::start`], ale z podanym limitem otwarcia źródła (testy).
-    fn start_with_timeout(
+    /// Jak [`Self::start`], ale z podanym limitem otwarcia źródła (krótszy w testach).
+    pub fn start_with_timeout(
         slot: &BroadcastSlot,
         source: impl FnOnce() -> Result<Box<dyn PcmSource>, String> + Send + 'static,
         mode: LiveMode,
@@ -378,6 +490,11 @@ impl LiveBroadcast {
         let guard = slot.try_start().map_err(|error| error.to_string())?;
         let state = Arc::new(LiveState::new(Arc::clone(&cancel)));
         let pause = Arc::new(PauseControl::from_flag(pause));
+        // Wyjście obserwowane: migawka widzi wynik każdej wysyłki, także keep-alive.
+        let sink = WatchedSink {
+            inner: sink,
+            state: Arc::clone(&state),
+        };
         let (ready_tx, ready_rx) = mpsc::channel();
         let mut handles = Vec::new();
         match mode {
@@ -553,10 +670,11 @@ fn spawn_voice_capture(
         let mut pending: Vec<f32> = Vec::with_capacity(chunk_samples);
         let mut last_emit = Instant::now();
         let mut last_input = Instant::now();
+        let mut input_silent = false;
         while !state.stop.load(Ordering::SeqCst) {
             let samples = source.read(READ_SAMPLES);
             if let Some(error) = source.error() {
-                state.set_error(error);
+                state.set_device_error(error);
                 state.request_stop();
                 break;
             }
@@ -564,6 +682,15 @@ fn spawn_voice_capture(
                 state.set_level(&samples);
                 pending.extend_from_slice(&samples);
                 last_input = Instant::now();
+                if input_silent {
+                    input_silent = false;
+                    state.clear_input_warning();
+                }
+            } else if !input_silent && last_input.elapsed() >= INPUT_SILENCE_LIMIT {
+                // Mikrofon milczy: poziom zerujemy, żeby miernik nie kłamał.
+                input_silent = true;
+                state.set_level(&[]);
+                state.set_input_warning(INPUT_SILENCE_WARNING);
             }
             let epoch = pause.epoch();
             let paused = pause.is_paused();
@@ -623,8 +750,6 @@ fn spawn_voice_output(
         };
         let silence = vec![0.0; chunk_samples(&config)];
         let mut voice = VoicePipeline::new(sink, config);
-        let mut last_sent = 0u64;
-        let mut last_errors = 0u64;
         while !state.stop.load(Ordering::SeqCst) {
             let Some(item) = queue.pop_timeout(Duration::from_millis(100)) else {
                 if queue.is_closed() {
@@ -639,17 +764,6 @@ fn spawn_voice_output(
             } else {
                 voice.push(&item.pcm);
             }
-            let stats = voice.stats();
-            if stats.sink_errors > last_errors
-                && let Some(error) = voice.last_error()
-            {
-                state.set_error(error.user_message());
-            }
-            if stats.sent_samples > last_sent {
-                state.clear_error();
-            }
-            last_errors = stats.sink_errors;
-            last_sent = stats.sent_samples;
         }
     })
 }
@@ -688,15 +802,29 @@ fn spawn_machine_capture(
         pipeline.begin();
         let mut vad = Vad::default();
         let mut pending: Vec<f32> = Vec::new();
+        let mut last_input = Instant::now();
+        let mut input_silent = false;
         while !state.stop.load(Ordering::SeqCst) {
             let samples = source.read(READ_SAMPLES);
             if let Some(error) = source.error() {
-                state.set_error(error);
+                // Utrata urządzenia zatrzymuje też ponawianie w wyjściu (wspólna flaga).
+                state.set_device_error(error);
+                state.request_stop();
                 break;
             }
             if !samples.is_empty() {
                 state.set_level(&samples);
                 pending.extend_from_slice(&samples);
+                last_input = Instant::now();
+                if input_silent {
+                    input_silent = false;
+                    state.clear_input_warning();
+                }
+            } else if !input_silent && last_input.elapsed() >= INPUT_SILENCE_LIMIT {
+                // Mikrofon milczy: poziom zerujemy, żeby miernik nie kłamał.
+                input_silent = true;
+                state.set_level(&[]);
+                state.set_input_warning(INPUT_SILENCE_WARNING);
             }
             let full = pending.len() / FRAME_SAMPLES * FRAME_SAMPLES;
             if full > 0 {
@@ -707,7 +835,11 @@ fn spawn_machine_capture(
                     }
                 }
             }
-            drain_steps(&pipeline, &state);
+            if drain_steps(&pipeline, &state) {
+                // Panika silnika albo wyjścia: potok nie wznowi pracy, transmisja się kończy.
+                state.request_stop();
+                break;
+            }
             if samples.is_empty() {
                 thread::sleep(POLL_INTERVAL);
             }
@@ -718,27 +850,51 @@ fn spawn_machine_capture(
 }
 
 /// Zbiera kroki potoku do migawki: teksty, opóźnienie, błędy i pominięcia.
-fn drain_steps<S: Sink + Send + 'static>(pipeline: &ParallelPipeline<S>, state: &LiveState) {
+///
+/// `true` = potok przerwany paniką wątku: transmisja musi się zakończyć.
+fn drain_steps<S: Sink + Send + 'static>(
+    pipeline: &ParallelPipeline<S>,
+    state: &LiveState,
+) -> bool {
+    let mut aborted = false;
     while let Ok(step) = pipeline.steps().try_recv() {
-        match step {
-            Step::Sent(utterance) => {
-                state.set_texts(utterance.source_text, utterance.translated_text);
-                state.set_latency(utterance.latency);
-                state.engine_failures.store(0, Ordering::Relaxed);
-                state.clear_error();
-            }
-            Step::Skipped(error) => {
-                let failures = state.engine_failures.fetch_add(1, Ordering::Relaxed) + 1;
-                if failures >= ENGINE_FAILURE_LIMIT {
-                    state.set_error(format!("silnik wielokrotnie zawiódł: {error}"));
-                }
-            }
-            Step::SinkFailed(error) => state.set_error(error.user_message()),
-            Step::Aborted(stage) => state.set_error(format!("potok przerwany na etapie {stage}")),
-            _ => {}
+        if apply_step(step, state) {
+            aborted = true;
         }
     }
     state.set_dropped(pipeline.stats().dropped);
+    aborted
+}
+
+/// Stosuje jeden krok potoku do migawki; `true` = potok przerwany paniką.
+///
+/// `Step::Sent` nie zdejmuje błędu wyjścia: przychodzi zaraz po odbiorze audio
+/// przez pacer, zanim porcje dotrą do wyjścia. Błąd zdejmuje tylko udana
+/// wysyłka ([`WatchedSink::send`]).
+fn apply_step(step: Step, state: &LiveState) -> bool {
+    match step {
+        Step::Sent(utterance) => {
+            state.set_texts(utterance.source_text, utterance.translated_text);
+            state.set_latency(utterance.latency);
+            state.engine_failures.store(0, Ordering::Relaxed);
+            // Ukończona wypowiedź przeszła STT, tłumaczenie i TTS: zdejmuje błąd silnika.
+            state.clear_engine_error();
+        }
+        Step::Skipped(error) => {
+            let failures = state.engine_failures.fetch_add(1, Ordering::Relaxed) + 1;
+            if failures >= ENGINE_FAILURE_LIMIT {
+                state.set_engine_error(format!("silnik wielokrotnie zawiódł: {error}"));
+            }
+        }
+        // Błąd wyjścia ustawia obserwowane wyjście przy każdej nieudanej wysyłce.
+        Step::SinkFailed(_) => {}
+        Step::Aborted(stage) => {
+            state.set_fatal_error(format!("potok przerwany na etapie {stage}"));
+            return true;
+        }
+        _ => {}
+    }
+    false
 }
 
 #[cfg(test)]
@@ -805,6 +961,55 @@ mod tests {
             reads.load(Ordering::SeqCst),
             0,
             "spóźnione źródło nie jest czytane"
+        );
+    }
+
+    #[test]
+    fn device_error_survives_a_successful_send() {
+        let state = LiveState::new(Arc::new(AtomicBool::new(false)));
+        state.set_device_error("Urządzenie audio zostało odłączone.");
+        state.set_output_error("chwilowy błąd wyjścia");
+        state.clear_output_error();
+        assert_eq!(
+            state.error().as_deref(),
+            Some("Urządzenie audio zostało odłączone."),
+            "błąd urządzenia nie może zniknąć po udanej wysyłce"
+        );
+    }
+
+    #[test]
+    fn successful_send_clears_only_the_output_error() {
+        let state = LiveState::new(Arc::new(AtomicBool::new(false)));
+        state.set_output_error("chwilowy błąd wyjścia");
+        state.set_engine_error("silnik wielokrotnie zawiódł");
+        state.clear_output_error();
+        assert_eq!(
+            state.error().as_deref(),
+            Some("silnik wielokrotnie zawiódł"),
+            "udana wysyłka nie może zdjąć błędu silnika"
+        );
+    }
+
+    #[test]
+    fn sent_step_keeps_output_error_until_a_send_succeeds() {
+        let state = LiveState::new(Arc::new(AtomicBool::new(false)));
+        state.set_output_error("Serwer odrzucił klucz API (401).");
+        let utterance = crate::pipeline::Utterance {
+            seq: 1,
+            mode: crate::pipeline::Mode::Online,
+            source_text: "Ave".into(),
+            translated_text: "Zdrowaś".into(),
+            samples: 160,
+            stt_time: Duration::ZERO,
+            mt_time: Duration::ZERO,
+            tts_time: Duration::ZERO,
+            latency: Duration::ZERO,
+        };
+        assert!(!apply_step(Step::Sent(utterance), &state));
+        assert_eq!(
+            state.error().as_deref(),
+            Some("Serwer odrzucił klucz API (401)."),
+            "krok Sent nie zdejmuje błędu wyjścia bez udanej wysyłki"
         );
     }
 

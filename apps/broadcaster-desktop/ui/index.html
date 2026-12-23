@@ -394,7 +394,15 @@
           <h2 id="broadcast-title">Transmisja</h2>
           <span id="broadcast-state" class="badge" data-state="stopped">Zatrzymane</span>
         </div>
-        <button id="toggle-broadcast" type="button">Rozpocznij transmisję</button>
+        <p
+          id="broadcast-warning"
+          class="warning broadcast-message"
+          role="status"
+          aria-live="polite"
+          hidden
+        ></p>
+        <p id="broadcast-error" class="warning broadcast-message" role="alert" hidden></p>
+        <button id="toggle-broadcast" type="button" data-action="start">Rozpocznij transmisję</button>
 
         <section id="translation-pause" class="translation-pause" aria-label="Pauza tłumaczenia" hidden>
           <button id="toggle-translation-pause" type="button" class="pause-toggle" aria-pressed="false">
@@ -463,9 +471,8 @@
           </div>
           <div class="preview-stats">
             <span class="stat-chip">Wysłane <strong id="stat-sent">0</strong></span>
-            <span class="stat-chip">Pominięte <strong id="stat-dropped">0</strong></span>
-            <span class="stat-chip">Błędy silnika <strong id="stat-failed">0</strong></span>
-            <span class="stat-chip">W kolejce <strong id="stat-queued">0</strong></span>
+            <span class="stat-chip">Pominięte porcje <strong id="stat-dropped">0</strong></span>
+            <span class="stat-chip">Błędy wysyłki <strong id="stat-failed">0</strong></span>
           </div>
         </section>
       </section>
@@ -495,7 +502,6 @@
 
       <footer>
         <p id="status" role="status" aria-live="polite">Wczytywanie ustawień…</p>
-        <p class="note">Nadawanie dźwięku, silniki tłumaczenia i strumień są w budowie (#583).</p>
       </footer>
     </main>
     <script type="module" src="main.js"></script>

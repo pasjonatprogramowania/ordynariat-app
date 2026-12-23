@@ -1,3 +1,4 @@
+import { BROADCAST_POLL_MS, describeBroadcastState } from './broadcast-status.js'
 import {
   GEMINI_VOICES,
   formFromSettings,
@@ -22,6 +23,8 @@ const saveToken = document.querySelector('#save-token')
 const clearToken = document.querySelector('#clear-token')
 const tokenStatus = document.querySelector('#token-status')
 const broadcastState = document.querySelector('#broadcast-state')
+const broadcastWarning = document.querySelector('#broadcast-warning')
+const broadcastError = document.querySelector('#broadcast-error')
 const toggleBroadcast = document.querySelector('#toggle-broadcast')
 const tunnelBox = document.querySelector('#tunnel-box')
 const tunnelUrl = document.querySelector('#tunnel-url')
@@ -47,7 +50,6 @@ const voiceLevelText = document.querySelector('#voice-level-text')
 const statSent = document.querySelector('#stat-sent')
 const statDropped = document.querySelector('#stat-dropped')
 const statFailed = document.querySelector('#stat-failed')
-const statQueued = document.querySelector('#stat-queued')
 const audioTestStart = document.querySelector('#start-audio-test')
 const audioTestStop = document.querySelector('#stop-audio-test')
 const audioTestStatus = document.querySelector('#audio-test-status')
@@ -117,12 +119,6 @@ const DEVICE_GROUPS = [
   { kind: 'jack', label: 'Jack' },
 ]
 const AUDIO_TEST_POLL_MS = 250
-const STATE_LABELS = {
-  stopped: 'Zatrzymane',
-  connecting: 'Łączenie…',
-  live: 'Na żywo',
-  error: 'Błąd',
-}
 
 let previousDistribution = 'server'
 let currentSettings = null
@@ -135,6 +131,12 @@ let updateInstalling = false
 let updateCheckDisabled = false
 // Ostatni zapis formularza: start transmisji czeka na niego (patrz startBroadcast).
 let pendingSave = Promise.resolve(true)
+// Odpytywanie stanu: jedna prośba naraz, a starsza odpowiedź nie nadpisuje nowszej.
+let statusPollTimer = null
+let statusPollSeq = 0
+let statusPollInFlight = false
+// Ostatni klucz danych, od których zależy kod parowania (bez zbędnych odświeżeń).
+let lastPairingKey = ''
 
 function setStatus(text) {
   status.textContent = text
@@ -361,7 +363,6 @@ function applyPreview(preview) {
   statSent.textContent = String(preview.sent)
   statDropped.textContent = String(preview.dropped)
   statFailed.textContent = String(preview.failed)
-  statQueued.textContent = String(preview.queued)
   statDropped.parentElement.classList.toggle('warn', preview.dropped > 0)
 }
 
@@ -374,33 +375,50 @@ async function refreshPreview() {
   }
 }
 
-function applyStatus(result) {
-  broadcastState.textContent = STATE_LABELS[result.state] ?? result.state
-  broadcastState.dataset.state = result.state
-  broadcastState.className = `badge badge-${result.state}`
-  toggleBroadcast.textContent = result.state === 'live' ? 'Zatrzymaj transmisję' : 'Rozpocznij transmisję'
+// Komunikat ostrzeżenia/błędu nie jest ogłaszany ponownie, gdy odpytanie przyniosło ten sam tekst.
+function renderBroadcastMessage(element, text) {
+  if (element.textContent !== text) element.textContent = text
+  element.hidden = !text
+}
 
-  const modeInput = form.querySelector(`input[name="distribution"][value="${result.mode}"]`)
+/** Pokazuje status transmisji; zwraca opis (etykieta, ton, komunikat, akcja przycisku). */
+function applyStatus(broadcast) {
+  const view = describeBroadcastState(broadcast)
+  const state = broadcast?.state ?? ''
+  broadcastState.textContent = view.label
+  broadcastState.dataset.state = state
+  broadcastState.className = `badge badge-${view.tone}`
+  toggleBroadcast.textContent = view.buttonLabel
+  toggleBroadcast.dataset.action = view.buttonAction
+  toggleBroadcast.setAttribute('aria-busy', String(view.isBusy))
+  renderBroadcastMessage(broadcastWarning, view.tone === 'warning' ? view.message : '')
+  renderBroadcastMessage(broadcastError, view.tone === 'error' ? view.message : '')
+
+  const modeInput = form.querySelector(`input[name="distribution"][value="${broadcast?.mode}"]`)
   if (modeInput) modeInput.checked = true
-  previousDistribution = result.mode
+  if (broadcast?.mode) previousDistribution = broadcast.mode
 
-  if (result.tunnel_url) {
+  if (broadcast?.tunnel_url) {
     tunnelBox.hidden = false
-    tunnelUrl.value = result.tunnel_url
+    tunnelUrl.value = broadcast.tunnel_url
   } else {
     tunnelBox.hidden = true
     tunnelUrl.value = ''
   }
 
-  if (result.error) setStatus(result.error)
-  if (result.state !== 'live' && translationPaused) {
+  if (state !== 'live' && translationPaused) {
     // Zatrzymanie transmisji zdejmuje pauzę także w kontrolerze (Rust).
     translationPaused = false
     renderTranslationPause()
   }
   syncTranslationPause()
-  refreshPairing()
   syncUpdateControls()
+  const pairingKey = `${state}|${broadcast?.mode}|${broadcast?.tunnel_url}`
+  if (pairingKey !== lastPairingKey) {
+    lastPairingKey = pairingKey
+    refreshPairing()
+  }
+  return view
 }
 
 /** Ustawienia z formularza (dokładnie pola `Settings` w Rust). */
@@ -515,10 +533,56 @@ function renderAudioDevices() {
   if (selected && audioDevices.some((device) => device.id === selected)) audioDevice.value = selected
 }
 
+function stopStatusPoll() {
+  if (statusPollTimer !== null) clearTimeout(statusPollTimer)
+  statusPollTimer = null
+}
+
+/** Unieważnia odpowiedzi odpytywania sprzed akcji użytkownika (starsza nie nadpisze nowszej). */
+function invalidateStatusPoll() {
+  statusPollSeq += 1
+  stopStatusPoll()
+}
+
+function scheduleStatusPoll(delay) {
+  stopStatusPoll()
+  if (!invoke) return
+  statusPollTimer = setTimeout(pollBroadcastStatus, delay)
+}
+
+async function pollBroadcastStatus() {
+  statusPollTimer = null
+  if (!invoke) return
+  if (statusPollInFlight) {
+    // Poprzednia odpowiedź jeszcze idzie: bez drugiej prośby, wracamy później.
+    scheduleStatusPoll(BROADCAST_POLL_MS)
+    return
+  }
+  statusPollInFlight = true
+  const seq = ++statusPollSeq
+  try {
+    const result = await invoke('get_status')
+    if (seq !== statusPollSeq) return
+    scheduleStatusPoll(applyStatus(result).nextPollMs)
+  } catch {
+    scheduleStatusPoll(BROADCAST_POLL_MS)
+  } finally {
+    statusPollInFlight = false
+  }
+}
+
+/** Pokazuje status i planuje następne odpytanie według jego stanu (łączenie: krótko). */
+function applyStatusAndPoll(broadcast) {
+  invalidateStatusPoll()
+  const view = applyStatus(broadcast)
+  scheduleStatusPoll(view.nextPollMs)
+  return view
+}
+
 async function loadBroadcastStatus() {
   if (!invoke) return
   try {
-    applyStatus(await invoke('get_status'))
+    applyStatusAndPoll(await invoke('get_status'))
   } catch (error) {
     setStatus(String(error))
   }
@@ -786,24 +850,26 @@ form.addEventListener('change', async (event) => {
       return
     }
     try {
+      invalidateStatusPoll()
       // Najpierw to, co sprawdza start i zapis: odrzucenie zostawia transmisję bez zmian.
       const settings = formSettings()
       await invoke('validate_settings', { settings })
       await invoke('check_start', { settings, mode: next })
-      applyStatus(await invoke('stop_broadcast'))
-      applyStatus(await invoke('switch_distribution', { mode: next }))
+      applyStatusAndPoll(await invoke('stop_broadcast'))
+      applyStatusAndPoll(await invoke('switch_distribution', { mode: next }))
       await saveSettings()
       const started = await startBroadcast(next)
       if (started) {
-        applyStatus(started)
+        applyStatusAndPoll(started)
         await refreshPreview()
       } else {
         // Start się nie uruchomił (np. zapis odrzucony po zatrzymaniu): stan z kontrolera.
-        applyStatus(await invoke('get_status'))
+        await loadBroadcastStatus()
       }
     } catch (error) {
       setStatus(String(error))
-      applyStatus(await invoke('get_status'))
+      // Nieudana zmiana wraca do trybu, który naprawdę działa (radio z kontrolera).
+      await loadBroadcastStatus()
     }
     return
   }
@@ -954,18 +1020,23 @@ clearToken.addEventListener('click', async () => {
 
 toggleBroadcast.addEventListener('click', async () => {
   if (!invoke) return
+  // Przycisk w „Łączeniu…” anuluje start (stop_broadcast), w pozostałych stanach startuje.
+  const action = toggleBroadcast.dataset.action === 'stop' ? 'stop' : 'start'
+  invalidateStatusPoll()
   toggleBroadcast.disabled = true
   setStatus('') // stary błąd nie może wisieć przy działającej transmisji
   try {
     const result =
-      broadcastState.dataset.state === 'live'
-        ? await invoke('stop_broadcast')
-        : await startBroadcast(currentDistribution())
-    if (!result) return
-    applyStatus(result)
+      action === 'stop' ? await invoke('stop_broadcast') : await startBroadcast(currentDistribution())
+    if (!result) {
+      await loadBroadcastStatus()
+      return
+    }
+    applyStatusAndPoll(result)
     await refreshPreview()
   } catch (error) {
     setStatus(String(error))
+    await loadBroadcastStatus()
   } finally {
     toggleBroadcast.disabled = false
   }
