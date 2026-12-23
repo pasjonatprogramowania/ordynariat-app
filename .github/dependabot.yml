@@ -12,8 +12,9 @@
 
 version: 2
 updates:
-  # Jedna PR na tydzień dla npm (grupa obejmuje wszystkie aktualizacje;
-  # aktualizacje bezpieczeństwa Dependabot i tak dostarcza osobno).
+  # Minor i patch idą jedną PR; major osobno, w grupach wg ekosystemu (#751).
+  # pocketbase jest poza grupą: klient zmienia API między minorami i musi
+  # pasować do wersji serwera (ADR-0002), więc przychodzi jako osobna PR.
   - package-ecosystem: npm
     directory: '/'
     schedule:
@@ -21,11 +22,69 @@ updates:
       day: monday
       time: '05:00'
       timezone: 'Europe/Warsaw'
-    open-pull-requests-limit: 5
+    # 12, a nie 5: podział na grupy daje ok. 9 PR-ów, a PocketBase ma osobny PR,
+    # który przy limicie 5 mógłby nigdy nie powstać (#751).
+    open-pull-requests-limit: 12
     groups:
-      npm-weekly:
+      npm-minor-patch:
         patterns:
           - '*'
+        update-types:
+          - minor
+          - patch
+        exclude-patterns:
+          - pocketbase
+      npm-eslint:
+        patterns:
+          - eslint
+          - '@eslint/*'
+          - eslint-*
+          - typescript-eslint
+          - vue-eslint-parser
+          - globals
+        update-types:
+          - major
+      npm-commitlint:
+        patterns:
+          - '@commitlint/*'
+        update-types:
+          - major
+      # vitest i @vitest/* muszą mieć tę samą wersję, więc major idzie razem.
+      npm-vitest:
+        patterns:
+          - vitest
+          - '@vitest/*'
+        update-types:
+          - major
+      # workbox-* też wymagają się nawzajem w tej samej wersji.
+      npm-workbox:
+        patterns:
+          - workbox-*
+        update-types:
+          - major
+      npm-build:
+        patterns:
+          - vite
+          - '@vitejs/*'
+          - '@quasar/vite-plugin'
+        update-types:
+          - major
+    ignore:
+      # Podnieś limit, gdy typescript-eslint wspiera nowszą wersję typescript
+      # (peerDependencies) — #751.
+      - dependency-name: typescript
+        versions:
+          - '>=6.1.0'
+      # vite 8 deklaruje peerOptional sass-embedded ^1.70.0; 2.x łamie npm ci.
+      # Podnieś, gdy vite przyjmie 2.x (#751).
+      - dependency-name: sass-embedded
+        versions:
+          - '>=2.0.0'
+      # Przypięte w packages/ui: 0.22+ wymaga Node 24, a repo ma 22 (.nvmrc).
+      # Podnieś po przejściu na Node 24 (#751).
+      - dependency-name: '@zxing/library'
+        versions:
+          - '>=0.22.0'
     commit-message:
       prefix: 'chore(deps)'
 
