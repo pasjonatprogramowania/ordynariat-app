@@ -474,6 +474,21 @@ describe('writeQueue', () => {
     await vi.waitFor(async () => expect(await queue.list()).toEqual([]))
   })
 
+  it('prośba o wysłanie w chwili, gdy przebieg się kończy, nie ginie', async () => {
+    // W pamięci cały przebieg to kilkanaście mikrozadań; prośba trafia kolejno w każde z nich.
+    for (let microtasks = 0; microtasks < 40; microtasks += 1) {
+      const sender = vi.fn<WriteSender>(async () => ok(null))
+      const queue = createWriteQueue(sender, createMemoryStorage())
+      await queue.enqueue({ kind: 'chat.message.send', payload: {}, ownerId: 'anna' })
+
+      const running = queue.flush('jan')
+      for (let n = 0; n < microtasks; n += 1) await Promise.resolve()
+      await Promise.all([running, queue.flush('anna')])
+
+      expect(sender, `prośba po ${microtasks} mikrozadaniach`).toHaveBeenCalledTimes(1)
+    }
+  })
+
   it('#768: prośby dwóch kont w trakcie przebiegu nie wysyłają wpisów trzeciego', async () => {
     const sender = vi.fn<WriteSender>(async () => ok(null))
     const queue = createWriteQueue(sender, createMemoryStorage())

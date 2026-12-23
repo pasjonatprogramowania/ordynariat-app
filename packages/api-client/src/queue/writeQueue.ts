@@ -473,21 +473,24 @@ export const createWriteQueue = (
     }
     clearRetryTimer()
     const passes = async (): Promise<FlushReport> => {
-      let report = await runFlush(owners, allowRetry)
-      while (rerun) {
-        const next = rerun
+      try {
+        let report = await runFlush(owners, allowRetry)
+        while (rerun) {
+          const next = rerun
+          rerun = null
+          // Zegar poprzedniego przebiegu odpaliłby w trakcie tego i prosił o kolejny, bez końca.
+          clearRetryTimer()
+          const later = await runFlush(next.owners, next.allowRetry)
+          report = { ...later, sent: report.sent + later.sent }
+        }
+        return report
+      } finally {
+        // Od razu po sprawdzeniu `rerun`: prośba, która przyszłaby między nimi, przepadłaby.
+        inFlight = null
         rerun = null
-        // Zegar poprzedniego przebiegu odpaliłby w trakcie tego i prosił o kolejny, bez końca.
-        clearRetryTimer()
-        const later = await runFlush(next.owners, next.allowRetry)
-        report = { ...later, sent: report.sent + later.sent }
       }
-      return report
     }
-    const promise = passes().finally(() => {
-      inFlight = null
-      rerun = null
-    })
+    const promise = passes()
     inFlight = promise
     return promise
   }
