@@ -254,7 +254,10 @@ fn parse_port(value: &str) -> Result<u16, SinkError> {
 pub const STREAM_CONTENT_LENGTH: u64 = i64::MAX as u64;
 
 /// Połączenie źródła: TCP albo TLS.
-trait Stream: Read + Write {}
+///
+/// `Send` jest potrzebne, żeby `ServerSink` mógł pracować w wątku wyjścia
+/// transmisji na żywo (ADR-0120, issue #661).
+trait Stream: Read + Write + Send {}
 
 impl Stream for TcpStream {}
 impl Stream for TlsStream<TcpStream> {}

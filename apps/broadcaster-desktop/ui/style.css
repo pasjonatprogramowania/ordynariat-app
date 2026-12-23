@@ -266,6 +266,11 @@ button:focus-visible {
   padding: 4px 8px 0;
 }
 
+/* Odstęp między wierszem odświeżania listy urządzeń a testem mikrofonu. */
+.audio-test {
+  margin-top: 8px;
+}
+
 .hint {
   color: var(--muted);
   font-size: 14px;
@@ -309,6 +314,12 @@ button:focus-visible {
 }
 
 .badge-error {
+  border: 1px solid var(--accent);
+  color: var(--accent);
+}
+
+/* Ostrzeżenie przy działającej transmisji: stan zostaje „Na żywo”, ton tylko ostrzega. */
+.badge-warning {
   border: 1px solid var(--accent);
   color: var(--accent);
 }

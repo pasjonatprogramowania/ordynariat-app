@@ -4,7 +4,7 @@
 //! (mute) wysyła ciszę tej samej długości, a błąd wyjścia nie zatrzymuje potoku.
 
 use crate::session::{AlreadyLive, BroadcastGuard, BroadcastSlot};
-use crate::sink::Sink;
+use crate::sink::{Sink, SinkError};
 
 /// Domyślna częstotliwość próbek (16 kHz mono).
 pub const SAMPLE_RATE: u32 = 16_000;
@@ -230,13 +230,15 @@ fn measure_level(samples: &[f32]) -> Level {
 
 /// Potok jednej transmisji głosu na żywo.
 pub struct VoicePipeline<S: Sink> {
-    _guard: BroadcastGuard,
+    _guard: Option<BroadcastGuard>,
     sink: S,
     sample_rate: u32,
     chunk_samples: usize,
     processing: Option<Processor>,
     muted: bool,
     pending: Vec<f32>,
+    /// Ostatni błąd wyjścia; znika po udanej wysyłce (komunikat w GUI).
+    last_error: Option<SinkError>,
     level: Level,
     stats: VoiceStats,
 }
@@ -245,21 +247,32 @@ impl<S: Sink> VoicePipeline<S> {
     /// Zajmuje `slot` (druga transmisja → [`AlreadyLive`]) i tworzy potok głosu.
     pub fn start(slot: &BroadcastSlot, sink: S, config: VoiceConfig) -> Result<Self, AlreadyLive> {
         let guard = slot.try_start()?;
+        let mut pipeline = Self::new(sink, config);
+        pipeline._guard = Some(guard);
+        Ok(pipeline)
+    }
+
+    /// Potok głosu bez zajmowania gniazda transmisji.
+    ///
+    /// Gniazdo trzyma właściciel (np. [`crate::live::LiveBroadcast`]), który
+    /// tworzy potok wewnątrz własnej transmisji.
+    pub fn new(sink: S, config: VoiceConfig) -> Self {
         let sample_rate = config.sample_rate.max(1);
         // ADR-0107: porcje 100–250 ms.
         let chunk_ms = config.chunk_ms.clamp(100, 250);
         let chunk_samples = ((u64::from(sample_rate) * u64::from(chunk_ms)) / 1000).max(1) as usize;
-        Ok(Self {
-            _guard: guard,
+        Self {
+            _guard: None,
             sink,
             sample_rate,
             chunk_samples,
             processing: config.processing.map(|p| Processor::new(p, sample_rate)),
             muted: false,
             pending: Vec::with_capacity(chunk_samples),
+            last_error: None,
             level: Level::default(),
             stats: VoiceStats::default(),
-        })
+        }
     }
 
     /// Kończy transmisję i zwalnia `BroadcastSlot`.
@@ -288,6 +301,11 @@ impl<S: Sink> VoicePipeline<S> {
     /// Liczniki do UI.
     pub fn stats(&self) -> VoiceStats {
         self.stats
+    }
+
+    /// Ostatni błąd wyjścia (do czytelnego komunikatu w GUI); `None` po sukcesie.
+    pub fn last_error(&self) -> Option<&SinkError> {
+        self.last_error.as_ref()
     }
 
     /// Wyjście potoku (np. do sprawdzenia w testach).
@@ -319,11 +337,17 @@ impl<S: Sink> VoicePipeline<S> {
         if let Some(processor) = &mut self.processing {
             processor.process_chunk(&mut chunk);
         }
-        if self.sink.send(&chunk).is_ok() {
-            self.stats.sent_samples += chunk.len() as u64;
-            self.stats.broadcast_ms = self.stats.sent_samples * 1000 / u64::from(self.sample_rate);
-        } else {
-            self.stats.sink_errors += 1;
+        match self.sink.send(&chunk) {
+            Ok(()) => {
+                self.stats.sent_samples += chunk.len() as u64;
+                self.stats.broadcast_ms =
+                    self.stats.sent_samples * 1000 / u64::from(self.sample_rate);
+                self.last_error = None;
+            }
+            Err(error) => {
+                self.stats.sink_errors += 1;
+                self.last_error = Some(error);
+            }
         }
     }
 }

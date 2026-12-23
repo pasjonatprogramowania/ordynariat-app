@@ -1,4 +1,12 @@
 import {
+  BROADCAST_BUSY_POLL_MS,
+  BROADCAST_POLL_MS,
+  audioChoice,
+  describeBroadcastState,
+  installUpdateState,
+  isBroadcastActive,
+} from './broadcast-status.js'
+import {
   GEMINI_VOICES,
   formFromSettings,
   needsReorder,
@@ -17,11 +25,15 @@ const status = document.querySelector('#status')
 const version = document.querySelector('#version')
 const toggleTheme = document.querySelector('#toggle-theme')
 const audioDevice = document.querySelector('#audio-device')
+const refreshAudioDevices = document.querySelector('#refresh-audio-devices')
+const audioDevicesStatus = document.querySelector('#audio-devices-status')
 const serverToken = document.querySelector('#server-token')
 const saveToken = document.querySelector('#save-token')
 const clearToken = document.querySelector('#clear-token')
 const tokenStatus = document.querySelector('#token-status')
 const broadcastState = document.querySelector('#broadcast-state')
+const broadcastWarning = document.querySelector('#broadcast-warning')
+const broadcastError = document.querySelector('#broadcast-error')
 const toggleBroadcast = document.querySelector('#toggle-broadcast')
 const tunnelBox = document.querySelector('#tunnel-box')
 const tunnelUrl = document.querySelector('#tunnel-url')
@@ -47,7 +59,6 @@ const voiceLevelText = document.querySelector('#voice-level-text')
 const statSent = document.querySelector('#stat-sent')
 const statDropped = document.querySelector('#stat-dropped')
 const statFailed = document.querySelector('#stat-failed')
-const statQueued = document.querySelector('#stat-queued')
 const audioTestStart = document.querySelector('#start-audio-test')
 const audioTestStop = document.querySelector('#stop-audio-test')
 const audioTestStatus = document.querySelector('#audio-test-status')
@@ -121,20 +132,20 @@ const DEVICE_GROUPS = [
   { kind: 'jack', label: 'Jack' },
 ]
 const AUDIO_TEST_POLL_MS = 250
-const STATE_LABELS = {
-  stopped: 'Zatrzymane',
-  connecting: 'Łączenie…',
-  live: 'Na żywo',
-  error: 'Błąd',
-}
 
 let previousDistribution = 'server'
+// Tryb ostatnio zapisany na dysku: po nieudanej zmianie trybu radio wraca do niego.
+let savedDistribution = 'server'
 // Tryb, na który trwa zmiana w transmisji (okno pyta albo sekwencja biegnie); null = nic nie trwa.
 let distributionSwitchTo = null
 // Rozstrzygnięcie otwartego okna zmiany trybu: true tylko po „Zmień tryb”.
 let resolveDistributionChoice = null
 let currentSettings = null
 let audioDevices = []
+// Trwa odczyt listy na żądanie: drugie kliknięcie nie powtarza odczytu.
+let readingAudioDevices = false
+// Urządzenie wybrane ręcznie w tej sesji: dopiero ono trafia do zapisu zamiast wartości z dysku.
+let pickedDeviceId = null
 let audioTestTimer = null
 let modelsRefreshTimer = null
 let translationPaused = false
@@ -143,6 +154,12 @@ let updateInstalling = false
 let updateCheckDisabled = false
 // Ostatni zapis formularza: start transmisji czeka na niego (patrz startBroadcast).
 let pendingSave = Promise.resolve(true)
+// Odpytywanie stanu: jedna prośba naraz, a starsza odpowiedź nie nadpisuje nowszej.
+let statusPollTimer = null
+let statusPollSeq = 0
+let statusPollInFlight = false
+// Ostatni klucz danych, od których zależy kod parowania (bez zbędnych odświeżeń).
+let lastPairingKey = ''
 
 function setStatus(text) {
   status.textContent = text
@@ -308,6 +325,9 @@ async function startBroadcast(mode) {
     if (!(await settingsSaved())) return null
     setStatus('Silniki lokalne uruchomione.')
   }
+  // Start w Rust wraca dopiero po całym starcie (nawet kilkadziesiąt sekund): krótkie
+  // odpytanie pokaże „Łączenie…” i „Anuluj”, zanim przyjdzie odpowiedź.
+  scheduleStatusPoll(BROADCAST_BUSY_POLL_MS)
   return invoke('start_broadcast', { mode, cloudflaredBin: null })
 }
 
@@ -369,7 +389,6 @@ function applyPreview(preview) {
   statSent.textContent = String(preview.sent)
   statDropped.textContent = String(preview.dropped)
   statFailed.textContent = String(preview.failed)
-  statQueued.textContent = String(preview.queued)
   statDropped.parentElement.classList.toggle('warn', preview.dropped > 0)
 }
 
@@ -382,33 +401,58 @@ async function refreshPreview() {
   }
 }
 
-function applyStatus(result) {
-  broadcastState.textContent = STATE_LABELS[result.state] ?? result.state
-  broadcastState.dataset.state = result.state
-  broadcastState.className = `badge badge-${result.state}`
-  toggleBroadcast.textContent = result.state === 'live' ? 'Zatrzymaj transmisję' : 'Rozpocznij transmisję'
+// Komunikat ostrzeżenia/błędu nie jest ogłaszany ponownie, gdy odpytanie przyniosło ten sam tekst.
+function renderBroadcastMessage(element, text) {
+  if (element.textContent !== text) element.textContent = text
+  element.hidden = !text
+}
 
-  const modeInput = form.querySelector(`input[name="distribution"][value="${result.mode}"]`)
-  if (modeInput) modeInput.checked = true
-  previousDistribution = result.mode
+/** Pokazuje status transmisji; zwraca opis (etykieta, ton, komunikat, akcja przycisku). */
+function applyStatus(broadcast) {
+  const view = describeBroadcastState(broadcast)
+  const state = broadcast?.state ?? ''
+  broadcastState.textContent = view.label
+  broadcastState.dataset.state = state
+  broadcastState.className = `badge badge-${view.tone}`
+  toggleBroadcast.textContent = view.buttonLabel
+  toggleBroadcast.dataset.action = view.buttonAction
+  // Podczas łączenia ten sam przycisk anuluje start; zmiana trybu trzyma go zablokowanego.
+  if (view.isBusy && distributionSwitchTo === null) toggleBroadcast.disabled = false
+  toggleBroadcast.setAttribute('aria-busy', String(view.isBusy))
+  renderBroadcastMessage(broadcastWarning, view.tone === 'warning' ? view.message : '')
+  renderBroadcastMessage(broadcastError, view.tone === 'error' ? view.message : '')
 
-  if (result.tunnel_url) {
+  // Bez transmisji o radiu decyduje zapisany formularz: kontroler trzyma tryb ostatniej
+  // sesji (domyślnie serwer), więc jego odpytanie nie może nadpisywać wyboru operatora.
+  if (isBroadcastActive(broadcast)) {
+    const modeInput = form.querySelector(`input[name="distribution"][value="${broadcast?.mode}"]`)
+    if (modeInput) modeInput.checked = true
+    if (broadcast?.mode) previousDistribution = broadcast.mode
+  }
+
+  if (broadcast?.tunnel_url) {
     tunnelBox.hidden = false
-    tunnelUrl.value = result.tunnel_url
+    tunnelUrl.value = broadcast.tunnel_url
   } else {
     tunnelBox.hidden = true
     tunnelUrl.value = ''
   }
 
-  if (result.error) setStatus(result.error)
-  if (result.state !== 'live' && translationPaused) {
+  if (state !== 'live' && translationPaused) {
     // Zatrzymanie transmisji zdejmuje pauzę także w kontrolerze (Rust).
     translationPaused = false
     renderTranslationPause()
   }
   syncTranslationPause()
-  refreshPairing()
   syncUpdateControls()
+  // Tryb parowania to tryb widoczny w oknie: przy transmisji z jej statusu (radio już go
+  // pokazuje), bez transmisji z formularza.
+  const pairingKey = `${state}|${currentDistribution()}|${broadcast?.tunnel_url}`
+  if (pairingKey !== lastPairingKey) {
+    lastPairingKey = pairingKey
+    refreshPairing()
+  }
+  return view
 }
 
 /** Ustawienia z formularza (dokładnie pola `Settings` w Rust). */
@@ -418,7 +462,8 @@ function formSettings() {
     audio_source: data.get('audio_source') ?? 'microphone',
     translation: data.get('translation') ?? 'machine_online',
     distribution: data.get('distribution') ?? 'server',
-    selected_device_id: audioDevice.disabled ? null : audioDevice.value || null,
+    // Pokazane zastępstwo nie jest wyborem: bez kliknięcia urządzenia idzie to, co na dysku.
+    selected_device_id: pickedDeviceId ?? currentSettings?.selected_device_id ?? null,
     online: settingsFromForm(onlineValues()),
     app_url: appUrl.value.trim() || null,
     server_url: serverUrl.value.trim() || null,
@@ -432,6 +477,9 @@ function saveSettings() {
   pendingSave = (async () => {
     try {
       await invoke('save_settings', { settings })
+      // Okno i kolejne decyzje (np. przywrócenie po odmowie) mają widzieć to, co jest na dysku.
+      currentSettings = settings
+      savedDistribution = settings.distribution
       setStatus('Zapisano.')
       return true
     } catch (error) {
@@ -459,6 +507,7 @@ async function loadSettings() {
   }
   try {
     currentSettings = await invoke('load_settings')
+    pickedDeviceId = null
     // Tylko pola radio: wartości tekstowe (np. app_url) nie mogą trafić do selektora CSS.
     for (const key of ['audio_source', 'translation', 'distribution']) {
       const input = form.querySelector(`input[name="${key}"][value="${currentSettings[key]}"]`)
@@ -480,6 +529,7 @@ async function loadSettings() {
     appUrl.value = currentSettings.app_url ?? ''
     serverUrl.value = currentSettings.server_url ?? ''
     previousDistribution = currentDistribution()
+    savedDistribution = currentDistribution()
     syncOnlineSections()
     syncTranslationSections()
     setStatus('Ustawienia zapisane na tym komputerze.')
@@ -497,8 +547,60 @@ async function loadAudioDevices() {
   }
 }
 
+/**
+ * Czyta listę urządzeń na żądanie (mikrofon podłączony po starcie).
+ * Błąd zostawia poprzednią listę i wybór; nic nie jest zapisywane na dysk.
+ */
+async function refreshAudioDeviceList() {
+  if (!invoke || readingAudioDevices) return
+  readingAudioDevices = true
+  refreshAudioDevices.setAttribute('aria-disabled', 'true')
+  audioDevicesStatus.textContent = 'Odczytuję listę urządzeń…'
+  try {
+    const devices = await invoke('list_audio_devices')
+    // Zmiana urządzenia mogła trwać w czasie odczytu: po niej lista pokaże
+    // najnowszy wybór użytkownika, a nie starszy stan z dysku.
+    let queue
+    do {
+      queue = audioSwitchQueue
+      await queue
+    } while (queue !== audioSwitchQueue)
+    audioDevices = devices
+    renderAudioDevices()
+    audioDevicesStatus.textContent = `Znaleziono urządzeń: ${audioDevices.length}.`
+  } catch {
+    audioDevicesStatus.textContent = 'Nie udało się odczytać listy urządzeń. Spróbuj ponownie.'
+  } finally {
+    readingAudioDevices = false
+    refreshAudioDevices.removeAttribute('aria-disabled')
+  }
+}
+
+/** Opcja-zastępstwo listy urządzeń: pusta, wyłączona, pokazuje, dlaczego nie ma wyboru. */
+function placeholderDeviceOption(label) {
+  const option = document.createElement('option')
+  option.value = ''
+  option.textContent = label
+  option.disabled = true
+  return option
+}
+
 function renderAudioDevices() {
   audioDevice.replaceChildren()
+  audioDevice.disabled = audioDevices.length === 0
+  if (audioDevices.length === 0) {
+    const option = document.createElement('option')
+    option.value = ''
+    option.textContent = 'Brak urządzeń wejściowych'
+    audioDevice.append(option)
+    return
+  }
+  const choice = audioChoice(currentSettings, renderedDevices())
+  if (choice.reason === 'saved-missing') {
+    audioDevice.append(placeholderDeviceOption('Zapisane urządzenie jest odłączone. Wybierz inne.'))
+  } else if (choice.reason === 'no-device') {
+    audioDevice.append(placeholderDeviceOption('Brak urządzenia tego rodzaju.'))
+  }
   for (const group of DEVICE_GROUPS) {
     const items = audioDevices.filter((device) => device.kind === group.kind)
     if (items.length === 0) continue
@@ -512,21 +614,60 @@ function renderAudioDevices() {
     }
     audioDevice.append(optgroup)
   }
-  audioDevice.disabled = audioDevices.length === 0
-  if (audioDevices.length === 0) {
-    const option = document.createElement('option')
-    option.textContent = 'Brak urządzeń wejściowych'
-    audioDevice.append(option)
+  audioDevice.value = choice.deviceId ?? ''
+}
+
+function stopStatusPoll() {
+  if (statusPollTimer !== null) clearTimeout(statusPollTimer)
+  statusPollTimer = null
+}
+
+/** Unieważnia odpowiedzi odpytywania sprzed akcji użytkownika (starsza nie nadpisze nowszej). */
+function invalidateStatusPoll() {
+  statusPollSeq += 1
+  stopStatusPoll()
+}
+
+function scheduleStatusPoll(delay) {
+  stopStatusPoll()
+  if (!invoke) return
+  statusPollTimer = setTimeout(pollBroadcastStatus, delay)
+}
+
+async function pollBroadcastStatus() {
+  statusPollTimer = null
+  if (!invoke) return
+  if (statusPollInFlight) {
+    // Poprzednia odpowiedź jeszcze idzie: bez drugiej prośby, wracamy później.
+    scheduleStatusPoll(BROADCAST_POLL_MS)
     return
   }
-  const selected = currentSettings?.selected_device_id
-  if (selected && audioDevices.some((device) => device.id === selected)) audioDevice.value = selected
+  statusPollInFlight = true
+  // Numer akcji użytkownika: odpowiedź starsza niż kliknięcie jest odrzucana.
+  const seq = statusPollSeq
+  try {
+    const result = await invoke('get_status')
+    if (seq !== statusPollSeq) return
+    scheduleStatusPoll(applyStatus(result).nextPollMs)
+  } catch {
+    scheduleStatusPoll(BROADCAST_POLL_MS)
+  } finally {
+    statusPollInFlight = false
+  }
+}
+
+/** Pokazuje status i planuje następne odpytanie według jego stanu (łączenie: krótko). */
+function applyStatusAndPoll(broadcast) {
+  invalidateStatusPoll()
+  const view = applyStatus(broadcast)
+  scheduleStatusPoll(view.nextPollMs)
+  return view
 }
 
 async function loadBroadcastStatus() {
   if (!invoke) return
   try {
-    applyStatus(await invoke('get_status'))
+    applyStatusAndPoll(await invoke('get_status'))
   } catch (error) {
     setStatus(String(error))
   }
@@ -677,11 +818,27 @@ function applyModelProgress(progress) {
 // Aktualizacje (ADR-0118): sprawdzanie w tle i instalacja tylko po potwierdzeniu.
 // Release notes z manifestu są niezaufane: wyłącznie textContent, nigdy innerHTML.
 function syncUpdateControls() {
-  const live = broadcastState.dataset.state === 'live'
+  const install = installUpdateState(
+    { state: broadcastState.dataset.state },
+    // Zmiana trybu na chwilę zatrzymuje transmisję, ale zaraz ją wznowi: instalacja czeka.
+    { switching: distributionSwitchTo !== null },
+  )
   checkUpdates.disabled = updateInstalling || updateCheckDisabled
-  installUpdate.disabled = updateInstalling || live
-  installUpdate.title = live ? 'Nie można instalować podczas transmisji.' : ''
+  installUpdate.disabled = updateInstalling || install.blocked
+  installUpdate.title = install.title
   if (updateInstalling) installUpdate.title = 'Instalacja aktualizacji trwa.'
+  // Okno instalacji mogło być otwarte, gdy transmisja się zaczęła: potwierdzenie też czeka.
+  const dialogBlocked = updateInstalling || install.blocked
+  // Wyłączany przycisk z fokusem oddałby go stronie: klawiatura przechodzi na „Anuluj”.
+  if (dialogBlocked && document.activeElement === updateDialogInstall) updateDialogCancel.focus()
+  updateDialogInstall.disabled = dialogBlocked
+  updateDialogText.textContent = dialogBlocked
+    ? updateInstalling
+      ? 'Instalacja aktualizacji trwa.'
+      : install.title
+    : availableUpdate
+      ? `Zainstalować wersję ${availableUpdate.version}? Aplikacja uruchomi się ponownie.`
+      : ''
 }
 
 function renderUpdateCheck(result) {
@@ -732,7 +889,7 @@ checkUpdates.addEventListener('click', () => checkForUpdate())
 
 function openInstallDialog() {
   if (!invoke || !availableUpdate || updateInstalling) return
-  updateDialogText.textContent = `Zainstalować wersję ${availableUpdate.version}? Aplikacja uruchomi się ponownie.`
+  syncUpdateControls()
   updateDialog.showModal()
 }
 
@@ -810,10 +967,22 @@ function distributionInput(mode) {
   return form.querySelector(`input[name="distribution"][value="${mode}"]`)
 }
 
+/**
+ * Po nieudanej zmianie trybu radio wraca do trybu naprawdę zapisanego na dysku,
+ * żeby okno i ustawienia mówiły to samo. Działającą transmisję zostawia statusowi.
+ */
+function restoreSavedDistribution() {
+  if (isBroadcastActive({ state: broadcastState.dataset.state })) return
+  const input = distributionInput(savedDistribution)
+  if (input) input.checked = true
+  previousDistribution = savedDistribution
+}
+
 /** Zmiana trybu w transmisji: okno, potem to samo co dotąd (sprawdzenie, zatrzymanie, zmiana, zapis, start). */
 async function switchDistributionLive(next) {
   distributionSwitchTo = next
   toggleBroadcast.disabled = true
+  syncUpdateControls()
   try {
     // Zatrzymanie transmisji zatrzymuje też silniki lokalne; ich ponowny start trwa dłużej.
     const pause = currentTranslation() === 'machine_local' ? 'kilkanaście sekund' : '1–2 s'
@@ -828,11 +997,15 @@ async function switchDistributionLive(next) {
     const chosen = distributionInput(next)
     chosen?.focus()
     try {
+      // Unieważnij trwające odpytanie: jego stara odpowiedź nie nadpisze stanu po zmianie.
+      invalidateStatusPoll()
+      // Odpytanie mogło w międzyczasie przestawić radio na tryb aktywny: wybór operatora wraca.
+      if (chosen) chosen.checked = true
       // Okno mogło być otwarte długo: transmisja mogła się w tym czasie zakończyć.
       const current = await invoke('get_status')
-      if (current.state !== 'live') {
+      if (!isBroadcastActive(current)) {
         // Nic nie startujemy, zapisujemy tylko wybór (jak poza transmisją).
-        applyStatus({ ...current, mode: next })
+        applyStatusAndPoll({ ...current, mode: next })
         await saveSettings()
         return
       }
@@ -840,26 +1013,34 @@ async function switchDistributionLive(next) {
       const settings = formSettings()
       await invoke('validate_settings', { settings })
       await invoke('check_start', { settings, mode: next })
-      applyStatus(await invoke('stop_broadcast'))
-      applyStatus(await invoke('switch_distribution', { mode: next }))
+      // stop_broadcast ustawia stan Stopped przed powrotem; zamknięcie w tle czeka sam start_broadcast.
+      applyStatusAndPoll(await invoke('stop_broadcast'))
+      applyStatusAndPoll(await invoke('switch_distribution', { mode: next }))
       await saveSettings()
       const started = await startBroadcast(next)
       if (started) {
-        applyStatus(started)
+        applyStatusAndPoll(started)
         await refreshPreview()
       } else {
         // Start się nie uruchomił (np. zapis odrzucony po zatrzymaniu): stan z kontrolera.
-        applyStatus(await invoke('get_status'))
+        await loadBroadcastStatus()
+        restoreSavedDistribution()
       }
     } catch (error) {
       setStatus(String(error))
-      applyStatus(await invoke('get_status'))
+      // Nieudana zmiana wraca do trybu, który naprawdę działa: działająca transmisja ma go
+      // w statusie, a zatrzymana w zapisanych ustawieniach. Odczyt stanu może się nie udać
+      // (brak odpowiedzi): błąd wraca do wołającego, a finally i tak zwalnia przycisk.
+      applyStatusAndPoll(await invoke('get_status'))
+      restoreSavedDistribution()
     }
     const active = distributionInput(currentDistribution())
     if (active !== chosen && document.activeElement === chosen) active?.focus()
   } finally {
     distributionSwitchTo = null
     toggleBroadcast.disabled = false
+    // Przyciski instalacji zależą też od trwającej zmiany trybu: po jej końcu wracają do stanu transmisji.
+    syncUpdateControls()
   }
 }
 
@@ -873,7 +1054,7 @@ form.addEventListener('change', async (event) => {
     return
   }
 
-  if (event.target.name === 'distribution' && broadcastState.dataset.state === 'live') {
+  if (event.target.name === 'distribution' && isBroadcastActive({ state: broadcastState.dataset.state })) {
     await switchDistributionLive(currentDistribution())
     return
   }
@@ -890,32 +1071,97 @@ form.addEventListener('change', async (event) => {
     syncOnlineSections()
   }
   previousDistribution = currentDistribution()
-  await saveSettings()
+  const accepted = await saveSettings()
+  // Odrzucone źródło dźwięku zostawiłoby radio na wartości, której program nie przyjął,
+  // a każdy następny zapis powtarzałby ten sam błąd.
+  if (!accepted && event.target.name === 'audio_source') restoreAudioChoice()
+  // Przyjęte źródło: lista pokazuje to, co wybrałby program, bez zapisywania tego wyboru.
+  if (accepted && event.target.name === 'audio_source') renderAudioDevices()
   if (event.target.name === 'distribution' || event.target.name === 'app_url') await refreshPairing()
 })
 
-audioDevice.addEventListener('change', async () => {
+/** Urządzenia w kolejności pokazywanej w liście: grupy z DEVICE_GROUPS. */
+function renderedDevices() {
+  return DEVICE_GROUPS.flatMap((group) => audioDevices.filter((device) => device.kind === group.kind))
+}
+
+/** Po odmowie programu albo nieudanym zapisie okno pokazuje dźwięk naprawdę zapisany na dysku. */
+function restoreAudioChoice() {
+  pickedDeviceId = null
+  renderAudioDevices()
+  const { audioSource } = audioChoice(currentSettings, renderedDevices())
+  const input = form.querySelector(`input[name="audio_source"][value="${audioSource}"]`)
+  if (input) input.checked = true
+}
+
+// Zmiany urządzenia biegną jedna po drugiej, a odpowiedź starszej zmiany nie nadpisuje nowszej:
+// okno zawsze pokazuje wynik ostatniego wyboru.
+let audioSwitchSeq = 0
+let audioSwitchQueue = Promise.resolve()
+
+async function switchAudioDevice(deviceId, seq) {
+  if (seq !== audioSwitchSeq) return
+  try {
+    const settings = await invoke('switch_audio_device', { deviceId })
+    // Zapisane ustawienia są prawdą także dla starszej odpowiedzi: użyje ich kolejna zmiana.
+    currentSettings = settings
+    if (seq !== audioSwitchSeq) return
+    // Zapis mógł zostać odrzucony: wtedy okno pokazuje to, co jest na dysku.
+    // Późniejsza odmowa nie może cofnąć wyboru, którego użytkownik już dokonał.
+    if (await saveSettings()) {
+      // Przyjęty wybór zdejmuje zastępstwo z listy.
+      if (seq === audioSwitchSeq) renderAudioDevices()
+    } else if (seq === audioSwitchSeq) {
+      restoreAudioChoice()
+    }
+  } catch (error) {
+    if (seq !== audioSwitchSeq) return
+    setStatus(String(error))
+    restoreAudioChoice()
+  }
+}
+
+audioDevice.addEventListener('change', () => {
   if (!invoke) return
   const device = audioDevices.find((item) => item.id === audioDevice.value)
   if (!device) return
+  pickedDeviceId = device.id
   const input = form.querySelector(`input[name="audio_source"][value="${device.kind}"]`)
   if (input) input.checked = true
-  try {
-    currentSettings = await invoke('switch_audio_device', { deviceId: device.id })
-    await saveSettings()
-  } catch (error) {
-    setStatus(String(error))
-    if (currentSettings?.selected_device_id) audioDevice.value = currentSettings.selected_device_id
-  }
+  const seq = ++audioSwitchSeq
+  // Zmiany biegną jedna po drugiej; switchAudioDevice sam obsługuje błąd, więc łańcuch nie pęka.
+  audioSwitchQueue = audioSwitchQueue.then(() => switchAudioDevice(device.id, seq))
+  return audioSwitchQueue
 })
+
+refreshAudioDevices.addEventListener('click', () => refreshAudioDeviceList())
+
+/** Odmowa startu dla pokazanego wyboru (ta sama treść co `pick_input_device` w Rust). */
+function audioStartRefusal(choice) {
+  if (choice.reason === 'saved-missing') {
+    return `Nie znaleziono urządzenia wejściowego: ${currentSettings?.selected_device_id ?? ''}. Wybierz inne wejście audio.`
+  }
+  if (choice.reason === 'no-device') {
+    return choice.audioSource === 'usb'
+      ? 'Nie znaleziono wejścia USB. Podłącz mikrofon USB albo wybierz inne wejście audio.'
+      : 'Nie znaleziono wejścia typu jack. Podłącz wejście jack albo wybierz inne wejście audio.'
+  }
+  return null
+}
 
 audioTestStart.addEventListener('click', async () => {
   if (!invoke) return
+  const choice = audioChoice(currentSettings, renderedDevices())
+  const shownDeviceId = audioDevice.value || choice.deviceId
+  const refusal = shownDeviceId ? null : audioStartRefusal(choice)
+  if (refusal) {
+    // Ten sam wybór nie wystartuje transmisji: test nie udaje innego urządzenia.
+    audioTestStatus.textContent = refusal
+    return
+  }
   audioTestStart.disabled = true
   try {
-    const result = await invoke('start_audio_test', {
-      deviceId: audioDevice.disabled ? null : audioDevice.value || null,
-    })
+    const result = await invoke('start_audio_test', { deviceId: shownDeviceId })
     applyAudioTest(result)
     if (result.active) startAudioTestPolling()
   } catch (error) {
@@ -1026,20 +1272,30 @@ toggleBroadcast.addEventListener('click', async () => {
   if (!invoke) return
   // Zmiana trybu w toku (okno albo sekwencja): Start/Stop nie wchodzi między jej kroki.
   if (distributionSwitchTo !== null) return
+  // Przycisk w „Łączeniu…” anuluje start (stop_broadcast), w pozostałych stanach startuje.
+  const action = toggleBroadcast.dataset.action === 'stop' ? 'stop' : 'start'
+  invalidateStatusPoll()
+  // Numer akcji: późna odpowiedź startu sprzed Anuluj (albo drugiego startu) jest odrzucana.
+  const seq = statusPollSeq
   toggleBroadcast.disabled = true
   setStatus('') // stary błąd nie może wisieć przy działającej transmisji
   try {
     const result =
-      broadcastState.dataset.state === 'live'
-        ? await invoke('stop_broadcast')
-        : await startBroadcast(currentDistribution())
-    if (!result) return
-    applyStatus(result)
+      action === 'stop' ? await invoke('stop_broadcast') : await startBroadcast(currentDistribution())
+    if (seq !== statusPollSeq) return
+    if (!result) {
+      await loadBroadcastStatus()
+      return
+    }
+    applyStatusAndPoll(result)
     await refreshPreview()
   } catch (error) {
+    if (seq !== statusPollSeq) return
     setStatus(String(error))
+    await loadBroadcastStatus()
   } finally {
-    toggleBroadcast.disabled = false
+    // Zmiana trybu mogła przejąć przycisk w trakcie: nie włączaj go przed jej końcem.
+    toggleBroadcast.disabled = distributionSwitchTo !== null
   }
 })
 
