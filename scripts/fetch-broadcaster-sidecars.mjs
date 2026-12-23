@@ -75,6 +75,15 @@ export const validateManifest = (manifest) => {
         fail(`Manifest: ${where} "format" musi być jednym z: ${SUPPORTED_FORMATS.join(', ')}.`)
       }
       if (!isFilled(entry?.binary)) fail(`Manifest: ${where} bez "binary".`)
+      if (entry.version !== undefined && !isFilled(entry.version)) {
+        fail(`Manifest: ${where} "version" nie może być puste.`)
+      }
+      if (entry.license !== undefined && !isFilled(entry.license)) {
+        fail(`Manifest: ${where} "license" nie może być puste.`)
+      }
+      if (entry.source !== undefined && (!isFilled(entry.source) || !entry.source.startsWith('https://'))) {
+        fail(`Manifest: ${where} "source" musi być adresem https://.`)
+      }
     }
   }
   return true
@@ -154,8 +163,9 @@ export const fetchSidecars = async ({ manifest, target, outDir, dryRun = false }
         continue
       }
       const destination = join(outDir, sidecarFileName(entry.binary, target))
+      const version = entry.version ?? sidecar.version
       if (dryRun) {
-        console.log(`[dry-run] ${name} ${sidecar.version}: ${entry.url} -> ${destination}`)
+        console.log(`[dry-run] ${name} ${version}: ${entry.url} -> ${destination}`)
         continue
       }
 
@@ -174,8 +184,8 @@ export const fetchSidecars = async ({ manifest, target, outDir, dryRun = false }
       mkdirSync(outDir, { recursive: true })
       copyFileSync(source, destination)
       if (process.platform !== 'win32') chmodSync(destination, 0o755)
-      placed.push({ name, binary: entry.binary, version: sidecar.version, file: destination })
-      console.log(`OK ${name} ${sidecar.version} -> ${destination}`)
+      placed.push({ name, binary: entry.binary, version, file: destination })
+      console.log(`OK ${name} ${version} -> ${destination}`)
     }
   } finally {
     rmSync(workDir, { recursive: true, force: true })

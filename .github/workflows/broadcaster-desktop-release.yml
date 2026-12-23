@@ -48,11 +48,9 @@ jobs:
             sidecar_args: ''
           - os: macos-latest
             name: macos
-            # macOS: pakujemy cloudflared (FFmpeg-Builds nie ma oficjalnego archiwum macOS);
-            # ffmpeg instaluje się z Homebrew albo dołączy po wyborze źródła podpisanych binarek.
             target: aarch64-apple-darwin
-            tauri_config: src-tauri/tauri.release.local.conf.json
-            sidecar_args: --write-tauri-config apps/broadcaster-desktop/src-tauri/tauri.release.local.conf.json
+            tauri_config: src-tauri/tauri.release.conf.json
+            sidecar_args: ''
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
