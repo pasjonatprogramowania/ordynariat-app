@@ -170,7 +170,7 @@ Nie umieszczasz: logiki biznesowej w komponencie Vue (→ `packages/shared`/stor
 | Vue        | 3.5+, Composition API, `<script setup>`                      | —    |
 | Quasar     | 2.x, `@quasar/vite-plugin`, styl tylko z Quasara             | 0015 |
 | Vite       | 8.3+, `@vitejs/devtools`, `vite-plugin-vue-devtools@9` (dev) | 0020 |
-| TypeScript | 5.6+, `strict: true`                                         | —    |
+| TypeScript | 6.x, `strict: true`                                          | —    |
 | Pinia      | 4.x (setup stores)                                           | —    |
 | Vue Router | 5.x, history mode                                            | 0007 |
 | vue-i18n   | 11.x, `legacy: false`                                        | 0008 |
