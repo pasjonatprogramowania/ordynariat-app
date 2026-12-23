@@ -38,7 +38,9 @@ migrate(
     }
 
     for (const collection of ['songs', 'prayers']) {
-      for (const record of app.findAllRecords(collection)) {
+      const records = app.findAllRecords(collection)
+      let updated = 0
+      for (const record of records) {
         const fields = contentFields(record)
         if (
           record.getString('search_text') === fields.search_text &&
@@ -52,7 +54,10 @@ migrate(
           )
           .bind({ text: fields.search_text, length: fields.content_length, id: record.id })
           .execute()
+        updated += 1
       }
+      // eslint-disable-next-line no-console -- postęp migracji w logu serwera (README migracji, pkt 6)
+      console.log(`[migracja] ${collection}: uzupełniono ${updated} z ${records.length}`)
     }
   },
   // Cofnięcie nic nie robi: wartości wynikają z treści rekordu.

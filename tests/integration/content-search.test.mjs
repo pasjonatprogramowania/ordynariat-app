@@ -1,4 +1,4 @@
-// ADR-0023 pkt 5: hook i migracja wyliczają `search_text` i `content_length`.
+// ADR-0023 pkt 5: hook wylicza `search_text` i `content_length` (#802).
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { ensureTestServer } from './_server.mjs'
