@@ -9,6 +9,15 @@ import { superToken, uid } from './_auth.mjs'
 import { enc } from './_e2ee.mjs'
 
 const CHAT_OFF = 'Czat jest wyłączony w tej pielgrzymce.'
+const E2EE = '/api/ordynariat/chat/e2ee'
+const E2EE_ROUTES = [
+  ['POST', `${E2EE}/auto-recovery/seal`],
+  ['POST', `${E2EE}/auto-recovery/unseal`],
+  ['DELETE', `${E2EE}/auto-recovery`],
+  ['POST', `${E2EE}/pairings`],
+  ['POST', `${E2EE}/pairings/x/approve`],
+  ['POST', `${E2EE}/pairings/x/consume`],
+]
 const DENIED = 'Ta funkcja jest wyłączona dla Twojej grupy.'
 
 const server = await ensureTestServer({ port: 8142, env: { TZ: 'UTC' } })
@@ -201,6 +210,10 @@ test('wyłączenie czatu pielgrzymki czyści niewysłane push i blokuje pielgrzy
     const roomsRoute = await api('POST', '/api/ordynariat/chat/rooms', token, { group: gA })
     assert.equal(roomsRoute.status, 403, `${who} trasa pokoi: ${JSON.stringify(roomsRoute.body)}`)
     assert.equal(roomsRoute.body?.message, CHAT_OFF)
+    for (const [method, path] of E2EE_ROUTES) {
+      const res = await api(method, path, token, {})
+      assert.deepEqual([res.status, res.body?.message], [403, CHAT_OFF], `${who} ${path}`)
+    }
   }
 })
 
