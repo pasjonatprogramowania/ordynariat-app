@@ -9,10 +9,17 @@ test.use({ serviceWorkers: 'block' })
 /** Co robi serwer z wysyłaną wiadomością: brak odpowiedzi, odmowa albo normalna praca. */
 type Server = 'hang' | 'offline' | 'refuse' | 'ok'
 
+/** Zmienia motyw tak jak przełącznik w ustawieniach. Sama klasa na `body` nie przemalowuje części Quasara. */
 const setDark = (page: Page, dark: boolean) =>
   page.evaluate((value) => {
-    document.body.classList.toggle('body--dark', value)
-    document.body.classList.toggle('body--light', !value)
+    type Ui = { dark: boolean; toggleDark: () => void }
+    type Root = Element & {
+      __vue_app__?: { config: { globalProperties: { $pinia: { _s: Map<string, Ui> } } } }
+    }
+    const root = document.querySelector<Root>('#app')
+    const ui = root?.__vue_app__?.config.globalProperties.$pinia._s.get('ui')
+    if (!ui) throw new Error('brak sklepu `ui`')
+    if (ui.dark !== value) ui.toggleDark()
   }, dark)
 
 test('pielgrzym widzi, czy wiadomość czeka na zasięg, i ponawia nieudaną (#763)', async ({

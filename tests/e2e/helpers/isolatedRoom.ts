@@ -77,19 +77,27 @@ export const createIsolatedRoom = async (request: APIRequestContext, auth: Auth,
     })
     expect(res.ok(), 'zmiana grupy uczestnika').toBe(true)
   }
-  await moveTo(group.id)
-  let roomId = ''
-  await expect
-    .poll(
-      async () => (roomId = (await list<{ id: string }>('chat_rooms', `group = "${group.id}"`))[0]?.id ?? ''),
-      { message: 'pokój czatu nowej grupy' },
-    )
-    .not.toBe('')
-  return {
-    roomId,
-    cleanup: async () => {
+  const cleanup = async (): Promise<void> => {
+    try {
       await moveTo(participant?.group ?? '')
-      await request.delete(`/api/collections/groups/records/${group.id}`, { headers })
-    },
+    } finally {
+      const removed = await request.delete(`/api/collections/groups/records/${group.id}`, { headers })
+      expect(removed.ok(), 'usunięcie grupy testowej').toBe(true)
+    }
   }
+  let roomId = ''
+  try {
+    await moveTo(group.id)
+    await expect
+      .poll(
+        async () =>
+          (roomId = (await list<{ id: string }>('chat_rooms', `group = "${group.id}"`))[0]?.id ?? ''),
+        { message: 'pokój czatu nowej grupy' },
+      )
+      .not.toBe('')
+  } catch (error) {
+    await cleanup()
+    throw error
+  }
+  return { roomId, cleanup }
 }
