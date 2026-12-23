@@ -69,4 +69,12 @@ test('8 równoległych anonimowych zapisów z jednego IP: 5 × 200, 3 × 429', a
   const replay = await postAnonymousParticipant(pilgrimage.id, saved[0].email, saved[0].key)
   assert.deepEqual([replay.status, replay.id], [200, saved[0].id])
   assert.equal((await keyRows()).length, 5)
+
+  // Usunięty zapis nie wraca przez spóźnione ponowienie ze starym kluczem.
+  const record = `${base}/api/collections/participants/records/${saved[0].id}`
+  const removed = await fetch(record, { method: 'DELETE', headers: { Authorization: su } })
+  assert.equal(removed.status, 204)
+  const late = await postAnonymousParticipant(pilgrimage.id, saved[0].email, saved[0].key)
+  assert.deepEqual([late.status, late.id], [200, saved[0].id])
+  assert.equal((await fetch(record, { headers: { Authorization: su } })).status, 404)
 })
