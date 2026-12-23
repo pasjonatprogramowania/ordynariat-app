@@ -6,20 +6,22 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test'
  * z `addLocatorHandler`, Playwright 1.64 gubi jedno i wisi ono do końca limitu.
  */
 const firstState = async <T extends string>(page: Page, states: T[], timeout: number): Promise<T | null> => {
+  const ids: string[] = states
   const found = await page
     .waitForFunction(
-      (ids) =>
-        ids.find((id) => {
+      (wanted) =>
+        wanted.find((id) => {
           const shown = document.querySelector(`[data-testid="${id.replace('!', '')}"]`)?.checkVisibility({
             visibilityProperty: true,
           })
           return id.startsWith('!') ? !shown : shown
         }),
-      states as string[],
+      ids,
       { timeout },
     )
     .catch(() => null)
-  return found ? ((await found.jsonValue()) as T) : null
+  const value = await found?.jsonValue()
+  return states.find((state) => state === value) ?? null
 }
 
 /**
@@ -45,7 +47,7 @@ export const ackE2eeDialog = async (
     // Playwright i tak czeka po obsłudze na jego zniknięcie i przerwie test.
     await notice
       .getByRole('button', { name: 'OK' })
-      .click({ timeout: 2_000 })
+      .click({ timeout: 5_000 })
       .catch(() => undefined)
   })
   const dialog = page.getByTestId('e2ee-dialog')
