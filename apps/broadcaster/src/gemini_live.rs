@@ -390,7 +390,8 @@ impl Worker {
     }
 
     /// Wykonuje żądanie zapomnienia dźwięku: czyści kolejkę i niepotwierdzone porcje
-    /// żywej sesji, licząc je jako odrzucone, żeby reconnect ich nie powtórzył.
+    /// żywej sesji, licząc je jako odrzucone, żeby reconnect ich nie powtórzył. Po odnowieniu
+    /// sesji znikają też czekające teksty i sesje kończone: wszystkie pochodzą z tej samej mowy.
     fn discard(&mut self) {
         let queued = std::mem::take(&mut self.queue);
         self.count_dropped(queued.len());
@@ -400,6 +401,10 @@ impl Worker {
             .map(|session| std::mem::take(&mut session.in_flight))
             .unwrap_or_default();
         self.count_in_flight(unconfirmed);
+        self.held.clear();
+        for drain in std::mem::take(&mut self.draining) {
+            self.finish_drain(drain);
+        }
     }
 
     fn emit(&self, event: TranscriptEvent) {

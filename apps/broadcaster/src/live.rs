@@ -53,8 +53,9 @@ const KEPT_LIMIT_SAMPLES: usize = 20 * SAMPLE_RATE as usize;
 /// Po tylu próbkach ciszy wysłanej w pauzie usługa zamknęła wypowiedź sprzed pauzy (3 s;
 /// tekst końcowy przychodzi ok. 1,2 s po końcu mowy).
 const PAUSE_ENDS_UTTERANCE_SAMPLES: usize = 3 * SAMPLE_RATE as usize;
-/// Tekst, który przyszedł tak szybko po wznowieniu, pochodzi z mowy sprzed pauzy: nowa mowa
-/// daje pierwszy tekst najwcześniej po ok. 0,8 s.
+/// Tekst, który przyszedł tak szybko po wznowieniu, uznajemy za mowę sprzed pauzy: w pomiarze
+/// nowa mowa dawała pierwszy tekst po ok. 0,8 s od jej początku. To przybliżenie: przy pauzie
+/// krótszej niż ok. 0,3 s słowo zaczęte tuż przed nią może jeszcze przejść.
 const RESUME_TEXT_GUARD: Duration = Duration::from_millis(500);
 /// Ostrzeżenie po przejściu na rozpoznawanie fragmentami.
 const STREAMING_UNAVAILABLE_WARNING: &str =

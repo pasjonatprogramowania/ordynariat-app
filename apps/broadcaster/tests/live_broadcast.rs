@@ -2302,6 +2302,8 @@ fn stop_calls_streaming_stop_and_returns_within_a_second() {
     )
     .expect("start transmisji");
 
+    // Zatrzymanie zaraz po otwarciu mikrofonu kończy wątek, zanim powstanie sesja: czekamy na nią.
+    kit.deliver(TranscriptEvent::Connected);
     let began = Instant::now();
     live.stop();
     assert!(
