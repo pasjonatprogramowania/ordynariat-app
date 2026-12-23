@@ -41,14 +41,48 @@ fn setup_message_and_key_header_are_exact() {
             "model": "models/gemini-4-live-translate",
             "generationConfig": {
                 "responseModalities": ["AUDIO"],
+                "translationConfig": {"targetLanguageCode": "en", "echoTargetLanguage": false},
                 "speechConfig": {
-                    "languageCode": "en-US",
                     "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Kore"}}
                 }
             },
             "inputAudioTranscription": {},
             "outputAudioTranscription": {}
         }})
+    );
+}
+
+/// Język docelowy idzie tylko do `translationConfig`; `speechConfig` niesie wyłącznie głos.
+#[test]
+fn polish_target_language_goes_to_translation_config_only() {
+    let (setup_tx, setup_rx) = mpsc::channel();
+    let addr = serve(move |_, stream| {
+        let Some(mut ws) = accept_ws(stream, None, discard()) else {
+            return;
+        };
+        if let Some(first) = next_json(&mut ws) {
+            let _ = setup_tx.send(first);
+        }
+        let _ = ws.send(setup_complete());
+        let _ = next_json(&mut ws);
+    });
+    let _translator = GeminiLiveTranslator::with_config(config_for(addr, "pl"));
+    let setup: Value = setup_rx
+        .recv_timeout(WAIT)
+        .expect("pierwsza wiadomość to setup");
+    let generation = &setup["setup"]["generationConfig"];
+    assert_eq!(
+        generation["translationConfig"]["targetLanguageCode"], "pl",
+        "kod docelowy to pl"
+    );
+    assert_eq!(
+        generation["translationConfig"]["echoTargetLanguage"], false,
+        "bez echa języka docelowego"
+    );
+    assert!(
+        generation["speechConfig"].get("languageCode").is_none(),
+        "speechConfig nie ma languageCode: {}",
+        generation["speechConfig"]
     );
 }
 
