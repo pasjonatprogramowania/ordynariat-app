@@ -20,8 +20,8 @@ use tungstenite::Message;
 
 use crate::chunking::SAMPLE_RATE;
 use crate::gemini_socket::{
-    self, CloseRule, Failure, Frame, Shared, TICK, WRITE_TIMEOUT, Ws, backoff, clear_deadline,
-    connect, io_failure, ping_message, read_frame, stream_end_message,
+    self, CloseRule, Failure, Frame, Input, Shared, TICK, WRITE_TIMEOUT, Ws, backoff,
+    clear_deadline, connect, io_failure, ping_message, read_frame, stream_end_message,
 };
 use crate::google_adapters::{base64_decode, base64_encode, linear16_le};
 use crate::online_adapters::ApiKey;
@@ -29,7 +29,8 @@ use crate::pipeline::EngineError;
 
 const MODEL: &str = "models/gemini-4-live-translate";
 const INPUT_MIME: &str = "audio/pcm;rate=16000";
-const OUTPUT_RATE: u32 = 24_000;
+/// Częstotliwość dźwięku z [`TranslateEvent::Audio`].
+pub const OUTPUT_RATE: u32 = 24_000;
 /// Porcja wejścia: 100 ms przy 16 kHz.
 const PORTION: usize = SAMPLE_RATE as usize / 10;
 const STOP_WAIT: Duration = Duration::from_secs(1);
@@ -75,6 +76,11 @@ pub trait LiveTranslator: Send {
     fn push(&mut self, pcm16k: &[f32]);
     /// Zwraca zdarzenia, które zdążyły nadejść.
     fn poll(&mut self) -> Vec<TranslateEvent>;
+    /// Zapomina dźwięk oddany przed tą chwilą (pauza): nie wraca po ponownym połączeniu.
+    /// To, co model już tłumaczy, może jeszcze nadejść.
+    fn discard_pending(&mut self);
+    /// Ile dźwięku (w ms) przepadło bez woli nadawcy.
+    fn dropped_ms(&self) -> u64;
     /// Kończy klienta.
     fn stop(&mut self);
 }
@@ -176,7 +182,7 @@ fn language_code(lang: &str) -> Result<String, EngineError> {
 /// Klient tłumaczenia: wątek roboczy prowadzi sesje, a `push`/`poll` nie blokują.
 #[derive(Debug)]
 pub struct GeminiLiveTranslator {
-    audio: Option<Sender<Vec<f32>>>,
+    audio: Option<Sender<Input>>,
     output: Arc<Mutex<Output>>,
     dropped_input: Arc<AtomicU64>,
     shared: Arc<Shared>,
@@ -246,7 +252,7 @@ impl LiveTranslator for GeminiLiveTranslator {
             return;
         }
         if let Some(audio) = &self.audio {
-            let _ = audio.send(pcm.to_vec());
+            let _ = audio.send(Input::Audio(pcm.to_vec()));
         }
     }
 
@@ -255,6 +261,16 @@ impl LiveTranslator for GeminiLiveTranslator {
             .lock()
             .map(|mut output| output.drain())
             .unwrap_or_default()
+    }
+
+    fn discard_pending(&mut self) {
+        if let Some(audio) = &self.audio {
+            let _ = audio.send(Input::Discard);
+        }
+    }
+
+    fn dropped_ms(&self) -> u64 {
+        self.dropped_input_ms() + self.dropped_output_ms()
     }
 
     fn stop(&mut self) {
@@ -450,13 +466,13 @@ impl Worker {
         }
     }
 
-    fn run(mut self, audio: Receiver<Vec<f32>>) {
+    fn run(mut self, audio: Receiver<Input>) {
         while !self.terminal && !self.shared.is_stopping() {
             match audio.recv_timeout(TICK) {
-                Ok(pcm) => {
-                    self.accept_audio(pcm);
+                Ok(input) => {
+                    self.accept(input);
                     while let Ok(more) = audio.try_recv() {
-                        self.accept_audio(more);
+                        self.accept(more);
                     }
                 }
                 Err(RecvTimeoutError::Timeout) => {}
@@ -468,6 +484,26 @@ impl Worker {
             self.run_timers();
             self.send_ready(Instant::now());
         }
+    }
+
+    fn accept(&mut self, input: Input) {
+        match input {
+            Input::Audio(pcm) => self.accept_audio(pcm),
+            Input::Discard => self.discard(),
+        }
+    }
+
+    /// Pauza: kolejka, niepotwierdzone porcje i kończone sesje sprzed niej znikają. Nie liczą
+    /// się jako strata, bo wycofał je nadawca.
+    fn discard(&mut self) {
+        self.queue.clear();
+        if let Some(session) = self.live.as_mut() {
+            session.in_flight.clear();
+        }
+        self.draining.clear();
+        self.held
+            .retain(|(_, event)| !matches!(event, TranslateEvent::Audio(_)));
+        self.release_held();
     }
 
     fn accept_audio(&mut self, pcm: Vec<f32>) {
