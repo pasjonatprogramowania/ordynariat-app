@@ -3,6 +3,8 @@
  * Czysta funkcja: bez Vue, bez sieci - wspólna dla web i admin (ADR-0014 § 1).
  */
 
+import { takePendingCopy } from './pendingCopy.js'
+
 /** Minimum, którego scalanie potrzebuje od wiadomości: identyfikator, czas i nagrobek. */
 export interface MergeCaughtUpMessage {
   id: string
@@ -39,13 +41,6 @@ const sameRecord = (a: object, b: object): boolean => {
   return true
 }
 
-/** Ta sama wiadomość czekająca lokalnie co wiersz serwera: autor i szyfrogram (albo jawna treść). */
-const samePendingCopy = (local: MergeCaughtUpMessage, server: MergeCaughtUpMessage): boolean => {
-  if (!local.author || local.author !== server.author) return false
-  if (server.ciphertext) return local.ciphertext === server.ciphertext
-  return !!server.body && local.body === server.body
-}
-
 /**
  * Łączy pobrane strony z bieżącą listą:
  * - wiadomości serwera rosnąco po `created`, potem `id`;
@@ -64,6 +59,7 @@ export function mergeCaughtUp<T extends MergeCaughtUpMessage>({
   const fetchedIds = new Set(fetched.map((m) => m.id))
   const server = new Map<string, T>()
   for (const m of current) if (!isLocalCopy(m)) server.set(m.id, m)
+  const copies = current.filter(isLocalCopy)
   // Jedna kopia lokalna znika najwyżej raz - dwie wysyłki tej samej treści zostają rozdzielone.
   const consumedLocals = new Set<string>()
   for (const f of fetched) {
@@ -73,12 +69,8 @@ export function mergeCaughtUp<T extends MergeCaughtUpMessage>({
     // Nagrobek zostaje: strona bez `deletedAt` nie wskrzesza usuniętej wiadomości.
     if (cur?.deletedAt && !f.deletedAt) continue
     server.set(f.id, f)
-    if (!cur) {
-      const pending = current.find(
-        (m) => isLocalCopy(m) && !consumedLocals.has(m.id) && samePendingCopy(m, f),
-      )
-      if (pending) consumedLocals.add(pending.id)
-    }
+    // #755: tylko wiersz, którego nie było na liście, potwierdza kopię; znany już jej nie zużywa.
+    if (!cur) takePendingCopy(copies, f, consumedLocals)
   }
   const ordered = [...server.values()].sort(
     (a, b) => String(a.created ?? '').localeCompare(String(b.created ?? '')) || a.id.localeCompare(b.id),
