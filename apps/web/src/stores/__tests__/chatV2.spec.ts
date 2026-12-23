@@ -102,6 +102,8 @@ const mocks = vi.hoisted(() => ({
   ),
   queueList: vi.fn(async () => mocks.queueEntries),
   flush: vi.fn(async () => undefined),
+  queueSubscribe: vi.fn((_listener: (count: number) => void) => () => undefined),
+  queueDiscard: vi.fn(async (_id: string) => undefined),
   mgList: vi.fn(async (_room: string) => ({
     ok: true as boolean,
     data: [{ id: 'g1', room: 'r-g1', tag: 'autokar-1', members: ['u2'] }],
@@ -373,7 +375,13 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
 })
 
 vi.mock('@/app/queue', () => ({
-  writeQueue: { enqueue: mocks.enqueue, flush: mocks.flush, list: mocks.queueList },
+  writeQueue: {
+    enqueue: mocks.enqueue,
+    flush: mocks.flush,
+    list: mocks.queueList,
+    subscribe: mocks.queueSubscribe,
+    discard: mocks.queueDiscard,
+  },
 }))
 
 vi.mock('@/features/chat/cache', () => ({

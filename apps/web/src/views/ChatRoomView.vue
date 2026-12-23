@@ -266,17 +266,13 @@ const chatOffSendMessage = (error: unknown): string => {
   return isPilgrimageChatOffError(error) ? t('chat.sendChatOff') : t('chat.sendChatOffGroup')
 }
 
-const handleSendText = async (payload: { body: string; replyTo?: string; mentions: string[] }) => {
+/** Pierwsza wysyłka i „Ponów": ten sam komunikat o błędzie (#763). */
+const deliver = async (send: () => ReturnType<typeof chat.retryText>) => {
   if (sending.value) return
   sending.value = true
   sendError.value = ''
   try {
-    const res = await withOwnChatOffNotice(() =>
-      chat.sendText(roomId.value, payload.body, {
-        replyTo: payload.replyTo,
-        mentions: payload.mentions,
-      }),
-    )
+    const res = await withOwnChatOffNotice(send)
     if (res && !res.ok) {
       const chatOff = chatOffSendMessage(res.error)
       if (chatOff) notifyLater({ type: 'warning', message: chatOff })
@@ -286,6 +282,11 @@ const handleSendText = async (payload: { body: string; replyTo?: string; mention
     sending.value = false
   }
 }
+
+const handleSendText = (payload: { body: string; replyTo?: string; mentions: string[] }) =>
+  deliver(() =>
+    chat.sendText(roomId.value, payload.body, { replyTo: payload.replyTo, mentions: payload.mentions }),
+  )
 
 const handleSendFiles = async (payload: {
   files: File[]
@@ -450,6 +451,7 @@ const handleQrUnlocked = async (payload: { pairingId: string; wrappedPayload: st
     @clear-error="sendError = ''"
     @send-text="handleSendText"
     @send-files="handleSendFiles"
+    @retry-message="(id) => deliver(() => chat.retryText(id))"
     @toggle-reaction="(msgId, emoji) => chat.toggleReaction(msgId, emoji)"
     @vote-poll="(pollId, optId) => chat.votePoll(pollId, optId)"
     @create-poll="handleCreatePoll"

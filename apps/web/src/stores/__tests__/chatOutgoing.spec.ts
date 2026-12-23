@@ -1,0 +1,299 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+
+/**
+ * #763 i #771: prawdziwy store i prawdziwa kolejka; atrapami są serwer (z odrzucaniem powtórzonego
+ * klucza jak hook #756), szyfrowanie, kanał na żywo i pamięć telefonu.
+ */
+type Row = Record<string, unknown> & { id: string }
+const fake = vi.hoisted(() => ({
+  rows: [] as Row[],
+  keys: new Map<string, string>(),
+  /** Kolejne odpowiedzi POST: status błędu, 'lost' = zapisane, ale odpowiedź zginęła. */
+  replies: [] as (number | 'lost')[],
+  locked: false,
+  posts: 0,
+  next: 0,
+  disk: new Map<string, Row[]>(),
+  /** Wstrzymuje odczyt pamięci telefonu. */
+  diskGate: null as Promise<void> | null,
+  pageFails: false,
+  on: new Map<string, (event: { action: string; record: unknown }) => Promise<void> | void>(),
+}))
+
+vi.mock('@/router', () => ({ router: { currentRoute: { value: {} } } }))
+vi.mock('@/stores/pilgrimage', () => ({
+  usePilgrimageStore: () => ({ active: { id: 'pg1' }, activeId: 'pg1' }),
+}))
+vi.mock('@/features/chat/cache', () => ({
+  loadRoomCache: async (room: string) => {
+    const rows = fake.disk.get(room) ?? null
+    await fake.diskGate
+    return rows
+  },
+  saveRoomCache: async (room: string, messages: Row[]) => {
+    fake.disk.set(
+      room,
+      messages.filter((m) => !m.id.startsWith('tmp_')).map((m) => ({ ...m, body: '' })),
+    )
+  },
+  clearAllChatCache: async () => undefined,
+}))
+vi.mock('@ordynariat/ui/composables/useChatE2ee', async () => {
+  const { ref } = await import('vue')
+  return {
+    useChatE2ee: () =>
+      new Proxy(
+        { error: ref(null), ensureRoom: async () => undefined, reset: () => undefined },
+        { get: (target, key) => Reflect.get(target, key) ?? ref(null) },
+      ),
+  }
+})
+vi.mock('@ordynariat/api-client', async (original) => {
+  const actual = await original<typeof import('@ordynariat/api-client')>()
+  return {
+    ...actual,
+    ChatE2ee: class {
+      async encrypt(_room: string, body: string) {
+        if (fake.locked) throw new Error('brak klucza')
+        return { ciphertext: `c:${body}:${(fake.next += 1)}`, iv: 'iv', keyVersion: 1 }
+      }
+      async decrypt(m: { ciphertext?: string }) {
+        return String(m.ciphertext).split(':')[1]
+      }
+    },
+    decryptMessages: async (_engine: unknown, _room: string, messages: Row[]) =>
+      messages.map((m) => ({ ...m, body: String(m.ciphertext ?? '').split(':')[1] ?? '' })),
+    RealtimeClient: class {
+      subscribe(topic: string, handler: (event: { action: string; record: unknown }) => void) {
+        fake.on.set(topic, handler)
+      }
+      stop() {}
+    },
+  }
+})
+vi.mock('@/stores/session', async () => {
+  const { ApiError } =
+    await vi.importActual<typeof import('@ordynariat/api-client')>('@ordynariat/api-client')
+  const lost = () =>
+    new ApiError('Serwer nie odpowiedział w czasie. Spróbuj ponownie.', 0, 'timeout', 0, '', '', true)
+  const client = {
+    list: async (collection: string) => {
+      if (collection !== 'chat_messages')
+        return { items: [], page: 1, perPage: 30, totalItems: 0, totalPages: 0 }
+      if (fake.pageFails) throw lost()
+      return {
+        items: [...fake.rows].reverse(),
+        page: 1,
+        perPage: 30,
+        totalItems: fake.rows.length,
+        totalPages: 1,
+      }
+    },
+    view: async (_c: string, id: string) => ({
+      id,
+      pilgrimage: 'pg1',
+      group: 'g1',
+      room_type: 'group',
+      name: 'Grupa',
+    }),
+    create: async (_c: string, data: Row, opts: { headers: Record<string, string> }) => {
+      fake.posts += 1
+      const reply = fake.replies.shift()
+      if (reply === 0) throw lost()
+      if (typeof reply === 'number') throw new ApiError('Odmowa', reply)
+      const key = opts.headers['X-Idempotency-Key']!
+      let row = fake.rows.find((r) => r.id === fake.keys.get(key))
+      if (!row) {
+        row = {
+          ...data,
+          id: `m${(fake.next += 1)}`,
+          author: 'u1',
+          author_name: 'Jan',
+          created: new Date().toISOString(),
+        }
+        fake.rows.push(row)
+        fake.keys.set(key, row.id)
+      }
+      if (reply === 'lost') throw lost()
+      return row
+    },
+    fileUrl: () => '',
+  }
+  return {
+    sessionClient: client,
+    useSessionStore: () => ({
+      userId: 'u1',
+      user: { name: 'Jan' },
+      isAuthenticated: true,
+      logout: () => undefined,
+    }),
+  }
+})
+
+import { writeQueue } from '@/app/queue'
+import { useChatStore } from '@/stores/chat'
+
+const network = (online: boolean): void => {
+  Object.defineProperty(navigator, 'onLine', { configurable: true, value: online })
+}
+const states = (): string[] => (useChatStore().messagesByRoom['r1'] ?? []).map((m) => `${m.body}:${m._state}`)
+const lastId = (): string => useChatStore().messagesByRoom['r1']!.at(-1)!.id
+const idle = () => new Promise<void>((resolve) => setTimeout(resolve, 5))
+const serverRow = (id: string, minute: number): Row => ({
+  id,
+  room: 'r1',
+  author: 'u2',
+  author_name: 'Anna N.',
+  type: 'text',
+  body: '',
+  ciphertext: `c:${id}:0`,
+  iv: 'iv',
+  key_version: 1,
+  keyVersion: 1,
+  pilgrimage: 'pg1',
+  group: 'g1',
+  created: `2026-08-15T10:0${minute}:00.000Z`,
+})
+const live = async (action: string, record: Row): Promise<void> => {
+  await fake.on.get('chat_messages')!({ action, record })
+  await idle()
+}
+const onDisk = (): string[] => (fake.disk.get('r1') ?? []).map((m) => m.id)
+
+beforeEach(async () => {
+  setActivePinia(createPinia())
+  Object.assign(fake, { rows: [], replies: [], posts: 0, locked: false, diskGate: null, pageFails: false })
+  fake.keys.clear()
+  fake.disk.clear()
+  fake.on.clear()
+  network(true)
+  await writeQueue.clear()
+})
+
+describe('wysłanie wiadomości przy słabym zasięgu (#763)', () => {
+  it('odpowiedź zginęła: bez błędu, a w pokoju jest jedna wiadomość', async () => {
+    fake.replies = ['lost']
+    const res = await useChatStore().sendText('r1', 'Jestem')
+    expect(res?.ok).toBe(true)
+    await idle()
+    expect(fake.rows).toHaveLength(1)
+    expect(await writeQueue.list()).toEqual([])
+  })
+
+  it('dalej bez zasięgu: czeka w kolejce, a kolejka sama planuje ponowienie', async () => {
+    fake.replies = [0, 0]
+    expect((await useChatStore().sendText('r1', 'Jestem'))?.ok).toBe(true)
+    await idle()
+    expect(states()).toEqual(['Jestem:queued'])
+    expect((await writeQueue.list())[0]?.nextAttemptAt).toBeTruthy()
+  })
+
+  it('serwer odrzucił wiadomość z kolejki: „Nie wysłano", a „Ponów" wysyła ją raz', async () => {
+    network(false)
+    await useChatStore().sendText('r1', 'Jestem')
+    expect(states()).toEqual(['Jestem:queued'])
+    network(true)
+    fake.replies = [400]
+    await writeQueue.flush('u1')
+    await idle()
+    expect(states()).toEqual(['Jestem:failed'])
+
+    const id = lastId()
+    const store = useChatStore()
+    fake.posts = 0
+    await Promise.all([store.retryText(id), store.retryText(id)])
+    await idle()
+    expect(fake.posts).toBe(1)
+    expect(states()).toEqual(['Jestem:sent'])
+    expect(fake.rows).toHaveLength(1)
+    expect(await writeQueue.list()).toEqual([])
+  })
+
+  it('„Ponów" po zapisie, którego odpowiedź zginęła, nie tworzy drugiej wiadomości', async () => {
+    const store = useChatStore()
+    fake.replies = ['lost', 400]
+    await store.sendText('r1', 'Jestem')
+    await idle()
+    expect(states()).toEqual(['Jestem:failed'])
+    await store.retryText(lastId())
+    expect(states()).toEqual(['Jestem:sent'])
+    expect(fake.rows).toHaveLength(1)
+  })
+
+  it('brak klucza pokoju: tekst zostaje przy wiadomości i da się go ponowić', async () => {
+    const store = useChatStore()
+    fake.locked = true
+    const res = await store.sendText('r1', 'Jestem')
+    expect(res).toMatchObject({ ok: false, error: { message: expect.stringContaining('odblokowywany') } })
+    expect(states()).toEqual(['Jestem:failed'])
+    fake.locked = false
+    await store.retryText(lastId())
+    expect(states()).toEqual(['Jestem:sent'])
+  })
+
+  it('pełna kolejka: „Nie wysłano" z powodem, bez obietnicy wysłania', async () => {
+    network(false)
+    const full = vi
+      .spyOn(writeQueue, 'enqueue')
+      .mockRejectedValueOnce(new Error('Kolejka zapisów jest pełna.'))
+    const res = await useChatStore().sendText('r1', 'Jestem')
+    full.mockRestore()
+    expect(res).toMatchObject({ ok: false, error: { message: 'Kolejka zapisów jest pełna.' } })
+    expect(states()).toEqual(['Jestem:failed'])
+  })
+})
+
+describe('historia na telefonie i zdarzenia na żywo (#771)', () => {
+  const history = [serverRow('a', 1), serverRow('b', 2)]
+
+  it('wiadomość na żywo do nieotwartego pokoju dopisuje się do zapisanej historii', async () => {
+    fake.disk.set('r1', history)
+    useChatStore().ensureRealtime()
+    await live('create', serverRow('c', 3))
+    expect(onDisk()).toEqual(['a', 'b', 'c'])
+
+    network(false)
+    await useChatStore().loadMessages('r1')
+    expect(states()).toEqual(['a:sent', 'b:sent', 'c:sent'])
+  })
+
+  it('usunięcie na żywo w nieotwartym pokoju zabiera tylko tę wiadomość', async () => {
+    fake.disk.set('r1', history)
+    useChatStore().ensureRealtime()
+    await live('delete', serverRow('a', 1))
+    expect(onDisk()).toEqual(['b'])
+  })
+
+  it('wiadomość usunięta w trakcie czytania pamięci telefonu nie wraca, gdy strona się nie pobierze', async () => {
+    fake.disk.set('r1', history)
+    fake.pageFails = true
+    let open = (): void => undefined
+    fake.diskGate = new Promise<void>((resolve) => (open = resolve))
+    const store = useChatStore()
+    store.ensureRealtime()
+    const loading = store.loadMessages('r1')
+    const removed = live('delete', serverRow('a', 1))
+    await idle()
+    open()
+    await Promise.all([loading, removed])
+    await idle()
+    expect(states()).toEqual(['b:sent'])
+    expect(onDisk()).toEqual(['b'])
+  })
+
+  it('po wylogowaniu zapisana historia nie wraca na ekran', async () => {
+    fake.disk.set('r1', history)
+    let open = (): void => undefined
+    fake.diskGate = new Promise<void>((resolve) => (open = resolve))
+    const store = useChatStore()
+    store.ensureRealtime()
+    const pending = live('create', serverRow('c', 3))
+    await idle()
+    store.resetState()
+    open()
+    await pending
+    await idle()
+    expect(store.messagesByRoom).toEqual({})
+  })
+})

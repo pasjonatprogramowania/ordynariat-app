@@ -1489,6 +1489,21 @@ body.body--dark .chat-room-header .q-btn .q-icon {
   color: var(--q-chat-meta);
 }
 
+.chat-msg-failed {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.chat-msg-retry {
+  min-width: 44px;
+  min-height: 44px;
+  text-decoration: underline;
+}
+
 .chat-msg-bubble--mine .chat-msg-time {
   color: var(--q-chat-meta-out);
 }
