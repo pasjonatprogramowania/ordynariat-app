@@ -200,6 +200,9 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     })
   }
 
+  /** Treść nieudanych wiadomości, klucz `osoba:pokój`. Zmiana pielgrzymki jej nie kasuje (#810). */
+  const unsentByRoom = ref<Record<string, string>>({})
+
   const resetState = () => {
     e2eeEngine = null
     e2ee.reset()
@@ -1264,6 +1267,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
 
   return {
     rooms,
+    unsentByRoom,
     sortedRooms,
     messagesByRoom,
     reactionsByMessage,

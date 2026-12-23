@@ -1432,8 +1432,12 @@ export const useChatStore = defineStore('chat', () => {
         group: room.group || '',
         idempotencyKey,
       })
-      // Zmiana konta w trakcie żądania: cudza wiadomość nie trafia do listy ani cache (#810).
-      if (isForeign({ ownerId })) return msgRes
+      // Zmiana konta w trakcie żądania: cudza wiadomość nie trafia do listy ani cache,
+      // ale nieudana czeka w kolejce swojego autora - inaczej ankieta zostaje bez wiadomości (#810).
+      if (isForeign({ ownerId })) {
+        if (!msgRes.ok && msgRes.error?.retryable) await queuePoll()
+        return msgRes
+      }
       if (!msgRes.ok) noteChatOff(msgRes.error)
       if (msgRes.ok) {
         const roomIdKey = roomId

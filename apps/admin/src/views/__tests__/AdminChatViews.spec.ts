@@ -29,6 +29,8 @@ const mocks = vi.hoisted(() => ({
   createPoll: vi.fn(async (): Promise<unknown> => ({ ok: true })),
   dismissE2eeNotice: vi.fn(),
   e2eeNotice: false,
+  userId: 'u-adm',
+  unsentByRoom: {} as Record<string, string>,
   contextActive: { id: 'pg1', name: 'Pielgrzymka Wojskowa 2026', chatDisabled: false },
 }))
 
@@ -37,83 +39,89 @@ vi.mock('quasar', async (importOriginal) => {
   return { ...actual, Notify: { create: vi.fn() } }
 })
 
-vi.mock('@/stores/chat', () => ({
-  useAdminChatStore: () => ({
-    rooms: [
-      {
-        id: 'r-g1',
-        pilgrimage: 'pg1',
-        group: 'g1',
-        roomType: 'group',
-        dmParticipants: [],
-        name: 'Grupa Biała',
-        lastMessageAt: '2026-08-15T10:00:00Z',
+vi.mock('@/stores/chat', async () => {
+  const { reactive } = await import('vue')
+  // Jeden stan na plik, jak w prawdziwym magazynie: przeżywa zamknięcie widoku.
+  mocks.unsentByRoom = reactive<Record<string, string>>({})
+  return {
+    useAdminChatStore: () => ({
+      unsentByRoom: mocks.unsentByRoom,
+      rooms: [
+        {
+          id: 'r-g1',
+          pilgrimage: 'pg1',
+          group: 'g1',
+          roomType: 'group',
+          dmParticipants: [],
+          name: 'Grupa Biała',
+          lastMessageAt: '2026-08-15T10:00:00Z',
+        },
+        {
+          id: 'r-g2',
+          pilgrimage: 'pg1',
+          group: 'g2',
+          roomType: 'group',
+          dmParticipants: [],
+          name: 'Grupa Czerwona',
+          lastMessageAt: '2026-08-15T11:00:00Z',
+        },
+      ],
+      sortedRooms: [
+        {
+          id: 'r-g2',
+          pilgrimage: 'pg1',
+          group: 'g2',
+          roomType: 'group',
+          dmParticipants: [],
+          name: 'Grupa Czerwona',
+          lastMessageAt: '2026-08-15T11:00:00Z',
+        },
+        {
+          id: 'r-g1',
+          pilgrimage: 'pg1',
+          group: 'g1',
+          roomType: 'group',
+          dmParticipants: [],
+          name: 'Grupa Biała',
+          lastMessageAt: '2026-08-15T10:00:00Z',
+        },
+      ],
+      messagesByRoom: { 'r-g1': [] },
+      reactionsByMessage: {},
+      polls: {},
+      votesByPoll: {},
+      pinsByRoom: { 'r-g1': [] },
+      mutedRoomIds: {},
+      unreadCounts: {},
+      mentionsByRoom: {},
+      lastBodies: {},
+      directory: [],
+      loadingRooms: false,
+      loadingMessages: {},
+      loadingDirectory: false,
+      realtimeConnected: true,
+      officialPhoneForRoom: () => '+48500100200',
+      loadRooms: mocks.loadRooms,
+      loadMessages: mocks.loadMessages,
+      loadPins: mocks.loadPins,
+      loadDirectory: mocks.loadDirectory,
+      loadRoomPrefs: mocks.loadRoomPrefs,
+      ensureRealtime: mocks.ensureRealtime,
+      stopRealtime: mocks.stopRealtime,
+      markRead: mocks.markRead,
+      shareHistory: mocks.shareHistory,
+      openGroupRoom: mocks.openGroupRoom,
+      sendText: mocks.sendText,
+      createPoll: mocks.createPoll,
+      get e2eeAutoProtectedNotice() {
+        return mocks.e2eeNotice
       },
-      {
-        id: 'r-g2',
-        pilgrimage: 'pg1',
-        group: 'g2',
-        roomType: 'group',
-        dmParticipants: [],
-        name: 'Grupa Czerwona',
-        lastMessageAt: '2026-08-15T11:00:00Z',
-      },
-    ],
-    sortedRooms: [
-      {
-        id: 'r-g2',
-        pilgrimage: 'pg1',
-        group: 'g2',
-        roomType: 'group',
-        dmParticipants: [],
-        name: 'Grupa Czerwona',
-        lastMessageAt: '2026-08-15T11:00:00Z',
-      },
-      {
-        id: 'r-g1',
-        pilgrimage: 'pg1',
-        group: 'g1',
-        roomType: 'group',
-        dmParticipants: [],
-        name: 'Grupa Biała',
-        lastMessageAt: '2026-08-15T10:00:00Z',
-      },
-    ],
-    messagesByRoom: { 'r-g1': [] },
-    reactionsByMessage: {},
-    polls: {},
-    votesByPoll: {},
-    pinsByRoom: { 'r-g1': [] },
-    mutedRoomIds: {},
-    unreadCounts: {},
-    mentionsByRoom: {},
-    lastBodies: {},
-    directory: [],
-    loadingRooms: false,
-    loadingMessages: {},
-    loadingDirectory: false,
-    realtimeConnected: true,
-    officialPhoneForRoom: () => '+48500100200',
-    loadRooms: mocks.loadRooms,
-    loadMessages: mocks.loadMessages,
-    loadPins: mocks.loadPins,
-    loadDirectory: mocks.loadDirectory,
-    loadRoomPrefs: mocks.loadRoomPrefs,
-    ensureRealtime: mocks.ensureRealtime,
-    stopRealtime: mocks.stopRealtime,
-    markRead: mocks.markRead,
-    shareHistory: mocks.shareHistory,
-    openGroupRoom: mocks.openGroupRoom,
-    sendText: mocks.sendText,
-    createPoll: mocks.createPoll,
-    get e2eeAutoProtectedNotice() {
-      return mocks.e2eeNotice
-    },
-    dismissE2eeAutoProtectedNotice: mocks.dismissE2eeNotice,
-    startE2eeQrUnlock: vi.fn(),
-    pollE2eeQrUnlock: vi.fn(),
-  }),
-}))
+      dismissE2eeAutoProtectedNotice: mocks.dismissE2eeNotice,
+      startE2eeQrUnlock: vi.fn(),
+      pollE2eeQrUnlock: vi.fn(),
+    }),
+  }
+})
 
 vi.mock('@/stores/adminContext', () => ({
   useAdminContextStore: () => ({
@@ -133,7 +141,7 @@ vi.mock('@/stores/adminSession', () => ({
     news: { create: (payload: Record<string, unknown>) => mocks.newsCreate(payload) },
   },
   useAdminSessionStore: () => ({
-    userId: 'u-adm',
+    userId: mocks.userId,
     user: { id: 'u-adm', role: 'admin', name: 'Organizator' },
     isStaff: true,
   }),
@@ -157,6 +165,7 @@ describe('AdminChatViews', () => {
     vi.clearAllMocks()
     mocks.contextActive.chatDisabled = false
     mocks.e2eeNotice = false
+    for (const key of Object.keys(mocks.unsentByRoom)) delete mocks.unsentByRoom[key]
   })
 
   it('AdminChatListView wyświetla wszystkie grupy pielgrzymki na współdzielonym ChatListPanel', async () => {
@@ -324,6 +333,29 @@ describe('AdminChatViews', () => {
       await flushPromises()
       expect(wrapper.get('[data-testid="chat-unsent-banner"]').text()).toContain('Zbiórka o 8')
       wrapper.unmount()
+    })
+
+    it('wyjście na listę pokojów nie gubi nieudanej wiadomości, a inna osoba jej nie widzi (#810)', async () => {
+      const first = await openRoom()
+      let settle!: (value: unknown) => void
+      mocks.sendText.mockReturnValueOnce(new Promise((resolve) => (settle = resolve)) as never)
+      await first.get('[data-testid="chat-composer-input"]').setValue('Zbiórka o 8')
+      await first.get('[data-testid="chat-send-btn"]').trigger('click')
+      first.unmount()
+      settle(failed)
+      await flushPromises()
+
+      const second = await openRoom()
+      expect(second.get('[data-testid="chat-unsent-banner"]').text()).toContain('Zbiórka o 8')
+      second.unmount()
+      mocks.userId = 'u-inny'
+      try {
+        const other = await openRoom()
+        expect(other.find('[data-testid="chat-unsent-banner"]').exists()).toBe(false)
+        other.unmount()
+      } finally {
+        mocks.userId = 'u-adm'
+      }
     })
 
     it('nowa treść w polu: nieudana wiadomość trafia do baneru, „Przywróć do pola” dopisuje po nowej linii (#810)', async () => {

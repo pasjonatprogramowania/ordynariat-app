@@ -240,22 +240,22 @@ const handleDeleteMentionGroup = async (groupId: string): Promise<void> => {
 const panel = ref<InstanceType<typeof ChatRoomPanel> | null>(null)
 /**
  * Tekst nieudanej wiadomości, którego nie dało się wrócić do pola (inny pokój albo nowa
- * treść w polu) - trzymany per pokój, żeby nie zniknął (#810).
+ * treść w polu). Leży w magazynie, więc przeżywa wyjście na listę; klucz ma osobę i pokój (#810).
  */
-const unsentByRoom = ref<Record<string, string>>({})
-const unsentText = computed(() => unsentByRoom.value[roomId.value] ?? '')
+const unsentKey = (room: string): string => `${session.userId}:${room}`
+const unsentText = computed(() => chat.unsentByRoom[unsentKey(roomId.value)] ?? '')
 
 const restoreUnsent = (): void => {
-  const room = roomId.value
-  const text = unsentByRoom.value[room]
+  const key = unsentKey(roomId.value)
+  const text = chat.unsentByRoom[key]
   if (!text) return
   if (panel.value?.restoreDraft({ body: text, mentions: [] }, { append: true })) {
-    delete unsentByRoom.value[room]
+    delete chat.unsentByRoom[key]
   }
 }
 
 const discardUnsent = (): void => {
-  delete unsentByRoom.value[roomId.value]
+  delete chat.unsentByRoom[unsentKey(roomId.value)]
 }
 
 const handleSendText = async (payload: { body: string; replyTo?: string; mentions: string[] }) => {
@@ -263,6 +263,7 @@ const handleSendText = async (payload: { body: string; replyTo?: string; mention
   sending.value = true
   sendError.value = ''
   const room = roomId.value
+  const key = unsentKey(room)
   try {
     const res = await chat.sendText(room, payload.body, {
       replyTo: payload.replyTo,
@@ -273,9 +274,11 @@ const handleSendText = async (payload: { body: string; replyTo?: string; mention
       const restored = roomId.value === room && Boolean(panel.value?.restoreDraft(payload))
       if (!restored) {
         // Druga nieudana wiadomość nie zastępuje pierwszej.
-        const earlier = unsentByRoom.value[room]
-        unsentByRoom.value[room] = earlier ? `${earlier}\n${payload.body}` : payload.body
+        const earlier = chat.unsentByRoom[key]
+        chat.unsentByRoom[key] = earlier ? `${earlier}\n${payload.body}` : payload.body
       }
+      // Po zmianie konta następna osoba nie dostaje cudzego błędu.
+      if (unsentKey(room) !== key) return
       // Błąd zawsze widoczny: w tym pokoju pod polem, w innym powiadomieniem.
       if (roomId.value === room) sendError.value = message
       else Notify.create({ type: 'negative', message })

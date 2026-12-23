@@ -1074,6 +1074,8 @@ const restoreDraft = (
     return true
   }
   draft.value = unsent.body
+  // Ręczne przywrócenie nie kasuje odpowiedzi wybranej w międzyczasie.
+  if (opts.append) return true
   replyTarget.value = props.messages.find((m) => m.id === unsent.replyTo) ?? null
   explicitMentionIds.value = [...unsent.mentions]
   return true

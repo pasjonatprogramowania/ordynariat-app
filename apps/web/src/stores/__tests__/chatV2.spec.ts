@@ -1101,6 +1101,26 @@ describe('useChatStore: dociąg po ponownym połączeniu (#715)', () => {
     await vi.waitFor(() => expect(ids(store)).toEqual(['m1', 'm2']))
   })
 
+  it('wylogowanie i brak odpowiedzi na wiadomość ankiety: czeka w kolejce autora (#810)', async () => {
+    const store = useChatStore()
+    await store.loadRooms()
+    mocks.enqueue.mockClear()
+    mocks.pollsCreate.mockResolvedValueOnce({ ok: true, data: { id: 'p1' } })
+    mocks.sendPollMessage.mockImplementationOnce(async () => {
+      mocks.userId = 'u2'
+      return { ok: false, error: { kind: 'network', message: 'timeout', retryable: true } }
+    })
+    try {
+      await store.createPoll('r-g1', 'Kiedy zbiórka?', ['Rano', 'Wieczorem'])
+    } finally {
+      mocks.userId = 'u1'
+    }
+    expect(mocks.enqueue).toHaveBeenCalledTimes(1)
+    expect(mocks.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'chat.poll.create', ownerId: 'u1' }),
+    )
+  })
+
   it('pierwsza subskrypcja dociąga też ankiety i piny otwartego pokoju (#810)', async () => {
     const store = useChatStore()
     mocks.messagesList.mockResolvedValueOnce(serverPage([m1]) as never)
