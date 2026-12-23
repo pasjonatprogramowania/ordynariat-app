@@ -56,7 +56,9 @@ jobs:
 
       - name: Zależności audio (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config libdbus-1-dev
+        # Skrypt z limitem czasu i ponawianiem: wolne lustro Ubuntu nie zabiera całego limitu zadania (#788).
+        timeout-minutes: 14
+        run: $GITHUB_WORKSPACE/scripts/ci/apt-install.sh libasound2-dev pkg-config libdbus-1-dev
 
       - name: Cache cargo i target
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -104,7 +106,9 @@ jobs:
 
       - name: Zależności systemowe (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libasound2-dev pkg-config
+        # Skrypt z limitem czasu i ponawianiem: wolne lustro Ubuntu nie zabiera całego limitu zadania (#788).
+        timeout-minutes: 14
+        run: $GITHUB_WORKSPACE/scripts/ci/apt-install.sh libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libasound2-dev pkg-config
 
       - name: Cache cargo
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
