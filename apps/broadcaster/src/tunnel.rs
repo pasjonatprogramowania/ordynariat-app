@@ -2,17 +2,18 @@
 //!
 //! Serwer nasłuchuje tylko na `127.0.0.1`; adres publiczny wystawia `cloudflared`.
 //! Token sesji jest częścią ścieżki (`/s/<token>/stream.mp3`) i nie trafia do logów.
-//! Każdy słuchacz ma własny ograniczony kanał i wątek zapisujący, więc wolny klient
-//! nie blokuje pozostałych: przy przepełnieniu bufora jest rozłączany (issue #668).
+//! Każdy słuchacz ma własny ograniczony kanał, a jego wątek klienta sam zapisuje
+//! strumień, więc wolny klient nie blokuje pozostałych: przy przepełnieniu bufora
+//! jest rozłączany (issue #668).
 
 use crate::sink::{Sink, SinkError};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Enkoder PCM → MP3 (sidecar; wybór enkodera to osobne issue — ADR-0109).
 pub trait Mp3Encoder {
@@ -22,6 +23,16 @@ pub trait Mp3Encoder {
 
 /// Ile porcji MP3 może czekać na jednego słuchacza, zanim zostanie rozłączony.
 const CLIENT_BUFFER_CHUNKS: usize = 32;
+/// Czas na całe żądanie HTTP (linia startowa i nagłówki razem).
+const REQUEST_DEADLINE: Duration = Duration::from_secs(2);
+/// Górny limit całego żądania HTTP: dłuższe jest odrzucane bez czytania dalej.
+const REQUEST_LIMIT: usize = 16 * 1024;
+/// Pauza po błędzie accept, w krokach: stop jest widoczny od razu.
+const ACCEPT_ERROR_PAUSE: Duration = Duration::from_millis(100);
+/// Krok sprawdzania flagi stopu w pauzach.
+const PAUSE_STEP: Duration = Duration::from_millis(10);
+/// Po tylu błędach accept z rzędu awaria trafia do logu.
+const ACCEPT_ERROR_LIMIT: u32 = 5;
 
 const OK_HEADERS: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\n\
 Cache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\
@@ -49,6 +60,10 @@ pub struct TunnelServer {
     clients: Arc<Mutex<Vec<ClientHandle>>>,
     shutdown: Arc<AtomicBool>,
     accept_thread: Option<thread::JoinHandle<()>>,
+    /// Trwała awaria przyjmowania: seria błędów accept albo nieudanych wątków
+    /// klientów; kasowana dopiero, gdy żadna seria nie jest na limicie.
+    /// W oknie zgłasza ją `BroadcastController::status()` (nie [`TunnelSink`]).
+    accept_failing: Arc<AtomicBool>,
 }
 
 impl TunnelServer {
@@ -61,27 +76,31 @@ impl TunnelServer {
         let path = format!("/s/{token}/stream.mp3");
         let clients: Arc<Mutex<Vec<ClientHandle>>> = Arc::new(Mutex::new(Vec::new()));
         let shutdown = Arc::new(AtomicBool::new(false));
+        let accept_failing = Arc::new(AtomicBool::new(false));
         let accept = {
             let clients = Arc::clone(&clients);
             let shutdown = Arc::clone(&shutdown);
+            let accept_failing = Arc::clone(&accept_failing);
             let path = path.clone();
             let max_listeners = max_listeners.max(1);
             thread::spawn(move || {
-                while !shutdown.load(Ordering::Acquire) {
-                    match listener.accept() {
-                        Ok((stream, _)) => {
-                            let clients = Arc::clone(&clients);
-                            let path = path.clone();
-                            thread::spawn(move || {
-                                handle_client(stream, &path, &clients, max_listeners);
-                            });
-                        }
-                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                            thread::sleep(Duration::from_millis(10));
-                        }
-                        Err(_) => break,
-                    }
-                }
+                run_accept_loop(
+                    || listener.accept().map(|(stream, _)| stream),
+                    &shutdown,
+                    &accept_failing,
+                    |error| eprintln!("serwer tunelu nie przyjmuje połączeń: {error}"),
+                    thread::sleep,
+                    |stream| {
+                        let clients = Arc::clone(&clients);
+                        let shutdown = Arc::clone(&shutdown);
+                        let path = path.clone();
+                        thread::Builder::new()
+                            .spawn(move || {
+                                handle_client(stream, &path, &clients, max_listeners, &shutdown)
+                            })
+                            .map(|_| ())
+                    },
+                );
             })
         };
         Ok(Self {
@@ -90,6 +109,7 @@ impl TunnelServer {
             clients,
             shutdown,
             accept_thread: Some(accept),
+            accept_failing,
         })
     }
 
@@ -111,6 +131,26 @@ impl TunnelServer {
             .len()
     }
 
+    /// Czy przyjmowanie połączeń trwale zawodzi (seria błędów accept albo wątków klientów).
+    pub fn accept_failing(&self) -> bool {
+        self.accept_failing.load(Ordering::Acquire)
+    }
+
+    /// Zatrzymuje pętlę accept i ustawia flagę trwałej awarii (tylko testy okna).
+    ///
+    /// Czeka na zakończenie wątku accept, żeby pętla nie skasowała flagi
+    /// przy pierwszym `WouldBlock`.
+    #[doc(hidden)]
+    pub fn force_accept_failing_for_test(&self, failing: bool) {
+        self.shutdown.store(true, Ordering::Release);
+        if let Some(handle) = self.accept_thread.as_ref() {
+            while !handle.is_finished() {
+                thread::sleep(PAUSE_STEP);
+            }
+        }
+        self.accept_failing.store(failing, Ordering::Release);
+    }
+
     /// Wysyła bajty do wszystkich słuchaczy bez czekania na sieć.
     ///
     /// Klient z przepełnionym buforem jest rozłączany zamiast opóźniać resztę.
@@ -130,6 +170,84 @@ impl TunnelServer {
             }
             Err(TrySendError::Disconnected(_)) => false,
         });
+    }
+}
+
+/// Pętla przyjmowania połączeń; `accept`, `report` i `sleep` są wstrzykiwane w testach.
+///
+/// Błąd accept nie kończy pracy serwera: po krótkiej pauzie (reagującej na flagę
+/// stopu) pętla próbuje dalej, a seria błędów jest zgłaszana przez `report`.
+/// `accept_failing` niesie trwałą awarię do okna: ustawia ją seria
+/// [`ACCEPT_ERROR_LIMIT`] błędów accept albo nieudanych spawnów wątków klientów,
+/// a kasuje dopiero stan, w którym żadna seria nie jest na limicie. `WouldBlock`
+/// zeruje tylko serię accept: gniazdo odpowiada, ale nieudany spawn (na Linuksie/
+/// macOS sam ma rodzaj `WouldBlock`) i błąd `on_client` o dowolnym rodzaju liczą
+/// się do serii spawnów, którą kończy wyłącznie udany spawn.
+fn run_accept_loop<A, R, S, C>(
+    mut accept: A,
+    shutdown: &AtomicBool,
+    accept_failing: &AtomicBool,
+    mut report: R,
+    mut sleep: S,
+    mut on_client: C,
+) where
+    A: FnMut() -> std::io::Result<TcpStream>,
+    R: FnMut(&std::io::Error),
+    S: FnMut(Duration),
+    C: FnMut(TcpStream) -> std::io::Result<()>,
+{
+    // Dwie osobne serie: błędy accept i nieudane spawny wątków klientów.
+    let mut accept_errors = 0u32;
+    let mut spawn_errors = 0u32;
+    while !shutdown.load(Ordering::Acquire) {
+        match accept() {
+            Ok(stream) => {
+                accept_errors = 0;
+                match on_client(stream) {
+                    Ok(()) => {
+                        spawn_errors = 0;
+                        accept_failing.store(false, Ordering::Release);
+                    }
+                    Err(error) => {
+                        spawn_errors = spawn_errors.saturating_add(1);
+                        accept_failing.store(spawn_errors >= ACCEPT_ERROR_LIMIT, Ordering::Release);
+                        if spawn_errors == ACCEPT_ERROR_LIMIT {
+                            report(&error);
+                        }
+                        pause_after_error(shutdown, &mut sleep);
+                    }
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                // Pętla odpytuje nieblokujący nasłuch: WouldBlock zeruje tylko
+                // serię accept. Serii spawnów nie rusza, bo nieudany spawn też
+                // bywa WouldBlock, a trwa ona do udanego spawnu.
+                accept_errors = 0;
+                accept_failing.store(spawn_errors >= ACCEPT_ERROR_LIMIT, Ordering::Release);
+                sleep(PAUSE_STEP);
+            }
+            Err(error) => {
+                accept_errors = accept_errors.saturating_add(1);
+                accept_failing.store(
+                    accept_errors >= ACCEPT_ERROR_LIMIT || spawn_errors >= ACCEPT_ERROR_LIMIT,
+                    Ordering::Release,
+                );
+                if accept_errors == ACCEPT_ERROR_LIMIT {
+                    report(&error);
+                }
+                pause_after_error(shutdown, &mut sleep);
+            }
+        }
+    }
+}
+
+/// Pauza po błędzie accept w krótkich krokach; flaga stopu przerywa ją od razu.
+fn pause_after_error(shutdown: &AtomicBool, sleep: &mut impl FnMut(Duration)) {
+    let mut left = ACCEPT_ERROR_PAUSE;
+    while !left.is_zero() && !shutdown.load(Ordering::Acquire) {
+        let step = left.min(PAUSE_STEP);
+        sleep(step);
+        left -= step;
     }
 }
 
@@ -155,13 +273,13 @@ fn handle_client(
     expected_path: &str,
     clients: &Mutex<Vec<ClientHandle>>,
     max_listeners: usize,
+    shutdown: &AtomicBool,
 ) {
     // Gniazdo przyjęte przez nasłuch nieblokujący dziedziczy ten tryb (Windows):
     // pierwszy odczyt wróciłby od razu i połączenie zostałoby zamknięte.
     if stream.set_nonblocking(false).is_err() {
         return;
     }
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
     let Some(request) = read_request_line(&mut stream) else {
         return;
     };
@@ -178,6 +296,12 @@ fn handle_client(
         return;
     }
     let mut list = clients.lock().unwrap_or_else(|error| error.into_inner());
+    // Drop ustawia flagę przed wzięciem tej blokady, więc klient, który jeszcze
+    // nie zdążył się zarejestrować, wychodzi tutaj i nie zostawia osieroconego
+    // wpisu (jego wątek trzymałby wtedy własny nadawca kanału).
+    if shutdown.load(Ordering::Acquire) {
+        return;
+    }
     if list.len() >= max_listeners {
         let _ = stream.write_all(BUSY);
         return;
@@ -195,25 +319,32 @@ fn handle_client(
         return;
     };
     let (sender, receiver) = sync_channel(CLIENT_BUFFER_CHUNKS);
-    spawn_writer(stream, receiver);
+    // Rejestracja przed pętlą zapisującą: każda porcja nadana po niej czeka
+    // w kolejce tego słuchacza. Blokada listy jest zwalniana przed zapisem,
+    // żeby wolny klient nie wstrzymywał broadcastu ani innych klientów.
     list.push(ClientHandle {
         sender,
         stream: control,
     });
+    drop(list);
+    write_stream(&mut stream, receiver);
 }
 
-/// Wątek zapisujący porcje jednego słuchacza; kończy się po zamknięciu kanału.
-fn spawn_writer(mut stream: TcpStream, payloads: Receiver<Vec<u8>>) {
-    thread::spawn(move || {
-        for payload in payloads {
-            if write_chunk(&mut stream, &payload).is_err() {
-                break;
-            }
+/// Pętla zapisująca porcje jednego słuchacza; kończy się po zamknięciu kanału.
+///
+/// Pisze ją wątek klienta, więc obsługa nie tworzy drugiego wątku na słuchacza.
+fn write_stream(stream: &mut TcpStream, payloads: Receiver<Vec<u8>>) {
+    while let Ok(payload) = payloads.recv() {
+        if write_chunk(stream, &payload).is_err() {
+            break;
         }
-        let _ = stream.write_all(b"0\r\n\r\n");
-        let _ = stream.flush();
-        let _ = stream.shutdown(Shutdown::Both);
-    });
+    }
+    // Odbiornik znika przed porcją kończącą: po błędzie zapisu nadawca w liście
+    // jest już rozłączony, więc następny broadcast usunie martwego klienta.
+    drop(payloads);
+    let _ = stream.write_all(b"0\r\n\r\n");
+    let _ = stream.flush();
+    let _ = stream.shutdown(Shutdown::Both);
 }
 
 fn write_chunk(stream: &mut TcpStream, payload: &[u8]) -> std::io::Result<()> {
@@ -224,21 +355,63 @@ fn write_chunk(stream: &mut TcpStream, payload: &[u8]) -> std::io::Result<()> {
 }
 
 fn read_request_line(stream: &mut TcpStream) -> Option<String> {
-    let mut reader = BufReader::new(stream.try_clone().ok()?);
-    let mut line = String::new();
-    if reader.read_line(&mut line).ok()? == 0 {
+    read_request_line_within(stream, Instant::now() + REQUEST_DEADLINE)
+}
+
+/// Czyta linię startową i nagłówki żądania w jednym terminie `deadline`.
+///
+/// Termin obejmuje całe żądanie: klient wysyłający bajt po bajcie nie
+/// przedłuża sobie czekania (limit gniazda działa na pojedynczy odczyt).
+/// [`REQUEST_LIMIT`] obejmuje całe żądanie: po jego przekroczeniu `None`.
+fn read_request_line_within(stream: &mut TcpStream, deadline: Instant) -> Option<String> {
+    let mut budget = REQUEST_LIMIT;
+    let line = read_line_within(stream, deadline, &mut budget)?;
+    if line.is_empty() {
         return None;
     }
     loop {
-        let mut header = String::new();
-        match reader.read_line(&mut header) {
-            Ok(0) => break,
-            Ok(_) if header.trim().is_empty() => break,
-            Ok(_) => {}
-            Err(_) => break,
+        let header = read_line_within(stream, deadline, &mut budget)?;
+        if header.iter().all(u8::is_ascii_whitespace) {
+            break;
         }
     }
-    Some(line.trim_end().to_string())
+    Some(String::from_utf8_lossy(&line).trim_end().to_string())
+}
+
+/// Czyta jedną linię, zanim minie `deadline`; `None` = błąd, termin albo limit.
+///
+/// Limit czasu jest ustawiany przed każdym odczytem na resztę terminu, więc
+/// kolejne bajty nie przedłużają czekania. `budget` to reszta limitu całego
+/// żądania: każdy odczytany bajt go zmniejsza, zero kończy czytanie.
+fn read_line_within(
+    stream: &mut TcpStream,
+    deadline: Instant,
+    budget: &mut usize,
+) -> Option<Vec<u8>> {
+    let mut line = Vec::new();
+    loop {
+        if *budget == 0 {
+            return None;
+        }
+        let remaining = deadline.checked_duration_since(Instant::now())?;
+        if remaining.is_zero() {
+            return None;
+        }
+        stream.set_read_timeout(Some(remaining)).ok()?;
+        let mut byte = [0u8; 1];
+        match stream.read(&mut byte) {
+            Ok(0) => return Some(line),
+            Ok(_) => {
+                *budget -= 1;
+                if byte[0] == b'\n' {
+                    return Some(line);
+                }
+                line.push(byte[0]);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return None,
+        }
+    }
 }
 
 /// Wyjście potoku do wbudowanego serwera: koduje PCM i rozsyła do słuchaczy.
@@ -264,5 +437,506 @@ impl<E: Mp3Encoder> Sink for TunnelSink<E> {
         let mp3 = self.encoder.encode(pcm)?;
         self.server.broadcast(&mp3);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    #[test]
+    fn accept_loop_survives_errors_and_reports_a_streak() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("port lokalny");
+        let addr = listener.local_addr().expect("adres");
+        // Klient czeka w kolejce nasłuchu: jedna próba accept zakończy się sukcesem.
+        let _client = TcpStream::connect(addr).expect("połączenie");
+
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let failing = AtomicBool::new(false);
+        let calls = Arc::new(AtomicUsize::new(0));
+        let handled = Arc::new(AtomicUsize::new(0));
+        let reports = Arc::new(Mutex::new(Vec::new()));
+        let sleeps = Arc::new(Mutex::new(Vec::new()));
+
+        let errors_before_success = ACCEPT_ERROR_LIMIT as usize + 1;
+        run_accept_loop(
+            {
+                let calls = Arc::clone(&calls);
+                let shutdown = Arc::clone(&shutdown);
+                move || {
+                    let nth = calls.fetch_add(1, Ordering::SeqCst);
+                    if nth < errors_before_success {
+                        return Err(std::io::Error::other("awaria"));
+                    }
+                    if nth == errors_before_success {
+                        return listener.accept().map(|(stream, _)| stream);
+                    }
+                    if nth < errors_before_success + 1 + ACCEPT_ERROR_LIMIT as usize {
+                        return Err(std::io::Error::other("awaria"));
+                    }
+                    shutdown.store(true, Ordering::SeqCst);
+                    Err(std::io::Error::other("koniec"))
+                }
+            },
+            &shutdown,
+            &failing,
+            |error| reports.lock().unwrap().push(error.to_string()),
+            |duration| sleeps.lock().unwrap().push(duration),
+            |_stream| {
+                handled.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            },
+        );
+
+        // Pętla nie kończy się po pierwszym błędzie: po serii prób przyjmuje klienta.
+        assert_eq!(handled.load(Ordering::SeqCst), 1, "klient nie przyjęty");
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            2 * ACCEPT_ERROR_LIMIT as usize + 3,
+            "pętla nie zatrzymała się na fladze"
+        );
+        // Awaria zgłaszana raz na serię; sukces zaczyna serię od nowa.
+        let reports = reports.lock().unwrap();
+        assert_eq!(reports.len(), 2, "{reports:?}");
+        assert!(reports.iter().all(|report| report.contains("awaria")));
+        // Pauza po każdym błędzie poza ostatnim (stop ustawiony przed pauzą).
+        let sleeps = sleeps.lock().unwrap();
+        assert_eq!(
+            sleeps.iter().copied().sum::<Duration>(),
+            ACCEPT_ERROR_PAUSE * (errors_before_success + ACCEPT_ERROR_LIMIT as usize) as u32
+        );
+        assert!(sleeps.iter().all(|step| *step <= PAUSE_STEP), "{sleeps:?}");
+    }
+
+    #[test]
+    fn accept_flag_follows_the_error_series_and_recovers() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("port lokalny");
+        let addr = listener.local_addr().expect("adres");
+        // Klient czeka w kolejce nasłuchu: skryptowany accept może odnieść sukces.
+        let _client = TcpStream::connect(addr).expect("połączenie");
+
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let failing = Arc::new(AtomicBool::new(false));
+        let calls = Arc::new(AtomicUsize::new(0));
+        let reports = Arc::new(AtomicUsize::new(0));
+        let observed = Arc::new(Mutex::new(Vec::new()));
+
+        run_accept_loop(
+            {
+                let calls = Arc::clone(&calls);
+                let shutdown = Arc::clone(&shutdown);
+                let failing = Arc::clone(&failing);
+                let observed = Arc::clone(&observed);
+                move || {
+                    let nth = calls.fetch_add(1, Ordering::SeqCst);
+                    observed
+                        .lock()
+                        .unwrap()
+                        .push(failing.load(Ordering::SeqCst));
+                    match nth {
+                        // Cztery błędy to jeszcze nie awaria, piąty ustawia flagę.
+                        0..=4 => Err(std::io::Error::other("awaria")),
+                        // Szósty błąd nie zgłasza serii drugi raz.
+                        5 => Err(std::io::Error::other("awaria")),
+                        // WouldBlock znaczy, że gniazdo działa: seria i flaga od nowa.
+                        6 => Err(std::io::Error::from(std::io::ErrorKind::WouldBlock)),
+                        7..=11 => Err(std::io::Error::other("awaria")),
+                        // Sukces też kasuje flagę.
+                        12 => listener.accept().map(|(stream, _)| stream),
+                        _ => {
+                            shutdown.store(true, Ordering::SeqCst);
+                            Err(std::io::Error::other("koniec"))
+                        }
+                    }
+                }
+            },
+            &shutdown,
+            &failing,
+            |_error| {
+                reports.fetch_add(1, Ordering::SeqCst);
+            },
+            |_duration| {},
+            |_stream| Ok(()),
+        );
+
+        assert_eq!(reports.load(Ordering::SeqCst), 2, "zgłoszenie raz na serię");
+        assert!(!failing.load(Ordering::SeqCst), "sukces kasuje flagę");
+        assert_eq!(
+            *observed.lock().unwrap(),
+            vec![
+                false, false, false, false, false, true, true, false, false, false, false, false,
+                true, false,
+            ],
+            "flaga ma iść za serią błędów, a WouldBlock i sukces ją kasować"
+        );
+    }
+
+    #[test]
+    fn client_thread_spawn_failure_counts_as_an_accept_error() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("port lokalny");
+        let addr = listener.local_addr().expect("adres");
+        // Klienci czekają w kolejce nasłuchu: accept odnosi sukces, a zawodzi dopiero wątek.
+        let _clients: Vec<TcpStream> = (0..ACCEPT_ERROR_LIMIT)
+            .map(|_| TcpStream::connect(addr).expect("połączenie"))
+            .collect();
+
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let calls = AtomicUsize::new(0);
+        let failing = AtomicBool::new(false);
+        let reports = AtomicUsize::new(0);
+
+        run_accept_loop(
+            || {
+                if calls.fetch_add(1, Ordering::SeqCst) >= ACCEPT_ERROR_LIMIT as usize {
+                    shutdown.store(true, Ordering::SeqCst);
+                    return Err(std::io::Error::other("koniec"));
+                }
+                listener.accept().map(|(stream, _)| stream)
+            },
+            &shutdown,
+            &failing,
+            |_error| {
+                reports.fetch_add(1, Ordering::SeqCst);
+            },
+            |_duration| {},
+            |_stream| Err(std::io::Error::other("brak wątku")),
+        );
+
+        assert!(failing.load(Ordering::SeqCst), "seria ustawia flagę awarii");
+        assert_eq!(reports.load(Ordering::SeqCst), 1, "zgłoszenie raz na serię");
+    }
+
+    #[test]
+    fn would_block_does_not_reset_a_lasting_spawn_failure() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("port lokalny");
+        let addr = listener.local_addr().expect("adres");
+        // Klienci czekają w kolejce nasłuchu: accept odnosi sukces, a zawodzi dopiero wątek.
+        let _clients: Vec<TcpStream> = (0..ACCEPT_ERROR_LIMIT)
+            .map(|_| TcpStream::connect(addr).expect("połączenie"))
+            .collect();
+
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let failing = Arc::new(AtomicBool::new(false));
+        let calls = Arc::new(AtomicUsize::new(0));
+        let reports = Arc::new(AtomicUsize::new(0));
+        let last_would_block = 2 * ACCEPT_ERROR_LIMIT as usize - 1;
+
+        run_accept_loop(
+            {
+                let calls = Arc::clone(&calls);
+                let shutdown = Arc::clone(&shutdown);
+                move || {
+                    let nth = calls.fetch_add(1, Ordering::SeqCst);
+                    if nth % 2 == 1 {
+                        if nth == last_would_block {
+                            shutdown.store(true, Ordering::SeqCst);
+                        }
+                        return Err(std::io::Error::from(std::io::ErrorKind::WouldBlock));
+                    }
+                    listener.accept().map(|(stream, _)| stream)
+                }
+            },
+            &shutdown,
+            &failing,
+            |_error| {
+                reports.fetch_add(1, Ordering::SeqCst);
+            },
+            |_duration| {},
+            |_stream| Err(std::io::Error::other("brak wątku")),
+        );
+
+        assert!(
+            failing.load(Ordering::SeqCst),
+            "WouldBlock skasował trwałą awarię wątków klientów"
+        );
+        assert_eq!(reports.load(Ordering::SeqCst), 1, "zgłoszenie raz na serię");
+    }
+
+    #[test]
+    fn a_spawn_error_of_kind_would_block_counts_as_a_spawn_failure() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("port lokalny");
+        let addr = listener.local_addr().expect("adres");
+        let _clients: Vec<TcpStream> = (0..ACCEPT_ERROR_LIMIT)
+            .map(|_| TcpStream::connect(addr).expect("połączenie"))
+            .collect();
+
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let failing = Arc::new(AtomicBool::new(false));
+        let calls = Arc::new(AtomicUsize::new(0));
+        let reports = Arc::new(AtomicUsize::new(0));
+        let last_call = ACCEPT_ERROR_LIMIT as usize;
+
+        run_accept_loop(
+            {
+                let calls = Arc::clone(&calls);
+                let shutdown = Arc::clone(&shutdown);
+                move || {
+                    if calls.fetch_add(1, Ordering::SeqCst) == last_call {
+                        shutdown.store(true, Ordering::SeqCst);
+                        return Err(std::io::Error::from(std::io::ErrorKind::WouldBlock));
+                    }
+                    listener.accept().map(|(stream, _)| stream)
+                }
+            },
+            &shutdown,
+            &failing,
+            |_error| {
+                reports.fetch_add(1, Ordering::SeqCst);
+            },
+            |_duration| {},
+            // Na Linuksie/macOS nieudany spawn sam ma rodzaj WouldBlock.
+            |_stream| Err(std::io::Error::from(std::io::ErrorKind::WouldBlock)),
+        );
+
+        assert!(
+            failing.load(Ordering::SeqCst),
+            "błąd spawnu z rodzajem WouldBlock nie jest zwykłym WouldBlock"
+        );
+        assert_eq!(reports.load(Ordering::SeqCst), 1, "zgłoszenie raz na serię");
+    }
+
+    #[test]
+    fn a_successful_spawn_clears_the_spawn_failure_series() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("port lokalny");
+        let addr = listener.local_addr().expect("adres");
+        let _clients: Vec<TcpStream> = (0..=ACCEPT_ERROR_LIMIT)
+            .map(|_| TcpStream::connect(addr).expect("połączenie"))
+            .collect();
+
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let failing = Arc::new(AtomicBool::new(false));
+        let calls = Arc::new(AtomicUsize::new(0));
+        let reports = Arc::new(AtomicUsize::new(0));
+        let spawns = Arc::new(AtomicUsize::new(0));
+        let successes = ACCEPT_ERROR_LIMIT as usize;
+
+        run_accept_loop(
+            {
+                let calls = Arc::clone(&calls);
+                let shutdown = Arc::clone(&shutdown);
+                move || {
+                    if calls.fetch_add(1, Ordering::SeqCst) == successes + 1 {
+                        shutdown.store(true, Ordering::SeqCst);
+                        return Err(std::io::Error::other("koniec"));
+                    }
+                    listener.accept().map(|(stream, _)| stream)
+                }
+            },
+            &shutdown,
+            &failing,
+            |_error| {
+                reports.fetch_add(1, Ordering::SeqCst);
+            },
+            |_duration| {},
+            |_stream| {
+                if spawns.fetch_add(1, Ordering::SeqCst) >= successes {
+                    return Ok(());
+                }
+                Err(std::io::Error::other("brak wątku"))
+            },
+        );
+
+        assert!(
+            !failing.load(Ordering::SeqCst),
+            "udany spawn ma skasować serię"
+        );
+        assert_eq!(reports.load(Ordering::SeqCst), 1, "zgłoszenie raz na serię");
+    }
+
+    #[test]
+    fn client_thread_writes_the_stream_itself() {
+        use std::io::{BufRead, BufReader};
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("port lokalny");
+        let addr = listener.local_addr().expect("adres");
+        let mut client = TcpStream::connect(addr).expect("połączenie");
+        client
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .expect("limit odczytu");
+        let (server, _) = listener.accept().expect("przyjęcie");
+        client
+            .write_all(b"GET /s/t/stream.mp3 HTTP/1.1\r\nHost: test\r\n\r\n")
+            .expect("żądanie");
+
+        let clients = Arc::new(Mutex::new(Vec::new()));
+        let finished = Arc::new(AtomicBool::new(false));
+        let shutdown = AtomicBool::new(false);
+        let worker = {
+            let clients = Arc::clone(&clients);
+            let finished = Arc::clone(&finished);
+            thread::spawn(move || {
+                handle_client(server, "/s/t/stream.mp3", &clients, 1, &shutdown);
+                finished.store(true, Ordering::SeqCst);
+            })
+        };
+
+        // Nagłówki 200 i rejestracja słuchacza.
+        let mut reader = BufReader::new(client);
+        let mut headers = Vec::new();
+        loop {
+            let mut line = Vec::new();
+            reader.read_until(b'\n', &mut line).expect("nagłówki");
+            if line.is_empty() || line == b"\r\n" {
+                break;
+            }
+            headers.extend_from_slice(&line);
+        }
+        assert!(String::from_utf8_lossy(&headers).starts_with("HTTP/1.1 200 OK"));
+        while clients.lock().unwrap().is_empty() {
+            thread::yield_now();
+        }
+
+        // Porcja trafia do gniazda, choć handle_client jeszcze nie wrócił.
+        clients.lock().unwrap()[0]
+            .sender
+            .send(b"abc".to_vec())
+            .expect("wysyłka");
+        let mut chunk = [0u8; 8];
+        reader.read_exact(&mut chunk).expect("porcja");
+        assert_eq!(&chunk, b"3\r\nabc\r\n");
+        assert!(
+            !finished.load(Ordering::SeqCst),
+            "wątek klienta ma sam pisać strumień, a nie kończyć po rejestracji"
+        );
+
+        // Zamknięcie kanału kończy pętlę zapisującą i wysyła porcję kończącą.
+        clients.lock().unwrap().clear();
+        worker.join().expect("wątek klienta");
+        let mut end = [0u8; 5];
+        reader.read_exact(&mut end).expect("koniec strumienia");
+        assert_eq!(&end, b"0\r\n\r\n");
+    }
+
+    #[test]
+    fn a_client_accepted_after_shutdown_gets_eof_and_is_not_registered() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("port lokalny");
+        let addr = listener.local_addr().expect("adres");
+        let mut client = TcpStream::connect(addr).expect("połączenie");
+        client
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .expect("limit odczytu");
+        let (server, _) = listener.accept().expect("przyjęcie");
+        client
+            .write_all(b"GET /s/t/stream.mp3 HTTP/1.1\r\nHost: test\r\n\r\n")
+            .expect("żądanie");
+
+        let clients = Arc::new(Mutex::new(Vec::new()));
+        let shutdown = AtomicBool::new(true);
+        handle_client(server, "/s/t/stream.mp3", &clients, 1, &shutdown);
+
+        assert!(
+            clients.lock().unwrap().is_empty(),
+            "klient po stopie nie może się zarejestrować"
+        );
+        let mut buffer = [0u8; 8];
+        assert_eq!(
+            client.read(&mut buffer).expect("odczyt"),
+            0,
+            "klient ma dostać EOF, a nie nagłówki strumienia"
+        );
+    }
+
+    #[test]
+    fn a_client_stopped_mid_request_sees_the_end_of_the_stream() {
+        let server = TunnelServer::start("t", 1).expect("serwer");
+        let path = server.path().to_string();
+        let mut client = TcpStream::connect(server.addr()).expect("połączenie");
+        client
+            .set_read_timeout(Some(Duration::from_millis(200)))
+            .expect("limit odczytu");
+        client
+            .write_all(format!("GET {path} HTTP/1.1\r\n").as_bytes())
+            .expect("początek żądania");
+        // Czekanie tylko na przyjęcie połączenia przez pętlę accept (odpytuje co
+        // PAUSE_STEP), nie na wynik: to nie jest asercja czasu.
+        thread::sleep(Duration::from_millis(200));
+        drop(server);
+        let _ = client.write_all(b"Host: test\r\n\r\n");
+
+        // Koniec strumienia (EOF albo zerwane połączenie) w bezpiecznym limicie.
+        const SAFETY_LIMIT: Duration = Duration::from_secs(10);
+        let started = Instant::now();
+        let mut buffer = [0u8; 64];
+        loop {
+            match client.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(_) => {}
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    assert!(
+                        started.elapsed() < SAFETY_LIMIT,
+                        "klient czeka na koniec strumienia bez limitu"
+                    );
+                }
+                Err(_) => break,
+            }
+        }
+    }
+
+    #[test]
+    fn slow_request_cannot_extend_the_deadline() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("port lokalny");
+        let addr = listener.local_addr().expect("adres");
+        let mut client = TcpStream::connect(addr).expect("połączenie");
+        let (mut server, _) = listener.accept().expect("przyjęcie");
+
+        let deadline = Duration::from_millis(150);
+        let reader =
+            thread::spawn(move || read_request_line_within(&mut server, Instant::now() + deadline));
+
+        // Bajt co 20 ms i nigdy terminator: czytający może skończyć tylko na terminie.
+        // Każdy pojedynczy odczyt mieści się w limicie, całość nie. Bez górnej
+        // granicy zegara: obciążona maszyna wydłuża same operacje, a nie termin.
+        const SAFETY_LIMIT: Duration = Duration::from_secs(10);
+        let started = Instant::now();
+        while !reader.is_finished() {
+            assert!(
+                started.elapsed() < SAFETY_LIMIT,
+                "czytający nie skończył w limicie"
+            );
+            if client
+                .write_all(b"G")
+                .and_then(|()| client.flush())
+                .is_err()
+            {
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(reader.join().expect("wątek czytający"), None);
+    }
+
+    #[test]
+    fn oversized_request_is_rejected_at_the_size_limit() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("port lokalny");
+        let addr = listener.local_addr().expect("adres");
+        let mut client = TcpStream::connect(addr).expect("połączenie");
+        let (mut server, _) = listener.accept().expect("przyjęcie");
+
+        // Termin odległy: `None` może dać tylko limit rozmiaru żądania.
+        let reader = thread::spawn(move || {
+            read_request_line_within(&mut server, Instant::now() + Duration::from_secs(30))
+        });
+        client
+            .write_all(&vec![b'G'; REQUEST_LIMIT])
+            .expect("zapis żądania");
+        client.flush().expect("koniec zapisu");
+
+        // Bez terminatora: czytający kończy na limicie, nie na zegarze.
+        const SAFETY_LIMIT: Duration = Duration::from_secs(10);
+        let started = Instant::now();
+        while !reader.is_finished() {
+            assert!(
+                started.elapsed() < SAFETY_LIMIT,
+                "czytający nie skończył w limicie"
+            );
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(reader.join().expect("wątek czytający"), None);
     }
 }
