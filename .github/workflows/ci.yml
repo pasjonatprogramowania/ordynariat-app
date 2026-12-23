@@ -145,7 +145,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       # Testy `apps/media-worker` (w `test:unit`) używają prawdziwego ffmpeg.
       - name: ffmpeg dla testów konwersji nagrań
-        timeout-minutes: 6
+        timeout-minutes: 14
         run: ./scripts/ci/apt-install.sh ffmpeg
       # Jeden przebieg Vitest (z pokryciem) zamiast podwójnego `npm run test` + `npm run test:coverage`.
       - name: Testy z pokryciem (próg 70%, T-15)
@@ -301,7 +301,7 @@ jobs:
     needs: [changes]
     if: needs.changes.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 22
     strategy:
       fail-fast: false
       matrix:
@@ -312,7 +312,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Narzędzia backupu i ffmpeg (age, sqlite3, rsync, ffmpeg)
-        timeout-minutes: 6
+        timeout-minutes: 14
         run: ./scripts/ci/apt-install.sh age sqlite3 rsync ffmpeg
       - name: Cache binarki PB 0.40.5
         id: pb-cache
