@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url'
 import {
   BROADCAST_BUSY_POLL_MS,
   BROADCAST_POLL_MS,
+  audioChoice,
   describeBroadcastState,
+  installUpdateState,
   isBroadcastActive,
 } from '../../apps/broadcaster-desktop/ui/broadcast-status.js'
 
@@ -145,6 +147,106 @@ test('aktywna transmisja: tylko zatrzymanie i błąd znaczą brak', () => {
   // Nieznany stan: bezpieczniej uznać transmisję za aktywną.
   assert.equal(isBroadcastActive({ ...STATUS, state: 'paused' }), true)
   assert.equal(isBroadcastActive(null), true)
+})
+
+// Lista w kolejności pokazywanej w oknie (grupy: mikrofon, USB, jack).
+const AUDIO_DEVICES = [
+  { id: 'mic-1', kind: 'microphone', is_default: true },
+  { id: 'usb-1', kind: 'usb', is_default: false },
+  { id: 'usb-2', kind: 'usb', is_default: true },
+  { id: 'jack-1', kind: 'jack', is_default: false },
+]
+
+test('odmowa zmiany: urządzenie i źródło wracają z zapisanych ustawień', () => {
+  assert.deepEqual(audioChoice({ audio_source: 'usb', selected_device_id: 'usb-1' }, AUDIO_DEVICES), {
+    deviceId: 'usb-1',
+    audioSource: 'usb',
+    reason: 'saved',
+  })
+})
+
+test('brak zapisanego urządzenia: okno pokazuje to, co wybrałby program (domyślne źródła)', () => {
+  // Jak `pick_input_device` w Rust: domyślne urządzenie rodzaju, nie pierwsza pozycja listy.
+  assert.deepEqual(audioChoice({ audio_source: 'usb', selected_device_id: null }, AUDIO_DEVICES), {
+    deviceId: 'usb-2',
+    audioSource: 'usb',
+    reason: 'program',
+  })
+  // Bez domyślnego: pierwsze urządzenie rodzaju.
+  assert.equal(audioChoice({ audio_source: 'jack' }, AUDIO_DEVICES).deviceId, 'jack-1')
+  // Mikrofon bez swojego urządzenia: Rust bierze domyślne wejście systemu, które lista oznacza.
+  assert.deepEqual(
+    audioChoice({ audio_source: 'microphone' }, [{ id: 'usb-1', kind: 'usb', is_default: true }]),
+    { deviceId: 'usb-1', audioSource: 'microphone', reason: 'system-default' },
+  )
+})
+
+test('zapisane urządzenie spoza listy: lista pokaże zastępstwo „odłączone”, a nie inny wybór', () => {
+  assert.deepEqual(audioChoice({ audio_source: 'usb', selected_device_id: 'usb-9' }, AUDIO_DEVICES), {
+    deviceId: null,
+    audioSource: 'usb',
+    reason: 'saved-missing',
+  })
+})
+
+test('zapisane urządzenie wygrywa z radiem źródła: Rust użyje zapisanego', () => {
+  assert.equal(
+    audioChoice({ audio_source: 'usb', selected_device_id: 'mic-1' }, AUDIO_DEVICES).deviceId,
+    'mic-1',
+  )
+})
+
+test('brak urządzenia rodzaju USB/jack: start odmówi, lista nie pokaże innego rodzaju', () => {
+  const onlyMic = [{ id: 'mic-1', kind: 'microphone', is_default: true }]
+  assert.deepEqual(audioChoice({ audio_source: 'usb' }, onlyMic), {
+    deviceId: null,
+    audioSource: 'usb',
+    reason: 'no-device',
+  })
+  assert.equal(audioChoice({ audio_source: 'jack' }, onlyMic).reason, 'no-device')
+})
+
+test('pusta lista urządzeń nie gubi zapisanego urządzenia (Rust zostaje przy nim)', () => {
+  assert.equal(audioChoice({ audio_source: 'usb', selected_device_id: 'usb-1' }, []).deviceId, 'usb-1')
+})
+
+test('zapisane urządzenie porównywane bez otaczających spacji, jak w Rust', () => {
+  assert.deepEqual(audioChoice({ audio_source: 'usb', selected_device_id: ' usb-1 ' }, AUDIO_DEVICES), {
+    deviceId: 'usb-1',
+    audioSource: 'usb',
+    reason: 'saved',
+  })
+})
+
+test('odmowa zmiany bez wczytanych ustawień ani urządzeń nie wywraca okna', () => {
+  assert.deepEqual(audioChoice(null, []), {
+    deviceId: null,
+    audioSource: 'microphone',
+    reason: 'system-default',
+  })
+})
+
+test('instalacja zablokowana też w trakcie zmiany trybu transmisji', () => {
+  assert.deepEqual(installUpdateState({ state: 'stopped' }, { switching: true }), {
+    blocked: true,
+    title: 'Nie można instalować podczas transmisji.',
+  })
+  assert.deepEqual(installUpdateState({ state: 'stopped' }, { switching: false }), {
+    blocked: false,
+    title: '',
+  })
+})
+
+test('instalacja aktualizacji zablokowana w każdym aktywnym stanie transmisji, nie tylko „na żywo”', () => {
+  for (const state of ['connecting', 'live', 'paused']) {
+    assert.deepEqual(installUpdateState({ state }), {
+      blocked: true,
+      title: 'Nie można instalować podczas transmisji.',
+    })
+  }
+  for (const state of ['stopped', 'error']) {
+    assert.deepEqual(installUpdateState({ state }), { blocked: false, title: '' })
+  }
 })
 
 test('odpytywanie: krótko przy łączeniu, normalnie w pozostałych stanach', () => {
