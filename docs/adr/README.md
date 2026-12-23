@@ -126,7 +126,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0077](0077-asystent-narzedzia-na-urzadzeniu-i-karty.md) | Narzędzia asystenta na urządzeniu (punkty, plan, zakładki) i karty wyników | Zastąpiony przez ADR-0105 | 2026-12-08 |
 | [0078](0078-wybor-silnika-llm-w-przegladarce.md) | Wybór silnika LLM w przeglądarce — kryteria, stan oceny i warunki zmiany | Zastąpiony przez ADR-0105 | 2026-12-08 |
 | [0079](0079-zapis-offline-bez-panelu.md) | Zapis offline bez panelu „Zapisane offline”: automatyczny zapis pieśni i modlitw, sync tła | Zatwierdzony | 2026-12-08 |
-| [0080](0080-cloudflare-workers-ai-provider.md) | Opcjonalny provider Cloudflare Workers AI (proxy serwerowe, klucz tylko po stronie serwera) | Zatwierdzony | 2026-12-13 |
+| [0080](0080-cloudflare-workers-ai-provider.md) | Opcjonalny provider Cloudflare Workers AI (proxy serwerowe, klucz tylko po stronie serwera) | Zastąpiony przez ADR-0125 | 2026-12-13 |
 | [0081](0081-historia-rozmow-asystenta.md) | Historia rozmów asystenta w urządzeniu (archiwum do 20 rozmów na tryb) | Zastąpiony przez ADR-0105 | 2026-12-11 |
 | [0082](0082-lustro-modeli-i-wybor-zrodla.md) | Własne lustro modeli i automatyczny wybór źródła pobierania | Zatwierdzony | 2026-12-11 |
 | [0083](0083-wieksze-modele-onnx-i-macierz-wsparcia.md) | Większe modele ONNX (Duży i Duży+), macierz wsparcia i fallback OOM | Zastąpiony przez ADR-0105 | 2026-12-13 |
@@ -171,6 +171,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0122](0122-modele-gemini-w-presecie-nadawcy.md) | Modele Gemini w presecie nadawcy | Proponowany | 2026-12-22 |
 | [0123](0123-strumieniowe-stt-gemini-live.md) | Strumieniowe rozpoznawanie mowy Gemini Live | Proponowany | 2026-12-22 |
 | [0124](0124-tlumaczenie-mowa-na-mowe-gemini.md) | Eksperymentalne tłumaczenie mowa na mowę (Gemini Live Translate) | Proponowany | 2026-12-22 |
+| [0125](0125-usuniecie-pozostalosci-modeli-w-przegladarce.md) | Usunięcie pozostałości po modelach w przeglądarce | Proponowany | 2026-12-23 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

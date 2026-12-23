@@ -17,6 +17,18 @@ function makeRoot() {
 }
 
 describe('checkDocsLinks', () => {
+  // Nowa zależność potrafi trafić do apps/*/node_modules, a jej README ma martwe linki (#787).
+  it('pomija README paczek z node_modules na każdym poziomie', () => {
+    const root = makeRoot()
+    for (const dir of ['node_modules/a', 'apps/web/node_modules/b']) {
+      mkdirSync(join(root, dir), { recursive: true })
+      writeFileSync(join(root, dir, 'README.md'), '[licencja](nie-ma-takiego.md)\n')
+    }
+    writeFileSync(join(root, 'apps/web/README.md'), '[opis](nie-ma-takiego.md)\n')
+    const { issues } = checkDocsLinks({ root })
+    expect(issues.map((issue) => issue.file)).toEqual([expect.stringMatching(/apps.web.README\.md$/)])
+  })
+
   it('link do nieistniejącego pliku daje kod 1 z numerem linii', () => {
     const root = makeRoot()
     const file = join(root, 'doc.md')

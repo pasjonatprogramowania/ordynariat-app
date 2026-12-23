@@ -778,34 +778,6 @@
     "fontSizeHint": "Możesz ustawić tekst od 50% do 150% (co 10%).",
     "title": "Ustawienia"
   },
-  "cloudflareAi": {
-    "title": "Cloudflare Workers AI (serwerowe proxy)",
-    "subtitle": "Klucz API pozostaje wyłącznie na serwerze i nigdy nie trafia do aplikacji pielgrzyma.",
-    "configured": "Skonfigurowane",
-    "notConfigured": "Nieskonfigurowane",
-    "enabledLabel": "Udostępnij providera Cloudflare zalogowanym użytkownikom",
-    "accountIdLabel": "Cloudflare Account ID",
-    "accountIdHint": "32-znakowy identyfikator konta z panelu Cloudflare.",
-    "currentToken": "Zapisany token",
-    "none": "brak",
-    "sourceDb": "baza PocketBase (zaszyfrowany)",
-    "sourceEnv": "zmienna środowiskowa serwera",
-    "sourceNone": "brak",
-    "newTokenLabel": "Nowy token API (opcjonalnie przy zmianie)",
-    "newTokenHint": "Pozostaw puste, aby zachować aktualny token. Zakres: Workers AI:Edit.",
-    "showToken": "Pokaż wpisywany token",
-    "hideToken": "Ukryj wpisywany token",
-    "chatModelLabel": "Model czatu i OCR",
-    "chatFallbackModelLabel": "Model zapasowy czatu",
-    "sttModelLabel": "Model transkrypcji (STT)",
-    "ocrModelLabel": "Model OCR (Vision)",
-    "save": "Zapisz konfigurację",
-    "saved": "Zapisano konfigurację Cloudflare Workers AI.",
-    "clearToken": "Usuń token z bazy",
-    "clearTitle": "Usunąć token Cloudflare z bazy?",
-    "clearConfirm": "Token zapisany w bazie zostanie usunięty. Jeśli serwer nie ma tokenu w env, provider przestanie działać.",
-    "tokenCleared": "Usunięto token Cloudflare z bazy."
-  },
   "recordings": {
     "title": "Nagrania",
     "categories": "Kategorie",
@@ -873,6 +845,12 @@
     "preparing": "Dokument w przygotowaniu"
   },
   "chat": {
+    "state": {
+      "sending": "Wysyłanie…",
+      "queued": "Czeka na zasięg – wyśle się sama",
+      "failed": "Nie wysłano",
+      "retry": "Ponów"
+    },
     "disabledForPilgrimage": "Czat jest wyłączony w tej pielgrzymce. Możesz go włączyć w ustawieniach pielgrzymki.",
     "goToPilgrimages": "Przejdź do pielgrzymek",
     "copy": "Kopiuj tekst",
