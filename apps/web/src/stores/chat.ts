@@ -1045,34 +1045,97 @@ export const useChatStore = defineStore('chat', () => {
     if (res.ok) reactionsByMessage.value[messageId] = res.data
   }
 
+  type ChoiceKind = 'chat.reaction.toggle' | 'chat.poll.vote'
+
+  /** Własne wpisy kolejki pasujące do celu: opcja ankiety, cała ankieta albo emoji pod wiadomością. */
+  const queuedFor = async (kind: ChoiceKind, target: Record<string, string>) =>
+    (await writeQueue.list()).filter(
+      ({ kind: entryKind, ownerId, payload }) =>
+        entryKind === kind &&
+        ownerId === session.userId &&
+        Object.entries(target).every(([key, value]) => (payload as Record<string, unknown>)?.[key] === value),
+    )
+
+  const dropQueued = async (entries: { id: string }[]): Promise<void> => {
+    for (const entry of entries) await writeQueue.discard(entry.id)
+  }
+
+  /**
+   * #762: odkłada wybór do kolejki i od razu pokazuje go na ekranie. Na cel zostaje jeden wpis,
+   * ostatni - starszy ponowiony później przywróciłby cofnięty głos albo skasował nowy.
+   */
+  const queueChoice = async (
+    kind: ChoiceKind,
+    target: Record<string, string>,
+    undo: boolean,
+    show: (given: boolean) => void,
+    idempotencyKey?: string,
+  ): Promise<void> => {
+    try {
+      const older = await queuedFor(kind, target)
+      await writeQueue.enqueue({
+        kind,
+        payload: { ...target, ...(undo ? { undo: true } : {}) },
+        ownerId: session.userId ?? 'anon',
+        idempotencyKey,
+      })
+      show(!undo)
+      await dropQueued(older)
+    } catch {
+      /* Pełna kolejka albo brak pamięci: ekran zostaje bez zmian, mówi o tym baner. */
+    }
+  }
+
+  /**
+   * Wspólna droga głosu i reakcji. Kierunek to przeciwieństwo stanu na ekranie. Gdy na wysłanie
+   * czeka wcześniejszy wybór, nowy zastępuje go w kolejce zamiast iść obok niego do serwera.
+   */
+  const sendChoice = async <R extends { ok: boolean; error?: { retryable?: boolean } }>(choice: {
+    kind: ChoiceKind
+    target: Record<string, string>
+    given: boolean
+    show: (given: boolean) => void
+    send: () => Promise<R>
+    idempotencyKey?: string
+  }): Promise<R | undefined> => {
+    const queue = () =>
+      queueChoice(choice.kind, choice.target, choice.given, choice.show, choice.idempotencyKey)
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      await queue()
+      return undefined
+    }
+    const waiting = await queuedFor(choice.kind, choice.target).catch(() => [])
+    // Serwer pilnuje jednego głosu na ankietę, więc czekające cofnięcie A wstrzymuje też głos na B.
+    const { poll } = choice.target
+    const before = poll ? await queuedFor(choice.kind, { poll }).catch(() => []) : waiting
+    if (before.some((entry) => entry.state === 'queued')) {
+      await queue()
+      void writeQueue.flush(session.userId ?? 'anon').catch(() => undefined)
+      return undefined
+    }
+    const res = await choice.send()
+    if (res.ok) await dropQueued(waiting).catch(() => undefined)
+    else if (res.error?.retryable) await queue()
+    return res
+  }
+
   const toggleReaction = async (messageId: string, emoji: string) => {
     const uid = session.userId || ''
     if (!uid) return
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      try {
-        await writeQueue.enqueue({
-          kind: 'chat.reaction.toggle',
-          payload: { message: messageId, emoji },
-          ownerId: session.userId ?? 'anon',
-        })
-      } catch {
-        /* ignore */
-      }
-      return
-    }
-    const res = await getRepos().reactions.toggle(messageId, emoji, uid)
-    if (res.ok) await loadReactions(messageId)
-    else if (res.error?.retryable) {
-      try {
-        await writeQueue.enqueue({
-          kind: 'chat.reaction.toggle',
-          payload: { message: messageId, emoji },
-          ownerId: session.userId ?? 'anon',
-        })
-      } catch {
-        /* ignore */
-      }
-    }
+    const isOwn = (r: ChatReaction): boolean => r.user === uid && r.emoji === emoji
+    const res = await sendChoice({
+      kind: 'chat.reaction.toggle',
+      target: { message: messageId, emoji },
+      given: (reactionsByMessage.value[messageId] || []).some(isOwn),
+      show: (given) => {
+        const others = (reactionsByMessage.value[messageId] || []).filter((r) => !isOwn(r))
+        reactionsByMessage.value[messageId] = given
+          ? [...others, { id: `queued:${emoji}`, message: messageId, user: uid, emoji }]
+          : others
+      },
+      send: () => getRepos().reactions.toggle(messageId, emoji, uid),
+    })
+    if (res?.ok) await loadReactions(messageId)
     return res
   }
 
@@ -1093,38 +1156,27 @@ export const useChatStore = defineStore('chat', () => {
     if (!uid) return
     // #756: ten sam klucz dla pierwszego głosu i ponowienia z kolejki (brak unikalnego indeksu głosu).
     const idempotencyKey = newIdempotencyKey()
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      try {
-        await writeQueue.enqueue({
-          kind: 'chat.poll.vote',
-          payload: { poll: pollId, optionId },
-          ownerId: session.userId ?? 'anon',
-          idempotencyKey,
-        })
-      } catch {
-        /* ignore */
-      }
-      return
-    }
-    const existing = (votesByPoll.value[pollId] || []).find((v) => v.user === uid && v.optionId === optionId)
-    const res = existing
-      ? await getRepos().polls.unvote(pollId, optionId, uid)
-      : await getRepos().polls.vote(pollId, optionId, uid, idempotencyKey)
+    const isOwn = (v: ChatPollVote): boolean => v.user === uid && v.optionId === optionId
+    const given = (votesByPoll.value[pollId] || []).some(isOwn)
+    const res = await sendChoice({
+      kind: 'chat.poll.vote',
+      target: { poll: pollId, optionId },
+      given,
+      show: (on) => {
+        const others = (votesByPoll.value[pollId] || []).filter((v) => !isOwn(v))
+        votesByPoll.value[pollId] = on
+          ? [...others, { id: `queued:${optionId}`, poll: pollId, user: uid, optionId }]
+          : others
+      },
+      send: () =>
+        given
+          ? getRepos().polls.unvote(pollId, optionId, uid)
+          : getRepos().polls.vote(pollId, optionId, uid, idempotencyKey),
+      idempotencyKey,
+    })
+    if (!res) return
     if (!res.ok) noteChatOff(res.error)
-    if (!res.ok && res.error?.retryable) {
-      try {
-        await writeQueue.enqueue({
-          kind: 'chat.poll.vote',
-          payload: { poll: pollId, optionId },
-          ownerId: session.userId ?? 'anon',
-          idempotencyKey,
-        })
-      } catch {
-        /* ignore */
-      }
-      return res
-    }
-    await loadPoll(pollId)
+    if (res.ok || !res.error?.retryable) await loadPoll(pollId)
     return res
   }
 
