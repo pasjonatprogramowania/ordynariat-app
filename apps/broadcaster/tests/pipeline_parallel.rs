@@ -860,6 +860,11 @@ struct RecordingBlockingSink {
 
 impl Sink for RecordingBlockingSink {
     fn send(&mut self, pcm: &[f32]) -> Result<(), SinkError> {
+        if !self.blocked && pcm.iter().all(|sample| *sample == 0.0) {
+            // Cisza keep-alive sprzed pierwszej mowy: silniki pod obciążeniem bywają wolniejsze
+            // niż pierwsze tyknięcie pacera, a zablokować ma się wysyłka mowy.
+            return Ok(());
+        }
         let _ = self.frames.send(pcm.to_vec());
         if !self.blocked {
             self.blocked = true;

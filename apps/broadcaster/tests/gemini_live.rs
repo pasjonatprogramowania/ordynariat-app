@@ -1954,3 +1954,72 @@ fn a_pong_in_the_draining_session_confirms_its_portions() {
         "potwierdzona porcja policzona jako odrzucona"
     );
 }
+
+/// `discard_pending` każe zapomnieć zbuforowany i niepotwierdzony dźwięk: po zerwaniu
+/// nowa sesja dostaje tylko audio wysłane po wywołaniu.
+/// Mutacja: czyszczenie samej kolejki (bez porcji `in_flight`) powtarza stare audio.
+#[test]
+fn discard_pending_forgets_buffered_and_unconfirmed_audio() {
+    let (first_tx, first_rx) = mpsc::channel::<()>();
+    let (gate_tx, gate_rx) = mpsc::channel::<()>();
+    let gate = Mutex::new(gate_rx);
+    let (second_tx, second_rx) = mpsc::channel::<Vec<i16>>();
+    let addr = serve(move |index, stream| {
+        let Some(mut ws) = accept_ws(stream, None, discard()) else {
+            return;
+        };
+        let _ = next_json(&mut ws);
+        let _ = ws.send(setup_complete());
+        if index == 0 {
+            let mut portions = 0;
+            while portions < 2 {
+                let Some(message) = next_json(&mut ws) else {
+                    return;
+                };
+                if audio_samples(&message).is_some() {
+                    portions += 1;
+                }
+            }
+            let _ = first_tx.send(());
+            // Zerwanie dopiero po wywołaniu discard_pending przez test.
+            let _ = gate.lock().expect("bramka").recv();
+            return;
+        }
+        while let Some(message) = next_json(&mut ws) {
+            if let Some(samples) = audio_samples(&message) {
+                let _ = second_tx.send(samples);
+            }
+        }
+    });
+    let mut stt = GeminiLiveStt::with_config(local_config(addr));
+    stt.push(&ramp(0, 3200));
+    first_rx
+        .recv_timeout(WAIT)
+        .expect("pierwsza sesja odebrała dwie porcje");
+    stt.discard_pending();
+    // Wątek roboczy przetworzył żądanie: stare porcje są policzone jako odrzucone.
+    let deadline = Instant::now() + WAIT;
+    while stt.dropped_ms() < 200 && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(
+        stt.dropped_ms(),
+        200,
+        "stare audio policzone jako odrzucone"
+    );
+    gate_tx.send(()).expect("zerwanie pierwszej sesji");
+    stt.push(&ramp(3200, 1600));
+    let mut received = Vec::new();
+    while received.len() < 1600 {
+        received.extend(
+            second_rx
+                .recv_timeout(WAIT)
+                .expect("druga sesja dostaje tylko nowe audio"),
+        );
+    }
+    assert_eq!(
+        received,
+        expected(3200, 1600),
+        "stare audio nie wraca po zerwaniu"
+    );
+}

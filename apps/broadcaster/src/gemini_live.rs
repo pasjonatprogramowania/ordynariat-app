@@ -8,7 +8,7 @@
 
 use std::collections::VecDeque;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -62,6 +62,9 @@ pub trait StreamingStt: Send {
     fn poll(&mut self) -> Vec<TranscriptEvent>;
     /// Kończy klienta.
     fn stop(&mut self);
+    /// Zapomina zbuforowany dźwięk i wysłany bez potwierdzenia: po ponownym
+    /// połączeniu nie wraca to, co już powiedziały segmenty.
+    fn discard_pending(&mut self);
 }
 
 /// Ustawienia klienta.
@@ -125,6 +128,8 @@ pub struct GeminiLiveStt {
     events: Receiver<TranscriptEvent>,
     dropped: Arc<AtomicU64>,
     shared: Arc<Shared>,
+    /// Żądanie zapomnienia zbuforowanego i niepotwierdzonego dźwięku.
+    discard: Arc<AtomicBool>,
     worker: Option<(JoinHandle<()>, Receiver<()>)>,
 }
 
@@ -141,11 +146,13 @@ impl GeminiLiveStt {
         let (done_tx, done_rx) = mpsc::channel();
         let dropped = Arc::new(AtomicU64::new(0));
         let shared = Arc::new(Shared::default());
+        let discard = Arc::new(AtomicBool::new(false));
         let worker = Worker::new(
             Arc::new(config),
             Arc::clone(&shared),
             events_tx,
             Arc::clone(&dropped),
+            Arc::clone(&discard),
         );
         let handle = thread::spawn(move || {
             worker.run(audio_rx);
@@ -156,6 +163,7 @@ impl GeminiLiveStt {
             events: events_rx,
             dropped,
             shared,
+            discard,
             worker: Some((handle, done_rx)),
         }
     }
@@ -192,6 +200,10 @@ impl StreamingStt for GeminiLiveStt {
                 Err(RecvTimeoutError::Timeout) => {}
             }
         }
+    }
+
+    fn discard_pending(&mut self) {
+        self.discard.store(true, Ordering::SeqCst);
     }
 }
 
@@ -287,6 +299,8 @@ struct Worker {
     outage: Option<Outage>,
     last_audio: Instant,
     terminal: bool,
+    /// Żądanie zapomnienia dźwięku (kolejka i niepotwierdzone porcje).
+    discard: Arc<AtomicBool>,
 }
 
 impl Worker {
@@ -295,6 +309,7 @@ impl Worker {
         shared: Arc<Shared>,
         events: Sender<TranscriptEvent>,
         dropped: Arc<AtomicU64>,
+        discard: Arc<AtomicBool>,
     ) -> Self {
         let now = Instant::now();
         let buffer = config.knobs.buffer_limit.as_micros() * u128::from(SAMPLE_RATE) / 1_000_000;
@@ -328,11 +343,13 @@ impl Worker {
             }),
             last_audio: now,
             terminal: false,
+            discard,
         }
     }
 
     fn run(mut self, audio: Receiver<Vec<f32>>) {
         while !self.terminal && !self.shared.is_stopping() {
+            self.apply_discard();
             match audio.recv_timeout(TICK) {
                 Ok(pcm) => {
                     self.accept_audio(pcm);
@@ -371,6 +388,22 @@ impl Worker {
 
     fn count_dropped(&self, samples: usize) {
         self.dropped.fetch_add(samples as u64, Ordering::Relaxed);
+    }
+
+    /// Wykonuje żądanie zapomnienia dźwięku: czyści kolejkę i niepotwierdzone porcje
+    /// żywej sesji, licząc je jako odrzucone, żeby reconnect ich nie powtórzył.
+    fn apply_discard(&mut self) {
+        if !self.discard.swap(false, Ordering::SeqCst) {
+            return;
+        }
+        let queued = std::mem::take(&mut self.queue);
+        self.count_dropped(queued.len());
+        let unconfirmed = self
+            .live
+            .as_mut()
+            .map(|session| std::mem::take(&mut session.in_flight))
+            .unwrap_or_default();
+        self.count_in_flight(unconfirmed);
     }
 
     fn emit(&self, event: TranscriptEvent) {

@@ -5,7 +5,8 @@
 //! synchronizują się kanałami i terminami, bez `sleep` jako dowodu.
 
 use broadcaster::chunking::SAMPLE_RATE;
-use broadcaster::live::{LiveBroadcast, LiveMode, PcmSource};
+use broadcaster::gemini_live::{StreamingStt, TranscriptEvent};
+use broadcaster::live::{LiveBroadcast, LiveMode, PcmSource, StreamingFactory};
 use broadcaster::mp3_sidecar::{EncoderKind, Mp3SidecarConfig, SidecarMp3Encoder};
 use broadcaster::pipeline::{EngineError, Engines, Languages, Mode, Stt, Translator, Tts};
 use broadcaster::server_sink::{SecretString, ServerSink, ServerSinkConfig, Sleeper};
@@ -17,7 +18,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -424,13 +425,21 @@ impl Tts for FakeTts {
     }
 }
 
-fn fake_engines() -> Engines {
+fn engines_with(
+    stt: impl Stt + Send + 'static,
+    translator: impl Translator + Send + 'static,
+    tts: impl Tts + Send + 'static,
+) -> Engines {
     Engines {
         mode: Mode::Local,
-        stt: Box::new(FakeStt),
-        translator: Box::new(FakeTranslator),
-        tts: Box::new(FakeTts),
+        stt: Box::new(stt),
+        translator: Box::new(translator),
+        tts: Box::new(tts),
     }
+}
+
+fn fake_engines() -> Engines {
+    engines_with(FakeStt, FakeTranslator, FakeTts)
 }
 
 fn languages() -> Languages {
@@ -479,6 +488,7 @@ fn machine_mode_sends_bytes_and_shows_text() {
         LiveMode::Machine {
             engines: fake_engines(),
             languages: languages(),
+            streaming: None,
         },
         TestTunnelSink::new(
             Arc::clone(&server),
@@ -511,6 +521,7 @@ fn silence_keeps_the_stream_alive_in_both_modes() {
             _ => LiveMode::Machine {
                 engines: fake_engines(),
                 languages: languages(),
+                streaming: None,
             },
         };
         let live = LiveBroadcast::start(
@@ -679,6 +690,7 @@ fn machine_sink_error_is_shown_as_token_message_and_cleared() {
         LiveMode::Machine {
             engines: fake_engines(),
             languages: languages(),
+            streaming: None,
         },
         || {
             Ok(Box::new(GatedScriptSource {
@@ -876,6 +888,7 @@ fn slow_engine_does_not_stop_keep_alive_silence() {
                 }),
             },
             languages: languages(),
+            streaming: None,
         },
         TestTunnelSink::new(
             Arc::clone(&server),
@@ -932,6 +945,7 @@ fn stop_with_blocked_engine_returns_within_two_seconds_and_discards_result() {
                 tts: Box::new(FakeTts),
             },
             languages: languages(),
+            streaming: None,
         },
         ChannelSink(frames_tx),
         Arc::new(AtomicBool::new(false)),
@@ -1183,6 +1197,7 @@ fn device_loss_stops_server_retries_and_broadcast_finishes_within_two_seconds() 
         LiveMode::Machine {
             engines: fake_engines(),
             languages: languages(),
+            streaming: None,
         },
         sink,
         Arc::new(AtomicBool::new(false)),
@@ -1260,6 +1275,7 @@ fn aborted_pipeline_ends_the_broadcast_closes_the_source_and_keeps_the_error() {
                 tts: Box::new(FakeTts),
             },
             languages: languages(),
+            streaming: None,
         },
         MemorySink::default(),
         Arc::new(AtomicBool::new(false)),
@@ -1319,6 +1335,7 @@ fn silent_source_shows_a_warning_after_two_seconds_and_clears_with_samples() {
             _ => LiveMode::Machine {
                 engines: fake_engines(),
                 languages: languages(),
+                streaming: None,
             },
         };
         let live = LiveBroadcast::start(
@@ -1400,6 +1417,7 @@ fn engine_error_clears_after_a_later_successful_utterance() {
                 tts: Box::new(FakeTts),
             },
             languages: languages(),
+            streaming: None,
         },
         MemorySink::default(),
         Arc::new(AtomicBool::new(false)),
@@ -1461,6 +1479,7 @@ fn a_bare_output_send_does_not_clear_the_engine_error() {
                 tts: Box::new(FakeTts),
             },
             languages: languages(),
+            streaming: None,
         },
         CountingSink(Arc::clone(&sends)),
         Arc::new(AtomicBool::new(false)),
@@ -1526,6 +1545,7 @@ fn keep_alive_success_clears_the_output_error() {
         LiveMode::Machine {
             engines: fake_engines(),
             languages: languages(),
+            streaming: None,
         },
         FailThenGateSink {
             fail_next: Arc::clone(&fail_next),
@@ -1557,4 +1577,728 @@ fn keep_alive_success_clears_the_output_error() {
         live.snapshot().error.is_none()
     });
     live.stop();
+}
+
+// ---------------------------------------------------------------------------
+// Rozpoznawanie strumieniowe (ADR-0123, #671)
+// ---------------------------------------------------------------------------
+
+/// Ostrzeżenie migawki po przejściu na rozpoznawanie fragmentami.
+const STREAMING_WARNING: &str =
+    "Rozpoznawanie na żywo niedostępne. Działa rozpoznawanie fragmentami.";
+
+/// Atrapa strumieniowego rozpoznawania: zdarzenia podaje test, wywołania są liczone.
+struct FakeStreaming {
+    events: mpsc::Receiver<TranscriptEvent>,
+    /// Potwierdzenie każdego odebranego zdarzenia: test wie, że pętla je przetworzyła.
+    seen: mpsc::Sender<()>,
+    pushed: Arc<AtomicUsize>,
+    discarded: Arc<AtomicUsize>,
+    stopped: Arc<AtomicBool>,
+}
+
+impl StreamingStt for FakeStreaming {
+    fn push(&mut self, pcm: &[f32]) {
+        self.pushed.fetch_add(pcm.len(), Ordering::SeqCst);
+    }
+
+    fn poll(&mut self) -> Vec<TranscriptEvent> {
+        let events: Vec<TranscriptEvent> = self.events.try_iter().collect();
+        for _ in &events {
+            let _ = self.seen.send(());
+        }
+        events
+    }
+
+    fn stop(&mut self) {
+        self.stopped.store(true, Ordering::SeqCst);
+    }
+
+    fn discard_pending(&mut self) {
+        self.discarded.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// Uchwyty atrapy: klient trafia do transmisji, a test wstrzykuje zdarzenia i czyta liczniki.
+struct StreamingKit {
+    streaming: Option<FakeStreaming>,
+    events: mpsc::Sender<TranscriptEvent>,
+    seen: mpsc::Receiver<()>,
+    pushed: Arc<AtomicUsize>,
+    discarded: Arc<AtomicUsize>,
+    stopped: Arc<AtomicBool>,
+}
+
+impl StreamingKit {
+    fn new() -> Self {
+        let (events, receiver) = mpsc::channel();
+        let (seen, acked) = mpsc::channel();
+        let pushed = Arc::new(AtomicUsize::new(0));
+        let discarded = Arc::new(AtomicUsize::new(0));
+        let stopped = Arc::new(AtomicBool::new(false));
+        Self {
+            streaming: Some(FakeStreaming {
+                events: receiver,
+                seen,
+                pushed: Arc::clone(&pushed),
+                discarded: Arc::clone(&discarded),
+                stopped: Arc::clone(&stopped),
+            }),
+            events,
+            seen: acked,
+            pushed,
+            discarded,
+            stopped,
+        }
+    }
+
+    /// Klient do wstawienia w [`LiveMode::Machine`].
+    fn take(&mut self) -> Option<StreamingFactory> {
+        let streaming = self.streaming.take()?;
+        Some(Box::new(move || {
+            Box::new(streaming) as Box<dyn StreamingStt>
+        }))
+    }
+
+    /// Wysyła zdarzenie i czeka, aż pętla transmisji je odbierze (bez zegara).
+    fn deliver(&self, event: TranscriptEvent) {
+        self.events.send(event).expect("zdarzenie strumienia");
+        self.seen
+            .recv_timeout(DEADLINE)
+            .expect("pętla odebrała zdarzenie");
+    }
+}
+
+/// STT liczący wywołania: dowód, że segment nie poszedł do silnika.
+struct CountingStt(Arc<AtomicUsize>);
+
+impl Stt for CountingStt {
+    fn transcribe(&mut self, _pcm: &[f32], _lang: &str) -> Result<String, EngineError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Ok("Ave Maria".into())
+    }
+}
+
+/// Tłumacz liczący wywołania: dowód, że tekst doszedł (albo nie) do tłumaczenia.
+struct CountingTranslator(Arc<AtomicUsize>);
+
+impl Translator for CountingTranslator {
+    fn translate(&mut self, _text: &str, _from: &str, _to: &str) -> Result<String, EngineError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Ok("Zdrowaś Mario".into())
+    }
+}
+
+/// Źródło sterowane bramką testu: najpierw `first`, potem porcje z kanału, potem pustka.
+struct GatedSource {
+    pending: Vec<f32>,
+    position: usize,
+    gate: mpsc::Receiver<Vec<f32>>,
+}
+
+impl PcmSource for GatedSource {
+    fn read(&mut self, max: usize) -> Vec<f32> {
+        if self.position >= self.pending.len() {
+            match self.gate.try_recv() {
+                Ok(more) => {
+                    self.pending = more;
+                    self.position = 0;
+                }
+                Err(_) => return Vec::new(),
+            }
+        }
+        let end = (self.position + max.min(1600)).min(self.pending.len());
+        let samples = self.pending[self.position..end].to_vec();
+        self.position = end;
+        samples
+    }
+
+    fn error(&self) -> Option<String> {
+        None
+    }
+}
+
+/// Finał strumienia idzie tą samą drogą co wynik STT: tłumaczenie i mowa na wyjściu.
+/// Mutacja: zignorowanie `Final` w pętli transmisji zostawia migawkę bez tekstu.
+#[test]
+fn streaming_final_is_translated_and_spoken() {
+    let mut kit = StreamingKit::new();
+    let (frames_tx, frames_rx) = mpsc::channel();
+    let slot = BroadcastSlot::new();
+    let live = LiveBroadcast::start(
+        &slot,
+        || Ok(Box::new(SilentSource)),
+        LiveMode::Machine {
+            engines: fake_engines(),
+            languages: languages(),
+            streaming: kit.take(),
+        },
+        ChannelSink(frames_tx),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji");
+
+    kit.deliver(TranscriptEvent::Interim("Ave".into()));
+    kit.deliver(TranscriptEvent::Final("Ave Maria".into()));
+    wait_until("tekst finału w migawce", || {
+        live.snapshot().last_text.as_deref() == Some("Ave Maria")
+    });
+    assert_eq!(
+        live.snapshot().last_translation.as_deref(),
+        Some("Zdrowaś Mario")
+    );
+    let frame = frames_rx.recv_timeout(DEADLINE).expect("porcja mowy");
+    assert!(!frame.is_empty(), "mowa finału dotarła do wyjścia");
+    live.stop();
+}
+
+/// Gdy strumień działa, segmenty VAD nie idą do silnika STT.
+/// Mutacja: `push_segment` także przy działającym strumieniu podnosi licznik STT.
+#[test]
+fn stt_engine_is_not_called_while_streaming_works() {
+    let mut kit = StreamingKit::new();
+    let stt_calls = Arc::new(AtomicUsize::new(0));
+    let slot = BroadcastSlot::new();
+    let live = LiveBroadcast::start(
+        &slot,
+        || Ok(Box::new(ScriptedSource::new(utterance()))),
+        LiveMode::Machine {
+            engines: engines_with(CountingStt(Arc::clone(&stt_calls)), FakeTranslator, FakeTts),
+            languages: languages(),
+            streaming: kit.take(),
+        },
+        MemorySink::default(),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji");
+
+    // Całe wejście przeszło przez strumień, więc VAD zdążył oddać segment.
+    wait_until("całe wejście w strumieniu", || {
+        kit.pushed.load(Ordering::SeqCst) >= utterance().len()
+    });
+    kit.deliver(TranscriptEvent::Final("Ave Maria".into()));
+    wait_until("tekst finału", || live.snapshot().last_text.is_some());
+    assert_eq!(
+        stt_calls.load(Ordering::SeqCst),
+        0,
+        "STT nie może być wołane, gdy strumień działa"
+    );
+    live.stop();
+}
+
+/// Halucynacja z strumienia nie trafia do tłumaczenia (filtr transkryptu).
+/// Mutacja: pominięcie filtra w ścieżce strumienia daje dwa wywołania MT.
+#[test]
+fn streaming_hallucination_is_filtered() {
+    let mut kit = StreamingKit::new();
+    let mt_calls = Arc::new(AtomicUsize::new(0));
+    let slot = BroadcastSlot::new();
+    let live = LiveBroadcast::start(
+        &slot,
+        || Ok(Box::new(SilentSource)),
+        LiveMode::Machine {
+            engines: engines_with(FakeStt, CountingTranslator(Arc::clone(&mt_calls)), FakeTts),
+            languages: languages(),
+            streaming: kit.take(),
+        },
+        MemorySink::default(),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji");
+
+    kit.deliver(TranscriptEvent::Final("Dziękuję za uwagę.".into()));
+    kit.deliver(TranscriptEvent::Final("Ave Maria".into()));
+    wait_until("tekst drugiego finału", || {
+        live.snapshot().last_text.as_deref() == Some("Ave Maria")
+    });
+    assert_eq!(
+        mt_calls.load(Ordering::SeqCst),
+        1,
+        "halucynacja nie może dojść do tłumaczenia"
+    );
+    live.stop();
+}
+
+/// Milczące źródło liczące odczyty: pozwala doczekać końca rundy pętli transmisji.
+struct CountingSilentSource(Arc<AtomicUsize>);
+
+impl PcmSource for CountingSilentSource {
+    fn read(&mut self, _max: usize) -> Vec<f32> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Vec::new()
+    }
+
+    fn error(&self) -> Option<String> {
+        None
+    }
+}
+
+/// Wysyła zdarzenie i czeka, aż pętla je przetworzy: następny odczyt źródła
+/// przypada już po obsłudze zdarzenia z poprzedniej rundy.
+fn deliver_and_settle(kit: &StreamingKit, reads: &AtomicUsize, event: TranscriptEvent) {
+    kit.deliver(event);
+    let after = reads.load(Ordering::SeqCst);
+    wait_until("koniec rundy po zdarzeniu", || {
+        reads.load(Ordering::SeqCst) > after
+    });
+}
+
+/// Pauza wycofuje tekst sprzed niej: epoka wypowiedzi to epoka pierwszego Interim,
+/// a bez Interim epoka finału; finał w pauzie też odpada.
+/// Mutacja: epoka z chwili finału zamiast pierwszego Interim przepuszcza „Ave Maria";
+/// zignorowanie flagi pauzy przepuszcza „Będąc".
+#[test]
+fn pause_between_interim_and_final_drops_the_text() {
+    let mut kit = StreamingKit::new();
+    let mt_calls = Arc::new(AtomicUsize::new(0));
+    let reads = Arc::new(AtomicUsize::new(0));
+    let source_reads = Arc::clone(&reads);
+    let slot = BroadcastSlot::new();
+    let live = LiveBroadcast::start(
+        &slot,
+        move || Ok(Box::new(CountingSilentSource(source_reads)) as Box<dyn PcmSource>),
+        LiveMode::Machine {
+            engines: engines_with(FakeStt, CountingTranslator(Arc::clone(&mt_calls)), FakeTts),
+            languages: languages(),
+            streaming: kit.take(),
+        },
+        MemorySink::default(),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji");
+
+    deliver_and_settle(&kit, &reads, TranscriptEvent::Interim("Ave".into()));
+    live.set_paused(true);
+    live.set_paused(false);
+    // Epoka pierwszego Interim (0) różni się od bieżącej (1): tekst sprzed pauzy odpada.
+    deliver_and_settle(&kit, &reads, TranscriptEvent::Final("Ave Maria".into()));
+    live.set_paused(true);
+    // Bez Interim epoka finału jest bieżąca, ale pauza trwa: też odpada.
+    deliver_and_settle(&kit, &reads, TranscriptEvent::Final("Będąc".into()));
+    live.set_paused(false);
+    deliver_and_settle(&kit, &reads, TranscriptEvent::Final("Amen".into()));
+    wait_until("tekst po pauzie", || {
+        live.snapshot().last_text.as_deref() == Some("Amen")
+    });
+    assert_eq!(
+        mt_calls.load(Ordering::SeqCst),
+        1,
+        "tylko tekst po pauzie idzie do tłumaczenia"
+    );
+    live.stop();
+}
+
+/// `Unavailable`: zachowane segmenty idą do STT, ostrzeżenie jest w migawce,
+/// a klient zapomina zbuforowany dźwięk (raz).
+/// Mutacja: porzucenie zachowanych segmentów nie daje tekstu; brak `discard_pending` daje 0.
+#[test]
+fn unavailable_falls_back_to_segments_and_discards_pending_audio_once() {
+    let mut kit = StreamingKit::new();
+    let stt_calls = Arc::new(AtomicUsize::new(0));
+    let slot = BroadcastSlot::new();
+    let live = LiveBroadcast::start(
+        &slot,
+        || Ok(Box::new(ScriptedSource::new(utterance()))),
+        LiveMode::Machine {
+            engines: engines_with(CountingStt(Arc::clone(&stt_calls)), FakeTranslator, FakeTts),
+            languages: languages(),
+            streaming: kit.take(),
+        },
+        MemorySink::default(),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji");
+
+    wait_until("całe wejście w strumieniu", || {
+        kit.pushed.load(Ordering::SeqCst) >= utterance().len()
+    });
+    kit.deliver(TranscriptEvent::Unavailable(EngineError::Timeout));
+    wait_until("tekst z zachowanego segmentu", || {
+        live.snapshot().last_text.as_deref() == Some("Ave Maria")
+    });
+    assert_eq!(
+        stt_calls.load(Ordering::SeqCst),
+        1,
+        "zachowany segment idzie do STT"
+    );
+    assert_eq!(
+        kit.discarded.load(Ordering::SeqCst),
+        1,
+        "discard_pending wołane raz na przejście"
+    );
+    // Udana wypowiedź zdejmuje błąd silnika, a ostrzeżenie o strumieniu zostaje.
+    wait_until("ostrzeżenie o strumieniu w migawce", || {
+        live.snapshot().error.as_deref()
+            == Some(format!("{STREAMING_WARNING} Powód: przekroczony czas").as_str())
+    });
+    live.stop();
+}
+
+/// `Connected` wraca do strumienia: ostrzeżenie znika, otwarty segment kończy
+/// ścieżka segmentów, a późniejsze segmenty już nie idą do STT.
+/// Mutacja: brak `flush` przy Connected zostawia 0 wywołań STT; dalsze segmenty
+/// do STT dają 2 wywołania.
+#[test]
+fn connected_returns_to_streaming_and_finishes_the_open_segment_once() {
+    let mut kit = StreamingKit::new();
+    let stt_calls = Arc::new(AtomicUsize::new(0));
+    let (gate_tx, gate_rx) = mpsc::channel();
+    let slot = BroadcastSlot::new();
+    let live = LiveBroadcast::start(
+        &slot,
+        move || {
+            Ok(Box::new(GatedSource {
+                pending: tone(0.08, SAMPLE_RATE as usize),
+                position: 0,
+                gate: gate_rx,
+            }) as Box<dyn PcmSource>)
+        },
+        LiveMode::Machine {
+            engines: engines_with(CountingStt(Arc::clone(&stt_calls)), FakeTranslator, FakeTts),
+            languages: languages(),
+            streaming: kit.take(),
+        },
+        MemorySink::default(),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji");
+
+    wait_until("pierwsze próbki w strumieniu", || {
+        kit.pushed.load(Ordering::SeqCst) >= SAMPLE_RATE as usize
+    });
+    kit.deliver(TranscriptEvent::Unavailable(EngineError::Timeout));
+    kit.deliver(TranscriptEvent::Connected);
+    // Otwarty segment (ciągła mowa) kończy flush przy Connected.
+    wait_until("segment po Connected w STT", || {
+        stt_calls.load(Ordering::SeqCst) == 1
+    });
+    // Dalsza mowa i cisza domykająca: nowy segment zostaje w zapasie, nie w STT.
+    gate_tx
+        .send(tone(0.08, SAMPLE_RATE as usize / 2))
+        .expect("mowa");
+    gate_tx
+        .send(vec![0.001; SAMPLE_RATE as usize])
+        .expect("cisza domykająca segment");
+    kit.deliver(TranscriptEvent::Final("Ave Maria".into()));
+    wait_until("tekst finału", || {
+        live.snapshot().last_text.as_deref() == Some("Ave Maria")
+    });
+    assert_eq!(
+        stt_calls.load(Ordering::SeqCst),
+        1,
+        "po Connected segmenty nie idą do STT"
+    );
+    assert_ne!(
+        live.snapshot().error.as_deref(),
+        Some(STREAMING_WARNING),
+        "ostrzeżenie zdjęte po Connected"
+    );
+    live.stop();
+}
+
+/// Odrzucony klucz: tekst błędu z `Unavailable` jest w migawce jako błąd silnika.
+/// Mutacja: sama atrapa ostrzeżenia zamiast błędu silnika chowa tekst o kluczu.
+#[test]
+fn rejected_key_error_is_shown_in_the_snapshot() {
+    let mut kit = StreamingKit::new();
+    let slot = BroadcastSlot::new();
+    let live = LiveBroadcast::start(
+        &slot,
+        || Ok(Box::new(SilentSource)),
+        LiveMode::Machine {
+            engines: fake_engines(),
+            languages: languages(),
+            streaming: kit.take(),
+        },
+        MemorySink::default(),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji");
+
+    kit.deliver(TranscriptEvent::Unavailable(EngineError::Unavailable(
+        "Gemini odrzuciło klucz API. Sprawdź klucz w ustawieniach nadawcy.".into(),
+    )));
+    let error = wait_for("błąd klucza w migawce", || {
+        live.snapshot()
+            .error
+            .filter(|error| error.contains("klucz"))
+    });
+    assert!(
+        !error.contains("KLUCZ-TESTOWY"),
+        "klucz nie może wyciec: {error}"
+    );
+    live.stop();
+}
+
+/// STT zapisujące długości segmentów: test wie, które wypowiedzi doszły i w jakiej kolejności.
+struct LengthStt(Arc<Mutex<Vec<usize>>>);
+
+impl Stt for LengthStt {
+    fn transcribe(&mut self, pcm: &[f32], _lang: &str) -> Result<String, EngineError> {
+        self.0.lock().expect("długości").push(pcm.len());
+        Ok("Ave Maria".into())
+    }
+}
+
+/// Mowa o podanej długości i cisza, po której VAD zamyka segment.
+fn speech(seconds: usize) -> Vec<f32> {
+    let mut samples = tone(0.08, seconds * SAMPLE_RATE as usize);
+    samples.extend(tone(0.001, (0.7 * SAMPLE_RATE as f32) as usize));
+    samples
+}
+
+/// Transmisja, bramka mikrofonu i długości segmentów, które doszły do STT.
+type GatedBroadcast = (
+    LiveBroadcast,
+    mpsc::Sender<Vec<f32>>,
+    Arc<Mutex<Vec<usize>>>,
+);
+
+/// Transmisja ze strumieniem i mikrofonem sterowanym przez test.
+fn start_gated(slot: &BroadcastSlot, kit: &mut StreamingKit, first: Vec<f32>) -> GatedBroadcast {
+    let (gate_tx, gate_rx) = mpsc::channel();
+    let lengths = Arc::new(Mutex::new(Vec::new()));
+    let live = LiveBroadcast::start(
+        slot,
+        move || {
+            Ok(Box::new(GatedSource {
+                pending: first,
+                position: 0,
+                gate: gate_rx,
+            }) as Box<dyn PcmSource>)
+        },
+        LiveMode::Machine {
+            engines: engines_with(LengthStt(Arc::clone(&lengths)), FakeTranslator, FakeTts),
+            languages: languages(),
+            streaming: kit.take(),
+        },
+        MemorySink::default(),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji");
+    (live, gate_tx, lengths)
+}
+
+/// Pauza wycofuje zapas: po utracie strumienia nie wraca wypowiedź sprzed pauzy.
+/// Mutacja: zapas nieczyszczony przy zmianie epoki oddaje najpierw krótki segment.
+#[test]
+fn speech_kept_before_a_pause_is_not_spoken_after_an_outage() {
+    let mut kit = StreamingKit::new();
+    let slot = BroadcastSlot::new();
+    let (live, gate, lengths) = start_gated(&slot, &mut kit, speech(1));
+    wait_until("wypowiedź sprzed pauzy w strumieniu", || {
+        kit.pushed.load(Ordering::SeqCst) >= speech(1).len()
+    });
+    live.set_paused(true);
+    live.set_paused(false);
+    kit.deliver(TranscriptEvent::Unavailable(EngineError::Timeout));
+    gate.send(speech(3)).expect("mowa po pauzie");
+    wait_until("segment w STT", || !lengths.lock().unwrap().is_empty());
+    assert!(
+        lengths.lock().unwrap()[0] > 2 * SAMPLE_RATE as usize,
+        "pierwsza w STT ma być wypowiedź po pauzie"
+    );
+    live.stop();
+}
+
+/// Segment otwarty w chwili pauzy nie łączy się z mową po wznowieniu.
+/// Mutacja: brak zamknięcia VAD przy zmianie epoki oddaje segment sprzed pauzy.
+#[test]
+fn a_segment_open_at_the_pause_is_withdrawn() {
+    let mut kit = StreamingKit::new();
+    let slot = BroadcastSlot::new();
+    let first = tone(0.08, SAMPLE_RATE as usize);
+    let (live, gate, lengths) = start_gated(&slot, &mut kit, first.clone());
+    wait_until("mowa sprzed pauzy w strumieniu", || {
+        kit.pushed.load(Ordering::SeqCst) >= first.len()
+    });
+    kit.deliver(TranscriptEvent::Unavailable(EngineError::Timeout));
+    live.set_paused(true);
+    live.set_paused(false);
+    gate.send(tone(0.001, SAMPLE_RATE as usize)).expect("cisza");
+    gate.send(speech(3)).expect("mowa po pauzie");
+    wait_until("segment w STT", || !lengths.lock().unwrap().is_empty());
+    assert!(
+        lengths.lock().unwrap()[0] > 2 * SAMPLE_RATE as usize,
+        "segment sprzed pauzy nie idzie do STT"
+    );
+    live.stop();
+}
+
+/// Pauza każe klientowi zapomnieć niewysłany dźwięk, a po dłuższej ciszy wypowiedź sprzed
+/// pauzy jest zamknięta i nie zabiera pierwszego zdania po wznowieniu.
+/// Mutacja: brak `discard_pending` daje 0; brak zerowania epoki wypowiedzi gubi „Amen".
+#[test]
+fn a_pause_discards_client_audio_and_keeps_the_first_sentence_after_it() {
+    let mut kit = StreamingKit::new();
+    let slot = BroadcastSlot::new();
+    let (live, gate, _lengths) = start_gated(&slot, &mut kit, Vec::new());
+    kit.deliver(TranscriptEvent::Interim("Ave".into()));
+    live.set_paused(true);
+    wait_until("dźwięk zapomniany przez klienta", || {
+        kit.discarded.load(Ordering::SeqCst) == 1
+    });
+    let silence = 3 * SAMPLE_RATE as usize + 1600;
+    gate.send(tone(0.08, silence)).expect("mowa w pauzie");
+    wait_until("cisza zamiast mowy w strumieniu", || {
+        kit.pushed.load(Ordering::SeqCst) >= silence
+    });
+    live.set_paused(false);
+    kit.deliver(TranscriptEvent::Final("Amen".into()));
+    wait_until("pierwsze zdanie po pauzie", || {
+        live.snapshot().last_text.as_deref() == Some("Amen")
+    });
+    live.stop();
+}
+
+/// Zapas starcza na czas wykrycia zerwanego połączenia (ok. 10 s).
+/// Mutacja: zapas 8 s oddaje tylko 2 z 4 wypowiedzi.
+#[test]
+fn an_outage_noticed_late_loses_no_speech() {
+    let mut kit = StreamingKit::new();
+    let slot = BroadcastSlot::new();
+    let input: Vec<f32> = (0..4).flat_map(|_| speech(3)).collect();
+    let total = input.len();
+    let (live, _gate, lengths) = start_gated(&slot, &mut kit, input);
+    wait_until("całe wejście w strumieniu", || {
+        kit.pushed.load(Ordering::SeqCst) >= total
+    });
+    kit.deliver(TranscriptEvent::Unavailable(EngineError::Timeout));
+    wait_until("wszystkie wypowiedzi w STT", || {
+        lengths.lock().unwrap().len() == 4
+    });
+    assert_eq!(live.snapshot().dropped, 0, "nic nie przepadło");
+    live.stop();
+}
+
+/// Mowa, która nie zmieściła się w zapasie, jest policzona jako pominięta dopiero przy
+/// utracie strumienia. Mutacja: brak doliczenia zostawia 0.
+#[test]
+fn speech_that_outgrew_the_reserve_is_counted_as_dropped() {
+    let mut kit = StreamingKit::new();
+    let slot = BroadcastSlot::new();
+    let input: Vec<f32> = (0..7).flat_map(|_| speech(4)).collect();
+    let total = input.len();
+    let (live, _gate, _lengths) = start_gated(&slot, &mut kit, input);
+    wait_until("całe wejście w strumieniu", || {
+        kit.pushed.load(Ordering::SeqCst) >= total
+    });
+    kit.deliver(TranscriptEvent::Interim("Ave".into()));
+    assert_eq!(
+        live.snapshot().dropped,
+        0,
+        "strumień działa: nic nie przepadło"
+    );
+    kit.deliver(TranscriptEvent::Unavailable(EngineError::Timeout));
+    wait_until("pominięte wypowiedzi w migawce", || {
+        live.snapshot().dropped >= 2
+    });
+    live.stop();
+}
+
+/// Milczący mikrofon jest ważniejszy niż utrata strumienia: to jego trzeba naprawić najpierw.
+/// Mutacja: ostrzeżenie o strumieniu przed ostrzeżeniem o wejściu.
+#[test]
+fn a_silent_microphone_is_reported_before_a_lost_stream() {
+    let mut kit = StreamingKit::new();
+    let slot = BroadcastSlot::new();
+    let (live, _gate, _lengths) = start_gated(&slot, &mut kit, Vec::new());
+    kit.deliver(TranscriptEvent::Unavailable(EngineError::Timeout));
+    wait_until("ostrzeżenie o mikrofonie", || {
+        live.snapshot()
+            .error
+            .is_some_and(|error| error.starts_with("Mikrofon nie przekazuje dźwięku"))
+    });
+    live.stop();
+}
+
+/// Mikrofon, który otwiera się po limicie, nie zostawia płatnej sesji rozpoznawania.
+/// Mutacja: klient tworzony przed otwarciem źródła albo przed sprawdzeniem stopu.
+#[test]
+fn no_streaming_session_starts_when_the_microphone_opens_too_late() {
+    struct Late(mpsc::Sender<()>);
+    impl PcmSource for Late {
+        fn read(&mut self, _max: usize) -> Vec<f32> {
+            Vec::new()
+        }
+        fn error(&self) -> Option<String> {
+            None
+        }
+    }
+    impl Drop for Late {
+        fn drop(&mut self) {
+            let _ = self.0.send(());
+        }
+    }
+    let mut kit = StreamingKit::new();
+    let create = kit.take().expect("klient");
+    let created = Arc::new(AtomicBool::new(false));
+    let created_in = Arc::clone(&created);
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+    let (closed_tx, closed_rx) = mpsc::channel();
+    let slot = BroadcastSlot::new();
+    let result = LiveBroadcast::start_with_timeout(
+        &slot,
+        move || {
+            let _ = release_rx.recv();
+            Ok(Box::new(Late(closed_tx)) as Box<dyn PcmSource>)
+        },
+        LiveMode::Machine {
+            engines: fake_engines(),
+            languages: languages(),
+            streaming: Some(Box::new(move || {
+                created_in.store(true, Ordering::SeqCst);
+                create()
+            })),
+        },
+        MemorySink::default(),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+        Duration::from_millis(50),
+    );
+    assert!(result.is_err(), "start ma się poddać po limicie");
+    release_tx.send(()).expect("mikrofon się otwiera");
+    closed_rx
+        .recv_timeout(DEADLINE)
+        .expect("spóźniony mikrofon zamknięty");
+    assert!(!created.load(Ordering::SeqCst), "sesja nie powstaje");
+}
+
+/// `stop()` woła `streaming.stop()` i wraca przed sekundą.
+/// Mutacja: brak wywołania `stop` zostawia flagę fałszywą.
+#[test]
+fn stop_calls_streaming_stop_and_returns_within_a_second() {
+    let mut kit = StreamingKit::new();
+    let stopped = Arc::clone(&kit.stopped);
+    let slot = BroadcastSlot::new();
+    let live = LiveBroadcast::start(
+        &slot,
+        || Ok(Box::new(SilentSource)),
+        LiveMode::Machine {
+            engines: fake_engines(),
+            languages: languages(),
+            streaming: kit.take(),
+        },
+        MemorySink::default(),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji");
+
+    let began = Instant::now();
+    live.stop();
+    assert!(
+        began.elapsed() < Duration::from_secs(1),
+        "stop trwał {:?}",
+        began.elapsed()
+    );
+    assert!(stopped.load(Ordering::SeqCst), "streaming.stop wołane");
 }
