@@ -234,6 +234,43 @@ test('5 nieudanych prób odszyfrowania blokuje unseal na 15 minut (429 unseal_lo
   assert.equal(record.get('unseal_locked_until'), '')
 })
 
+test('po wygaśnięciu blokady licznik prób zaczyna się od zera (#830)', () => {
+  const record = backup('user-a')
+  const deps = makeDeps([record])
+  lib.recordFreshOtpAuth(deps.store, 'user-a', NOW)
+  assert.equal(lib.handleSeal({ ...deps, authId: 'user-a', payload: 'sekret' }).status, 200)
+
+  const wrongKey = 'w'.repeat(32)
+  for (let attempt = 1; attempt <= lib.MAX_UNSEAL_ATTEMPTS; attempt++) {
+    lib.handleUnseal({ ...deps, authId: 'user-a', recoveryKey: wrongKey })
+  }
+  assert.equal(record.get('failed_unseal_attempts'), lib.MAX_UNSEAL_ATTEMPTS)
+  assert.notEqual(record.get('unseal_locked_until'), '')
+
+  // Blokada wygasła, ale licznik wciąż ma 5 - bez resetu pierwsza porażka
+  // natychmiast blokowałaby ponownie na 15 minut.
+  const afterLock = NOW + lib.UNSEAL_LOCKOUT_MS + 1
+  lib.recordFreshOtpAuth(deps.store, 'user-a', afterLock)
+
+  const first = lib.handleUnseal({ ...deps, authId: 'user-a', recoveryKey: wrongKey, nowMs: afterLock })
+  assert.equal(first.status, 500)
+  assert.deepEqual(first.body, { code: 'unseal_failed' })
+  assert.equal(record.get('failed_unseal_attempts'), 1)
+  assert.equal(record.get('unseal_locked_until'), '')
+
+  for (let attempt = 2; attempt <= 4; attempt++) {
+    const res = lib.handleUnseal({ ...deps, authId: 'user-a', recoveryKey: wrongKey, nowMs: afterLock })
+    assert.equal(res.status, 500)
+    assert.deepEqual(res.body, { code: 'unseal_failed' })
+    assert.equal(record.get('failed_unseal_attempts'), attempt)
+  }
+
+  const fifth = lib.handleUnseal({ ...deps, authId: 'user-a', recoveryKey: wrongKey, nowMs: afterLock })
+  assert.equal(fifth.status, 429)
+  assert.equal(fifth.body.code, 'unseal_locked')
+  assert.ok(Date.parse(record.get('unseal_locked_until')) > afterLock)
+})
+
 // --- wyłączenie ---------------------------------------------------------------
 
 test('disable czyści auto_blob, a kolejny unseal daje 404', () => {

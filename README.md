@@ -36,7 +36,7 @@ bez haseł** (kod jednorazowy na e-mail), **całość na Dockerze**.
 | Baza danych   | SQLite w wolumenie PocketBase                                         | [ADR-0002](docs/adr/0002-backend-pocketbase.md)      |
 | Frontend      | Vue 3 + Vite 8 + TypeScript + Pinia                                   | [ADR-0001](docs/adr/0001-monorepo-npm-workspaces.md) |
 | Biblioteka UI | Quasar 2 (motyw własny, zero dodatkowego CSS)                         | [ADR-0015](docs/adr/0015-quasar-zamiast-vuetify.md)  |
-| Routing       | Vue Router 4 (history mode)                                           | [ADR-0007](docs/adr/0007-routing-history-mode.md)    |
+| Routing       | Vue Router 5 (history mode)                                           | [ADR-0007](docs/adr/0007-routing-history-mode.md)    |
 | Logowanie     | OTP na e-mail (bez haseł, bez resetu hasła)                           | [ADR-0003](docs/adr/0003-auth-email-otp.md)          |
 | PWA           | vite-plugin-pwa + Workbox                                             | [ADR-0005](docs/adr/0005-pwa-offline-first.md)       |
 | Testy         | Vitest (unit), Playwright (E2E), PocketBase w kontenerze (integracja) | [ADR-0006](docs/adr/0006-strategia-testow.md)        |
