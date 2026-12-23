@@ -218,9 +218,12 @@ const isExpired = (write: QueuedWrite, nowMs: number): boolean => {
   return !Number.isFinite(createdAt) || nowMs - createdAt > WRITE_QUEUE_MAX_AGE_MS
 }
 
-/** #762: głosy jednej ankiety idą po kolei - oddanie B przed cofnięciem A serwer by odrzucił. */
-const pollOf = ({ kind, payload }: QueuedWrite): unknown =>
-  kind === 'chat.poll.vote' ? (payload as { poll?: unknown } | null)?.poll : undefined
+/**
+ * #762: głosy jednej osoby w jednej ankiecie idą po kolei - oddanie B przed cofnięciem A serwer
+ * by odrzucił. Osoba jest w kluczu, bo na wspólnym telefonie czekają też wpisy poprzedniej.
+ */
+const pollOf = ({ kind, payload, ownerId }: QueuedWrite): string | undefined =>
+  kind === 'chat.poll.vote' ? `${ownerId}:${(payload as { poll?: unknown } | null)?.poll}` : undefined
 
 const isUndo = ({ payload }: QueuedWrite): boolean => (payload as { undo?: unknown } | null)?.undo === true
 
@@ -230,7 +233,7 @@ const isUndo = ({ payload }: QueuedWrite): boolean => (payload as { undo?: unkno
  */
 const inSendOrder = (writes: QueuedWrite[]): QueuedWrite[] => {
   const byTime = [...writes].sort((left, right) => left.createdAt.localeCompare(right.createdAt))
-  const pollQueues = new Map<unknown, QueuedWrite[]>()
+  const pollQueues = new Map<string | undefined, QueuedWrite[]>()
   for (const write of byTime) {
     const poll = pollOf(write)
     if (poll) pollQueues.set(poll, [...(pollQueues.get(poll) ?? []), write])
@@ -257,7 +260,7 @@ export const createWriteQueue = (
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let retryOwner: string | undefined
   /** Prośba o wysłanie, która przyszła w trakcie przebiegu. */
-  let rerun: { ownerId: string | undefined } | null = null
+  let rerun: { ownerId: string | undefined; allowRetry: boolean } | null = null
 
   const clearRetryTimer = (): void => {
     if (retryTimer === null) return
@@ -326,7 +329,7 @@ export const createWriteQueue = (
 
     let sent = 0
     const failed: FlushFailure[] = []
-    const waitingPolls = new Set<unknown>()
+    const waitingPolls = new Set<string | undefined>()
     /** Wpis odrzucony w trakcie przebiegu (`discard`) nie wychodzi i nie wraca do kolejki. */
     const isKept = async ({ id }: QueuedWrite): Promise<boolean> =>
       (await storage.getAll()).some((entry) => entry.id === id)
@@ -441,7 +444,10 @@ export const createWriteQueue = (
   const startFlush = (ownerId: string | undefined, allowRetry: boolean): Promise<FlushReport> => {
     if (inFlight) {
       // Trwający przebieg wczytał już listę: wpis dodany w międzyczasie zabierze następny.
-      rerun = { ownerId: !rerun || rerun.ownerId === ownerId ? ownerId : undefined }
+      rerun = {
+        ownerId: !rerun || rerun.ownerId === ownerId ? ownerId : undefined,
+        allowRetry: allowRetry || (rerun?.allowRetry ?? false),
+      }
       return inFlight
     }
     clearRetryTimer()
@@ -450,7 +456,9 @@ export const createWriteQueue = (
       while (rerun) {
         const next = rerun
         rerun = null
-        const later = await runFlush(next.ownerId, allowRetry)
+        // Zegar poprzedniego przebiegu odpaliłby w trakcie tego i prosił o kolejny, bez końca.
+        clearRetryTimer()
+        const later = await runFlush(next.ownerId, next.allowRetry)
         report = { ...later, sent: report.sent + later.sent }
       }
       return report
