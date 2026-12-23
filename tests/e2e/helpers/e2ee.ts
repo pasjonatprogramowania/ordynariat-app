@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
 /**
  * Szyfrowanie czatu (ADR-0060): w świeżym profilu przeglądarki pierwsze wejście do pokoju
@@ -9,8 +9,25 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test'
  *    scenariusz wybiera „Nie mam kodu" i zaczyna od nowa.
  * Zwraca kod odzyskiwania nowej tożsamości (albo `null`, gdy nic nie trzeba było robić —
  * tożsamość jest już w IndexedDB) i zatwierdza dialog, żeby nie zasłaniał reszty scenariusza.
+ * Panel „Twoje wiadomości są chronione” leży nad nagłówkiem pokoju i bywa, że przychodzi dopiero
+ * po resecie, więc zamykamy go przyciskiem wtedy, gdy się pojawi. `onNotice` działa tuż przed zamknięciem.
  */
-export const ackE2eeDialog = async (page: Page, timeoutMs = 4_000): Promise<string | null> => {
+export const ackE2eeDialog = async (
+  page: Page,
+  timeoutMs = 4_000,
+  onNotice?: () => Promise<unknown>,
+): Promise<string | null> => {
+  // Kilka równoległych oczekiwań wywołuje obsługę naraz, a panel da się zamknąć tylko raz.
+  let closing: Promise<void> | undefined
+  const close = async (notice: Locator): Promise<void> => {
+    if (!(await notice.isVisible())) return
+    await onNotice?.()
+    await notice.getByRole('button', { name: 'OK' }).click()
+  }
+  await page.addLocatorHandler(page.getByTestId('e2ee-auto-protected-notice'), async (notice) => {
+    closing ??= close(notice).finally(() => (closing = undefined))
+    await closing
+  })
   const dialog = page.getByTestId('e2ee-dialog')
   const openRecovery = page.getByTestId('e2ee-recover-open')
   // ADR-0120: przy zapieczętowanej kopii auto-odzysku UI pokazuje tylko dyskretną
