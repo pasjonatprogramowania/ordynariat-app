@@ -5,7 +5,8 @@
 // Zasady:
 // - świeże OTP = jednorazowy grant w krótkim oknie (5 min), zużywany po udanym unseal;
 // - unseal ma twardy limit prób (5) i blokadę 15 min (styl Signal SVR);
-// - klucz odzyskiwania (CHAT_RECOVERY_KEY) nie jest nigdy logowany ani zwracany;
+// - każda osoba ma osobny klucz liczony z klucza głównego CHAT_E2EE_KEK_V1 (ADR-0120, #814);
+// - klucz główny i klucze osób nie są nigdy logowane ani zwracane;
 // - magazyn świeżych OTP jest wstrzykiwany (w PB `$app.store()` wspólny dla runtime'ów
 //   JSVM, w testach zwykła Map) - `globalThis` nie jest wspólny między runtime'ami (#655).
 //
@@ -18,6 +19,7 @@ var UNSEAL_LOCKOUT_MS = 15 * 60 * 1000
 var CURRENT_KEK_VERSION = 1
 var MAX_PAYLOAD_LENGTH = 4000
 var FRESH_OTP_KEY_PREFIX = 'e2eeFreshOtp:'
+var USER_KEY_INFO = 'ordynariat-chat-auto-recovery-v1|'
 
 // --- magazyn (Map albo $app.store(): get/set + remove/delete) ----------------
 
@@ -70,15 +72,24 @@ function consumeFreshOtpAuth(store, userId) {
 // --- klucz odzyskiwania -----------------------------------------------------
 
 /**
- * Normalizuje klucz odzyskiwania do dokładnie 32 znaków (AES-256).
- * Zwraca null dla braku klucza lub klucza krótszego niż 32 znaki.
- * Dłuższy klucz jest ucinany do 32 znaków - tak samo waliduje go entrypoint (>= 32).
+ * Klucz główny bez białych znaków na brzegach albo null, gdy go brak lub jest
+ * krótszy niż 32 znaki (tak samo waliduje go entrypoint).
  */
 function normalizeRecoveryKey(rawKey) {
   if (rawKey === null || rawKey === undefined) return null
   var key = String(rawKey).trim()
   if (key.length < 32) return null
-  return key.slice(0, 32)
+  return key
+}
+
+/**
+ * Klucz jednej osoby: HKDF-Expand z SHA-256 (RFC 5869 § 2.3), pierwszy blok.
+ * Etap Extract pomijamy (§ 3.3): klucz główny jest losowy, a JSVM nie przekaże
+ * surowych bajtów jako klucza HMAC. $security.encrypt wymaga 32 znaków, więc
+ * bierzemy 32 znaki hex (128 bitów).
+ */
+function userRecoveryKey(hmac, masterKey, userId) {
+  return String(hmac(USER_KEY_INFO + String(userId) + '\u0001', masterKey)).slice(0, 32)
 }
 
 // --- pomocnicze -------------------------------------------------------------
@@ -142,6 +153,7 @@ function kekVersionOf(record) {
 
 function cryptoAdapterOf(deps, method) {
   if (!deps.crypto || typeof deps.crypto[method] !== 'function') return null
+  if (typeof deps.crypto.hmac !== 'function') return null
   return deps.crypto
 }
 
@@ -179,7 +191,7 @@ function handleSeal(input) {
 
   var blob = ''
   try {
-    blob = adapter.encrypt(payload, key)
+    blob = adapter.encrypt(payload, userRecoveryKey(adapter.hmac, key, authId))
   } catch (_e) {
     return { status: 500, body: { code: 'seal_failed' } }
   }
@@ -224,6 +236,7 @@ function handleUnseal(input) {
 
   var lockedUntil = lockUntilMs(record.get('unseal_locked_until'))
   if (lockedUntil > nowMs) {
+    writeLogSafe(deps.writeAccessLog, authId, 'e2ee_auto_recovery_unseal_locked')
     return {
       status: 429,
       body: { code: 'unseal_locked', retryAfterSec: Math.ceil((lockedUntil - nowMs) / 1000) },
@@ -236,7 +249,7 @@ function handleUnseal(input) {
   var decrypted = null
   var decryptedOk = false
   try {
-    decrypted = adapter.decrypt(String(record.get('auto_blob')), key)
+    decrypted = adapter.decrypt(String(record.get('auto_blob')), userRecoveryKey(adapter.hmac, key, authId))
     decryptedOk = decrypted !== null && decrypted !== undefined
   } catch (_e) {
     decryptedOk = false
@@ -248,12 +261,14 @@ function handleUnseal(input) {
     if (attempts >= MAX_UNSEAL_ATTEMPTS) {
       record.set('unseal_locked_until', new Date(nowMs + UNSEAL_LOCKOUT_MS).toISOString())
       saveRecord(deps.app, record)
+      writeLogSafe(deps.writeAccessLog, authId, 'e2ee_auto_recovery_unseal_locked')
       return {
         status: 429,
         body: { code: 'unseal_locked', retryAfterSec: Math.ceil(UNSEAL_LOCKOUT_MS / 1000) },
       }
     }
     saveRecord(deps.app, record)
+    writeLogSafe(deps.writeAccessLog, authId, 'e2ee_auto_recovery_unseal_failed')
     return { status: 500, body: { code: 'unseal_failed' } }
   }
 
@@ -320,6 +335,7 @@ module.exports = {
   hasFreshOtpAuth: hasFreshOtpAuth,
   consumeFreshOtpAuth: consumeFreshOtpAuth,
   normalizeRecoveryKey: normalizeRecoveryKey,
+  userRecoveryKey: userRecoveryKey,
   clearStaleRecoveryOnBlobChange: clearStaleRecoveryOnBlobChange,
   handleSeal: handleSeal,
   handleUnseal: handleUnseal,

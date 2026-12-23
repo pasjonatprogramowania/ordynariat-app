@@ -21,11 +21,14 @@ if [ -n "${PB_ENCRYPTION_KEY:-}" ] && [ ${#PB_ENCRYPTION_KEY} -ne 32 ]; then
     echo "[entrypoint] BŁĄD: PB_ENCRYPTION_KEY musi mieć dokładnie 32 znaki." >&2
     exit 1
 fi
-# #718: opcjonalny klucz odzyskiwania czatu E2E (AES-256 wymaga min. 32 znaków).
-# Brak zmiennej = funkcja wyłączona (dev/CI), więc nie przerywamy startu.
-if [ -n "${CHAT_RECOVERY_KEY:-}" ] && [ ${#CHAT_RECOVERY_KEY} -lt 32 ]; then
-    echo "[entrypoint] BŁĄD: CHAT_RECOVERY_KEY musi mieć co najmniej 32 znaki." >&2
+# ADR-0120: klucz główny automatycznego odzyskiwania czatu. Brak zmiennej = funkcja
+# wyłączona, więc nie przerywamy startu; w produkcji ostrzegamy (#814).
+if [ -n "${CHAT_E2EE_KEK_V1:-}" ] && [ ${#CHAT_E2EE_KEK_V1} -lt 32 ]; then
+    echo "[entrypoint] BŁĄD: CHAT_E2EE_KEK_V1 musi mieć co najmniej 32 znaki." >&2
     exit 1
+fi
+if [ "$APP_ENV_NORM" = "production" ] && [ -z "${CHAT_E2EE_KEK_V1:-}" ]; then
+    echo "[entrypoint] UWAGA: brak CHAT_E2EE_KEK_V1 - automatyczne odzyskiwanie czatu jest wyłączone." >&2
 fi
 if [ "$APP_ENV_NORM" = "production" ]; then
     for var in PB_ENCRYPTION_KEY CONSENT_IP_PEPPER OTP_IP_SALT MAIL_FROM PB_ADMIN_PASSWORD; do

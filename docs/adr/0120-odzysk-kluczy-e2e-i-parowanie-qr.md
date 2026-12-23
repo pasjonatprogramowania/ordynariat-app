@@ -46,9 +46,9 @@ Warstwy są próbowane w kolejności 2 → 3 → 4, a warstwa 1 działa stale w 
    - `POST /api/ordynariat/chat/e2ee/auto-recovery/seal` — zapis `auto_blob` (po weryfikacji OTP),
    - `POST /api/ordynariat/chat/e2ee/auto-recovery/unseal` — zwraca `auto_blob` po świeżym OTP i limitach,
    - `DELETE /api/ordynariat/chat/e2ee/auto-recovery` — usuwa blob („Tryb ścisły").
-2. `auto_blob` jest szyfrowany **serwerowym KEK**: AES-256-GCM, klucz per użytkownik = HKDF-SHA256(master `CHAT_E2EE_KEK_V1`, `info = "ordynariat-chat-auto-recovery-v1|<userId>"`). Master żyje wyłącznie w zmiennych środowiskowych/secrets serwera (nigdy w repo), z rotacją wg ADR-0010.
+2. `auto_blob` jest szyfrowany **serwerowym KEK**: AES-256-GCM, klucz per użytkownik = HKDF-Expand-SHA256(master `CHAT_E2EE_KEK_V1`, `info = "ordynariat-chat-auto-recovery-v1|<userId>"`), pierwsze 32 znaki hex wyniku (128 bitów, bo `$security.encrypt` w PocketBase przyjmuje klucz jako 32 znaki; etap Extract pominięty wg RFC 5869 § 3.3, bo master jest losowy). Master żyje wyłącznie w zmiennych środowiskowych/secrets serwera (nigdy w repo), z rotacją wg ADR-0010.
 3. Docelowo KEK dzielony **Split-Key 2-of-2** z zewnętrznym kustodianem (wzorzec serwerowego proxy z ADR-0080): kontener API trzyma jeden udział, kustodian drugi. Do wdrożenia tego kroku pojedyncze przejęcie kontenera wystarcza do odszyfrowania `auto_blob`.
-4. Twardy limit **5 prób**, potem blokada **15 min**; okno świeżego OTP **10 min** trzymane w `$app.store()` (pamięć procesu — restart wymaga nowego OTP, co nie osłabia ochrony). Każda próba, sukces i blokada trafiają do `security_events` (`type: 'incident'`), bez treści klucza.
+4. Twardy limit **5 prób**, potem blokada **15 min**; okno świeżego OTP **5 min** trzymane w `$app.store()` (pamięć procesu — restart wymaga nowego OTP, co nie osłabia ochrony). Każda próba, sukces i blokada trafiają do `security_events` (`type: 'incident'`), bez treści klucza.
 5. „Tryb ścisły" to świadome wyłączenie warstwy 3 przez `DELETE`: wtedy zostają passkey i kod awaryjny.
 
 ### Warstwa 4 (awaryjny kod 20 znaków, ostateczność)
