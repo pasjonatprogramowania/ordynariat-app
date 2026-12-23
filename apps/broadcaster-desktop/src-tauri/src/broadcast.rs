@@ -195,6 +195,8 @@ pub struct Backends {
     pub tunnel: TunnelStarter,
     /// Gdy ustawione, zastępuje budowę silników (test podaje gotowe silniki).
     pub engines: Option<EnginesOverride>,
+    /// Adresy usług online; testy wskazują serwer lokalny.
+    pub endpoints: Endpoints,
     /// Limit czasu otwarcia wejścia audio; testy podają krótki, żeby nie czekać.
     pub source_open_timeout: Duration,
 }
@@ -224,6 +226,7 @@ impl Default for Backends {
                     .map_err(|error| error.to_string())
             }),
             engines: None,
+            endpoints: Endpoints::default(),
             source_open_timeout: SOURCE_OPEN_TIMEOUT,
         }
     }
@@ -1174,12 +1177,26 @@ impl BroadcastController {
             return Ok((LiveMode::Voice(VoiceConfig::default()), StreamMode::Voice));
         }
         let engines = self.machine_engines(settings)?;
+        let online = settings.translation == TranslationMode::MachineOnline;
+        let streaming = if online && self.backends.engines.is_none() {
+            online_stages::build_streaming_stt(
+                &settings.online,
+                |key| self.secret_value(key),
+                &self.backends.endpoints,
+            )
+        } else {
+            None
+        };
         let languages = Languages {
             source: settings.online.source_lang.clone(),
             target: settings.online.target_lang.clone(),
         };
         Ok((
-            LiveMode::Machine { engines, languages },
+            LiveMode::Machine {
+                engines,
+                languages,
+                streaming,
+            },
             StreamMode::Machine,
         ))
     }
@@ -1199,7 +1216,7 @@ impl BroadcastController {
             online_stages::build_engines(
                 &settings.online,
                 |key| self.secret_value(key),
-                &Endpoints::default(),
+                &self.backends.endpoints,
             )
         }
     }

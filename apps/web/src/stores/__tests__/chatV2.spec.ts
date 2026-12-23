@@ -51,6 +51,28 @@ const mocks = vi.hoisted(() => ({
       error?: { kind?: string; message?: string; retryable?: boolean }
     }> => ({ ok: true, data: { id: 'p1' } }),
   ),
+  pollsUnvote: vi.fn(
+    async (
+      _poll: string,
+      _option: string,
+      _user: string,
+    ): Promise<{
+      ok: boolean
+      data?: unknown
+      error?: { kind?: string; message?: string; retryable?: boolean }
+    }> => ({ ok: true, data: undefined }),
+  ),
+  reactionsToggle: vi.fn(
+    async (
+      _message: string,
+      _emoji: string,
+      _user: string,
+    ): Promise<{
+      ok: boolean
+      data?: { added: boolean }
+      error?: { kind?: string; message?: string; retryable?: boolean }
+    }> => ({ ok: true, data: { added: true } }),
+  ),
   sendPollMessage: vi.fn(
     async (_input: {
       room: string
@@ -67,8 +89,21 @@ const mocks = vi.hoisted(() => ({
   ),
   prepareRoom: vi.fn(async (_room: string) => ({ state: 'ready' as const, version: 1 })),
   init: vi.fn(async () => 'ready' as const),
-  enqueue: vi.fn(async (_input: { idempotencyKey?: string }) => ({ id: 'q1' })),
+  /** Wpisy kolejki w kolejności dodania - kierunek cofnięcia czyta ostatni z nich (#762). */
+  queueEntries: [] as { kind: string; ownerId?: string; payload: unknown; createdAt: string }[],
+  enqueue: vi.fn(
+    async (input: { kind: string; payload: unknown; ownerId?: string; idempotencyKey?: string }) => {
+      mocks.queueEntries.push({
+        ...input,
+        createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, mocks.queueEntries.length)).toISOString(),
+      })
+      return { id: `q${mocks.queueEntries.length}` }
+    },
+  ),
+  queueList: vi.fn(async () => mocks.queueEntries),
   flush: vi.fn(async () => undefined),
+  queueSubscribe: vi.fn((_listener: (count: number) => void) => () => undefined),
+  queueDiscard: vi.fn(async (_id: string) => undefined),
   mgList: vi.fn(async (_room: string) => ({
     ok: true as boolean,
     data: [{ id: 'g1', room: 'r-g1', tag: 'autokar-1', members: ['u2'] }],
@@ -316,13 +351,14 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
       reactions: {
         listByRoom: vi.fn(async () => ({ ok: true, data: [] })),
         listByMessage: mocks.reactionsListByMessage,
-        toggle: vi.fn(),
+        toggle: mocks.reactionsToggle,
       },
       polls: {
         get: vi.fn(async () => ({ ok: false, error: { message: 'brak' } })),
         votes: vi.fn(async () => ({ ok: false, error: { message: 'brak' } })),
         create: mocks.pollsCreate,
         vote: mocks.pollsVote,
+        unvote: mocks.pollsUnvote,
         toggleVote: vi.fn(),
       },
       mentionGroups: { listByRoom: mocks.mgList, create: mocks.mgCreate, remove: mocks.mgRemove },
@@ -339,7 +375,14 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
 })
 
 vi.mock('@/app/queue', () => ({
-  writeQueue: { enqueue: mocks.enqueue, flush: mocks.flush },
+  writeQueue: {
+    enqueue: mocks.enqueue,
+    flush: mocks.flush,
+    list: mocks.queueList,
+    subscribe: mocks.queueSubscribe,
+    discard: mocks.queueDiscard,
+  },
+  onQueuedMessageSent: vi.fn(),
 }))
 
 vi.mock('@/features/chat/cache', () => ({
@@ -380,6 +423,11 @@ vi.mock('@/stores/pilgrimage', async () => {
       },
     }),
   }
+})
+
+// Kierunek cofnięcia czytający kolejkę (#762) nie może dziedziczyć wpisów z poprzedniego testu.
+beforeEach(() => {
+  mocks.queueEntries.length = 0
 })
 
 describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
@@ -630,7 +678,7 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
       }
     })
     const res = await store.sendText('r-g1', 'Raz')
-    expect(res.ok).toBe(true)
+    expect(res?.ok).toBe(true)
     expect(midway.filter((id) => id.startsWith('tmp_'))).toEqual([])
     expect(midway.filter((id) => id === 'm2')).toHaveLength(1)
     const list = store.messagesByRoom['r-g1'] ?? []
@@ -648,7 +696,7 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
 
     const textRes = await store.sendText('r-g1', 'Wiadomość po F5')
     expect(mocks.roomGet).toHaveBeenCalledWith('r-g1')
-    expect(textRes.ok).toBe(true)
+    expect(textRes?.ok).toBe(true)
     expect(mocks.sendText).toHaveBeenCalledWith(
       expect.objectContaining({
         room: 'r-g1',
@@ -810,7 +858,7 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
     await store.loadMessages('r-g1')
     const res = await store.sendText('r-g1', 'Nie dojdzie')
 
-    expect(res.ok).toBe(false)
+    expect(res?.ok).toBe(false)
     const local = (store.messagesByRoom['r-g1'] ?? []).filter((m) => m._tempId)
     expect(local).toHaveLength(1)
     expect(local[0]?._state).toBe('failed')
@@ -832,7 +880,7 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
     await store.loadMessages('r-g1')
     const res = await store.sendText('r-g1', 'Nie dojdzie')
 
-    expect(res.ok).toBe(false)
+    expect(res?.ok).toBe(false)
     expect(useGroupFeaturesStore().disabled).not.toContain('chat')
     expect(localStorage.getItem('ordynariat:web:group-features:v1')).toBeNull()
   })
@@ -2327,12 +2375,12 @@ describe('useChatStore: jeden klucz idempotencji na wiadomość (#756)', () => {
     await store.loadRooms()
 
     const refused = await store.sendText('r-g1', 'Raz')
-    expect(refused.ok).toBe(false)
+    expect(refused?.ok).toBe(false)
     expect(mocks.enqueue).not.toHaveBeenCalled()
     const refusedKey = lastSentKey()
 
     const retried = await store.sendText('r-g1', 'Raz')
-    expect(retried.ok).toBe(true)
+    expect(retried?.ok).toBe(true)
     expect(lastSentKey()).not.toBe(refusedKey)
   })
 
@@ -3068,5 +3116,115 @@ describe('useChatStore: przeładowanie pokoju w trakcie zmian (#757)', () => {
       mocks.pinsList.mock.calls.length,
       mocks.reactionsListByMessage.mock.calls.length > 0,
     ]).toEqual([['s1', 's2'], 1, true])
+  })
+})
+
+describe('useChatStore: kierunek cofnięcia głosu i reakcji (#762)', () => {
+  const offline = () => Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+  const lastQueued = () => mocks.enqueue.mock.calls.at(-1)?.[0]
+  const queuedPayloads = () => mocks.enqueue.mock.calls.map(([input]) => input.payload)
+  const ownVote = { id: 'v1', poll: 'p1', user: 'u1', optionId: 'o1' }
+  const ownReaction = { id: 'r1', message: 'm1', user: 'u1', emoji: '👍' }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    mocks.queueEntries.length = 0
+    localStorage.removeItem('ordynariat:web:group-features:v1')
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+  })
+
+  // Mutacja: gałąź ponowienia bez `undo: true` (dzisiejszy błąd) - test widzi oddanie głosu.
+  it('nieudane cofnięcie głosu trafia do kolejki jako cofnięcie', async () => {
+    mocks.pollsUnvote.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+    const store = useChatStore()
+    store.votesByPoll['p1'] = [ownVote]
+
+    await store.votePoll('p1', 'o1')
+
+    expect(mocks.pollsUnvote).toHaveBeenCalledWith('p1', 'o1', 'u1')
+    // Ekran od razu pokazuje wybór, który czeka w kolejce.
+    expect(store.votesByPoll['p1']).toEqual([])
+    expect(lastQueued()).toMatchObject({
+      kind: 'chat.poll.vote',
+      payload: { poll: 'p1', optionId: 'o1', undo: true },
+    })
+  })
+
+  // Mutacja: kierunek zawsze „oddaj" - zaznaczona opcja znów dostaje głos.
+  it('offline dotknięcie własnego głosu kolejkuje cofnięcie', async () => {
+    offline()
+    const store = useChatStore()
+    store.votesByPoll['p1'] = [ownVote]
+
+    await store.votePoll('p1', 'o1')
+
+    expect(mocks.pollsVote).not.toHaveBeenCalled()
+    expect(lastQueued()).toMatchObject({ payload: { poll: 'p1', optionId: 'o1', undo: true } })
+  })
+
+  // Mutacja: kierunek tylko z votesByPoll - drugi tap (stan bez zmian) znów oddaje głos.
+  it('dwa dotknięcia offline kończą tam, gdzie zaczęły', async () => {
+    offline()
+    const store = useChatStore()
+
+    await store.votePoll('p1', 'o1')
+    await store.votePoll('p1', 'o1')
+
+    expect(queuedPayloads()).toEqual([
+      { poll: 'p1', optionId: 'o1' },
+      { poll: 'p1', optionId: 'o1', undo: true },
+    ])
+  })
+
+  // Mutacja: pominięcie wpisu kolejki przy kierunku - trzeci tap byłby cofnięciem.
+  it('trzy dotknięcia offline kończą jednym głosem', async () => {
+    offline()
+    const store = useChatStore()
+
+    await store.votePoll('p1', 'o1')
+    await store.votePoll('p1', 'o1')
+    await store.votePoll('p1', 'o1')
+
+    expect(queuedPayloads()).toEqual([
+      { poll: 'p1', optionId: 'o1' },
+      { poll: 'p1', optionId: 'o1', undo: true },
+      { poll: 'p1', optionId: 'o1' },
+    ])
+  })
+
+  // Mutacja: gałąź ponowienia reakcji bez `undo: true` - test widzi dodanie reakcji.
+  it('nieudane cofnięcie reakcji trafia do kolejki jako cofnięcie', async () => {
+    mocks.reactionsToggle.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+    const store = useChatStore()
+    store.reactionsByMessage['m1'] = [ownReaction]
+
+    await store.toggleReaction('m1', '👍')
+
+    expect(lastQueued()).toMatchObject({
+      kind: 'chat.reaction.toggle',
+      payload: { message: 'm1', emoji: '👍', undo: true },
+    })
+  })
+
+  // Mutacja: kierunek zawsze „dodaj" - własna reakcja nie zostaje cofnięta.
+  it('offline dotknięcie własnej reakcji kolejkuje cofnięcie, a dwa dotknięcia wracają do stanu', async () => {
+    offline()
+    const store = useChatStore()
+    store.reactionsByMessage['m1'] = [ownReaction]
+
+    await store.toggleReaction('m1', '👍')
+    await store.toggleReaction('m1', '👍')
+
+    expect(queuedPayloads()).toEqual([
+      { message: 'm1', emoji: '👍', undo: true },
+      { message: 'm1', emoji: '👍' },
+    ])
   })
 })

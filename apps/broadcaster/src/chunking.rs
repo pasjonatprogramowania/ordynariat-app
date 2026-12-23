@@ -115,7 +115,8 @@ impl Vad {
         self.silence_samples
     }
 
-    fn reset_segment(&mut self) {
+    /// Porzuca trwający segment razem z buforem sprzed mowy; poziom szumu zostaje.
+    pub(crate) fn reset_segment(&mut self) {
         self.active = false;
         self.parts.clear();
         self.samples = 0;

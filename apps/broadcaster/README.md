@@ -122,7 +122,10 @@ Jak dodać plik modelu:
    nadawcy) multipartem S3 API R2 (`rclone`). Do czasu wgrania do R2 źródłem jest `/models` serwera.
 
 Przechwytywanie `cpal` (`capture.rs`) i enkoder MP3 (interfejs `Mp3Encoder`) są połączone w silniku
-transmisji na żywo `live.rs` (wycinek 1 z #661). Jeszcze nie ma (część E): podłączenia start/stop
+transmisji na żywo `live.rs` (wycinek 1 z #661). W trybie maszynowym `live.rs` może korzystać ze
+strumieniowego rozpoznawania (`gemini_live.rs`, ADR-0123): finały wchodzą do potoku jak wynik STT,
+a po utracie strumienia VAD przełącza się na rozpoznawanie fragmentami z zapasem ostatnich 20 s.
+Jeszcze nie ma (część E): podłączenia start/stop
 silników lokalnych do toru audio w oknie Tauri 2 (`apps/broadcaster-desktop`). Adaptery silników
 lokalnych (`whisper-server`, `llama-server`, `tts-server`) i cykl życia ich procesów są w
 `local_adapters.rs` (ADR-0116).

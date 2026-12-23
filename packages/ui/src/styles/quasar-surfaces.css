@@ -643,6 +643,12 @@ body.body--dark .q-btn .q-btn__content,
 body.body--dark .q-btn .q-icon {
   color: #f2f2f5 !important;
 }
+/* Płaski przycisk w kolorowym banerze: tło jest tam jasne, więc napis jest ciemny jak tekst obok. */
+body.body--dark :is(.bg-positive, .bg-negative, .bg-info, .bg-warning).q-banner .q-btn--flat,
+body.body--dark :is(.bg-positive, .bg-negative, .bg-info, .bg-warning).q-banner .q-btn--flat .q-btn__content,
+body.body--dark :is(.bg-positive, .bg-negative, .bg-info, .bg-warning).q-banner .q-btn--flat .q-icon {
+  color: #121212 !important;
+}
 /* Obrys Quasar rysuje na `:before` z `currentColor` - wymuszamy kolor wprost. */
 body.body--dark .q-btn--outline:before {
   border-color: #f2f2f5 !important;
@@ -1487,6 +1493,21 @@ body.body--dark .chat-room-header .q-btn .q-icon {
 .chat-msg-time {
   font-size: var(--fs-xs);
   color: var(--q-chat-meta);
+}
+
+.chat-msg-failed {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.chat-msg-retry {
+  min-width: 44px;
+  min-height: 44px;
+  text-decoration: underline;
 }
 
 .chat-msg-bubble--mine .chat-msg-time {

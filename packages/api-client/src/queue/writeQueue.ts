@@ -218,6 +218,31 @@ const isExpired = (write: QueuedWrite, nowMs: number): boolean => {
   return !Number.isFinite(createdAt) || nowMs - createdAt > WRITE_QUEUE_MAX_AGE_MS
 }
 
+/**
+ * #762: głosy jednej osoby w jednej ankiecie idą po kolei - oddanie B przed cofnięciem A serwer
+ * by odrzucił. Osoba jest w kluczu, bo na wspólnym telefonie czekają też wpisy poprzedniej.
+ */
+const pollOf = ({ kind, payload, ownerId }: QueuedWrite): string | undefined =>
+  kind === 'chat.poll.vote' ? `${ownerId}:${(payload as { poll?: unknown } | null)?.poll}` : undefined
+
+const isUndo = ({ payload }: QueuedWrite): boolean => (payload as { undo?: unknown } | null)?.undo === true
+
+/**
+ * Kolejność wysyłania: od najstarszego, ale w jednej ankiecie najpierw cofnięcia. Przy jednym
+ * wyborze serwer odrzuca drugi głos, więc „B, potem cofnij A" musi wyjść jako „cofnij A, B".
+ */
+const inSendOrder = (writes: QueuedWrite[]): QueuedWrite[] => {
+  const byTime = [...writes].sort((left, right) => left.createdAt.localeCompare(right.createdAt))
+  const pollQueues = new Map<string | undefined, QueuedWrite[]>()
+  for (const write of byTime) {
+    const poll = pollOf(write)
+    if (poll) pollQueues.set(poll, [...(pollQueues.get(poll) ?? []), write])
+  }
+  for (const queue of pollQueues.values())
+    queue.sort((left, right) => Number(isUndo(right)) - Number(isUndo(left)))
+  return byTime.map((write) => pollQueues.get(pollOf(write))?.shift() ?? write)
+}
+
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : 'Nie udało się wysłać zapisu.'
 
@@ -234,6 +259,8 @@ export const createWriteQueue = (
   /** Jedna automatyczna próba po backoffie - budzi kolejkę, gdy `online` wyprzedzi sieć. */
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let retryOwner: string | undefined
+  /** Prośba o wysłanie, która przyszła w trakcie przebiegu. */
+  let rerun: { ownerId: string | undefined; allowRetry: boolean } | null = null
 
   const clearRetryTimer = (): void => {
     if (retryTimer === null) return
@@ -264,7 +291,8 @@ export const createWriteQueue = (
   const enqueue = async (input: EnqueueInput): Promise<string> => {
     const nowMs = now()
     const all = await purgeExpired(nowMs)
-    if (all.length >= WRITE_QUEUE_LIMIT) {
+    // #768: limit na konto - wpisy poprzedniej osoby nie mogą zablokować tej, która używa telefonu.
+    if (all.filter((write) => write.ownerId === input.ownerId).length >= WRITE_QUEUE_LIMIT) {
       throw new Error('Kolejka zapisów jest pełna. Połącz się z siecią i spróbuj ponownie.')
     }
     const write: QueuedWrite = {
@@ -283,7 +311,7 @@ export const createWriteQueue = (
       await storage.put(write)
     } catch (error) {
       if (isQuotaExceededError(error)) {
-        throw new Error('Brak miejsca na urządzeniu. Zwolnij miejsce i spróbuj ponownie.')
+        throw new Error('Brak miejsca na urządzeniu. Zwolnij miejsce i spróbuj ponownie.', { cause: error })
       }
       throw error
     }
@@ -293,20 +321,35 @@ export const createWriteQueue = (
 
   const runFlush = async (ownerId?: string, allowRetry = true): Promise<FlushReport> => {
     const nowMs = now()
-    const all = (await purgeExpired(nowMs)).filter((write) =>
-      ownerId === undefined ? true : write.ownerId === ownerId,
+    const all = inSendOrder(
+      (await purgeExpired(nowMs)).filter((write) =>
+        ownerId === undefined ? true : write.ownerId === ownerId,
+      ),
     )
-    all.sort((left, right) => left.createdAt.localeCompare(right.createdAt))
 
     let sent = 0
     const failed: FlushFailure[] = []
+    const waitingPolls = new Set<string | undefined>()
+    /** Wpis odrzucony w trakcie przebiegu (`discard`) nie wychodzi i nie wraca do kolejki. */
+    const isKept = async ({ id }: QueuedWrite): Promise<boolean> =>
+      (await storage.getAll()).some((entry) => entry.id === id)
+    const keep = async (write: QueuedWrite): Promise<void> => {
+      if (write.state === 'queued') waitingPolls.add(pollOf(write))
+      if (await isKept(write)) await storage.put(write)
+    }
 
     for (const write of all) {
+      const poll = pollOf(write)
       if (write.state === 'failed') {
         failed.push({ id: write.id, reason: write.lastError ?? 'Zapis odrzucony.' })
         continue
       }
-      if (write.nextAttemptAt && Date.parse(write.nextAttemptAt) > nowMs) continue
+      if (poll && waitingPolls.has(poll)) continue
+      if (write.nextAttemptAt && Date.parse(write.nextAttemptAt) > nowMs) {
+        waitingPolls.add(poll)
+        continue
+      }
+      if (!(await isKept(write))) continue
 
       let result: Result<unknown>
       try {
@@ -330,7 +373,7 @@ export const createWriteQueue = (
           : error.message
       if (isOfflineError(error.kind)) {
         // Offline nie zużywa limitu prób i nie oznacza wpisu jako `failed`.
-        await storage.put({
+        await keep({
           ...write,
           lastError: reason,
           state: 'queued',
@@ -340,7 +383,7 @@ export const createWriteQueue = (
       }
       if (error.kind === 'unauthorized') {
         // Wpis czeka na ponowne logowanie; 401 nie kasuje kolejki (A-04).
-        await storage.put({
+        await keep({
           ...write,
           lastError: reason,
           state: 'queued',
@@ -358,7 +401,7 @@ export const createWriteQueue = (
         state: rejected ? 'failed' : 'queued',
         nextAttemptAt: rejected ? null : new Date(nowMs + retryDelay(attempts)).toISOString(),
       }
-      await storage.put(next)
+      await keep(next)
       if (rejected) failed.push({ id: write.id, reason })
     }
 
@@ -399,10 +442,30 @@ export const createWriteQueue = (
   }
 
   const startFlush = (ownerId: string | undefined, allowRetry: boolean): Promise<FlushReport> => {
-    if (inFlight) return inFlight
+    if (inFlight) {
+      // Trwający przebieg wczytał już listę: wpis dodany w międzyczasie zabierze następny.
+      rerun = {
+        ownerId: !rerun || rerun.ownerId === ownerId ? ownerId : undefined,
+        allowRetry: allowRetry || (rerun?.allowRetry ?? false),
+      }
+      return inFlight
+    }
     clearRetryTimer()
-    const promise = runFlush(ownerId, allowRetry).finally(() => {
-      if (inFlight === promise) inFlight = null
+    const passes = async (): Promise<FlushReport> => {
+      let report = await runFlush(ownerId, allowRetry)
+      while (rerun) {
+        const next = rerun
+        rerun = null
+        // Zegar poprzedniego przebiegu odpaliłby w trakcie tego i prosił o kolejny, bez końca.
+        clearRetryTimer()
+        const later = await runFlush(next.ownerId, next.allowRetry)
+        report = { ...later, sent: report.sent + later.sent }
+      }
+      return report
+    }
+    const promise = passes().finally(() => {
+      inFlight = null
+      rerun = null
     })
     inFlight = promise
     return promise

@@ -167,6 +167,11 @@ test('vitest i workbox mają własne grupy tylko dla major', () => {
   }
 })
 
+test('Playwright przychodzi osobno, bo zmienia przeglądarkę w E2E (#787)', () => {
+  assert.ok(GRUPY['npm-minor-patch']['exclude-patterns'].includes('@playwright/test'))
+  assert.deepEqual(groupsFor('@playwright/test'), [], 'Playwright ma mieć własny PR')
+})
+
 test('sass-embedded: ignorowany od 2.0.0 i poza grupą npm-build', (t) => {
   assert.ok(
     !groupsFor('sass-embedded').includes('npm-build'),

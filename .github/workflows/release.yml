@@ -42,8 +42,8 @@ jobs:
             dockerfile: infra/docker/admin.Dockerfile
             image_suffix: ordynariat-admin
           - name: push-worker
-            context: apps/push-worker
-            dockerfile: Dockerfile
+            context: .
+            dockerfile: apps/push-worker/Dockerfile
             image_suffix: ordynariat-push-worker
           - name: media-worker
             context: apps/media-worker
