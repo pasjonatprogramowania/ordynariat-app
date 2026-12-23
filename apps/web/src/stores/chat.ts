@@ -162,6 +162,7 @@ export const useChatStore = defineStore('chat', () => {
       // Klucze E2E żyją w IndexedDB obok cache wiadomości: bez trwałego magazynu
       // przeglądarka może je usunąć przy braku miejsca, a wtedy czat trzeba odblokować kodem.
       requestStoragePersistence: requestPersistentStorage,
+      getOwner: () => session.userId,
     },
   )
   const E2EE_LOCKED_MESSAGE = 'Czat jest odblokowywany. Poczekaj chwilę i spróbuj ponownie.'

@@ -137,6 +137,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
   const e2ee = useChatE2ee(getE2ee, {
     onRoomReady: (roomId) => void loadMessages(roomId),
     requestStoragePersistence,
+    getOwner: () => session.userId,
   })
   const e2eeLocked = {
     ok: false as const,
