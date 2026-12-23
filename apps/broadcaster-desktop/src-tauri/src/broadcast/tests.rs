@@ -2,6 +2,7 @@
 //! i sieci poza `127.0.0.1`.
 
 use super::*;
+use crate::online_stages::{OnlinePreset, OnlineStages};
 use broadcaster::live::PcmSource;
 use broadcaster::pipeline::{EngineError, Stt, Translator, Tts};
 use broadcaster::server_sink::MemorySecretStore;
@@ -287,6 +288,7 @@ impl Fixture {
                 built.fetch_add(1, Ordering::SeqCst);
                 Ok(fake_engines())
             })),
+            endpoints: Endpoints::default(),
             source_open_timeout: SOURCE_OPEN_TIMEOUT,
         }
     }
@@ -2120,4 +2122,105 @@ fn switching_away_from_a_reconnecting_server_unblocks_the_new_output_at_once() {
     );
     controller.stop();
     wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+/// Transmisja online z kluczem Gemini: usługi wskazują serwer lokalny.
+fn start_online(preset: OnlinePreset, live: &TcpListener) -> BroadcastController {
+    let address = live.local_addr().expect("adres");
+    let controller = controller_with(Backends {
+        engines: None,
+        endpoints: Endpoints {
+            gemini: Some(format!("http://{address}/rest")),
+            gemini_live: Some(format!("ws://{address}/live")),
+            ..Endpoints::default()
+        },
+        ..Fixture::default().backends()
+    });
+    controller
+        .set_secret("gemini_api_key", GEMINI_TEST_KEY)
+        .expect("klucz");
+    let settings = Settings {
+        translation: TranslationMode::MachineOnline,
+        distribution: Distribution::Tunnel,
+        online: OnlineStages {
+            preset,
+            ..OnlineStages::default()
+        },
+        ..Settings::default()
+    };
+    controller
+        .start(Distribution::Tunnel, None, &settings)
+        .expect("start");
+    controller
+}
+
+const GEMINI_TEST_KEY: &str = "gemini-tajny-klucz-671";
+
+/// Pierwsze żądanie do serwera lokalnego; odpowiedź 403 jak przy odrzuconym kluczu.
+fn first_request(listener: &TcpListener) -> String {
+    // Bez połączenia test ma paść, a nie czekać bez końca. Zapas ponad 5 s najdłuższej wypowiedzi.
+    listener.set_nonblocking(true).expect("nasłuch");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut stream = loop {
+        match listener.accept() {
+            Ok((stream, _)) => break stream,
+            Err(error) => assert!(Instant::now() < deadline, "brak połączenia: {error}"),
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    stream.set_nonblocking(false).expect("połączenie");
+    let mut request = Vec::new();
+    let mut byte = [0u8; 1];
+    while !request.ends_with(b"\r\n\r\n") {
+        assert_eq!(stream.read(&mut byte).expect("nagłówki"), 1);
+        request.push(byte[0]);
+    }
+    let _ = stream.write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
+    String::from_utf8_lossy(&request).into_owned()
+}
+
+#[test]
+fn the_gemini_preset_recognizes_speech_live_and_reports_a_rejected_key() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let controller = start_online(OnlinePreset::Gemini, &listener);
+
+    let request = first_request(&listener);
+    let path = request.lines().next().unwrap_or_default();
+    assert!(path.starts_with("GET /live"), "{path}");
+    assert!(!path.contains(GEMINI_TEST_KEY), "klucz w adresie");
+    assert!(
+        request
+            .to_lowercase()
+            .contains(&format!("x-goog-api-key: {GEMINI_TEST_KEY}")),
+        "brak klucza w nagłówku"
+    );
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let status = loop {
+        let status = controller.status();
+        if status.warning.is_some() || Instant::now() > deadline {
+            break status;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert_eq!(
+        status.state, "live",
+        "transmisja trwa mimo braku strumienia"
+    );
+    let warning = status.warning.clone().expect("ostrzeżenie");
+    assert!(warning.contains("Gemini"), "{warning}");
+    assert!(!format!("{status:?}").contains(GEMINI_TEST_KEY));
+}
+
+#[test]
+fn a_custom_choice_of_services_keeps_the_recognition_of_whole_utterances() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let _controller = start_online(OnlinePreset::Custom, &listener);
+    // Ton trwa bez przerwy, więc pierwszy segment kończy limit długości wypowiedzi.
+    let request = first_request(&listener);
+    assert!(
+        request.starts_with("POST /rest"),
+        "{}",
+        request.lines().next().unwrap_or_default()
+    );
 }

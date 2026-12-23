@@ -4,10 +4,12 @@
 //! Moduł mówi, których kluczy brakuje, i buduje z nich silniki potoku.
 //! Prawdziwa ścieżka audio należy do #661.
 
+use broadcaster::gemini_live::{GeminiLiveConfig, GeminiLiveStt, StreamingStt};
 use broadcaster::google_adapters::{
     GeminiConfig, GeminiStt, GeminiTranslator, GeminiTts, GoogleCloudStt, GoogleCloudSttConfig,
     GoogleCloudTts, GoogleCloudTtsConfig, map_bcp47,
 };
+use broadcaster::live::StreamingFactory;
 use broadcaster::online_adapters::{
     ApiKey, InworldTts, OnlineClientConfig, OpenRouterTranslator, SonioxStt, WorkersAiTranslator,
 };
@@ -208,6 +210,8 @@ impl Default for OnlineStages {
 pub struct Endpoints {
     /// Gemini API (STT/MT/TTS).
     pub gemini: Option<String>,
+    /// Gemini Live (WebSocket); tylko testy podają własny adres.
+    pub gemini_live: Option<String>,
     /// Google Cloud Speech-to-Text.
     pub google_cloud_speech: Option<String>,
     /// Google Cloud Text-to-Speech.
@@ -658,6 +662,27 @@ fn online_config(base_url: String, api_key: ApiKey) -> OnlineClientConfig {
         timeout: Duration::from_secs(10),
         max_retries: 2,
     }
+}
+
+/// Rozpoznawanie w trakcie mówienia (ADR-0123): tylko zestaw Gemini.
+///
+/// Przy „Własnym wyborze usług” zostaje rozpoznawanie całych wypowiedzi, także z Gemini.
+/// Klient powstaje i łączy się dopiero po otwarciu mikrofonu; klucz sprawdza wcześniej [`build_engines`].
+pub fn build_streaming_stt(
+    stages: &OnlineStages,
+    secret: impl Fn(&str) -> Option<String>,
+    endpoints: &Endpoints,
+) -> Option<StreamingFactory> {
+    if stages.preset != OnlinePreset::Gemini {
+        return None;
+    }
+    let mut config = GeminiLiveConfig::new(secret(GEMINI_KEY)?, &stages.source_lang);
+    if let Some(endpoint) = &endpoints.gemini_live {
+        config.knobs.endpoint = endpoint.clone();
+    }
+    Some(Box::new(move || {
+        Box::new(GeminiLiveStt::with_config(config)) as Box<dyn StreamingStt>
+    }))
 }
 
 /// Buduje silniki trybu online z sekretów i adresów usług.
