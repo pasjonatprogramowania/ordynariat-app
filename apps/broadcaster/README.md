@@ -32,9 +32,10 @@ Nadawca łączy się z `https://<host ingest>` (TLS przez `native-tls`) i wysył
 `PUT` z `Content-Length` — bez `Expect: 100-continue` i bez `Transfer-Encoding: chunked`
 (Icecast 2.4.4 nie dekoduje chunked dla źródła). `http://` jest dozwolony tylko dla
 localhost (testy i dev). Nieudane pierwsze
-połączenie od razu zwraca błąd z czytelnym komunikatem (`SinkError::user_message`). Po
-zerwaniu trwającej transmisji ponawiamy z backoffem 1 s, 2 s, 4 s… maks. 30 s, także przy
-`403` i `5xx`; tylko `401` kończy od razu.
+połączenie od razu zwraca błąd z czytelnym komunikatem (`SinkError::user_message`); kolejne
+próby dzieli odstęp 4 s, 8 s, 16 s… maks. 30 s (kasowany udanym połączeniem), więc porcja
+audio co 100–200 ms nie powtarza TLS i `PUT`. Po zerwaniu trwającej transmisji ponawiamy z
+backoffem 1 s, 2 s, 4 s… maks. 30 s, także przy `403` i `5xx`; tylko `401` kończy od razu.
 
 ## Silniki Google (ADR-0110)
 
