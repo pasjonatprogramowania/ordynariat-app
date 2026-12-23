@@ -1,4 +1,28 @@
-import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type Page } from '@playwright/test'
+
+/**
+ * Pierwszy z podanych stanów: `id` = element widoczny, `!id` = element zniknął; null po czasie.
+ * Jedno oczekiwanie zamiast kilku równoległych `waitFor`: gdy dwa naraz zauważą element
+ * z `addLocatorHandler`, Playwright 1.64 gubi jedno i wisi ono do końca limitu.
+ */
+const firstState = async <T extends string>(page: Page, states: T[], timeout: number): Promise<T | null> => {
+  const ids: string[] = states
+  const found = await page
+    .waitForFunction(
+      (wanted) =>
+        wanted.find((id) => {
+          const shown = document.querySelector(`[data-testid="${id.replace('!', '')}"]`)?.checkVisibility({
+            visibilityProperty: true,
+          })
+          return id.startsWith('!') ? !shown : shown
+        }),
+      ids,
+      { timeout },
+    )
+    .catch(() => null)
+  const value = await found?.jsonValue()
+  return states.find((state) => state === value) ?? null
+}
 
 /**
  * Szyfrowanie czatu (ADR-0060): w świeżym profilu przeglądarki pierwsze wejście do pokoju
@@ -17,44 +41,30 @@ export const ackE2eeDialog = async (
   timeoutMs = 4_000,
   onNotice?: () => Promise<unknown>,
 ): Promise<string | null> => {
-  // Kilka równoległych oczekiwań wywołuje obsługę naraz, a panel da się zamknąć tylko raz.
-  let closing: Promise<void> | undefined
-  const close = async (notice: Locator): Promise<void> => {
-    if (!(await notice.isVisible())) return
-    await onNotice?.()
-    // Przeładowanie strony zabiera panel w trakcie kliknięcia: nie ma już czego zamykać.
-    await Promise.race([
-      notice.getByRole('button', { name: 'OK' }).click(),
-      notice.waitFor({ state: 'hidden' }),
-    ])
-  }
   await page.addLocatorHandler(page.getByTestId('e2ee-auto-protected-notice'), async (notice) => {
-    closing ??= close(notice).finally(() => (closing = undefined))
-    await closing
+    await onNotice?.()
+    // Przeładowanie strony może zabrać panel w trakcie kliknięcia. Gdy panel zostanie na ekranie,
+    // Playwright i tak czeka po obsłudze na jego zniknięcie i przerwie test.
+    await notice
+      .getByRole('button', { name: 'OK' })
+      .click({ timeout: 5_000 })
+      .catch(() => undefined)
   })
   const dialog = page.getByTestId('e2ee-dialog')
   const openRecovery = page.getByTestId('e2ee-recover-open')
   // ADR-0120: przy zapieczętowanej kopii auto-odzysku UI pokazuje tylko dyskretną
   // informację zamiast dialogu, więc czekamy na pierwszy z trzech możliwych stanów.
-  const state = await Promise.race([
-    dialog.waitFor({ state: 'visible', timeout: timeoutMs }).then(
-      () => 'dialog' as const,
-      () => null,
-    ),
-    page
-      .getByTestId('e2ee-auto-protected-notice')
-      .waitFor({ state: 'visible', timeout: timeoutMs })
-      .then(
-        () => 'auto' as const,
-        () => null,
-      ),
-    openRecovery.waitFor({ state: 'visible', timeout: timeoutMs }).then(
-      () => 'banner' as const,
-      () => null,
-    ),
-  ])
-  if (state === 'auto') return null
-  if (state === 'banner') {
+  const state = await firstState(
+    page,
+    ['e2ee-dialog', 'e2ee-auto-protected-notice', 'e2ee-recover-open'],
+    timeoutMs,
+  )
+  if (state === 'e2ee-auto-protected-notice') {
+    // Zwykłe oczekiwanie uruchamia obsługę panelu, a ta go zamyka.
+    await page.getByTestId(state).waitFor({ state: 'hidden' })
+    return null
+  }
+  if (state === 'e2ee-recover-open') {
     await openRecovery.click()
     await dialog.waitFor({ state: 'visible', timeout: timeoutMs })
   } else if (state === null) {
@@ -69,19 +79,10 @@ export const ackE2eeDialog = async (
     await noCode.click()
     await page.getByTestId('e2ee-reset').click()
     // Reset z zapieczętowaną kopią kończy się zamknięciem dialogu bez pokazania kodu.
-    const outcome = await Promise.race([
-      code.waitFor({ state: 'visible', timeout: 20_000 }).then(
-        () => 'code' as const,
-        () => null,
-      ),
-      dialog.waitFor({ state: 'hidden', timeout: 20_000 }).then(
-        () => 'hidden' as const,
-        () => null,
-      ),
-    ])
-    if (outcome === 'hidden') return null
+    const outcome = await firstState(page, ['e2ee-recovery-code', '!e2ee-dialog'], 20_000)
+    if (outcome === '!e2ee-dialog') return null
     // Ani kod, ani zamknięty dialog w 20 s: nie udawaj sukcesu, bo błąd wyskoczy dopiero później.
-    if (outcome !== 'code') throw new Error('okno szyfrowania nie zamknęło się po resecie')
+    if (outcome === null) throw new Error('okno szyfrowania nie zamknęło się po resecie')
   } else {
     await code.waitFor({ state: 'visible', timeout: 20_000 })
   }
