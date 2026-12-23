@@ -5,19 +5,24 @@ import { describe, expect, it } from 'vitest'
 import { pilgrimIcons } from '../../icon-set'
 
 const SRC_DIR = join(fileURLToPath(import.meta.url), '..', '..', '..')
+const UI_SRC_DIR = join(SRC_DIR, '..', '..', '..', 'packages', 'ui', 'src')
 const INDEX_HTML = join(SRC_DIR, '..', 'index.html')
+
+/** Katalogi pomijane: testy oraz `preview` (komponenty podglądu tylko dla admina). */
+const SKIP_DIRS = new Set(['__tests__', 'preview'])
 
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
     const path = join(dir, name)
-    if (statSync(path).isDirectory()) return name === '__tests__' ? [] : walk(path)
+    if (statSync(path).isDirectory()) return SKIP_DIRS.has(name) ? [] : walk(path)
+    if (/\.(test|spec)\.ts$/.test(name)) return []
     return /\.(ts|vue)$/.test(name) ? [path] : []
   })
 
 /** Nazwy `mdi-*` użyte w szablonach i kodzie (bez samej ścieżki importu). */
 const usedIcons = (): string[] => {
   const found = new Set<string>()
-  for (const file of walk(SRC_DIR)) {
+  for (const file of [...walk(SRC_DIR), ...walk(UI_SRC_DIR)]) {
     const content = readFileSync(file, 'utf8')
     for (const match of content.matchAll(/\bmdi-[a-z0-9-]+\b/g)) {
       if (match[0] !== 'mdi-v7') found.add(match[0])
