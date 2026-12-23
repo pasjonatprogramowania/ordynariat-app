@@ -41,10 +41,11 @@ export function sh(bin, args, extraEnv) {
   return r.stdout
 }
 
-export async function ensureTestServer({ port = 8091, env = {} } = {}) {
-  const dedicated = Object.keys(env).length > 0
-  // Jawny env (SMTP, limity) wymaga DEDYKOWANEGO serwera — współdzielony
-  // mógł wystartować z innymi zmiennymi. Bez env używamy PB_TEST_URL/portu.
+export async function ensureTestServer({ port = 8091, env = {}, hooksDir = HOOKS_DIR } = {}) {
+  const dedicated = Object.keys(env).length > 0 || hooksDir !== HOOKS_DIR
+  // Jawny env (SMTP, limity) albo własny katalog hooków wymaga DEDYKOWANEGO serwera:
+  // współdzielony mógł wystartować z innymi zmiennymi/kolejnością hooków.
+  // Bez tego używamy PB_TEST_URL/portu.
   const base = dedicated ? `http://127.0.0.1:${port}` : process.env.PB_TEST_URL || `http://127.0.0.1:${port}`
   if (!dedicated && (await serverUp(base))) return { base, dataDir: null, cleanup: () => {} }
   mkdirSync(TEMP_ROOT, { recursive: true })
@@ -64,6 +65,7 @@ export async function ensureTestServer({ port = 8091, env = {} } = {}) {
   )
   const logFile = process.env.PB_TEST_LOG
   const stdio = logFile ? ['ignore', openSync(logFile, 'a'), openSync(logFile, 'a')] : 'ignore'
+  let currentHooksDir = hooksDir
   const serve = () =>
     spawn(
       PB_BIN,
@@ -76,7 +78,7 @@ export async function ensureTestServer({ port = 8091, env = {} } = {}) {
         `--http=127.0.0.1:${port}`,
         `--dir=${data}`,
         `--migrationsDir=${MIGRATIONS_DIR}`,
-        `--hooksDir=${HOOKS_DIR}`,
+        `--hooksDir=${currentHooksDir}`,
       ],
       // Testowe endpointy OTP są domyślnie włączone w środowisku testowym;
       // testy negatywne nadpisują APP_ENV albo flagę jawnie (S-01).
@@ -103,7 +105,8 @@ export async function ensureTestServer({ port = 8091, env = {} } = {}) {
       }
       setTimeout(resolve, 5000)
     })
-  const restart = async () => {
+  const restart = async (nextHooksDir) => {
+    if (nextHooksDir) currentHooksDir = nextHooksDir
     await stopProc()
     proc = serve()
     await waitHealthy(proc)
