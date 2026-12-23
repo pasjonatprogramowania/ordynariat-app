@@ -1056,11 +1056,11 @@ Kolekcje: `chat_rooms`, `chat_messages`, `chat_reactions`, `chat_polls`, `chat_p
 
 Uwagi: reguły izolacji pokojów `direct` oraz dostępu do grup podlegają weryfikacji integracyjnej w `tests/integration/chat.test.mjs`.
 
-## 11. Cloudflare Workers AI (ADR-0080)
+## 11. Dawne ustawienia dostawcy AI (ADR-0125)
 
 ### ai_provider_settings
 
-Kolekcja `ai_provider_settings` przechowuje konfigurację dostawcy AI (zaszyfrowany AES-256-GCM token API, Account ID i wybrane modele). Reguły API są **deny-all** dla klientów (`403`/`404`) — panel admina korzysta wyłącznie z endpointów `/api/ordynariat/admin/cloudflare-ai` (maskowany klucz, tylko rola `admin`/`superadmin`), a aplikacja pielgrzyma wywołuje `/api/ordynariat/ai/cloudflare/{status,chat,transcribe,ocr}`.
+Kolekcji `ai_provider_settings` nic już nie czyta ani nie zapisuje. Pośrednik Cloudflare Workers AI i jego adresy zostały usunięte ([ADR-0125](../adr/0125-usuniecie-pozostalosci-modeli-w-przegladarce.md)). Reguły API są **deny-all** dla klientów (`403`/`404`). Kolekcja zostaje w bazie do osobnej decyzji właściciela.
 
 ```bash
 # api-example: ai-provider-settings-list
