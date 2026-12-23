@@ -11,6 +11,9 @@
 // `pending:` jako jedyne sprawdza rekord: jest -> 200, nie ma -> dokańczamy zapis.
 // Nieudana próba zostawia `pending:` (retencja 7 dni) - nigdy nie kasuje wiersza.
 //
+// Osoba bez konta: bez rezerwacji. Id rekordu wynika z klucza, a wiersz powstaje po zapisie,
+// więc odrzucone formularze z losowymi kluczami nie zapełniają bazy.
+//
 // Guard rejestrują pliki hooków kolekcji (chatMessages, chatPolls, chatPollVotes,
 // chatReactions, participantsValidate) oraz groupFeatures.pb.js.
 //
@@ -24,6 +27,7 @@ var ID_LENGTH = 15
 var ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789'
 var CONFLICT_MESSAGE = 'Zapis został już wykonany (idempotencja).'
 var PENDING_PREFIX = 'pending:'
+var ANONYMOUS = 'anon'
 // Znacznik na e.record (setRaw/getRaw): RequestEvent 0.40.5 nie ma własnego magazynu,
 // a rekord Go jest ten sam przez cały łańcuch hooków, także w różnych runtime'ach JSVM.
 var GUARD_MARK = '_idempotency_guarded'
@@ -40,7 +44,7 @@ function headerKey(info) {
 
 function ownerOf(e, info) {
   var auth = e.auth || (info && info.auth) || null
-  return auth ? String(auth.id || '') : 'anon'
+  return auth ? String(auth.id || '') : ANONYMOUS
 }
 
 function collectionOf(e) {
@@ -133,7 +137,7 @@ function createGuarded(e, row, id, run) {
       answerCompleted(e, row, id)
       return
     }
-    // Wiersz klucza zostaje `pending:`: ponowienie dokończy ten sam rekord, a retencja
+    // Wiersz klucza (konto) zostaje `pending:`: ponowienie dokończy ten sam rekord, a retencja
     // (7 dni) go usunie. Kasowanie oddałoby klucz równoległemu żądaniu.
     throw err
   }
@@ -164,6 +168,23 @@ function continueStored(e, row, run) {
   createGuarded(e, row, id, run)
 }
 
+// Ponowienie i równoległe żądanie z tym samym kluczem dostają to samo id, więc drugi zapis
+// nie przejdzie, a odpowiedzią jest istniejący rekord.
+function guardAnonymous(e, collection, key, run) {
+  var id = String($security.sha256(collection + ':' + key)).slice(0, ID_LENGTH)
+  var row = new Record($app.findCollectionByNameOrId('idempotency_keys'), {
+    owner: ANONYMOUS,
+    key: key,
+    collection: collection,
+  })
+  if (findRecord(collection, id)) {
+    answerCompleted(e, row, id)
+    return
+  }
+  setRecordId(e, id)
+  createGuarded(e, row, id, run)
+}
+
 // Opakowuje część hooka: rezerwacja klucza + cały łańcuch e.next() pod jednym guardem.
 function guard(e, info, run) {
   var method = info && info.method ? String(info.method).toUpperCase() : ''
@@ -177,6 +198,10 @@ function guard(e, info, run) {
   var row = findKeyRow(owner, collection, key)
   if (row) {
     continueStored(e, row, run)
+    return
+  }
+  if (owner === ANONYMOUS) {
+    guardAnonymous(e, collection, key, run)
     return
   }
 
