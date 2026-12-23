@@ -13,6 +13,7 @@ import YAML from 'yaml'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const SCRIPT = join(ROOT, 'scripts', 'ci', 'apt-install.sh')
 const CI_PATH = join(ROOT, '.github', 'workflows', 'ci.yml')
+const BROADCASTER_PATH = join(ROOT, '.github', 'workflows', 'broadcaster.yml')
 // Zapas po limicie, zanim timeout wyśle SIGKILL (-k 5).
 const KILL_GRACE_SECONDS = 5
 
@@ -110,6 +111,8 @@ function createFakes(t, extraEnv = {}) {
       FAKE_APT_FAIL_TIMES: '0',
       FAKE_TIMEOUT_HANG_TIMES: '0',
       FAKE_INSTALLED: '',
+      // Bez tego nieudana próba sięgałaby po prawdziwą listę luster maszyny.
+      APT_MIRRORS_FILE: posix(join(dir, 'brak-listy-luster.txt')),
       ...extraEnv,
     },
   }
@@ -199,6 +202,33 @@ test('install dostaje resztę limitu próby, a nie pełny limit', (t) => {
   assert.equal(limits[1], 1, 'install ma dostać resztę limitu, nie pełne 5 s')
 })
 
+const AZURE_MIRROR = 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\n'
+const BACKUP_MIRROR = 'https://archive.ubuntu.com/ubuntu/\tpriority:2\n'
+
+test('po nieudanej próbie następna omija powolne lustro Azure', (t) => {
+  const { env, log } = createFakes(t, { FAKE_APT_FAIL_TIMES: '1' })
+  const mirrors = `${log}.mirrors`
+  writeFileSync(mirrors, AZURE_MIRROR + BACKUP_MIRROR)
+  const result = runScript({ ...env, APT_MIRRORS_FILE: posix(mirrors) }, ['age'])
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(readFileSync(mirrors, 'utf8'), BACKUP_MIRROR)
+})
+
+test('udana pierwsza próba i brak lustra zapasowego: lista luster bez zmian', (t) => {
+  for (const [failTimes, content] of [
+    ['0', AZURE_MIRROR + BACKUP_MIRROR],
+    ['1', AZURE_MIRROR],
+    ['1', `# opis: https://example.com\n${AZURE_MIRROR}`],
+  ]) {
+    const { env, log } = createFakes(t, { FAKE_APT_FAIL_TIMES: failTimes })
+    const mirrors = `${log}.mirrors`
+    writeFileSync(mirrors, content)
+    const result = runScript({ ...env, APT_MIRRORS_FILE: posix(mirrors) }, ['age'])
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(readFileSync(mirrors, 'utf8'), content)
+  }
+})
+
 test('trzy nieudane próby: ::error:: i kod wyjścia 1', (t) => {
   const { env, log } = createFakes(t, { FAKE_APT_FAIL_TIMES: '99' })
   const result = runScript(env, ['rsync'])
@@ -227,12 +257,17 @@ test('nieprawidłowa nazwa pakietu jest odrzucana bez uruchamiania apt', (t) => 
   assert.deepEqual(readLog(log), [])
 })
 
-test('ci.yml nie wywołuje apt-get bezpośrednio', () => {
-  const ci = readFileSync(CI_PATH, 'utf8')
-  assert.doesNotMatch(ci, /apt-get/, 'pakiety instaluje tylko scripts/ci/apt-install.sh')
+test('ci.yml i broadcaster.yml nie wywołują apt-get bezpośrednio', () => {
+  for (const path of [CI_PATH, BROADCASTER_PATH]) {
+    assert.doesNotMatch(
+      readFileSync(path, 'utf8'),
+      /apt-get/,
+      `${path}: pakiety instaluje tylko scripts/ci/apt-install.sh`,
+    )
+  }
 })
 
-test('ci.yml: krok apt-install.sh po checkout, z timeoutem w budżecie i poniżej limitu joba', () => {
+test('ci.yml i broadcaster.yml: krok apt-install.sh po checkout, z timeoutem w budżecie i poniżej limitu joba', () => {
   const script = readFileSync(SCRIPT, 'utf8')
   const attemptMatch = /APT_ATTEMPT_SECONDS:-(\d+)/.exec(script)
   const repairMatch = /REPAIR_TIMEOUT_SECONDS=(\d+)/.exec(script)
@@ -240,8 +275,10 @@ test('ci.yml: krok apt-install.sh po checkout, z timeoutem w budżecie i poniże
   assert.ok(repairMatch, 'skrypt ma limit naprawy dpkg w stałej')
   const attempt = Number(attemptMatch[1])
   const repair = Number(repairMatch[1])
-  const ci = YAML.parse(readFileSync(CI_PATH, 'utf8'))
-  const jobs = Object.entries(ci.jobs).filter(([, job]) =>
+  const allJobs = [CI_PATH, BROADCASTER_PATH].flatMap((path) =>
+    Object.entries(YAML.parse(readFileSync(path, 'utf8')).jobs),
+  )
+  const jobs = allJobs.filter(([, job]) =>
     (job.steps ?? []).some((step) => /scripts\/ci\/apt-install\.sh/.test(String(step.run ?? ''))),
   )
   const ids = jobs.map(([id]) => id)
@@ -250,6 +287,9 @@ test('ci.yml: krok apt-install.sh po checkout, z timeoutem w budżecie i poniże
     ids.includes('integration-shards'),
     'shardy integracyjne mają instalować pakiety przez apt-install.sh',
   )
+  for (const id of ['check', 'desktop']) {
+    assert.ok(ids.includes(id), `broadcaster.yml: job ${id} ma instalować pakiety przez apt-install.sh`)
+  }
   // #788: ffmpeg z zależnościami to 68 MB, a lustro oddawało miejscami 110 kB/s. Pobrane pakiety
   // przechodzą między próbami, więc wszystkie trzy razem muszą na to wystarczyć.
   assert.ok(3 * attempt >= 68_300 / 110, `3 próby po ${attempt} s nie wystarczą na wolne pobieranie`)
