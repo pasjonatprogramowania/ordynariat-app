@@ -256,39 +256,39 @@ function runRetention(options) {
   return out
 }
 
-function cleanupChatPushOutbox(nowMs) {
-  var now = typeof nowMs === 'number' ? nowMs : Date.now()
-  var cutoff = new Date(now - 24 * 60 * 60 * 1000).toISOString()
+/**
+ * Kasuje wszystkie wpisy starsze niż `cutoffMs`, porcjami po 500 (jedna porcja na dobę
+ * nie nadążała przy większym ruchu). Porcja bez żadnego skasowanego wpisu kończy pracę.
+ */
+function deleteOlderThan(collection, cutoffMs) {
+  // PocketBase zapisuje datę ze spacją; z `T` porównanie tekstu kasuje wpisy do doby za wcześnie.
+  var cutoff = new Date(cutoffMs).toISOString().replace('T', ' ')
   var deleted = 0
   try {
-    var rows = $app.findRecordsByFilter('chat_push_outbox', 'created < {:cutoff}', 'created', 500, 0, {
-      cutoff: cutoff,
-    })
-    for (var i = 0; i < (rows || []).length; i++) {
-      try {
-        $app.delete(rows[i])
-        deleted++
-      } catch (_e) {}
+    for (;;) {
+      var rows = $app.findRecordsByFilter(collection, 'created < {:cutoff}', 'created', 500, 0, {
+        cutoff: cutoff,
+      })
+      var before = deleted
+      for (var i = 0; i < (rows || []).length; i++) {
+        try {
+          $app.delete(rows[i])
+          deleted++
+        } catch (_e) {}
+      }
+      if (deleted === before || rows.length < 500) return deleted
     }
   } catch (_e) {
     // kolekcja może nie istnieć w starszych bazach
+    return deleted
   }
+}
+
+function cleanupChatPushOutbox(nowMs) {
+  var now = typeof nowMs === 'number' ? nowMs : Date.now()
+  var day = 24 * 60 * 60 * 1000
   // Klucze idempotencji są potrzebne tylko przez okno retry kolejki.
-  try {
-    const keysCutoff = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString()
-    const keys = $app.findRecordsByFilter('idempotency_keys', 'created < {:cutoff}', 'created', 500, 0, {
-      cutoff: keysCutoff,
-    })
-    for (var k = 0; k < (keys || []).length; k++) {
-      try {
-        $app.delete(keys[k])
-        deleted++
-      } catch (_e) {}
-    }
-  } catch (_e) {
-    // kolekcja może nie istnieć w starszych bazach
-  }
-  return deleted
+  return deleteOlderThan('chat_push_outbox', now - day) + deleteOlderThan('idempotency_keys', now - 7 * day)
 }
 
 function cleanupPushOutbox(nowMs) {
