@@ -31,6 +31,10 @@ vi.mock('@/app/backButton', () => ({
 
 vi.mock('@/app/notifyLater', () => ({ notifyLater: vi.fn() }))
 
+// Te paski dogrywają się leniwie i wymagają Pinii: na wolnej maszynie montowały się w trakcie testu.
+vi.mock('@/app/components/OfflineQueueBanner.vue', () => ({ __esModule: true, default: () => h('div') }))
+vi.mock('@/components/LiveMassMiniBar.vue', () => ({ __esModule: true, default: () => h('div') }))
+
 // Test sprawdza tylko tytuł; warstwa danych wymaga Pinii i sieci, więc ją odcinamy.
 vi.mock('@/app/appData', () => ({ initAppData: () => () => undefined }))
 

@@ -59,7 +59,7 @@ test('pielgrzym widzi, czy wiadomość czeka na zasięg, i ponawia nieudaną (#7
   }
 
   /**
-   * Panel nad czatem: odstęp od krawędzi, ikona i przycisk na jednej wysokości, czytelny napis w ciemnym
+   * Panel nad czatem: odstęp od krawędzi, ikona na środku wysokości, czytelny napis w ciemnym
    * motywie. Zamyka się przyciskiem, a czat pod nim stoi w miejscu.
    */
   const expectBanner = async (id: string, button: string): Promise<void> => {
@@ -75,13 +75,17 @@ test('pielgrzym widzi, czy wiadomość czeka na zasięg, i ponawia nieudaną (#7
       return {
         left: box.left,
         right: document.documentElement.clientWidth - box.right,
-        skew: Math.abs(middle(el.querySelector('.q-banner__avatar')) - middle(action)),
+        // Dłuższy powód odmowy spycha przyciski pod tekst, więc liczy się środek całej tej części panelu.
+        skew: Math.abs(
+          middle(el.querySelector('.q-banner__avatar')) -
+            middle(action?.closest('.q-banner__content, .q-banner__actions') ?? null),
+        ),
         text: getComputedStyle(el).color,
         label: action ? getComputedStyle(action.querySelector('.q-btn__content') ?? action).color : '',
       }
     }, button)
     expect(look).toMatchObject({ left: 8, right: 8, label: look.text })
-    expect(look.skew, 'ikona i przycisk na jednej wysokości').toBeLessThanOrEqual(1)
+    expect(look.skew, 'ikona na środku panelu').toBeLessThanOrEqual(1)
     await setDark(page, false)
     const input = page.getByTestId('chat-composer-input')
     const header = page.getByTestId('chat-e2ee-note')
@@ -162,7 +166,6 @@ test('pielgrzym widzi, czy wiadomość czeka na zasięg, i ponawia nieudaną (#7
       ['offline-queue-retry', 'offline-queue-discard'].map((id) => page.getByTestId(id).boundingBox()),
     )
     expect(discardBox?.y, 'przyciski odmowy w jednym wierszu przy 360 px').toBe(retryBox?.y)
-    await page.setViewportSize({ width: 390, height: 844 })
     await expectBanner('offline-queue-failed', 'offline-queue-retry')
     await shots('4-panel-zamkniety')
 
