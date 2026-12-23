@@ -1799,6 +1799,9 @@ fn slow_tunnel_starter(
                 let end = Instant::now() + Duration::from_secs(secs);
                 while Instant::now() < end {
                     if cancel.load(Ordering::SeqCst) {
+                        // Chwila między anulowaniem a jego zgłoszeniem: shutdown musi
+                        // doczekać końca wątku, a nie tylko samej flagi anulowania.
+                        std::thread::sleep(Duration::from_millis(100));
                         cancelled.store(true, Ordering::SeqCst);
                         return Err("anulowano".to_string());
                     }
@@ -1841,7 +1844,9 @@ fn shutdown_during_a_switch_cancels_the_pending_tunnel_start() {
         entered.load(Ordering::SeqCst)
     });
     controller.shutdown();
-    let finished = switcher.is_finished();
+    // `shutdown` czeka na token zamknięcia, zwalniany dopiero po powrocie startera,
+    // więc flaga ustawiona przed zwolnieniem tokenu to odczyt bez wyścigu.
+    let waited = cancelled.load(Ordering::SeqCst);
     let result = switcher.join().expect("wątek zmiany trybu");
     assert!(
         cancelled.load(Ordering::SeqCst),
@@ -1852,7 +1857,7 @@ fn shutdown_during_a_switch_cancels_the_pending_tunnel_start() {
         0,
         "proces tunelu wystartował po zamknięciu"
     );
-    assert!(finished, "shutdown nie doczekał zmiany trybu: {result:?}");
+    assert!(waited, "shutdown nie doczekał zmiany trybu: {result:?}");
 }
 
 #[test]
