@@ -6,23 +6,23 @@ Aplikacja organizatora na Windows, Linux i macOS ([ADR-0105](../../docs/adr/0105
 
 Jest rdzeń w Rust (zależności w `Cargo.toml`), z testami:
 
-| Moduł                  | Co robi                                                                                                                                             |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `chunking.rs`          | VAD i cięcie na wypowiedzi — algorytm 1:1 z dawnego `liveTranslation.ts` (te same testy)                                                            |
-| `models.rs`            | pobieranie modeli i binarek silników z lustra / wydań GitHub (ADR-0106, ADR-0116): SHA-256, Range, anulowanie                                       |
-| `pipeline.rs`          | interfejsy `Stt`, `Translator`, `Tts`, tryb lokalny / online, przełączanie bez restartu; flaga pauzy tłumaczenia (pieśń/cisza)                      |
-| `transcript_filter.rs` | filtr transkryptu przed MT: znaczniki muzyki/ciszy, powtórzenia jednego słowa, halucynacje Whispera (#670)                                          |
-| `google_adapters.rs`   | silniki Google Cloud (STT/TTS) i Gemini API (STT/MT/TTS); klucz tylko w nagłówku HTTP (ADR-0110)                                                    |
-| `queue.rs`             | kolejka z backpressure: przy zatorze pomija najstarszą wypowiedź i liczy pominięcia                                                                 |
-| `session.rs`           | najwyżej jedna transmisja w aplikacji                                                                                                               |
-| `sink.rs`              | interfejs `Sink`, tryb `StreamMode` (`Ice-Genre`) i klient źródła Icecasta (`PUT` po TLS do hosta ingest, token nadawcy z API jako hasło; ADR-0115) |
-| `voice.rs`             | tryb głosu żywego tłumacza: porcje 200 ms, filtr górnoprzepustowy, bramka szumu, normalizacja, pauza i poziom                                       |
-| `wav.rs`               | odczyt i zapis WAV PCM16 mono                                                                                                                       |
-| `distribution.rs`      | wybór trybu dystrybucji (Serwer / Tunel); zmiana tylko przy zatrzymanej transmisji (ADR-0109)                                                       |
-| `tunnel.rs`            | wbudowany serwer HTTP MP3 na `127.0.0.1`: token sesji w ścieżce, limit słuchaczy, nieblokujący fan-out per słuchacz, `HEAD`/`chunked`/CORS          |
-| `mp3_sidecar.rs`       | długowieczny enkoder MP3 (`ffmpeg`/`lame`) na czas sesji + token sesji tunelu z CSPRNG                                                              |
-| `pacer.rs`             | pacing trybu maszynowego: TTS w tempie 1× real-time i cisza keep-alive w przerwach                                                                  |
-| `cloudflared.rs`       | uruchomienie quick tunnel `cloudflared`, odczyt adresu HTTPS, timeout i zatrzymanie procesu potomnego                                               |
+| Moduł                  | Co robi                                                                                                                                                  |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `chunking.rs`          | VAD i cięcie na wypowiedzi — algorytm 1:1 z dawnego `liveTranslation.ts` (te same testy)                                                                 |
+| `models.rs`            | pobieranie modeli i binarek silników z lustra / wydań GitHub (ADR-0106, ADR-0116): SHA-256, Range, anulowanie                                            |
+| `pipeline.rs`          | interfejsy `Stt`, `Translator`, `Tts`, tryb lokalny / online, przełączanie bez restartu; flaga pauzy tłumaczenia (pieśń/cisza)                           |
+| `live.rs`              | silnik transmisji na żywo: wątek przechwytywania źródła PCM, kolejka drop-oldest do wątku wyjścia, cisza keep-alive, migawka stanu, pauza z epoką i stop |
+| `transcript_filter.rs` | filtr transkryptu przed MT: znaczniki muzyki/ciszy, powtórzenia jednego słowa, halucynacje Whispera (#670)                                               |
+| `google_adapters.rs`   | silniki Google Cloud (STT/TTS) i Gemini API (STT/MT/TTS); klucz tylko w nagłówku HTTP (ADR-0110)                                                         |
+| `queue.rs`             | kolejka z backpressure: przy zatorze pomija najstarszą wypowiedź i liczy pominięcia                                                                      |
+| `session.rs`           | najwyżej jedna transmisja w aplikacji                                                                                                                    |
+| `sink.rs`              | interfejs `Sink`, tryb `StreamMode` (`Ice-Genre`) i klient źródła Icecasta (`PUT` po TLS do hosta ingest, token nadawcy z API jako hasło; ADR-0115)      |
+| `voice.rs`             | tryb głosu żywego tłumacza: porcje 200 ms, filtr górnoprzepustowy, bramka szumu, normalizacja, pauza i poziom                                            |
+| `wav.rs`               | odczyt i zapis WAV PCM16 mono                                                                                                                            |
+| `tunnel.rs`            | wbudowany serwer HTTP MP3 na `127.0.0.1`: token sesji w ścieżce, limit słuchaczy, nieblokujący fan-out per słuchacz, `HEAD`/`chunked`/CORS               |
+| `mp3_sidecar.rs`       | długowieczny enkoder MP3 (`ffmpeg`/`lame`) na czas sesji + token sesji tunelu z CSPRNG                                                                   |
+| `pacer.rs`             | pacing trybu maszynowego: TTS w tempie 1× real-time i cisza keep-alive w przerwach                                                                       |
+| `cloudflared.rs`       | uruchomienie quick tunnel `cloudflared`, odczyt adresu HTTPS, timeout i zatrzymanie procesu potomnego                                                    |
 
 `capture.rs` resample’uje dźwięk do 16 kHz; przy decymacji (48 / 44,1 kHz) przed interpolacją działa kaskada biquadów Butterwortha 4. rzędu z odcięciem 0,45 × 16 kHz, więc wysokie składowe nie aliasują się do pasma mowy (#670).
 
@@ -45,7 +45,7 @@ Tryb online może używać Google Cloud Speech-to-Text / Text-to-Speech albo Gem
 - `GOOGLE_CLOUD_TTS_VOICE` — głos TTS, domyślnie `pl-PL-Wavenet-A`.
 - `GEMINI_API_KEY` — klucz Gemini API (STT, MT, TTS).
 - `GEMINI_API_URL` — adres bazowy, domyślnie `https://generativelanguage.googleapis.com`.
-- `GEMINI_STT_MODEL` / `GEMINI_MT_MODEL` / `GEMINI_TTS_MODEL` — modele, domyślnie `gemini-2.5-flash` (TTS: `gemini-2.5-flash-preview-tts`).
+- `GEMINI_STT_MODEL` / `GEMINI_MT_MODEL` / `GEMINI_SPEECH_MODEL` / `GEMINI_TTS_MODEL` — modele (ADR-0122), domyślnie `gemini-transcribe-1` / `gemini-3.5-flash-lite` / `gemini-3.5-flash-lite` / `gemini-3.8-flash-lite-tts`.
 - `GEMINI_TTS_VOICE` — głos TTS, domyślnie `Kore`; `GEMINI_GLOSSARY` — opcjonalny glosariusz tłumaczenia.
 
 Po wyczerpaniu darmowych pul (60 min STT i 1–4 mln znaków TTS miesięcznie w Cloud, limitowany Free Tier Gemini) wymagane jest konto billingowe i DPA (ADR-0110).
@@ -59,7 +59,17 @@ z magazynu systemu):
 - **Soniox STT** — asynchroniczny REST: `POST /v1/files` (multipart, pole `file`),
   `POST /v1/transcriptions` (`file_id`, `model`, `language_hints`), polling
   `GET /v1/transcriptions/{id}` po `status`, `GET …/transcript`, sprzątanie
-  `DELETE` transkrypcji i pliku. Domyślny model: `stt-async-v6`.
+  `DELETE` transkrypcji i pliku; każda wypowiedź niesie to samo
+  `client_reference_id` przy uploadzie i utworzeniu transkrypcji. Po niepewnej
+  odpowiedzi (5xx, timeout, zerwane połączenie) tło zamiata osierocone kopie po
+  tym odniesieniu w przebiegach o rosnących opóźnieniach (od razu, 5 s, 30 s,
+  120 s); nieudane usunięcie znanego zasobu jest ponawiane w kolejnych
+  przebiegach. Po ostatnim przebiegu (ok. 155 s od pierwszego) odniesienie jest
+  porzucane; Soniox sam usuwa asynchroniczne pliki i transkrypcje po 30 dniach
+  (https://docs.soniox.com/stt/async/limits-and-quotas.mdx). Zamknięcie adaptera
+  czeka najwyżej 2 s: znane usunięcia, także te z późniejszym terminem, są
+  ponawiane co 0,3 s, listowanie w toku ma limit 1 s przycięty do tego terminu,
+  a odniesienie bez znanego zasobu wygasa. Domyślny model: `stt-async-v6`.
 - **Inworld TTS** — `POST /tts/v1/voice`, `Authorization: Basic <klucz>` (klucz
   z panelu jest już base64, przekazywany bez zmian), odpowiedź JSON z
   `audioContent` (base64, WAV `LINEAR16` 16 kHz).
@@ -73,6 +83,10 @@ z magazynu systemu):
 
 Klucze idą wyłącznie w nagłówkach `Authorization`, nigdy w URL ani logach;
 `Debug` konfiguracji pokazuje `[REDACTED]`.
+
+## Strumieniowe rozpoznawanie mowy (Gemini Live, ADR-0123, #671)
+
+`gemini_live.rs` prowadzi jedną sesję WebSocket z modelem `gemini-transcribe-live-1` na osobnym wątku: `push` tylko kopiuje próbki do kolejki, a `poll` zwraca `Interim`, `Final`, `Connected` i `Unavailable`. Audio idzie w porcjach 100 ms (PCM16, 16 kHz) dopiero po `setupComplete`; gdy przez 5 s nic nie wysyłamy, co sekundę idzie 100 ms ciszy, żeby sesja nie wygasła. Co 2 s idzie Ping, a porcje czekają w kolejce ponowienia, aż Pong je potwierdzi; bez Ponga przez 5 s sesja jest zrywana i łączona od nowa, a niepotwierdzone audio wraca do kolejki (w granicach 30 s bufora, resztę liczy `dropped_ms`). Sesja przełączana jest po 9 minutach (limit z ADR-0123) albo po `goAway`: nowa łączy się, zanim stara zostanie zamknięta; stara dostaje `audioStreamEnd` i dokańcza tylko finały (drenaż kończy się na jej finale albo po 5 s), a tekst nowej czeka na nią. Backoff zeruje się, gdy sesja dowiedzie życia (pierwszy transkrypt albo 10 s życia), a zegar przerwy startuje od nowa tylko po utracie sesji, która żyła co najmniej `connect_timeout`: seria szybkich zerwań to jedna przerwa, więc serwer zamykający połączenie tuż po `setupComplete` nie przesuwa terminu `Unavailable`; bez dowodu przez 5 s zgłaszane jest `Unavailable` (raz na przerwę), a po zgłoszeniu ponowienia idą co 30 s; po powrocie pojawia się `Connected`. Błąd klucza (401/403 przy handshake z treścią inną niż limit, zamknięcie 1008 bez słów o limicie) jest trwały i nie jest ponawiany. Klucz idzie wyłącznie w nagłówku `x-goog-api-key`; `ws://` jest dopuszczony tylko dla 127.0.0.1, localhost i ::1 (testy), reszta wymaga `wss://`. Aplikacja nie ma loggera; przyszły logger musi wyłączyć target `tungstenite`, bo śledzi handshake razem z kluczem. Filtr `transcript_filter` nie jest tu stosowany: moduł zwraca surowe transkrypty. Testy (`tests/gemini_live.rs`) działają na lokalnym serwerze WebSocket na `127.0.0.1`, bez sieci.
 
 ## Modele (ADR-0106, ADR-0116)
 
@@ -103,14 +117,15 @@ Jak dodać plik modelu:
    `infra/scripts/sync-models-r2.mjs` (`wrangler r2 object put`), większe (wszystkie 4 pliki
    nadawcy) multipartem S3 API R2 (`rclone`). Do czasu wgrania do R2 źródłem jest `/models` serwera.
 
-Jeszcze nie ma (część E): podłączenia przechwytywania `cpal` i enkodera MP3 (interfejs `Mp3Encoder`) do
-potoku oraz podłączenia start/stop silników lokalnych do toru audio w oknie Tauri 2
-(`apps/broadcaster-desktop`). Adaptery silników lokalnych (`whisper-server`, `llama-server`,
-`tts-server`) i cykl życia ich procesów są w `local_adapters.rs` (ADR-0116).
+Przechwytywanie `cpal` (`capture.rs`) i enkoder MP3 (interfejs `Mp3Encoder`) są połączone w silniku
+transmisji na żywo `live.rs` (wycinek 1 z #661). Jeszcze nie ma (część E): podłączenia start/stop
+silników lokalnych do toru audio w oknie Tauri 2 (`apps/broadcaster-desktop`). Adaptery silników
+lokalnych (`whisper-server`, `llama-server`, `tts-server`) i cykl życia ich procesów są w
+`local_adapters.rs` (ADR-0116).
 
 ## Tryb głosu żywego tłumacza
 
-Trzeci tryb nadawcy ([ADR-0107](../../docs/adr/0107-tryb-glosu-zywego-tlumacza.md)): mikrofon żywego tłumacza idzie prosto do `Sink` bez STT, tłumaczenia i TTS — bez modeli, kluczy i GPU. `VoicePipeline` zajmuje to samo `BroadcastSlot` co tryb maszynowy (druga transmisja dostaje `AlreadyLive`), wysyła porcje co 200 ms (pass-through albo filtr górnoprzepustowy + bramka szumu + normalizacja), a `mute()` wysyła ciszę bez zrywania strumienia. `level()` daje RMS i szczyt w dBFS, `stats()` liczy próbki, czas i błędy wyjścia (błąd nie zatrzymuje potoku). Do Icecasta trafia `Ice-Genre: voice`, a status API zwraca `mode: voice | machine`, więc `/msza` pokazuje „Tłumacz na żywo” albo „Tłumaczenie automatyczne”. Interfejs `AudioInput` jest gotowy; przechwytywanie `cpal` (MIT/Apache-2.0) dojdzie z oknem Tauri.
+Trzeci tryb nadawcy ([ADR-0107](../../docs/adr/0107-tryb-glosu-zywego-tlumacza.md)): mikrofon żywego tłumacza idzie prosto do `Sink` bez STT, tłumaczenia i TTS — bez modeli, kluczy i GPU. `VoicePipeline` zajmuje to samo `BroadcastSlot` co tryb maszynowy (druga transmisja dostaje `AlreadyLive`), wysyła porcje co 200 ms (pass-through albo filtr górnoprzepustowy + bramka szumu + normalizacja), a `mute()` wysyła ciszę bez zrywania strumienia. `level()` daje RMS i szczyt w dBFS, `stats()` liczy próbki, czas i błędy wyjścia (błąd nie zatrzymuje potoku). Do Icecasta trafia `Ice-Genre: voice`, a status API zwraca `mode: voice | machine`, więc `/msza` pokazuje „Tłumacz na żywo” albo „Tłumaczenie automatyczne”. Przechwytywanie `cpal` (MIT/Apache-2.0) jest w `capture.rs`, a `live.rs` spina je z potokiem i wyjściem.
 
 ## Polecenia
 

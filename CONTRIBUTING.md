@@ -138,14 +138,14 @@ głównym (npm workspaces — `ADR-0001`). Nie robisz `npm install` w `apps/*` a
 
 `.env` jest ignorowany przez git. Uzupełnij **przed** pierwszym `docker compose up`:
 
-| Zmienna                               | Co wpisać                                                                                          |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `PB_VERSION`                          | **nie zmieniaj** — wersja PocketBase jest przypięta (dziś `0.40.5`); zmiana wersji wymaga ADR-a    |
-| `PB_ENCRYPTION_KEY`                   | losowy klucz, np. `openssl rand -hex 16`; **jego utrata = utrata konfiguracji SMTP**               |
-| `PB_ADMIN_EMAIL`, `PB_ADMIN_PASSWORD` | konto superadministratora do pierwszego uruchomienia; po utworzeniu konta zmień hasło i usuń linię |
-| `SMTP_*`, `MAIL_API_KEY`, `MAIL_FROM` | dane dostawcy wysyłki kodów OTP (własny SMTP albo dostawca API: Resend/Postmark/Mailgun)           |
-| `TZ`                                  | **musi zostać `UTC`** — od tego zależy 15-minutowe wygasanie kodów OTP (`ADR-0003` § 2)            |
-| `VITE_PB_URL`                         | adres API widziany przez przeglądarkę — lokalnie `http://localhost:8090`                           |
+| Zmienna                               | Co wpisać                                                                                                                     |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `PB_VERSION`                          | **nie zmieniaj** — wersja PocketBase jest przypięta (dziś `0.40.5`); zmiana wersji wymaga ADR-a                               |
+| `PB_ENCRYPTION_KEY`                   | losowy klucz, np. `openssl rand -hex 16`; **jego utrata = utrata konfiguracji SMTP**                                          |
+| `PB_ADMIN_EMAIL`, `PB_ADMIN_PASSWORD` | konto superadministratora; zostają w `.env`, bo compose wymaga ich przy każdym starcie. Hasło zmieniaj w `.env`, nie w panelu |
+| `SMTP_*`, `MAIL_API_KEY`, `MAIL_FROM` | dane dostawcy wysyłki kodów OTP (własny SMTP albo dostawca API: Resend/Postmark/Mailgun)                                      |
+| `TZ`                                  | **musi zostać `UTC`** — od tego zależy 15-minutowe wygasanie kodów OTP (`ADR-0003` § 2)                                       |
+| `VITE_PB_URL`                         | adres API widziany przez przeglądarkę — lokalnie `http://localhost:8090`                                                      |
 
 Nigdy nie wklejasz do repo prawdziwych danych dostępowych. Wartości w `.env.example`
 są celowo fikcyjne (`example.com`).

@@ -44,7 +44,7 @@ Zgodnie z [ADR-0085](../adr/0085-brak-samoobslugowej-edycji-i-usuwania-konta.md)
 
 - **Transport i dostęp:** wymuszony HTTPS (Caddy), reguły dostępu per kolekcja i izolacja pielgrzymek w PocketBase, brak haseł (jednorazowe kody OTP), unieważnianie wszystkich sesji (`POST /api/ordynariat/auth/logout-all`), maskowanie e-maili w logach i brak kodów OTP w logach.
 - **Kopie zapasowe:** szyfrowanie nośnika i kopii, krótka retencja po wydarzeniu oraz **pojedynczy test odtworzenia przed startem zapisów** sezonu.
-- **Incydenty (72 h):** po wykryciu naruszenia zespół unieważnia tokeny/klucze, zabezpiecza logi, informuje administratora danych i wspiera zgłoszenie do organu nadzorczego w ciągu 72 godzin (procedura szczegółowa: [`incydenty.md`](incydenty.md)).
+- **Incydenty (72 h):** po wykryciu naruszenia zespół unieważnia ujawniony sekret u dostawcy, **zabezpiecza dowody** (logi), a dopiero potem rotuje tokeny/klucze na serwerze, informuje administratora danych i wspiera zgłoszenie do organu nadzorczego w ciągu 72 godzin (procedura szczegółowa: [`incydenty.md`](incydenty.md)).
 
 ## 6. Transfer danych poza EOG
 

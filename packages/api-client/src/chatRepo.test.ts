@@ -135,6 +135,18 @@ describe('ChatMessagesRepository', () => {
     if (res.ok) expect(res.data.items).toHaveLength(1)
   })
 
+  // #715: PocketBase porównuje `created` jako tekst ze spacją - ISO z `T` łapie cały dzień.
+  it('normalizuje before do tekstowej postaci created (spacja zamiast T)', async () => {
+    const { calls } = installFetch(() =>
+      jsonResponse({ page: 1, perPage: 30, totalItems: 0, totalPages: 0, items: [] }),
+    )
+    const repo = new ChatMessagesRepository(client())
+    await repo.list('r1', { before: '2026-08-15T10:00:00.000Z' })
+    const url = decodeURIComponent(String(calls[0]?.url ?? '')).replaceAll('+', ' ')
+    expect(url).toContain('created < "2026-08-15 10:00:00.000Z"')
+    expect(url).not.toContain('2026-08-15T10:00:00.000Z')
+  })
+
   // ADR-0063: usunięcie to nagrobek przez endpoint, nie twarde DELETE.
   it('usuwa wiadomość przez endpoint nagrobka', async () => {
     const { calls } = installFetch(() =>

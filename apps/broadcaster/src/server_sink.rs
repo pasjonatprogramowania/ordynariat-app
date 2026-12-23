@@ -7,7 +7,8 @@ use crate::sink::{IcecastClient, IcecastTarget, Sink, SinkError, StreamMode};
 use crate::tunnel::Mp3Encoder;
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 /// Sekretny ciąg znaków (token, klucz), który nigdy nie jest drukowany jawnie.
@@ -270,6 +271,8 @@ pub struct ServerSink<E: Mp3Encoder> {
     was_live: bool,
     reconnect_count: usize,
     sleeper: Box<dyn Sleeper>,
+    /// Flaga stopu transmisji: przerywa backoff i blokuje kolejne łączenie.
+    cancel: Option<Arc<AtomicBool>>,
 }
 
 impl<E: Mp3Encoder> fmt::Debug for ServerSink<E> {
@@ -295,6 +298,7 @@ impl<E: Mp3Encoder> ServerSink<E> {
             was_live: false,
             reconnect_count: 0,
             sleeper: Box::new(ThreadSleeper),
+            cancel: None,
         }
     }
 
@@ -302,6 +306,21 @@ impl<E: Mp3Encoder> ServerSink<E> {
     pub fn with_sleeper(mut self, sleeper: impl Sleeper + 'static) -> Self {
         self.sleeper = Box::new(sleeper);
         self
+    }
+
+    /// Podłącza flagę anulowania (stop transmisji): backoff kończy się po co
+    /// najwyżej 100 ms, a kolejne łączenie nie startuje. Bez flagi zachowanie
+    /// bez zmian.
+    pub fn with_cancel(mut self, cancel: Arc<AtomicBool>) -> Self {
+        self.cancel = Some(cancel);
+        self
+    }
+
+    /// Czy transmisja została anulowana.
+    fn cancelled(&self) -> bool {
+        self.cancel
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::SeqCst))
     }
 
     /// Bieżący stan wyjścia.
@@ -354,11 +373,31 @@ impl<E: Mp3Encoder> ServerSink<E> {
     }
 
     /// Odczekuje backoff (1 s, 2 s, 4 s… maks. 30 s) przed kolejną próbą.
-    fn retry_later(&mut self, retries: &mut usize) {
+    ///
+    /// Z flagą anulowania czeka krokami po najwyżej 100 ms i przerywa po jej
+    /// ustawieniu; bez flagi to jedno `sleep` (zachowanie bez zmian).
+    fn retry_later(&mut self, retries: &mut usize) -> Result<(), SinkError> {
         self.state = ServerState::Reconnecting;
         self.reconnect_count += 1;
-        self.sleeper.sleep(backoff_delay(*retries as u32));
+        let delay = backoff_delay(*retries as u32);
+        match self.cancel.clone() {
+            Some(flag) => {
+                let mut left = delay;
+                while !left.is_zero() {
+                    if flag.load(Ordering::SeqCst) {
+                        let error = SinkError::Io("transmisja zatrzymana".into());
+                        self.state = map_sink_error(&error);
+                        return Err(error);
+                    }
+                    let step = left.min(Duration::from_millis(100));
+                    self.sleeper.sleep(step);
+                    left -= step;
+                }
+            }
+            None => self.sleeper.sleep(delay),
+        }
         *retries += 1;
+        Ok(())
     }
 }
 
@@ -367,6 +406,11 @@ impl<E: Mp3Encoder> Sink for ServerSink<E> {
         let bytes = self.encoder.encode(pcm)?;
         let mut retries = 0usize;
         loop {
+            if self.cancelled() {
+                let error = SinkError::Io("transmisja zatrzymana".into());
+                self.state = map_sink_error(&error);
+                return Err(error);
+            }
             if self.client.is_none() {
                 // Zły token (401) kończy się od razu, tak samo każdy błąd pierwszego
                 // połączenia (adres, certyfikat, odmowa): użytkownik ma go zobaczyć. Po zerwaniu trwającej transmisji Icecast trzyma stare źródło
@@ -381,7 +425,7 @@ impl<E: Mp3Encoder> Sink for ServerSink<E> {
                             self.state = map_sink_error(&error);
                             return Err(error);
                         }
-                        self.retry_later(&mut retries);
+                        self.retry_later(&mut retries)?;
                         continue;
                     }
                 }
@@ -401,7 +445,7 @@ impl<E: Mp3Encoder> Sink for ServerSink<E> {
                         self.state = map_sink_error(&error);
                         return Err(error);
                     }
-                    self.retry_later(&mut retries);
+                    self.retry_later(&mut retries)?;
                 }
             }
         }
@@ -438,6 +482,69 @@ mod tests {
             map_sink_error(&SinkError::Io("timeout".into())),
             ServerState::Error("timeout".into())
         );
+    }
+
+    #[test]
+    fn cancel_interrupts_backoff_and_blocks_reconnect() {
+        use std::sync::atomic::AtomicBool;
+
+        #[derive(Clone, Default)]
+        struct Steps(Arc<Mutex<Vec<Duration>>>);
+
+        impl Sleeper for Steps {
+            fn sleep(&mut self, duration: Duration) {
+                self.0.lock().unwrap().push(duration);
+            }
+        }
+
+        struct NoEncoder;
+
+        impl crate::tunnel::Mp3Encoder for NoEncoder {
+            fn encode(&mut self, _pcm: &[f32]) -> Result<Vec<u8>, SinkError> {
+                Ok(Vec::new())
+            }
+        }
+
+        let config = ServerSinkConfig {
+            addr: "127.0.0.1:1".into(),
+            path: "/live/msza.mp3".into(),
+            content_type: "audio/mpeg".into(),
+            mode: crate::sink::StreamMode::Voice,
+            timeout: Duration::from_millis(100),
+            max_reconnects: 8,
+        };
+
+        // Bez anulowania: backoff w krokach po najwyżej 100 ms.
+        let steps = Steps::default();
+        let mut sink = ServerSink::new(config.clone(), SecretString::new("t"), NoEncoder)
+            .with_sleeper(steps.clone())
+            .with_cancel(Arc::new(AtomicBool::new(false)));
+        let mut retries = 0;
+        sink.retry_later(&mut retries).expect("backoff");
+        let slept = steps.0.lock().unwrap().clone();
+        assert_eq!(
+            slept.iter().copied().sum::<Duration>(),
+            Duration::from_secs(1)
+        );
+        assert!(
+            slept.iter().all(|step| *step <= Duration::from_millis(100)),
+            "{slept:?}"
+        );
+        assert_eq!(retries, 1);
+
+        // Anulowanie: brak czekania i błąd zamiast kolejnej próby.
+        let steps = Steps::default();
+        let cancel = Arc::new(AtomicBool::new(true));
+        let mut sink = ServerSink::new(config, SecretString::new("t"), NoEncoder)
+            .with_sleeper(steps.clone())
+            .with_cancel(Arc::clone(&cancel));
+        let error = sink.retry_later(&mut retries).unwrap_err();
+        assert!(matches!(error, SinkError::Io(_)), "{error:?}");
+        assert!(
+            steps.0.lock().unwrap().is_empty(),
+            "anulowanie bez czekania"
+        );
+        assert!(matches!(sink.state(), ServerState::Error(_)));
     }
 
     #[test]
