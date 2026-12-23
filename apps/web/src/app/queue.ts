@@ -122,7 +122,7 @@ export const sendQueuedWrite = async (write: QueuedWrite): Promise<Result<unknow
         if (!cipher || !messageReencrypt.run || !isRecord(error) || error.status !== 400) throw error
         // #800: klucz pokoju mógł się zmienić, gdy wiadomość czekała. Ten sam klucz idempotencji
         // pilnuje, żeby nowy szyfrogram nie utworzył drugiej wiadomości.
-        const fresh = await messageReencrypt.run(room, cipher)
+        const fresh = await messageReencrypt.run(room, cipher, write.idempotencyKey)
         if (useSessionStore().userId !== userId) return waitsForOwner()
         if (!fresh.ok) return fresh
         if (!fresh.data) throw error

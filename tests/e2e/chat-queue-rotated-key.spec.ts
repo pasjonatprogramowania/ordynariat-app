@@ -1,6 +1,6 @@
 import { webcrypto } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import { apiLogin, findPilgrimageId } from './helpers/auth'
+import { apiLogin, findPilgrimageId, uniqueEmail } from './helpers/auth'
 import { ackE2eeDialog } from './helpers/e2ee'
 import { createIsolatedRoom, resolveAuth, seedSession } from './helpers/isolatedRoom'
 
@@ -29,7 +29,7 @@ test('wiadomość z kolejki wychodzi po zmianie klucza pokoju i ponownym uruchom
 
   try {
     // Druga osoba w grupie: wystarczy jej klucz publiczny, telefon pielgrzyma sam poda jej klucz pokoju.
-    const other = await apiLogin(request, 'e2e-rotacja@example.com')
+    const other = await apiLogin(request, uniqueEmail('e2e-rotacja'))
     const room = (await (
       await request.get(`/api/collections/chat_rooms/records/${roomId}`, { headers })
     ).json()) as { group: string }
@@ -122,7 +122,10 @@ test('wiadomość z kolejki wychodzi po zmianie klucza pokoju i ponownym uruchom
       headers,
       params: { filter: `room = "${roomId}" && type = "text"` },
     })
-    expect(JSON.stringify(await rows.json()), 'serwer nie widzi tekstu').not.toContain(text)
+    expect(rows.ok()).toBe(true)
+    const saved = (await rows.json()) as { items: unknown[] }
+    expect(saved.items, 'na serwerze jest jedna wiadomość').toHaveLength(1)
+    expect(JSON.stringify(saved), 'serwer nie widzi tekstu').not.toContain(text)
   } finally {
     try {
       await leave()

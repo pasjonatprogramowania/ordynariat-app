@@ -18,6 +18,8 @@ const fake = vi.hoisted(() => ({
   keyVersion: 1,
   /** Telefon dostał już bieżący klucz pokoju; stary klucz przepadł. */
   hasRoomKey: true,
+  /** Dlaczego nie ma klucza: czeka na kogoś z pokoju, brak dostępu albo błąd bez stanu. */
+  noKeyState: 'waiting' as string | undefined,
   lostOldKey: false,
   /** Wstrzymuje pobranie klucza pokoju. */
   keyGate: null as Promise<void> | null,
@@ -57,6 +59,11 @@ vi.mock('@ordynariat/ui/composables/useChatE2ee', async () => {
       new Proxy(
         {
           error: ref(null),
+          roomState: {
+            get value() {
+              return { r1: fake.hasRoomKey ? 'ready' : fake.noKeyState }
+            },
+          },
           ensureRoom: async () => {
             await fake.keyGate
             return fake.hasRoomKey
@@ -197,6 +204,7 @@ beforeEach(async () => {
     userId: 'u1',
     keyVersion: 1,
     hasRoomKey: true,
+    noKeyState: 'waiting',
     lostOldKey: false,
     keyGate: null,
     roomGate: null,
@@ -558,6 +566,31 @@ describe('„Ponów" w banerze po zmianie klucza pokoju (#800)', () => {
     await flushing
     expect(fake.posts).toBe(1)
     expect(await writeQueue.list()).toMatchObject([{ state: 'queued', attempts: 0 }])
+  })
+
+  it.each([
+    ['osoba nie jest już w pokoju', 'no_access'],
+    ['serwer nie podał stanu klucza', undefined],
+  ])('%s: zostaje powód z serwera, wpis nie czeka na klucz', async (_name, state) => {
+    await queuedBeforeRotation()
+    fake.hasRoomKey = false
+    fake.noKeyState = state
+    fake.replies = [400]
+    await writeQueue.flush('u1')
+    expect(await writeQueue.list()).toMatchObject([{ state: 'failed', lastError: 'Odmowa' }])
+  })
+
+  it('bez ponownego uruchomienia: zdarzenie na żywo zastępuje kopię, choć zginęła odpowiedź', async () => {
+    network(false)
+    const store = useChatStore()
+    store.ensureRealtime()
+    await store.sendText('r1', 'Jestem')
+    fake.keyVersion = 2
+    network(true)
+    fake.replies = [400, 'lost']
+    await writeQueue.flush('u1')
+    await live('create', fake.rows[0]!)
+    expect(states()).toEqual(['Jestem:sent'])
   })
 
   it('odmowa z innego powodu przy aktualnym kluczu zostaje odmową', async () => {
