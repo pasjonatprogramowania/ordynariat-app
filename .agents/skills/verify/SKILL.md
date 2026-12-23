@@ -73,26 +73,40 @@ Przepływy krytyczne; po zmianie w obszarze przejdź jego wiersz. Selektory bez 
 
 ## CI mirror
 
-Jeden wiersz na job z `.github/workflows/*`. „exit 0” = kod wyjścia 0. „—” = nie uruchamiaj lokalnie. `PB_BIN` = ścieżka do PocketBase 0.40.5; `COMPOSE` = `docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml -f infra/docker/docker-compose.e2e.yml` (zmienne jak w `env` joba).
+Jeden wiersz na job z `.github/workflows/*`. „exit 0” = kod wyjścia 0. „—” = nie uruchamiaj lokalnie. `PB_BIN` = ścieżka do PocketBase 0.40.5; `COMPOSE` = `docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml -f infra/docker/docker-compose.e2e.yml`.
+
+### Stos E2E (izolowany)
+
+Projekt `ordynariat-e2e`: porty 18080/18090/18000, własne wolumeny, obrazy `:e2e`. Nie przepisuj portów z `env` joba (8080/8090 to stos deweloperski). Zmienne ustaw w osobnej powłoce; zajęty port 18xxx = stoi już inny stos E2E.
+
+```powershell
+$env:IMAGE_TAG='ci'; $env:APP_ENV='test'; $env:APP_ADDRESS='http://localhost'; $env:VITE_PB_URL='http://localhost:18080'
+$env:PB_ADMIN_EMAIL='ci@example.com'; $env:PB_ADMIN_PASSWORD='ci-not-a-secret'
+$env:PB_MEDIA_WORKER_EMAIL='media-worker@example.com'; $env:PB_MEDIA_WORKER_PASSWORD='ci-media-worker-not-a-secret'
+$env:SEED_ON_START='true'; $env:OTP_TEST_ENDPOINT_ENABLED='true'; $env:DEMO_LOGIN_ENABLED='true'
+$env:PB_RATE_LIMITS_DISABLED='1'; $env:OTP_MAX_PER_HOUR='1000'; $env:MODELS_SYNC_ENABLED='false'
+$env:PB_MEM_LIMIT='1024m'; $env:GOMEMLIMIT='768MiB'; $env:SMTP_HOST='127.0.0.1'; $env:SMTP_PORT='1025'; $env:SMTP_TLS='false'
+$env:PB_URL='http://localhost:18090'; $env:E2E_BASE_URL='http://localhost:18080'; $env:E2E_ICECAST_URL='http://127.0.0.1:18000'; $env:E2E_ADMIN_EMAIL='e2e-admin@example.com'
+```
 
 <!-- prettier-ignore -->
 | Job | Local command | Expected output |
 | --- | --- | --- |
-| `ci` / `changes` | — (klasyfikuje zmiany; same `docs/` i `*.md` pomijają joby Docker, integracji, E2E, Androida i Lighthouse) | — |
-| `ci` / `docs` | `npm run docs:check && node scripts/extract-api-examples.mjs && git diff --exit-code -- tests/integration/docs/generated-examples.json && npx vitest run --config vitest.docs.config.ts && node --test "tests/unit/**/*.test.mjs"` | exit 0, `# fail 0` |
-| `ci` / `api-docs` | `node --test tests/integration/docs/api-examples.test.mjs` (`PB_BIN`) | `# fail 0` |
+| `ci` / `changes` | — (klasyfikuje zmiany; same `docs/` i `*.md`, poza `docs/architecture/api.md`, pomijają joby Docker, integracji, E2E, Androida i Lighthouse) | — |
+| `ci` / `docs` | `npm run docs:check && node scripts/extract-api-examples.mjs && git diff --exit-code -- tests/integration/docs/generated-examples.json && npx vitest run --config vitest.docs.config.ts && node --test "tests/unit/**/*.test.mjs"` | exit 0, `fail 0` |
+| `ci` / `api-docs` | `node --test tests/integration/docs/api-examples.test.mjs` (`PB_BIN`) | `fail 0` i `skipped 0` (bez PocketBase test się pomija z kodem 0) |
 | `ci` / `lint` | `npm run lint && npm run format:check` | exit 0 |
 | `ci` / `typecheck` | `npm run typecheck` | exit 0 |
 | `ci` / `test` | `npm run test:coverage && npm run test:unit && npm run content:validate` (ffmpeg) | exit 0, pokrycie nad progiem 70% |
-| `ci` / `quality` | `node scripts/check-migrations.mjs && node scripts/check-logs.mjs && node scripts/dump-rules.mjs --check && node scripts/check-secrets.mjs && node scripts/check-seeds.mjs && node scripts/check-audit-exceptions.mjs && node scripts/check-incident-register.mjs && node scripts/check-migration-compat.mjs` (`PB_BIN`) | exit 0 |
+| `ci` / `quality` | `node scripts/check-migrations.mjs && node scripts/check-logs.mjs && node scripts/dump-rules.mjs --check && node scripts/check-secrets.mjs && node scripts/check-seeds.mjs && node scripts/check-audit-exceptions.mjs && node scripts/check-incident-register.mjs && node scripts/check-migration-compat.mjs` (`PB_BIN`) | exit 0; wymaga braku `.env` w korzeniu (`check-secrets`) |
 | `ci` / `build` | `npm run build && npm run check:pwa && node scripts/check-bundle-size.mjs apps/web/dist` | exit 0, initial JS w budżecie |
-| `ci` / `android-build` `[LEGACY]` | `node scripts/check-ports.mjs && npm run mobile:artifact && node scripts/check-mobile-artifact.mjs src-cordova/www` | exit 0 |
+| `ci` / `android-build` `[LEGACY]` | `$env:VITE_PB_URL='http://10.0.2.2:8080'; $env:VITE_DEMO_ACCOUNTS='true'; node scripts/check-ports.mjs && npm run mobile:artifact && node scripts/check-mobile-artifact.mjs src-cordova/www` | exit 0 (porty deweloperskie wolne) |
 | `ci` / `docker` | `COMPOSE build` | exit 0 |
 | `ci` / `integration-shards` | `npm run test:integration && node --test tests/integration/backup.test.mjs tests/integration/backup-encryption.test.mjs tests/integration/monitoring.test.mjs` (`PB_BIN`) | exit 0 |
 | `ci` / `integration` | — (podsumowanie shardów) | — |
-| `ci` / `e2e-shards` | `COMPOSE up -d --build`, seed i konto admina jak w jobie, `npx playwright test --project=chromium`, potem `--project=pixel-7 tests/e2e/mobile.spec.ts tests/e2e/smoke.spec.ts`; na koniec `COMPOSE down -v` | `passed`, bez `failed` |
-| `ci` / `e2e` | `node scripts/check-e2e-required.mjs test-results/playwright.json` | exit 0, wymagane scenariusze wykonane |
-| `ci` / `lighthouse` | `npm run build && npm run ci:lighthouse` | exit 0, progi spełnione |
+| `ci` / `e2e-shards` | [stos E2E](#stos-e2e-izolowany): `COMPOSE up -d --build`, `node apps/api/seed/seed.mjs`, konto admina jak w kroku joba, `npx playwright test --project=chromium`, wiersz `e2e`, potem `npx playwright test --project=pixel-7 tests/e2e/mobile.spec.ts tests/e2e/smoke.spec.ts`; na koniec `COMPOSE down -v` | `passed`, bez `failed` |
+| `ci` / `e2e` | `node scripts/check-e2e-required.mjs test-results/playwright.json` (przed pixel-7, który nadpisuje raport) | exit 0, wymagane scenariusze wykonane |
+| `ci` / `lighthouse` | `npm run build && npm run ci:lighthouse && node tests/lighthouse/report.mjs` | exit 0, progi i brak regresji LCP |
 | `ci` / `commits` | `npx commitlint --from origin/master --to HEAD --verbose` | 0 problems |
 | `security` / `npm-audit` | `npm run security:audit` | exit 0, brak high/critical |
 | `security` / `licenses` | `npx --yes license-checker@25.0.1 --production --excludePrivatePackages --onlyAllow "MIT;Apache-2.0;BSD;BSD-2-Clause;BSD-3-Clause;ISC;OFL;OFL-1.1"` (plus `--excludePackages` z workflow) | exit 0 |
@@ -113,7 +127,7 @@ Jeden wiersz na job z `.github/workflows/*`. „exit 0” = kod wyjścia 0. „�
 | `deploy` / `gate` | — (wdrożenie) | — |
 | `deploy` / `deploy` | — (wdrożenie po SSH) | — |
 | `deploy` / `notify` | — (powiadomienie) | — |
-| `deploy-drill` / `drill` | `bash infra/scripts/verify-deploy-runtime.sh` (Linux, Docker, `age`) | exit 0 |
+| `deploy-drill` / `drill` | — (tylko CI lub maszyna jednorazowa: podmienia obrazy `:local`, wypycha do rejestru na :5000) | — |
 | `load-test` / `load-test` | — (ręcznie: k6 na stosie E2E) | — |
 | `cleanup-images` / `cleanup` | — (kasuje stare obrazy) | — |
 | `pocketbase-watch` / `watch` | — (cron) | — |
