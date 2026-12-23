@@ -76,12 +76,12 @@ Po merge do `master` workflow buduje instalatory i publikuje je jako prerelease 
 
 Instalatory dołączają dwa programy pomocnicze z `sidecars-manifest.json` (ADR-0109). Workflow pobiera je przed budową przez `scripts/fetch-broadcaster-sidecars.mjs`; pliki lądują w `src-tauri/binaries/` (poza gitem).
 
-| Sidecar       | Wersja                       | Licencja          | Windows | Linux     | macOS  |
-| ------------- | ---------------------------- | ----------------- | ------- | --------- | ------ |
-| `cloudflared` | `2026.12.2`                  | Apache-2.0        | `.exe`  | binarka   | `.tgz` |
-| `ffmpeg`      | `autobuild-2026-12-20-12-53` | LGPL-2.1-or-later | `.zip`  | `.tar.xz` | brak   |
+| Sidecar       | Wersja                       | Licencja          | Windows | Linux     | macOS                          |
+| ------------- | ---------------------------- | ----------------- | ------- | --------- | ------------------------------ |
+| `cloudflared` | `2026.12.2`                  | Apache-2.0        | `.exe`  | binarka   | `.tgz`                         |
+| `ffmpeg`      | `autobuild-2026-12-20-12-53` | LGPL-2.1-or-later | `.zip`  | `.tar.xz` | `.zip (9.1, GPL-3.0-or-later)` |
 
-Na macOS pakowany jest tylko `cloudflared` — `FFmpeg-Builds` nie publikuje oficjalnego archiwum macOS. `ffmpeg` na macOS instaluje się z Homebrew (`brew install ffmpeg`) albo dołączy po wyborze źródła podpisanych binarek macOS.
+Instalatory dołączają `cloudflared` oraz `ffmpeg` dla wszystkich wspieranych platform (Windows, Linux, macOS). Wersje dla Windows i Linux korzystają z wydań `FFmpeg-Builds` na licencji LGPL-2.1-or-later, natomiast dla macOS wykorzystywane są podpisane statyczne binarki 9.1 z [ffmpeg.martin-riedl.de](https://ffmpeg.martin-riedl.de) na licencji GPL-3.0-or-later. `ffmpeg` jest uruchamiany jako osobny proces (sidecar), nie jest linkowany z kodem aplikacji. Szczegóły licencyjne i źródła opisuje [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Silniki lokalne (STT/MT/TTS) **nie są** sidecarami instalatora: są pobierane przy pierwszym użyciu trybu lokalnego z oficjalnych wydań GitHub i rozpakowywane do katalogu danych aplikacji (ADR-0116, `apps/broadcaster/src/models.rs`).
 
