@@ -210,7 +210,7 @@ w nim błędów i nie przenosisz plików przez `git mv`. Plan przenoszenia ekran
 | `npm run dev`          | dev server `apps/web` → <http://localhost:5173>                  |                                               |
 | `npm run dev:admin`    | dev server `apps/admin` → <http://localhost:5174>                |                                               |
 | `npm run test`         | Vitest we wszystkich workspace'ach (`--workspaces --if-present`) |                                               |
-| `npm run lint`         | ESLint (`eslint .`)                                              |                                               |
+| `npm run lint`         | ESLint (`eslint .`)                                              | zaległości: opis pod tabelą                   |
 | `npm run format`       | Prettier, zapisuje zmiany                                        | naprawia formatowanie automatycznie           |
 | `npm run format:check` | Prettier bez zapisu — to sprawdza CI                             | uruchom przed PR-em                           |
 | `npm run typecheck`    | `vue-tsc --noEmit` w każdym workspace                            |                                               |
@@ -219,6 +219,16 @@ w nim błędów i nie przenosisz plików przez `git mv`. Plan przenoszenia ekran
 | `npm run docker:down`  | zatrzymanie kontenerów (dane zostają)                            |                                               |
 | `npm run docker:logs`  | logi wszystkich usług na żywo                                    | `Ctrl+C` kończy podglądanie, nie kontenery    |
 | `npm run pb:migrate`   | migracje PocketBase w kontenerze `api`                           | `ADR-0002` § 3: schema tylko plikami migracji |
+
+Reguły `ordynariat/*` (rzutowanie `as`, porzucony timer, plik ponad 400 linii kodu) blokują tylko **nowe**
+naruszenia. Stare są policzone w `eslint-suppressions.json`; gdy liczba w pliku urośnie, lint pokazuje
+wszystkie jego naruszenia danej reguły, także stare. Wyjątek: plik, który już przekracza 400 linii, może rosnąć
+dalej, bo limit linii zgłasza jedno naruszenie na plik. Do limitu nie liczą się puste linie i komentarze skryptu.
+
+- Naprawione stare naruszenie: lokalny lint kończy się kodem 2, dopóki nie zmniejszysz licznika przez
+  `npm run lint -- --prune-suppressions`. CI tego nie wymaga, żeby scalenie dwóch napraw nie psuło `master`.
+- Przeniesiony plik z zaległościami: przenieś też jego wpis w `eslint-suppressions.json` pod nową ścieżkę.
+- Nowego naruszenia nie dopisuj do `eslint-suppressions.json` — napraw je według komunikatu.
 
 ### 4.2 Uruchomienie jednego testu (Vitest)
 
