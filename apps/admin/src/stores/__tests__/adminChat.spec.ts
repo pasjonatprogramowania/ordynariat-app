@@ -52,6 +52,18 @@ const mocks = vi.hoisted(() => ({
       : { page: 1, perPage: 30, totalItems: 0, totalPages: 0, items: [] },
   })),
   pollsCreate: vi.fn(),
+  pollsGet: vi.fn(async (_poll: string) => ({
+    ok: true as boolean,
+    data: {
+      id: 'p1',
+      room: 'r-g1',
+      author: 'u2',
+      question: 'Kto jedzie?',
+      options: [{ id: 'o1', label: 'Tak' }],
+      multi: false,
+      created: '2026-08-15T10:00:00Z',
+    },
+  })),
   sendPollMessage: vi.fn(),
   prepareRoom: vi.fn(async (_room: string) => ({ state: 'ready' as const, version: 1 })),
   mgList: vi.fn(async (_room: string) => ({
@@ -194,7 +206,7 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
       attendance: { create: mocks.attendanceCreate, list: mocks.attendanceList },
       reactions: { listByMessage: mocks.reactionsList, toggle: vi.fn() },
       polls: {
-        get: vi.fn(async () => ({ ok: false, error: { message: 'brak' } })),
+        get: mocks.pollsGet,
         votes: vi.fn(async () => ({ ok: false, error: { message: 'brak' } })),
         create: mocks.pollsCreate,
         vote: vi.fn(),
@@ -677,6 +689,21 @@ describe('useAdminChatStore: dociąg po ponownym połączeniu (#715)', () => {
     // Reakcje tylko dla najnowszej strony (#715), nie dla całej historii.
     expect(mocks.reactionsList).toHaveBeenCalledWith('m4')
     expect(mocks.reactionsList).not.toHaveBeenCalledWith('m1')
+  })
+
+  it('pierwsza subskrypcja dociąga też ankiety i piny otwartego pokoju (#810)', async () => {
+    const store = useAdminChatStore()
+    mocks.messagesList.mockResolvedValueOnce(page([m1]) as never)
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const pollRow = { ...row('m-poll', '2026-08-15T12:00:00Z', 'Kto jedzie?'), type: 'poll', poll: 'p1' }
+    mocks.messagesList.mockResolvedValueOnce(page([m1, pollRow]) as never)
+    mocks.pollsGet.mockClear()
+    mocks.pinsList.mockClear()
+    mocks.realtimeOptions.at(-1)?.onFirstSubscribed?.()
+    await vi.waitFor(() => expect(ids(store)).toEqual(['m1', 'm-poll']))
+    await vi.waitFor(() => expect(mocks.pollsGet).toHaveBeenCalledWith('p1'))
+    expect(mocks.pinsList).toHaveBeenCalledWith('r-g1')
   })
 
   it('dziura większa niż strona: strony idą wstecz do najnowszej znanej wiadomości', async () => {

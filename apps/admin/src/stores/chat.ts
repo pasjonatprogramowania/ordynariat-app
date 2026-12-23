@@ -1096,7 +1096,14 @@ export const useAdminChatStore = defineStore('adminChat', () => {
       // Wiadomość wysłana między wczytaniem strony a subskrypcją nie przyszła żadną z dróg.
       onFirstSubscribed: () => {
         const roomId = openRoomId()
-        if (roomId && !chatDisabled()) void loadMessages(roomId)
+        if (!roomId || chatDisabled()) return
+        // Po przeładowaniu wiadomości dociągamy też ankiety i piny: ankieta z przerwy nie ma karty (#810).
+        void loadMessages(roomId).then(() => {
+          for (const m of messagesByRoom.value[roomId] ?? []) {
+            if (m.type === 'poll' && m.poll) void loadPoll(m.poll)
+          }
+          void loadPins(roomId)
+        })
       },
     })
     realtime.subscribe('chat_messages', async (ev) => {

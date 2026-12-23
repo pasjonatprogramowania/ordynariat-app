@@ -916,6 +916,10 @@
     "emptyMentions": "Brak nowych wzmianek i odpowiedzi.",
     "emptyRooms": "Brak dostępnych pokoi czatu.",
     "offlineBanner": "Jesteś offline — wiadomości wyślesz po powrocie sieci.",
+    "unsentMessage": {
+      "restore": "Przywróć do pola",
+      "discard": "Odrzuć"
+    },
     "e2ee": {
       "recoveryUnavailable": "Historia szyfrowana jest niedostępna na tym urządzeniu.",
       "recover": "Przywróć kodem",

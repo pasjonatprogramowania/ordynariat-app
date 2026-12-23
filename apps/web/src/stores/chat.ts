@@ -1090,7 +1090,14 @@ export const useChatStore = defineStore('chat', () => {
       // Wiadomość wysłana między wczytaniem strony a subskrypcją nie przyszła żadną z dróg.
       onFirstSubscribed: () => {
         const roomId = openRoomId()
-        if (roomId && !chatDisabled()) void loadMessages(roomId)
+        if (!roomId || chatDisabled()) return
+        // Po przeładowaniu wiadomości dociągamy też ankiety i piny: ankieta z przerwy nie ma karty (#810).
+        void loadMessages(roomId).then(() => {
+          for (const m of messagesByRoom.value[roomId] ?? []) {
+            if (m.type === 'poll' && m.poll) void loadPoll(m.poll)
+          }
+          void loadPins(roomId)
+        })
       },
     })
     realtime.subscribe('chat_messages', async (ev) => {
@@ -1408,7 +1415,7 @@ export const useChatStore = defineStore('chat', () => {
       idempotencyKey,
     })
     if (!pollRes.ok) {
-      noteChatOff(pollRes.error)
+      if (!isForeign({ ownerId })) noteChatOff(pollRes.error)
       return pollRes.error?.retryable ? { ...pollRes, queued: await queuePoll() } : pollRes
     }
     // Wylogowanie po utworzeniu ankiety: jej wiadomość wyśle kolejka z konta tej osoby (#810).
@@ -1425,6 +1432,8 @@ export const useChatStore = defineStore('chat', () => {
         group: room.group || '',
         idempotencyKey,
       })
+      // Zmiana konta w trakcie żądania: cudza wiadomość nie trafia do listy ani cache (#810).
+      if (isForeign({ ownerId })) return msgRes
       if (!msgRes.ok) noteChatOff(msgRes.error)
       if (msgRes.ok) {
         const roomIdKey = roomId

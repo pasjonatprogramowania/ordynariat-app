@@ -294,6 +294,91 @@ describe('AdminChatViews', () => {
       expect(wrapper.text()).toContain('Brak połączenia')
       wrapper.unmount()
     })
+
+    it('zmiana pokoju w trakcie wysyłania: tekst czeka w banerze, a błąd leci powiadomieniem (#810)', async () => {
+      const router = makeRouter()
+      await router.push('/komunikacja/r-g1')
+      await router.isReady()
+      const wrapper = mount(AdminChatRoomView, {
+        global: {
+          plugins: [Quasar, i18n, router],
+          stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+        },
+      })
+      await flushPromises()
+      const input = wrapper.get<HTMLTextAreaElement>('[data-testid="chat-composer-input"]')
+      let settle!: (value: unknown) => void
+      mocks.sendText.mockReturnValueOnce(new Promise((resolve) => (settle = resolve)) as never)
+      await input.setValue('Zbiórka o 8')
+      await wrapper.get('[data-testid="chat-send-btn"]').trigger('click')
+      await router.push('/komunikacja/r-g2')
+      await flushPromises()
+      settle(failed)
+      await flushPromises()
+
+      expect(Notify.create).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'negative', message: 'Brak połączenia' }),
+      )
+      // Po powrocie do pokoju, z którego wysyłano, tekst czeka w banerze.
+      await router.push('/komunikacja/r-g1')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="chat-unsent-banner"]').text()).toContain('Zbiórka o 8')
+      wrapper.unmount()
+    })
+
+    it('nowa treść w polu: nieudana wiadomość trafia do baneru, „Przywróć do pola” dopisuje po nowej linii (#810)', async () => {
+      const wrapper = await openRoom()
+      const input = wrapper.get<HTMLTextAreaElement>('[data-testid="chat-composer-input"]')
+      let settle!: (value: unknown) => void
+      mocks.sendText.mockReturnValueOnce(new Promise((resolve) => (settle = resolve)) as never)
+      await input.setValue('Zbiórka o 8')
+      await wrapper.get('[data-testid="chat-send-btn"]').trigger('click')
+      await input.setValue('Nowa treść')
+      settle(failed)
+      await flushPromises()
+
+      const banner = wrapper.get('[data-testid="chat-unsent-banner"]')
+      expect(banner.text()).toContain('Zbiórka o 8')
+      await banner.get('[data-testid="chat-unsent-restore"]').trigger('click')
+      expect(input.element.value).toBe('Nowa treść\nZbiórka o 8')
+      expect(wrapper.find('[data-testid="chat-unsent-banner"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('dwie nieudane wiadomości czekają razem, druga nie zastępuje pierwszej (#810)', async () => {
+      const wrapper = await openRoom()
+      const input = wrapper.get<HTMLTextAreaElement>('[data-testid="chat-composer-input"]')
+      for (const text of ['Zbiórka o 8', 'Zbiórka o 9']) {
+        let settle!: (value: unknown) => void
+        mocks.sendText.mockReturnValueOnce(new Promise((resolve) => (settle = resolve)) as never)
+        await input.setValue(text)
+        await wrapper.get('[data-testid="chat-send-btn"]').trigger('click')
+        await input.setValue('Nowa treść')
+        settle(failed)
+        await flushPromises()
+      }
+      const banner = wrapper.get('[data-testid="chat-unsent-banner"]')
+      expect(banner.text()).toContain('Zbiórka o 8')
+      expect(banner.text()).toContain('Zbiórka o 9')
+      wrapper.unmount()
+    })
+
+    it('„Odrzuć” usuwa nieudaną wiadomość z baneru (#810)', async () => {
+      const wrapper = await openRoom()
+      const input = wrapper.get<HTMLTextAreaElement>('[data-testid="chat-composer-input"]')
+      let settle!: (value: unknown) => void
+      mocks.sendText.mockReturnValueOnce(new Promise((resolve) => (settle = resolve)) as never)
+      await input.setValue('Zbiórka o 8')
+      await wrapper.get('[data-testid="chat-send-btn"]').trigger('click')
+      await input.setValue('Nowa treść')
+      settle(failed)
+      await flushPromises()
+
+      await wrapper.get('[data-testid="chat-unsent-discard"]').trigger('click')
+      expect(wrapper.find('[data-testid="chat-unsent-banner"]').exists()).toBe(false)
+      expect(input.element.value).toBe('Nowa treść')
+      wrapper.unmount()
+    })
   })
 
   it('sztab otwiera dialog nowego czatu grupy i zaklada pokoj dla wybranej grupy', async () => {

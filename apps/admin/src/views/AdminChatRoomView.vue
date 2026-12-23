@@ -238,6 +238,25 @@ const handleDeleteMentionGroup = async (groupId: string): Promise<void> => {
 }
 
 const panel = ref<InstanceType<typeof ChatRoomPanel> | null>(null)
+/**
+ * Tekst nieudanej wiadomości, którego nie dało się wrócić do pola (inny pokój albo nowa
+ * treść w polu) - trzymany per pokój, żeby nie zniknął (#810).
+ */
+const unsentByRoom = ref<Record<string, string>>({})
+const unsentText = computed(() => unsentByRoom.value[roomId.value] ?? '')
+
+const restoreUnsent = (): void => {
+  const room = roomId.value
+  const text = unsentByRoom.value[room]
+  if (!text) return
+  if (panel.value?.restoreDraft({ body: text, mentions: [] }, { append: true })) {
+    delete unsentByRoom.value[room]
+  }
+}
+
+const discardUnsent = (): void => {
+  delete unsentByRoom.value[roomId.value]
+}
 
 const handleSendText = async (payload: { body: string; replyTo?: string; mentions: string[] }) => {
   if (sending.value) return
@@ -249,9 +268,17 @@ const handleSendText = async (payload: { body: string; replyTo?: string; mention
       replyTo: payload.replyTo,
       mentions: payload.mentions,
     })
-    if (res && !res.ok && roomId.value === room) {
-      panel.value?.restoreDraft(payload)
-      sendError.value = res.error?.message || 'Nie udało się wysłać wiadomości.'
+    if (res && !res.ok) {
+      const message = res.error?.message || 'Nie udało się wysłać wiadomości.'
+      const restored = roomId.value === room && Boolean(panel.value?.restoreDraft(payload))
+      if (!restored) {
+        // Druga nieudana wiadomość nie zastępuje pierwszej.
+        const earlier = unsentByRoom.value[room]
+        unsentByRoom.value[room] = earlier ? `${earlier}\n${payload.body}` : payload.body
+      }
+      // Błąd zawsze widoczny: w tym pokoju pod polem, w innym powiadomieniem.
+      if (roomId.value === room) sendError.value = message
+      else Notify.create({ type: 'negative', message })
     }
   } finally {
     sending.value = false
@@ -388,6 +415,30 @@ const handleQrUnlocked = async (payload: { pairingId: string; wrappedPayload: st
         />
       </template>
     </QBanner>
+    <QBanner v-if="unsentText" class="q-ma-sm rounded-borders" data-testid="chat-unsent-banner">
+      <template #avatar>
+        <QIcon name="mdi-message-alert-outline" color="negative" />
+      </template>
+      <div class="utd-chat-unsent-text">{{ unsentText }}</div>
+      <template #action>
+        <QBtn
+          flat
+          no-caps
+          :label="t('chat.unsentMessage.restore')"
+          style="min-height: 44px"
+          data-testid="chat-unsent-restore"
+          @click="restoreUnsent"
+        />
+        <QBtn
+          flat
+          no-caps
+          :label="t('chat.unsentMessage.discard')"
+          style="min-height: 44px"
+          data-testid="chat-unsent-discard"
+          @click="discardUnsent"
+        />
+      </template>
+    </QBanner>
     <ChatRoomPanel
       ref="panel"
       :room="room"
@@ -449,3 +500,9 @@ const handleQrUnlocked = async (payload: { pairingId: string; wrappedPayload: st
     />
   </template>
 </template>
+
+<style scoped>
+.utd-chat-unsent-text {
+  white-space: pre-wrap;
+}
+</style>

@@ -54,6 +54,20 @@ const mocks = vi.hoisted(() => ({
       error?: { kind?: string; message?: string; retryable?: boolean }
     }> => ({ ok: true, data: { id: 'p1' } }),
   ),
+  pollsGet: vi.fn(
+    async (_poll: string): Promise<{ ok: boolean; data?: unknown; error?: { message?: string } }> => ({
+      ok: true,
+      data: {
+        id: 'p1',
+        room: 'r-g1',
+        author: 'u2',
+        question: 'Kto jedzie?',
+        options: [{ id: 'o1', label: 'Tak' }],
+        multi: false,
+        created: '2026-08-15T10:00:00Z',
+      },
+    }),
+  ),
   pollsUnvote: vi.fn(
     async (
       _poll: string,
@@ -358,7 +372,7 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
         toggle: mocks.reactionsToggle,
       },
       polls: {
-        get: vi.fn(async () => ({ ok: false, error: { message: 'brak' } })),
+        get: mocks.pollsGet,
         votes: vi.fn(async () => ({ ok: false, error: { message: 'brak' } })),
         create: mocks.pollsCreate,
         vote: mocks.pollsVote,
@@ -628,6 +642,33 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
     await store.createPoll('r-g1', 'Kiedy zbiórka?', ['Rano', 'Wieczorem'])
     expect(store.messagesByRoom['r-g1']?.filter((m) => m.id === 'm-poll')).toHaveLength(1)
     subSpy.mockRestore()
+  })
+
+  it('zmiana konta w trakcie wysyłania ankiety: wiadomość nie trafia do listy ani do cache (#810)', async () => {
+    const store = useChatStore()
+    await store.loadRooms()
+    vi.mocked(chatCacheMocks.saveRoomCache).mockClear()
+    mocks.pollsCreate.mockResolvedValueOnce({ ok: true, data: { id: 'p1' } })
+    mocks.sendPollMessage.mockImplementationOnce(async () => {
+      mocks.userId = 'u2'
+      return {
+        ok: true,
+        data: {
+          id: 'm-poll',
+          room: 'r-g1',
+          type: 'poll',
+          poll: 'p1',
+          created: '2026-08-15T12:40:00Z',
+        },
+      }
+    })
+    try {
+      await store.createPoll('r-g1', 'Kiedy zbiórka?', ['Rano', 'Wieczorem'])
+    } finally {
+      mocks.userId = 'u1'
+    }
+    expect(store.messagesByRoom['r-g1']?.map((m) => m.id) ?? []).not.toContain('m-poll')
+    expect(chatCacheMocks.saveRoomCache).not.toHaveBeenCalled()
   })
 
   it('SSE create własnej wiadomości przed odpowiedzią POST: bez duplikatu (#364)', async () => {
@@ -1058,6 +1099,25 @@ describe('useChatStore: dociąg po ponownym połączeniu (#715)', () => {
     mocks.messagesList.mockResolvedValueOnce(serverPage([m1, m2]) as never)
     mocks.realtimeOptions.at(-1)?.onFirstSubscribed?.()
     await vi.waitFor(() => expect(ids(store)).toEqual(['m1', 'm2']))
+  })
+
+  it('pierwsza subskrypcja dociąga też ankiety i piny otwartego pokoju (#810)', async () => {
+    const store = useChatStore()
+    mocks.messagesList.mockResolvedValueOnce(serverPage([m1]) as never)
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const pollRow = {
+      ...serverRow('m-poll', '2026-08-15T12:00:00Z', 'Kto jedzie?'),
+      type: 'poll',
+      poll: 'p1',
+    }
+    mocks.messagesList.mockResolvedValueOnce(serverPage([m1, pollRow]) as never)
+    mocks.pollsGet.mockClear()
+    mocks.pinsList.mockClear()
+    mocks.realtimeOptions.at(-1)?.onFirstSubscribed?.()
+    await vi.waitFor(() => expect(ids(store)).toEqual(['m1', 'm-poll']))
+    await vi.waitFor(() => expect(mocks.pollsGet).toHaveBeenCalledWith('p1'))
+    expect(mocks.pinsList).toHaveBeenCalledWith('r-g1')
   })
 
   it('po wylogowaniu połączenie na żywo nie powstaje, a po zalogowaniu tak (#810)', () => {
