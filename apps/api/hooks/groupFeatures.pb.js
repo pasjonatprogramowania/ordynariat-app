@@ -37,6 +37,24 @@ const groupFeatureRecordGuard = (e) => {
 
 const groupFeatureLib = require(`${__hooks}/lib/groupFeatures.js`)
 const groupFeatureCollections = groupFeatureLib.FEATURE_COLLECTIONS
+// Idempotencja zapisów offline: pierwszy hook żądania rezerwuje klucz i opakowuje resztę
+// łańcucha (także e.next()), więc kolejność ładowania hooków nie zamienia ponowienia w 400.
+// Guard w tym pliku pilnuje też przełącznika czatu: zakończone ponowienie dostaje 200,
+// a jeszcze nieutworzony rekord nadal kończy się 403.
+onRecordCreateRequest(
+  (e) => {
+    let info = null
+    try {
+      info = e.requestInfo()
+    } catch (_err) {}
+    return require(`${__hooks}/lib/idempotency.js`).guard(e, info, () => e.next())
+  },
+  'participants',
+  'chat_messages',
+  'chat_polls',
+  'chat_reactions',
+  'chat_poll_votes',
+)
 onRecordsListRequest(groupFeatureRecordGuard, ...groupFeatureCollections)
 onRecordViewRequest(groupFeatureRecordGuard, ...groupFeatureCollections)
 onRecordCreateRequest(groupFeatureRecordGuard, ...groupFeatureCollections)
