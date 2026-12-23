@@ -266,6 +266,11 @@ button:focus-visible {
   padding: 4px 8px 0;
 }
 
+/* Odstęp między wierszem odświeżania listy urządzeń a testem mikrofonu. */
+.audio-test {
+  margin-top: 8px;
+}
+
 .hint {
   color: var(--muted);
   font-size: 14px;

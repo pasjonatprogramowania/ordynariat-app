@@ -92,3 +92,48 @@ export function describeBroadcastState(status) {
 export function isBroadcastActive(status) {
   return describeBroadcastState(status).buttonAction === 'stop'
 }
+
+/**
+ * Urządzenie i źródło dźwięku, które okno pokazuje dla tych ustawień (ta sama reguła co
+ * `pick_input_device` w Rust): zapisane urządzenie, jeśli jest na liście (albo lista jest
+ * pusta); inaczej domyślne urządzenie rodzaju źródła, a bez niego pierwsze tego rodzaju.
+ * `reason` mówi, co wybór znaczy dla startu:
+ * - `saved` / `program`: start użyje `deviceId`,
+ * - `system-default`: mikrofon bez swojego urządzenia; start weźmie domyślne wejście systemu,
+ * - `saved-missing`: zapisane urządzenie zniknęło; start odmówi, dopóki nie wybierzesz innego,
+ * - `no-device`: brak urządzenia rodzaju USB/jack; start odmówi.
+ */
+export function audioChoice(settings, devices = []) {
+  const audioSource = text(settings?.audio_source) || 'microphone'
+  // Rust porównuje zapisane id po obcięciu spacji (`str::trim`).
+  const saved = text(settings?.selected_device_id).trim()
+  if (saved && (devices.length === 0 || devices.some((device) => device.id === saved))) {
+    return { deviceId: saved, audioSource, reason: 'saved' }
+  }
+  if (saved) return { deviceId: null, audioSource, reason: 'saved-missing' }
+  const ofKind = devices.filter((device) => device.kind === audioSource)
+  const programPick = ofKind.find((device) => device.is_default) ?? ofKind[0]
+  if (programPick) return { deviceId: programPick.id, audioSource, reason: 'program' }
+  if (audioSource === 'microphone') {
+    // Rust bierze domyślne wejście systemu: lista pokazuje urządzenie oznaczone jako domyślne.
+    return {
+      deviceId: devices.find((device) => device.is_default)?.id ?? null,
+      audioSource,
+      reason: 'system-default',
+    }
+  }
+  return { deviceId: null, audioSource, reason: 'no-device' }
+}
+
+/**
+ * Stan przycisku instalacji aktualizacji: każda aktywna transmisja (także zmiana trybu,
+ * która ją na chwilę zatrzymuje) blokuje instalację, bo aktualizacja restartuje aplikację
+ * i przerwałaby transmisję.
+ */
+export function installUpdateState(status, { switching = false } = {}) {
+  const blocked = switching || isBroadcastActive(status)
+  return {
+    blocked,
+    title: blocked ? 'Nie można instalować podczas transmisji.' : '',
+  }
+}
