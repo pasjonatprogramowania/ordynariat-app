@@ -81,15 +81,24 @@ zmiany pliku **i** nowego ADR-a.
 | Performance score | ≥ 0,9 | Lighthouse CI |
 | Precache zawiera JS, CSS i `woff2` | wymagane | `scripts/check-pwa-build.mjs`; krok CI `build` (#398) |
 
-**Stan egzekwowania (2026-12-20):** wszystkie wiersze powyżej mają asercję
-w Lighthouse albo `check-bundle-size`. Pomiar Lighthouse obejmuje 4 trasy
-krytyczne - `/plan`, `/logowanie`, `/spiewnik`, `/mapa` (#393) - jako medianę
-z 3 przebiegów plus 1 rozgrzewkę poza medianą. Mierzona strona to statyczny
+<!-- lighthouse-routes -->
+**Stan egzekwowania (2026-12-20):** pomiar Lighthouse obejmuje 3 trasy
+krytyczne - `/logowanie`, `/modlitwy`, `/spiewnik` (#744) - jako medianę
+z 3 przebiegów plus 1 rozgrzewkę poza medianą. Wszystkie wiersze powyżej mają
+asercję w Lighthouse albo `check-bundle-size`. Mierzona strona to statyczny
 build bez API (akapit niżej), więc budżety fontów i obrazów odnoszą się do
-statycznego shella, nie do pełnego planu z danymi. Pomiar zalogowanego `/plan`
-z seedowanym API zostaje osobnym punktem w #393, a akceptacja ADR-0100 należy
-do właściciela. Wartości progów fontów i obrazów pochodzą z pomiaru w CI
-(mediana przebiegów): 30 548 B fontów, 0 B obrazów.
+statycznego shella, a nie do widoków z danymi. Wartości progów fontów i obrazów
+pochodzą z pomiaru w CI (mediana przebiegów): 30 548 B fontów, 0 B obrazów.
+
+Trasy `/plan` i `/mapa` usunięto z pomiaru świadomie w PR #744: bez sesji nie
+pokazują własnej treści, więc ich wynik nic o nich nie mówił. Ciężki
+chunk na `/mapa` albo `/plan` (np. `vendor-leaflet`) nie jest objęty Lighthouse.
+`scripts/check-bundle-size.mjs` liczy initial JS (wejście i importy statyczne)
+oraz start JS (wejście z dynamicznymi importami wejścia, np. `bootstrap`),
+sprawdza limit 275 kB i to, czy moduły z `FORBIDDEN_START_MODULES` (`leaflet`,
+`svguitar`, `pdf`, `html5-qrcode`) nie trafiły do startu; rozmiaru leniwego
+chunka nie mierzy. Pomiar zalogowanego `/plan` z seedowanym API zostaje osobnym
+punktem w #393, a akceptacja ADR-0100 należy do właściciela.
 
 Panel admina (`apps/admin`) nie ma budżetu JS (ADR-0100): to narzędzie
 organizatora na desktopie, a ADR-0094 dotyczy aplikacji pielgrzyma.
@@ -98,13 +107,14 @@ Job `lighthouse` w [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)
 uruchamia się po `build`, publikuje raport i komentarz w PR oraz blokuje merge.
 Mierzy artefakt `dist-web` zbudowany bez `VITE_PB_URL`: w takim buildzie
 `apps/web/src/stores/session.ts` rzuca „Brak VITE_PB_URL w buildzie produkcyjnym”,
-więc aplikacja się nie montuje i pod `/plan` mierzony jest statyczny shell bez
-sesji i danych - nie pełny plan z API. To świadome ograniczenie: pełny,
-zalogowany `/plan` z seedowanym API przekracza twarde limity
-`resource-summary:script:size` (507,6 kB > 307,2 kB) i `interactive`
-(5,38 s > 3,5 s); poprawa wymaga osobnego zadania wydajnościowego.
+więc aplikacja się nie montuje i pod każdą z mierzonych tras (`/logowanie`,
+`/modlitwy`, `/spiewnik`) serwowany jest statyczny shell bez sesji i danych -
+nie pełny plan z API. To świadome ograniczenie: pełny, zalogowany `/plan`
+z seedowanym API przekracza twarde limity `resource-summary:script:size`
+(507,6 kB > 307,2 kB) i `interactive` (5,38 s > 3,5 s); poprawa wymaga
+osobnego zadania wydajnościowego.
 Pomiar to **mediana z 3 przebiegów** na trasę (`aggregationMethod: "median"`) -
-4 trasy × 3 = 12 przebiegów plus rozgrzewka mieszczą się w `timeout-minutes: 20`;
+3 trasy × 3 = 9 przebiegów plus rozgrzewka mieszczą się w `timeout-minutes: 20`;
 pojedynczy przebieg na zajętej maszynie potrafi wahać się o ±50 ms TBT. Regresja LCP
 względem [`baseline.json`](../../tests/lighthouse/baseline.json) blokuje merge, gdy
 **najniższe LCP** wszystkich przebiegów trasy przekroczy
@@ -117,16 +127,17 @@ a raport wypisuje najniższe LCP i dopuszczalny limit.
 ### Baseline regresji
 
 [`baseline.json`](../../tests/lighthouse/baseline.json) trzyma pomiary **per
-trasa** (`routes["/plan"]`): LCP, CLS, TBT, start JS i datę pomiaru. To pomiar
-z CI w tym samym środowisku co bramka (statyczny shell `/plan`,
+trasa** (`routes["/logowanie"]`): LCP, CLS, TBT, start JS i datę pomiaru. To pomiar
+z CI w tym samym środowisku co bramka (statyczny shell `/logowanie`,
 mobile 4G), nie budżet - budżety są w `lighthouserc.json`. Baseline starszy niż
 **90 dni** kończy `report.mjs` kodem 1, żeby bramka nie porównywała do
-nieaktualnego pomiaru. Baseline z pomiarem 2026-12-15 traci ważność 2027-03-15
-(poprzedni pomiar z 2026-12-06 wygasał 2027-03-06); termin to zawsze
-`measuredAt` + 90 dni.
+nieaktualnego pomiaru. Baseline z pomiarem 2026-12-22 traci ważność 2027-03-22;
+termin to zawsze `measuredAt` + 90 dni. Trasa mierzona bez wpisu w `routes`
+kończy `report.mjs` kodem 1 i komunikatem `Brak baseline dla trasy <trasa>.` -
+dziś baseline ma tylko `/logowanie`.
 
 Aktualizacja: uruchom job `lighthouse` w CI, odczytaj z jego logu (krok „Raport
-porównawczy z bazą”) wartości dla `/plan` i wpisz je do `baseline.json` z datą
+porównawczy z bazą”) wartości dla `/logowanie` i wpisz je do `baseline.json` z datą
 `measuredAt`: LCP z linii „najniższe z przebiegów”, pozostałe z kolumny „bieżąco”.
 Mediana LCP potrafi zawierać dodatkowe RTT i zawyżyłaby limit. Baseline aktualizuj w tym samym PR co
 świadoma zmiana progów (nowy ADR) albo gdy pomiar przekroczy 90 dni - nigdy po
@@ -157,7 +168,7 @@ wątku są krótsze (TBT), a zmiana kodu aplikacji nie unieważnia vendorów.
 | Font ikon MDI | 403 kB fontu + 417 kB CSS | **0** (SVG w JS) | usunięty z precache |
 | Precache Workbox | 39 wpisów / 1 973 KiB | **72 wpisy / 1 191 KiB** | −782 KiB |
 
-Lighthouse mobile 4G dla `/plan` (mediana przebiegów): **performance 0,97–0,99**,
+Lighthouse mobile 4G dla `/plan` (pomiar historyczny sprzed #744, mediana przebiegów): **performance 0,97–0,99**,
 **LCP ≈ 1 090 ms**, **TBT 120–196 ms**, **TTI 2,44–2,59 s**, **CLS 0,0**.
 Pojedyncze przebiegi na nieobciążonej maszynie: LCP 1 089–1 094 ms, TBT 120–196 ms.
 
@@ -203,7 +214,7 @@ node scripts/check-bundle-size.mjs apps/web/dist
 # 2. Bramka PWA (precache i manifest)
 node scripts/check-pwa-build.mjs
 
-# 3. Lighthouse na zbudowanej aplikacji (mobile 4G, 4 trasy × 3 przebiegi)
+# 3. Lighthouse na zbudowanej aplikacji (mobile 4G, 3 trasy × 3 przebiegi)
 npx lhci autorun --config tests/lighthouse/lighthouserc.json
 
 # 4. Porównanie z bazą (regresja LCP = kod wyjścia 1)
