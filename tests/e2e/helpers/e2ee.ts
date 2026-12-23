@@ -22,7 +22,11 @@ export const ackE2eeDialog = async (
   const close = async (notice: Locator): Promise<void> => {
     if (!(await notice.isVisible())) return
     await onNotice?.()
-    await notice.getByRole('button', { name: 'OK' }).click()
+    // Przeładowanie strony zabiera panel w trakcie kliknięcia: nie ma już czego zamykać.
+    await Promise.race([
+      notice.getByRole('button', { name: 'OK' }).click(),
+      notice.waitFor({ state: 'hidden' }),
+    ])
   }
   await page.addLocatorHandler(page.getByTestId('e2ee-auto-protected-notice'), async (notice) => {
     closing ??= close(notice).finally(() => (closing = undefined))

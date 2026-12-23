@@ -1059,6 +1059,30 @@ const handleSend = () => {
   explicitMentionIds.value = []
 }
 
+/**
+ * Wiadomość, której nie udało się wysłać, wraca do pola, o ile nikt nie zaczął pisać nowej.
+ * Zwraca `true`, gdy tekst wrócił; z `append` dopisuje go po nowej linii do istniejącej treści.
+ */
+const restoreDraft = (
+  unsent: { body: string; replyTo?: string; mentions: string[] },
+  opts: { append?: boolean } = {},
+): boolean => {
+  if (pendingFiles.value.length && !opts.append) return false
+  if (draft.value.trim()) {
+    if (!opts.append) return false
+    draft.value = `${draft.value}\n${unsent.body}`
+    return true
+  }
+  draft.value = unsent.body
+  // Ręczne przywrócenie nie kasuje odpowiedzi wybranej w międzyczasie.
+  if (opts.append) return true
+  replyTarget.value = props.messages.find((m) => m.id === unsent.replyTo) ?? null
+  explicitMentionIds.value = [...unsent.mentions]
+  return true
+}
+
+defineExpose({ restoreDraft })
+
 let shiftEnterActive = false
 
 const onComposerKeydown = (ev: KeyboardEvent) => {

@@ -47,6 +47,9 @@ const whoFor = (collection) => {
     return 'wyłącznie właściciel klucza (user = @request.auth.id)'
   if (collection === 'chat_room_keys' || collection === 'chat_room_prefs')
     return 'wyłącznie uczestnik pokoju (user = @request.auth.id)'
+  if (collection === 'chat_device_pairings')
+    return 'wyłącznie właściciel (odczyt i usunięcie); zapis przez backend'
+  if (collection === 'chat_message_archive') return 'brak dostępu przez API; zapis tylko hook'
   if (collection.startsWith('chat_'))
     return 'uczestnicy pokoju/grupy; opiekun grupy; admin pielgrzymki; superadmin'
   if (['songs', 'prayers', 'plan_days', 'events', 'map_points'].includes(collection)) {

@@ -266,6 +266,25 @@ describe('ChatRoomView - aktualności i obecność', () => {
     wrapper.unmount()
   })
 
+  it.each([
+    ['odrzucona pokazuje błąd', false, true],
+    ['czekająca w kolejce nie pokazuje błędu', true, false],
+  ])('ankieta %s (#809)', async (_name, queued, visible) => {
+    vi.mocked(chatState.createPoll).mockResolvedValueOnce({
+      ok: false,
+      queued,
+      error: { message: 'Ankieta odrzucona' },
+    } as never)
+    const wrapper = mountView()
+    await flushPromises()
+    wrapper
+      .findComponent(ChatRoomPanel)
+      .vm.$emit('createPoll', { question: 'Kiedy?', options: ['Rano', 'Wieczorem'], multi: false })
+    await flushPromises()
+    expect(wrapper.text().includes('Ankieta odrzucona')).toBe(visible)
+    wrapper.unmount()
+  })
+
   it('odmowa wysłania przy wyłączonym czacie pielgrzymki: jeden spokojny komunikat', async () => {
     chatState.sendText.mockResolvedValueOnce({
       ok: false,

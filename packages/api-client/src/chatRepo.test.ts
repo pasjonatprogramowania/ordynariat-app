@@ -121,6 +121,32 @@ describe('ChatMessagesRepository', () => {
     expect(calls).toHaveLength(2)
   })
 
+  // #763: powtórzony klucz ankiety - serwer oddaje samo id wiadomości, więc dociągamy cały wiersz.
+  it('powtórzony klucz wiadomości ankiety dociąga wiersz po id', async () => {
+    const row = {
+      id: 'm9',
+      room: 'r1',
+      author: 'u1',
+      author_name: 'Jan',
+      body: 'Ankieta',
+      type: 'poll',
+      poll: 'p1',
+      pilgrimage: 'p1',
+      created: '2026-08-15T10:00:00.000Z',
+    }
+    const { calls } = installFetch((_url, init) => jsonResponse(init?.method === 'POST' ? { id: 'm9' } : row))
+    const repo = new ChatMessagesRepository(client())
+    const res = await repo.sendPollMessage({
+      room: 'r1',
+      body: 'Ankieta',
+      pollId: 'p1',
+      pilgrimage: 'p1',
+      idempotencyKey: 'k1',
+    })
+    expect(res).toMatchObject({ ok: true, data: { id: 'm9', body: 'Ankieta' } })
+    expect(calls).toHaveLength(2)
+  })
+
   it('listuje wiadomości pokoju', async () => {
     installFetch(() =>
       jsonResponse({
@@ -289,6 +315,33 @@ describe('ChatPollsRepository', () => {
       ],
     })
     expect(res.ok).toBe(true)
+  })
+
+  // #763: powtórzony klucz idempotencji - serwer oddaje tylko id, więc dociągamy cały wiersz.
+  it('powtórzony klucz tworzenia ankiety dociąga wiersz po id', async () => {
+    const pollRow = {
+      id: 'p9',
+      room: 'r1',
+      author: 'u1',
+      question: 'Q?',
+      options: [{ id: 'o1', label: 'A' }],
+      multi: false,
+      closes_at: '',
+      created: '',
+      updated: '',
+    }
+    const { calls } = installFetch((_url, init) =>
+      jsonResponse(init?.method === 'POST' ? { id: 'p9' } : pollRow),
+    )
+    const repo = new ChatPollsRepository(client())
+    const res = await repo.create({
+      room: 'r1',
+      question: 'Q?',
+      options: [{ id: 'o1', label: 'A' }],
+      idempotencyKey: 'k1',
+    })
+    expect(res).toMatchObject({ ok: true, data: { id: 'p9', question: 'Q?' } })
+    expect(calls).toHaveLength(2)
   })
 
   it('pobiera głosy', async () => {

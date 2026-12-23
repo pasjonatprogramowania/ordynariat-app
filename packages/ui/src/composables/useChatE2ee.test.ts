@@ -160,6 +160,199 @@ describe('useChatE2ee', () => {
     expect(s.recoveryCode.value).toBeNull()
   })
 
+  describe('reset w trakcie pracy silnika (#808)', () => {
+    /** Obietnica rozstrzygana z testu. */
+    const gate = <T>() => {
+      let open!: (value: T) => void
+      const promise = new Promise<T>((resolve) => (open = resolve))
+      return { promise, open }
+    }
+
+    it('spóźniony start starego silnika nie zastępuje startu nowego', async () => {
+      const slow = gate<'ready'>()
+      const old = engine({ init: vi.fn(() => slow.promise) })
+      const fresh = engine()
+      let current = old
+      const s = useChatE2ee(() => current)
+      const first = s.ensureRoom('r1')
+      current = fresh
+      s.reset()
+      expect(await s.ensureRoom('r2')).toBe(true)
+      slow.open('ready')
+      expect(await first).toBe(false)
+      expect(fresh.init).toHaveBeenCalledTimes(1)
+      expect(old.prepareRoom).not.toHaveBeenCalled()
+      expect(s.roomState.value).toEqual({ r2: 'ready' })
+    })
+
+    it('ta sama osoba po resecie czeka na trwające zakładanie kluczy zamiast zakładać drugie', async () => {
+      let finish!: (v: { recoveryCode: string }) => void
+      const first = engine({
+        init: vi.fn(async () => 'needs_setup' as const),
+        setup: vi.fn(() => new Promise<{ recoveryCode: string }>((r) => (finish = r))),
+      })
+      const second = engine()
+      let current = first
+      const s = useChatE2ee(() => current, { getOwner: () => 'anna' })
+      const before = s.ensureRoom('r1')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(first.setup).toHaveBeenCalledTimes(1)
+
+      s.reset()
+      current = second
+      const after = s.ensureRoom('r1')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(second.init).not.toHaveBeenCalled()
+
+      finish({ recoveryCode: 'KOD-PIERWSZY' })
+      expect(await before).toBe(false)
+      expect(await after).toBe(true)
+      expect(second.setup).not.toHaveBeenCalled()
+      expect(s.recoveryCode.value).toBe('KOD-PIERWSZY')
+    })
+
+    it('nieudane zakładanie kluczy sprzed resetu nie blokuje nowego', async () => {
+      let fail!: (e: Error) => void
+      const first = engine({
+        init: vi.fn(async () => 'needs_setup' as const),
+        setup: vi.fn(() => new Promise<{ recoveryCode: string }>((_, reject) => (fail = reject))),
+      })
+      const second = engine({
+        init: vi.fn(async () => 'needs_setup' as const),
+        setup: vi.fn(async () => ({ recoveryCode: 'KOD-DRUGI' })),
+      })
+      let current = first
+      const s = useChatE2ee(() => current, { getOwner: () => 'anna' })
+      const before = s.ensureRoom('r1')
+      await vi.advanceTimersByTimeAsync(0)
+      s.reset()
+      current = second
+      const after = s.ensureRoom('r1')
+      fail(new Error('sieć'))
+      expect(await before).toBe(false)
+      expect(await after).toBe(true)
+      expect(s.recoveryCode.value).toBe('KOD-DRUGI')
+    })
+
+    it('zmiana osoby w trakcie sprawdzania tożsamości: kod nie trafia do następnej', async () => {
+      const slow = gate<'needs_setup'>()
+      const e = engine({ init: vi.fn(() => slow.promise) })
+      let person = 'anna'
+      const s = useChatE2ee(() => e, { getOwner: () => person })
+      const first = s.ensureRoom('r1')
+      await vi.waitFor(() => expect(e.init).toHaveBeenCalled())
+      // Wylogowanie bez `reset`: watcher sesji jeszcze nie zadziałał.
+      person = 'jan'
+      slow.open('needs_setup')
+      await first
+      expect(s.recoveryCode.value).toBeNull()
+    })
+
+    it('następna osoba nie czeka na zakładanie kluczy poprzedniej', async () => {
+      const first = engine({
+        init: vi.fn(async () => 'needs_setup' as const),
+        setup: vi.fn(() => new Promise<{ recoveryCode: string }>(() => {})),
+      })
+      let current = first
+      let person = 'anna'
+      const s = useChatE2ee(() => current, { getOwner: () => person })
+      void s.ensureRoom('r1')
+      await vi.advanceTimersByTimeAsync(0)
+      person = 'jan'
+      current = engine()
+      s.reset()
+      expect(await s.ensureRoom('r1')).toBe(true)
+    })
+
+    it('reset zwalnia blokadę przycisków, a spóźniony koniec pracy nie zdejmuje nowej', async () => {
+      const ends: Array<() => void> = []
+      const s = useChatE2ee(() => engine({ recover: vi.fn(() => new Promise<void>((r) => ends.push(r))) }))
+      const old = s.recover('KOD')
+      expect(s.busy.value).toBe(true)
+      s.reset()
+      expect(s.busy.value).toBe(false)
+      const next = s.recover('KOD')
+      ends[0]!()
+      await old
+      expect(s.busy.value).toBe(true)
+      ends[1]!()
+      await next
+      expect(s.busy.value).toBe(false)
+    })
+
+    it('stary silnik po resecie nie zakłada kluczy', async () => {
+      const slow = gate<'needs_setup'>()
+      const old = engine({ init: vi.fn(() => slow.promise) })
+      const s = useChatE2ee(() => old)
+      const first = s.ensureRoom('r1')
+      s.reset()
+      slow.open('needs_setup')
+      await first
+      expect(old.setup).not.toHaveBeenCalled()
+      expect(s.identity.value).toBe('unknown')
+    })
+
+    it.each([
+      ['ta sama osoba dostaje kod', 'a', 'KOD-A'],
+      ['inna osoba nie widzi cudzego kodu', 'b', null],
+    ])('klucze założone tuż przed resetem: %s', async (_name, nextOwner, expected) => {
+      const slow = gate<{ recoveryCode: string }>()
+      const old = engine({
+        init: vi.fn(async () => 'needs_setup' as const),
+        setup: vi.fn(() => slow.promise),
+      })
+      let owner = 'a'
+      const s = useChatE2ee(() => old, { getOwner: () => owner })
+      const first = s.ensureRoom('r1')
+      await vi.waitFor(() => expect(old.setup).toHaveBeenCalled())
+      owner = nextOwner
+      s.reset()
+      slow.open({ recoveryCode: 'KOD-A' })
+      await first
+      expect(s.recoveryCode.value).toBe(expected)
+      expect(s.identity.value).toBe('unknown')
+    })
+
+    it('zmiana osoby czyści kod i komunikat o kopii, zmiana pielgrzymki je zostawia', async () => {
+      let owner = 'a'
+      const s = useChatE2ee(() => engine({ init: vi.fn(async () => 'needs_setup' as const) }), {
+        getOwner: () => owner,
+      })
+      await s.ensureRoom('r1')
+      s.autoProtectedNotice.value = true
+      s.reset()
+      expect(s.recoveryCode.value).toBe('AAAAA-BBBBB-CCCCC-DDDDD')
+      expect(s.autoProtectedNotice.value).toBe(true)
+      owner = 'b'
+      s.reset()
+      expect(s.recoveryCode.value).toBeNull()
+      expect(s.autoProtectedNotice.value).toBe(false)
+    })
+
+    it('spóźnione odblokowanie kodem nie oznacza nowego silnika jako gotowego', async () => {
+      const slow = gate<void>()
+      const old = engine({ recover: vi.fn(() => slow.promise) })
+      const s = useChatE2ee(() => old)
+      const done = s.recover('KOD')
+      s.reset()
+      slow.open()
+      await done
+      expect(s.identity.value).toBe('unknown')
+    })
+
+    it('spóźnione przygotowanie pokoju nie wraca do wyczyszczonego stanu', async () => {
+      const slow = gate<{ state: 'ready'; version: number }>()
+      const old = engine({ prepareRoom: vi.fn(() => slow.promise) })
+      const s = useChatE2ee(() => old)
+      const first = s.ensureRoom('r1')
+      await vi.waitFor(() => expect(old.prepareRoom).toHaveBeenCalled())
+      s.reset()
+      slow.open({ state: 'ready', version: 1 })
+      expect(await first).toBe(false)
+      expect(s.roomState.value).toEqual({})
+    })
+  })
+
   it('kod odzyskiwania nie trafia do localStorage ani sessionStorage', async () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem')
     const e = engine({ init: vi.fn(async () => 'needs_setup' as const) })

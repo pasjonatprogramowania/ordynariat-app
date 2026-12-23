@@ -853,11 +853,13 @@ $DC logs api | grep -E "entrypoint|migrations"
 
 # Wykonaj ręcznie (normalnie robi to entrypoint przy starcie kontenera)
 $DC exec api /pb/pocketbase migrate up \
-  --dir=/pb/pb_data --migrationsDir=/pb/pb_migrations
+  --dir=/pb/pb_data --migrationsDir=/pb/pb_migrations \
+  --encryptionEnv=PB_ENCRYPTION_KEY
 
 # Porządki w _migrations po USUNIĘCIU pliku migracji (nie w normalnym wdrożeniu)
 $DC exec api /pb/pocketbase migrate history-sync \
-  --dir=/pb/pb_data --migrationsDir=/pb/pb_migrations
+  --dir=/pb/pb_data --migrationsDir=/pb/pb_migrations \
+  --encryptionEnv=PB_ENCRYPTION_KEY
 
 # Kontrola kompatybilności wstecz (przed rollbackiem i w PR)
 node scripts/check-migration-compat.mjs
@@ -1279,12 +1281,13 @@ Wymagane checki (dokładnie nazwy jobów z .github/workflows/ci.yml):
 - `build`
 - `android-build` — [LEGACY] (kod Android/Cordova zachowany, weryfikacja samego artefaktu www)
 - `docker`
-- `integration-shards` — równoległe shardy testów integracyjnych (4)
-- `integration` — agregator shardów testów integracyjnych
-- `e2e-shards` — równoległe shardy testów E2E Playwright (4)
-- `e2e` — agregator shardów E2E i bramka `check-e2e-required.mjs`
+- `integration` — wynik zbiorczy 4 shardów testów integracyjnych
+- `e2e` — wynik zbiorczy 4 shardów E2E i bramka `check-e2e-required.mjs`
 - `lighthouse`
 - `commits`
+
+Zadań `integration-shards` i `e2e-shards` nie wpisuj na listę: raportują się osobno dla
+każdego sharda, a ich wynik zbierają `integration` i `e2e`.
 
 Joby manualne i [LEGACY] (nie blokują PR): workflow android-emulator.yml jest
 oznaczony jako [LEGACY] z wyłączonym harmonogramem nocnym (cron usunięty po
