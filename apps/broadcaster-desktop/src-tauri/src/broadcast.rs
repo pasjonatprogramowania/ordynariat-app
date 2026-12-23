@@ -1176,9 +1176,19 @@ impl BroadcastController {
         if settings.translation == TranslationMode::Voice {
             return Ok((LiveMode::Voice(VoiceConfig::default()), StreamMode::Voice));
         }
-        let engines = self.machine_engines(settings)?;
         let online = settings.translation == TranslationMode::MachineOnline;
-        let streaming = if online && self.backends.engines.is_none() {
+        let services = online && self.backends.engines.is_none();
+        if services
+            && let Some(create) = online_stages::build_speech_translator(
+                &settings.online,
+                |key| self.secret_value(key),
+                &self.backends.endpoints,
+            )?
+        {
+            return Ok((LiveMode::Speech(create), StreamMode::Machine));
+        }
+        let engines = self.machine_engines(settings)?;
+        let streaming = if services {
             online_stages::build_streaming_stt(
                 &settings.online,
                 |key| self.secret_value(key),
