@@ -44,7 +44,7 @@ Warstwy są próbowane w kolejności 2 → 3 → 4, a warstwa 1 działa stale w 
 
 1. Kontrakt API (własne trasy PocketBase):
    - `POST /api/ordynariat/chat/e2ee/auto-recovery/seal` — zapis `auto_blob` (wymaga zalogowania; świeże OTP jest potrzebne dopiero do odczytu),
-   - `POST /api/ordynariat/chat/e2ee/auto-recovery/unseal` — zwraca `auto_blob` po świeżym OTP i limitach,
+   - `POST /api/ordynariat/chat/e2ee/auto-recovery/unseal` — serwer odszyfrowuje `auto_blob` i zwraca kod odzyskiwania po świeżym OTP i limitach,
    - `DELETE /api/ordynariat/chat/e2ee/auto-recovery` — usuwa blob („Tryb ścisły").
 2. `auto_blob` jest szyfrowany **serwerowym KEK**: AES-256-GCM, klucz per użytkownik = HKDF-Expand-SHA256(master `CHAT_E2EE_KEK_V1`, `info = "ordynariat-chat-auto-recovery-v1|<userId>"`), pierwsze 32 znaki hex wyniku (128 bitów, bo `$security.encrypt` w PocketBase przyjmuje klucz jako 32 znaki; etap Extract pominięty wg RFC 5869 § 3.3, bo master jest losowy). Master żyje wyłącznie w zmiennych środowiskowych/secrets serwera (nigdy w repo), z rotacją wg ADR-0010.
 3. Docelowo KEK dzielony **Split-Key 2-of-2** z zewnętrznym kustodianem (wzorzec serwerowego proxy z ADR-0080): kontener API trzyma jeden udział, kustodian drugi. Do wdrożenia tego kroku pojedyncze przejęcie kontenera wystarcza do odszyfrowania `auto_blob`.
@@ -71,7 +71,7 @@ Serwer jest przekaźnikiem i nie poznaje kluczy:
 | --- | --- | --- |
 | Kopia bazy/backupu `pb_data` (same bloby) | **Nie** | `passkey_blob` jest zero-knowledge, kod 20 znaków to PBKDF2 600k po stronie klienta, a `auto_blob` bez KEK jest bezużyteczny. |
 | Kompromitacja kontenera API (env z `CHAT_E2EE_KEK_V1` + baza) | **Warstwa 3: tak**; warstwy 2 i 4: nie | Świadomy koszt do czasu Split-Key 2-of-2 z kustodianem. Limity prób są obroną w głąb, nie ochroną przed pełną kompromitacją serwera. |
-| Przejęcie skrzynki e-mail | **Warstwa 3: tak**; warstwy 2 i 4: nie | Kod OTP z przejętej skrzynki daje logowanie i świeże okno, a serwer sam używa KEK, więc `unseal` zwraca kod odzyskiwania. Łagodzą to: alert e-mail (trafia do tej samej skrzynki), wpis w `security_events` i „Tryb ścisły”, który wyłącza warstwę 3. To koszt odzysku bez kartki; włączenie klucza na produkcji jest decyzją właściciela. |
+| Przejęcie skrzynki e-mail | **Warstwa 3: tak**; warstwy 2 i 4: nie | Kod OTP z przejętej skrzynki daje logowanie i świeże okno, a serwer sam używa KEK, więc `unseal` zwraca kod odzyskiwania. Łagodzą to: alert e-mail (trafia do tej samej skrzynki), wpis w `security_events` (bez wskazania osoby, więc pokazuje tylko, że do odczytu doszło) i „Tryb ścisły”, który wyłącza warstwę 3. To koszt odzysku bez kartki; włączenie klucza na produkcji jest decyzją właściciela. |
 | Przejęcie sesji/przeglądarki na urządzeniu użytkownika | **Tak, dopóki klucze są odblokowane** | `non-extractable` chroni przed eksportem, nie przed użyciem w kontekście strony. |
 | Superadmin/operator PocketBase bez KEK i bez urządzenia | **Nie** | Widzi tylko szyfrogramy. |
 | Dostawca passkey (iCloud/Google) | **Nie** | Synchronizuje poświadczenie, ale PRF liczy się lokalnie w authenticatorze, a blob zostaje na naszym serwerze. |

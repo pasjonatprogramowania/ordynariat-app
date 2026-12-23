@@ -374,36 +374,52 @@ Token do wgrywania modeli na R2 trzyma się tylko w środowisku użytkownika ([o
 
 ### 4.15 `CHAT_E2EE_KEK_V1`
 
-Sama zamiana klucza nie wystarcza: stare kopie zostają w bazie i nadal otwierają się
-**starym** kluczem. Dlatego po wycieku kasujemy je wszystkie przy zatrzymanym API.
+Ten klucz wymienia się tylko po incydencie. Sama zamiana nie wystarcza: stare kopie zostają
+w bazie i nadal otwierają się **starym** kluczem. Dlatego kasujemy je przy zatrzymanym API.
+
+**Najpierw dowody:** wykonaj krok 2 z [`incydenty.md`](incydenty.md) i przejdź dalej dopiero
+po linii `DOWODY OK`. Ten krok zapisuje logi i kopię bazy, które poniższe kroki zmieniają.
 
 ```bash
 DC="docker compose --env-file .env -f infra/docker/docker-compose.yml"
 
-# 1. Nowy klucz do .env (CHAT_E2EE_KEK_V1) i menedżera haseł:
-openssl rand -hex 32
-
-# 2. Zatrzymaj API i skasuj kopie zaszyfrowane starym kluczem:
+# 1. Zatrzymaj API i skasuj kopie zaszyfrowane starym kluczem:
 $DC stop api && $DC run --rm -T --no-deps --entrypoint node api --input-type=module - <<'JS'
 import { DatabaseSync } from 'node:sqlite'
 const db = new DatabaseSync('/pb/pb_data/data.db')
 const { changes } = db
   .prepare("UPDATE chat_key_backups SET auto_blob = '', auto_recovery_enabled = 0 WHERE auto_blob != ''")
   .run()
-console.log(`Skasowano kopie: ${changes}. Teraz uruchom api.`)
+console.log(`Skasowano kopie: ${changes}.`)
 JS
+```
 
+Poczekaj na linię `Skasowano kopie: N.` i uruchom ten sam blok jeszcze raz: musi wypisać
+`Skasowano kopie: 0.` Bez tej linii nic się nie skasowało. Znajdź przyczynę i nie uruchamiaj API.
+
+```bash
+# 2. Wygeneruj nowy klucz:
+openssl rand -hex 32
+```
+
+Wpisz nową wartość do `.env` jako `CHAT_E2EE_KEK_V1` i do menedżera haseł. Dopiero potem:
+
+```bash
 # 3. Uruchom API z nowym kluczem:
 $DC up -d --wait api
 ```
 
-**Weryfikacja:** drugie uruchomienie kroku 2 wypisuje `Skasowano kopie: 0`.
-**Skutek:** automatyczne odzyskiwanie wraca u każdej osoby dopiero po zresetowaniu
-przez nią kluczy czatu; passkey, kod QR i kod z kartki działają dalej.
+**Weryfikacja:** API działa, a w jego logach nie ma `UWAGA: brak CHAT_E2EE_KEK_V1`.
+**Skutek:** automatyczne odzyskiwanie wraca u każdej osoby dopiero po zresetowaniu przez nią
+kluczy czatu. Do tego czasu działają passkey, kod QR i awaryjny kod.
 
-Jeśli razem z kluczem mogła wyciec baza lub jej kopia zapasowa, traktuj kody odzyskiwania
-i historię czatu jako ujawnione: wpisz incydent (§ 6) i poproś użytkowników o reset kluczy czatu.
-Ten sam klucz otwiera też kopie w starych backupach, dopóki nie miną ich terminy retencji.
+**Powiadom użytkowników:** kto miał automatyczną kopię, zwykle nigdy nie widział awaryjnego
+kodu, bo aplikacja go wtedy nie pokazuje. Niech na telefonie z odblokowanym czatem otworzy
+„Bezpieczeństwo czatu” i zapisze ten kod. Inaczej po utracie telefonu straci historię czatu.
+
+Jeśli razem z kluczem mogła wyciec baza lub jej kopia zapasowa, zapisanie kodu nie wystarczy:
+traktuj kody i historię czatu jako ujawnione i poproś o reset kluczy czatu. Stary klucz otwiera
+też kopie w dawnych backupach, dopóki nie minie ich termin przechowywania.
 
 ## 5. Rejestr rotacji
 
