@@ -42,7 +42,6 @@ services:
         # w aplikacji jest wyłączony.
         VITE_VAPID_PUBLIC_KEY: '${VAPID_PUBLIC_KEY:-}'
         # Opcjonalne zewnętrzne lustro modeli (R2, ADR-0098); puste = /models.
-        VITE_MODEL_MIRROR_URL: '${VITE_MODEL_MIRROR_URL:-}'
     image: 'ordynariat-web:local'
 
   admin:

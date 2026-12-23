@@ -504,13 +504,11 @@ Jeden rekord `{ anonymous_enabled: bool }`; odczyt publiczny, zapis admin.
 Brak rekordu oznacza `false` (opinia domyślnie wyłączona). Administrator
 włącza ją, tworząc lub edytując rekord w panelu PocketBase.
 
-### 3.21 `ai_provider_settings` — konfiguracja providera AI po stronie serwera (ADR-0080)
+### 3.21 `ai_provider_settings` — dawne ustawienia dostawcy AI (nieużywane, ADR-0125)
 
 Kolekcja wewnętrzna (`listRule`/`viewRule`/`createRule`/`updateRule`/`deleteRule` = `null`, brak dostępu przez REST klienta).
-Przechowuje po jednym rekordzie per `provider` (np. `cloudflare`): `enabled` (bool), `account_id` (text),
-`api_token_enc` (text, `hidden: true`, szyfrowany AES-256-GCM przez `$security.encrypt`), `api_token_mask` (text, np. `cf_***1234`),
-`chat_model`, `chat_fallback_model`, `stt_model`, `ocr_model`, `updated_by`. Odczyt maskowany oraz zapis wyłącznie przez
-endpointy hooka `cloudflareAi.pb.js` dla roli `admin` / superadmina.
+Kod aplikacji już z niej nie korzysta. Może zawierać zapisany wcześniej token (`api_token_enc`, szyfrowany AES-256-GCM),
+dlatego zostaje niedostępna do czasu zgody właściciela na migrację, która ją usunie.
 
 ## 4. Reguły dostępu (API rules)
 
