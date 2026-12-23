@@ -21,6 +21,9 @@ export const WRITE_QUEUE_MAX_ATTEMPTS = 5
 /** Po tylu ms bez otwarcia IndexedDB kolejka przechodzi na pamięć. */
 export const IDB_OPEN_TIMEOUT_MS = 3_000
 
+/** Zegar cofnięty o więcej niż tyle to zmiana godziny w telefonie, a nie seria wpisów. */
+const CREATED_AT_TIE_MS = 1_000
+
 /** Backoff po nieudanej próbie: 2 s, 8 s, 30 s, 2 min, 10 min. */
 export const RETRY_BACKOFF_MS = [2_000, 8_000, 30_000, 120_000, 600_000] as const
 
@@ -261,6 +264,7 @@ export const createWriteQueue = (
   now: () => number = Date.now,
 ): WriteQueue => {
   const listeners = new Set<(count: number) => void>()
+  let lastCreatedMs = 0
   let inFlight: Promise<FlushReport> | null = null
   /** Jedna automatyczna próba po backoffie - budzi kolejkę, gdy `online` wyprzedzi sieć. */
   let retryTimer: ReturnType<typeof setTimeout> | null = null
@@ -306,6 +310,11 @@ export const createWriteQueue = (
 
   const enqueue = async (input: EnqueueInput): Promise<string> => {
     const nowMs = now()
+    // Wpisy z tej samej milisekundy dostają kolejne: IndexedDB oddaje je według losowego id,
+    // więc przy równym `createdAt` kolejność wysyłania byłaby przypadkowa.
+    const tied = nowMs <= lastCreatedMs && lastCreatedMs - nowMs < CREATED_AT_TIE_MS
+    const createdMs = tied ? lastCreatedMs + 1 : nowMs
+    lastCreatedMs = createdMs
     const all = await purgeExpired(nowMs)
     // #768: limit na konto - wpisy poprzedniej osoby nie mogą zablokować tej, która używa telefonu.
     if (all.filter((write) => write.ownerId === input.ownerId).length >= WRITE_QUEUE_LIMIT) {
@@ -317,7 +326,7 @@ export const createWriteQueue = (
       payload: input.payload,
       ownerId: input.ownerId,
       idempotencyKey: input.idempotencyKey ?? randomId(),
-      createdAt: new Date(nowMs).toISOString(),
+      createdAt: new Date(createdMs).toISOString(),
       attempts: 0,
       lastError: null,
       state: 'queued',

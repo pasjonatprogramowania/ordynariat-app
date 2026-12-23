@@ -486,6 +486,20 @@ describe('writeQueue', () => {
     expect(sender.mock.calls.map(([{ ownerId }]) => ownerId)).toEqual(['anna', 'jan'])
   })
 
+  it('wpisy z tej samej milisekundy wychodzą w kolejności dodania', async () => {
+    const storage = createMemoryStorage()
+    const readAll = storage.getAll
+    // IndexedDB oddaje wpisy według losowego id, więc kolejność magazynu nic nie znaczy.
+    storage.getAll = async () => (await readAll()).reverse()
+    const sender = vi.fn<WriteSender>(async () => ok(null))
+    const queue = createWriteQueue(sender, storage, () => Date.parse('2026-01-01T00:00:00Z'))
+    for (const n of [1, 2, 3]) await queue.enqueue({ kind: 'chat.message.send', payload: { n } })
+
+    await queue.flush()
+
+    expect(sender.mock.calls.map(([{ payload }]) => payload)).toEqual([{ n: 1 }, { n: 2 }, { n: 3 }])
+  })
+
   it('magazyn w pamięci jest oznaczony jako ulotny', () => {
     const queue = createWriteQueue(senderReturning(ok(null)), createMemoryStorage())
 
