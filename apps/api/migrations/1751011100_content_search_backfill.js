@@ -56,8 +56,8 @@ migrate(
           .execute()
         updated += 1
       }
-      // eslint-disable-next-line no-console -- postęp migracji w logu serwera (README migracji, pkt 6)
-      console.log(`[migracja] ${collection}: uzupełniono ${updated} z ${records.length}`)
+      // Postęp dla operatora (README migracji, pkt 6).
+      app.logger().info(`[migracja] ${collection}: uzupełniono ${updated} z ${records.length}`)
     }
   },
   // Cofnięcie nic nie robi: wartości wynikają z treści rekordu.
