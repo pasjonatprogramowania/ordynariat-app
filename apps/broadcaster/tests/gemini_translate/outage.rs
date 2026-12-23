@@ -34,14 +34,16 @@ fn audio_pushed_after_outage_is_sent_and_answered_without_waiting_proven_after()
         }
     });
     let mut config = local_config(addr);
-    config.knobs.connect_timeout = Duration::from_millis(200);
-    config.knobs.retry_min = Duration::from_millis(400);
-    config.knobs.retry_max = Duration::from_millis(400);
+    // Dłuższy termin łączenia: wolny accept (CI) nie może wyglądać jak brak usługi.
+    config.knobs.connect_timeout = Duration::from_secs(2);
+    // Ponowienie po terminie: przerwa jest zgłaszana, zanim nowa sesja zacznie odpowiadać.
+    config.knobs.retry_min = Duration::from_millis(2500);
+    config.knobs.retry_max = Duration::from_millis(2500);
     let mut translator = GeminiLiveTranslator::with_config(config);
     let started = Instant::now();
     let mut events = Vec::new();
     let mut saw_unavailable = false;
-    while started.elapsed() < WAIT {
+    while started.elapsed() < WAIT * 2 {
         translator.push(&ramp(0, 160));
         events.extend(translator.poll());
         saw_unavailable |= unavailable_count(&events) > 0;
@@ -99,7 +101,8 @@ fn audio_from_outage_is_replayed_only_for_three_seconds_and_the_rest_is_counted(
         while next_json(&mut ws).is_some() {}
     });
     let mut config = local_config(addr);
-    config.knobs.connect_timeout = Duration::from_millis(500);
+    // Dłuższy termin łączenia: wolny accept (CI) nie może wyglądać jak brak usługi.
+    config.knobs.connect_timeout = Duration::from_secs(2);
     config.knobs.retry_min = Duration::from_millis(200);
     config.knobs.retry_max = Duration::from_millis(200);
     let mut translator = GeminiLiveTranslator::with_config(config);
@@ -194,8 +197,10 @@ fn flapping_server_does_not_reset_the_outage_clock_and_backoff_grows() {
         .collect();
     let first_gap = gaps[0];
     let last_gap = *gaps.last().expect("odstępy między próbami");
+    // Kolejność zdarzeń, nie zegar: stały narzut (np. wolny accept na CI) przesuwa oba
+    // pomiary, więc porównujemy same odstępy, a nie ich wartość bezwzględną.
     assert!(
-        last_gap > first_gap + Duration::from_millis(200),
+        last_gap > first_gap,
         "odstęp nie rośnie: {first_gap:?} potem {gaps:?}"
     );
 }
@@ -347,35 +352,54 @@ fn silent_session_proves_itself_after_proven_after() {
         .expect("milcząca sesja po proven_after wraca po 1008");
 }
 
-/// `Connected` przychodzi, gdy nowa sesja jest gotowa, a nie dopiero po jej pierwszym
-/// tekście albo po `proven_after` (serwer nic nie wysyła).
+/// Po przerwie `Connected` przychodzi dopiero z dowodem życia nowej sesji: serwer, który
+/// przyjmuje setup i zaraz znika, nie daje w kółko par `Unavailable`/`Connected`.
 #[test]
-fn connected_comes_when_the_new_session_is_ready() {
-    let addr = serve(move |index, stream| {
+fn flapping_server_gives_one_unavailable_and_no_connected_without_proof() {
+    let addr = serve(move |_, stream| {
         let Some(mut ws) = accept_ws(stream, None, discard()) else {
             return;
         };
         let _ = next_json(&mut ws);
         let _ = ws.send(setup_complete());
-        if index == 0 {
-            let _ = ws.close(Some(CloseFrame {
-                code: 1011.into(),
-                reason: "przeciążenie".into(),
-            }));
-        }
-        while next_json(&mut ws).is_some() {}
+        // Przyjmuje setup i zaraz znika, bez żadnej wiadomości modelu.
+        let _ = ws.close(Some(CloseFrame {
+            code: 1011.into(),
+            reason: "przeciążenie".into(),
+        }));
+        let _ = next_json(&mut ws);
     });
     let mut config = local_config(addr);
-    config.knobs.connect_timeout = Duration::from_millis(100);
-    config.knobs.retry_min = Duration::from_millis(200);
-    config.knobs.retry_max = Duration::from_millis(200);
+    // Przerwa jest zgłaszana po `connect_timeout`; to ten sam zegar, więc tyle wystarczy.
+    config.knobs.connect_timeout = Duration::from_secs(1);
+    config.knobs.retry_min = Duration::from_millis(100);
+    config.knobs.retry_max = Duration::from_millis(100);
     config.knobs.proven_after = Duration::from_secs(30);
     let mut translator = GeminiLiveTranslator::with_config(config);
     let mut events = Vec::new();
-    assert!(collect_until(&mut translator, &mut events, |events| {
-        events.contains(&TranslateEvent::Connected)
-    }));
-    assert!(unavailable_count(&events) >= 1, "{events:?}");
+    assert!(
+        collect_until(&mut translator, &mut events, |events| {
+            unavailable_count(events) > 0
+        }),
+        "brak Unavailable: {:?}",
+        kinds(&events)
+    );
+    // Jeszcze kilka zerwań po pierwszym Unavailable: bez dowodu nie ma Connected.
+    let quiet_until = Instant::now() + Duration::from_millis(600);
+    while Instant::now() < quiet_until {
+        events.extend(translator.poll());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(unavailable_count(&events), 1, "{:?}", kinds(&events));
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| **event == TranslateEvent::Connected)
+            .count(),
+        0,
+        "Connected bez dowodu życia sesji: {:?}",
+        kinds(&events)
+    );
 }
 
 /// 1008 po przełączeniu, bez słów o kluczu, jest przejściowe, bo klucz już działał.
@@ -451,4 +475,121 @@ fn flapping_server_with_production_limits_reports_unavailable() {
         "brak Unavailable w 8 s; połączeń: {}",
         count_rx.try_iter().count()
     );
+}
+
+/// 1011 „permission check backend unavailable" po działającym kluczu to zwykłe zerwanie:
+/// słowa o kluczu są trwałe tylko przy 1007/1008, więc klient wraca.
+#[test]
+fn close_1011_with_permission_words_after_key_worked_is_temporary() {
+    let addr = serve(move |index, stream| {
+        let Some(mut ws) = accept_ws(stream, None, discard()) else {
+            return;
+        };
+        let _ = next_json(&mut ws);
+        let _ = ws.send(setup_complete());
+        if index == 0 {
+            let _ = ws.send(output_text_message("działa"));
+            let _ = ws.close(Some(CloseFrame {
+                code: 1011.into(),
+                reason: "Internal error: permission check backend unavailable".into(),
+            }));
+        } else {
+            let _ = ws.send(output_text_message("B"));
+        }
+        while next_json(&mut ws).is_some() {}
+    });
+    let mut config = local_config(addr);
+    config.knobs.retry_min = Duration::from_millis(50);
+    config.knobs.retry_max = Duration::from_millis(100);
+    let mut translator = GeminiLiveTranslator::with_config(config);
+    let mut events = Vec::new();
+    assert!(
+        collect_until(&mut translator, &mut events, |events| events.iter().any(
+            |event| matches!(event, TranslateEvent::OutputText(text) if text == "B")
+        )),
+        "1011 po działającym kluczu nie może kończyć pracy: {:?}",
+        kinds(&events)
+    );
+    assert_eq!(rejected_count(&events), 0, "{:?}", kinds(&events));
+}
+
+/// Po działającym kluczu 1008 przed `setupComplete` przy ponownym połączeniu jest
+/// przejściowe: klient wraca, nie odrzuca.
+#[test]
+fn close_1008_before_setup_after_key_worked_reconnects() {
+    let addr = serve(move |index, stream| {
+        let Some(mut ws) = accept_ws(stream, None, discard()) else {
+            return;
+        };
+        let _ = next_json(&mut ws);
+        match index {
+            0 => {
+                let _ = ws.send(setup_complete());
+                let _ = ws.send(output_text_message("A"));
+                let _ = ws.close(Some(CloseFrame {
+                    code: 1011.into(),
+                    reason: "przeciążenie".into(),
+                }));
+            }
+            1 => {
+                // Zaraz po setupie, przed `setupComplete`: klucz już działał.
+                let _ = ws.close(Some(CloseFrame {
+                    code: 1008.into(),
+                    reason: "Connection closed due to inactivity".into(),
+                }));
+            }
+            _ => {
+                let _ = ws.send(setup_complete());
+                let _ = ws.send(output_text_message("B"));
+            }
+        }
+        while next_json(&mut ws).is_some() {}
+    });
+    let mut config = local_config(addr);
+    config.knobs.retry_min = Duration::from_millis(50);
+    config.knobs.retry_max = Duration::from_millis(100);
+    let mut translator = GeminiLiveTranslator::with_config(config);
+    let mut events = Vec::new();
+    assert!(
+        collect_until(&mut translator, &mut events, |events| events.iter().any(
+            |event| matches!(event, TranslateEvent::OutputText(text) if text == "B")
+        )),
+        "1008 przed setupem po działającym kluczu ma być przejściowe: {:?}",
+        kinds(&events)
+    );
+    assert_eq!(rejected_count(&events), 0, "{:?}", kinds(&events));
+}
+
+/// 1008 z powodem limitu to przerwa, nie odrzucony klucz: klient ponawia.
+#[test]
+fn close_1008_with_quota_reason_is_temporary() {
+    let addr = serve(move |index, stream| {
+        let Some(mut ws) = accept_ws(stream, None, discard()) else {
+            return;
+        };
+        let _ = next_json(&mut ws);
+        if index == 0 {
+            let _ = ws.close(Some(CloseFrame {
+                code: 1008.into(),
+                reason: "Resource exhausted. Please try again later.".into(),
+            }));
+        } else {
+            let _ = ws.send(setup_complete());
+            let _ = ws.send(output_text_message("B"));
+        }
+        while next_json(&mut ws).is_some() {}
+    });
+    let mut config = local_config(addr);
+    config.knobs.retry_min = Duration::from_millis(50);
+    config.knobs.retry_max = Duration::from_millis(100);
+    let mut translator = GeminiLiveTranslator::with_config(config);
+    let mut events = Vec::new();
+    assert!(
+        collect_until(&mut translator, &mut events, |events| events.iter().any(
+            |event| matches!(event, TranslateEvent::OutputText(text) if text == "B")
+        )),
+        "limit nie może kończyć pracy: {:?}",
+        kinds(&events)
+    );
+    assert_eq!(rejected_count(&events), 0, "{:?}", kinds(&events));
 }

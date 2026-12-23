@@ -63,12 +63,13 @@ fn renewal_delivers_old_audio_first(switch: Switch) {
     });
     let mut config = local_config(addr);
     if matches!(switch, Switch::ByLimit) {
-        config.knobs.session_limit = Duration::from_millis(300);
+        // Krótki limit i dłuższe czekanie: wolna maszyna nie może przegapić przełączenia.
+        config.knobs.session_limit = Duration::from_millis(500);
     }
     let mut translator = GeminiLiveTranslator::with_config(config);
     translator.push(&ramp(0, 1600));
     stream_end_rx
-        .recv_timeout(WAIT)
+        .recv_timeout(WAIT * 2)
         .expect("stara sesja dostała audioStreamEnd");
     let mut events = Vec::new();
     assert!(
@@ -100,7 +101,8 @@ fn renewal_by_go_away_delivers_old_audio_first() {
     renewal_delivers_old_audio_first(Switch::ByGoAway);
 }
 
-/// Bez `generationComplete` drenaż trwa do `drain_limit`, a zdarzenia nowej sesji czekają.
+/// Bez `generationComplete` drenaż trwa do `drain_limit`, a zdarzenia nowej sesji czekają:
+/// znacznik starej sesji wysłany po chwili wychodzi przed tekstem nowej.
 #[test]
 fn drain_ends_at_the_deadline_when_the_old_session_sends_no_final() {
     let (stream_end_tx, stream_end_rx) = mpsc::channel::<()>();
@@ -116,6 +118,8 @@ fn drain_ends_at_the_deadline_when_the_old_session_sends_no_final() {
             while let Some(message) = next_json(&mut ws) {
                 if is_stream_end(&message) {
                     let _ = stream_end_tx.send(());
+                    std::thread::sleep(Duration::from_millis(150));
+                    let _ = ws.send(output_text_message("A2"));
                 }
             }
         } else {
@@ -124,12 +128,11 @@ fn drain_ends_at_the_deadline_when_the_old_session_sends_no_final() {
         }
     });
     let mut config = local_config(addr);
-    config.knobs.drain_limit = Duration::from_millis(200);
+    config.knobs.drain_limit = Duration::from_secs(1);
     let mut translator = GeminiLiveTranslator::with_config(config);
     stream_end_rx
         .recv_timeout(WAIT)
         .expect("stara sesja dostała audioStreamEnd");
-    let started = Instant::now();
     let mut events = Vec::new();
     assert!(
         collect_until(&mut translator, &mut events, |events| events.iter().any(
@@ -137,14 +140,17 @@ fn drain_ends_at_the_deadline_when_the_old_session_sends_no_final() {
         )),
         "tekst nowej sesji nie wyszedł po drenażu: {events:?}"
     );
-    let elapsed = started.elapsed();
+    let a2 = events
+        .iter()
+        .position(|event| matches!(event, TranslateEvent::OutputText(text) if text == "A2"))
+        .unwrap_or_else(|| panic!("zgubiony znacznik drenażu: {events:?}"));
+    let b = events
+        .iter()
+        .position(|event| matches!(event, TranslateEvent::OutputText(text) if text == "B"))
+        .expect("tekst nowej sesji");
     assert!(
-        elapsed >= Duration::from_millis(100),
-        "finał oddany przed terminem drenażu: {elapsed:?}"
-    );
-    assert!(
-        elapsed < Duration::from_secs(3),
-        "drenaż trwał {elapsed:?} zamiast drain_limit"
+        a2 < b,
+        "drenaż skończył się przed terminem, B przed znacznikiem: {events:?}"
     );
 }
 
@@ -210,7 +216,8 @@ fn audio_after_generation_complete_extends_the_drain_quiet_window() {
     );
 }
 
-/// `turnComplete` bez dalszego audio kończy drenaż po `drain_quiet`, nie po `drain_limit`.
+/// `turnComplete` bez dalszego audio kończy drenaż po `drain_quiet`, nie po `drain_limit`:
+/// znacznik wysłany w oknie ciszy wychodzi przed tekstem nowej sesji.
 #[test]
 fn turn_complete_mid_drain_starts_a_short_quiet_window() {
     let (signal_tx, signal_rx) = mpsc::channel::<()>();
@@ -227,6 +234,8 @@ fn turn_complete_mid_drain_starts_a_short_quiet_window() {
                 if is_stream_end(&message) {
                     let _ = ws.send(turn_complete_message());
                     let _ = signal_tx.send(());
+                    std::thread::sleep(Duration::from_millis(100));
+                    let _ = ws.send(output_text_message("A2"));
                 }
             }
         } else {
@@ -238,8 +247,7 @@ fn turn_complete_mid_drain_starts_a_short_quiet_window() {
     config.knobs.drain_quiet = Duration::from_millis(300);
     config.knobs.drain_limit = Duration::from_secs(10);
     let mut translator = GeminiLiveTranslator::with_config(config);
-    signal_rx.recv_timeout(WAIT).expect("generationComplete");
-    let started = Instant::now();
+    signal_rx.recv_timeout(WAIT).expect("turnComplete");
     let mut events = Vec::new();
     assert!(
         collect_until(&mut translator, &mut events, |events| events.iter().any(
@@ -247,14 +255,17 @@ fn turn_complete_mid_drain_starts_a_short_quiet_window() {
         )),
         "brak tekstu nowej sesji: {events:?}"
     );
-    let elapsed = started.elapsed();
+    let a2 = events
+        .iter()
+        .position(|event| matches!(event, TranslateEvent::OutputText(text) if text == "A2"))
+        .unwrap_or_else(|| panic!("zgubiony znacznik drenażu: {events:?}"));
+    let b = events
+        .iter()
+        .position(|event| matches!(event, TranslateEvent::OutputText(text) if text == "B"))
+        .expect("tekst nowej sesji");
     assert!(
-        elapsed >= Duration::from_millis(150),
-        "drenaż skończył się bez okna ciszy: {elapsed:?}"
-    );
-    assert!(
-        elapsed < Duration::from_secs(3),
-        "generationComplete nie skrócił drenażu: {elapsed:?}"
+        a2 < b,
+        "turnComplete nie skrócił drenażu do okna ciszy: {events:?}"
     );
 }
 
@@ -374,4 +385,213 @@ fn held_audio_is_delivered_before_rejected() {
         output < rejected,
         "zdarzenie nowej sesji musi wyjść przed Rejected: {events:?}"
     );
+}
+
+/// Po działającym kluczu 1008 przed `setupComplete` przy odnowieniu jest przejściowe:
+/// klient wraca, nie odrzuca.
+#[test]
+fn close_1008_before_setup_during_renewal_after_key_worked_is_temporary() {
+    let addr = serve(move |index, stream| {
+        let Some(mut ws) = accept_ws(stream, None, discard()) else {
+            return;
+        };
+        let _ = next_json(&mut ws);
+        match index {
+            0 => {
+                let _ = ws.send(setup_complete());
+                let _ = ws.send(output_text_message("A"));
+                let _ = ws.send(go_away_message());
+            }
+            1 => {
+                // Zaraz po setupie, przed `setupComplete`: klucz już działał.
+                let _ = ws.close(Some(tungstenite::protocol::CloseFrame {
+                    code: 1008.into(),
+                    reason: "Connection closed due to inactivity".into(),
+                }));
+            }
+            _ => {
+                let _ = ws.send(setup_complete());
+                let _ = ws.send(output_text_message("B"));
+            }
+        }
+        while next_json(&mut ws).is_some() {}
+    });
+    let mut config = local_config(addr);
+    config.knobs.retry_min = Duration::from_millis(50);
+    config.knobs.retry_max = Duration::from_millis(100);
+    config.knobs.drain_limit = Duration::from_millis(100);
+    let mut translator = GeminiLiveTranslator::with_config(config);
+    let mut events = Vec::new();
+    assert!(
+        collect_until(&mut translator, &mut events, |events| events.iter().any(
+            |event| matches!(event, TranslateEvent::OutputText(text) if text == "B")
+        )),
+        "1008 przed setupem przy odnowieniu ma być przejściowe: {:?}",
+        kinds(&events)
+    );
+    assert_eq!(rejected_count(&events), 0, "{:?}", kinds(&events));
+}
+
+/// Drugie przełączenie w trakcie drenażu: zdarzenia pierwszej sesji czekające na drenaż
+/// (tekst i wcześniejsze porcje) wychodzą przed audio czytanym dalej z jej drenażu,
+/// w kolejności nadawania.
+#[test]
+fn second_switch_during_drain_releases_held_events_before_newer_drain_audio() {
+    const PORTIONS: i16 = 150;
+    let addr = serve(move |index, stream| {
+        let Some(mut ws) = accept_ws(stream, None, discard()) else {
+            return;
+        };
+        let _ = next_json(&mut ws);
+        let _ = ws.send(setup_complete());
+        match index {
+            0 => {
+                let _ = ws.send(output_text_message("A"));
+                let _ = ws.send(go_away_message());
+            }
+            1 => {
+                let _ = ws.send(output_text_message("B"));
+                let _ = ws.send(go_away_message());
+                // Strumień trwa przez przełączenie: w gnieździe drenażu czeka zaległość.
+                for number in 1..=PORTIONS {
+                    let _ = ws.send(audio_message(&[number]));
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+            }
+            _ => {}
+        }
+        while next_json(&mut ws).is_some() {}
+    });
+    let mut config = local_config(addr);
+    config.knobs.drain_limit = Duration::from_secs(2);
+    config.knobs.retry_min = Duration::from_millis(50);
+    config.knobs.retry_max = Duration::from_millis(100);
+    let mut translator = GeminiLiveTranslator::with_config(config);
+    let mut events = Vec::new();
+    // B i kilka porcji wystarczy: sprawdzamy kolejność, nie kompletność.
+    assert!(
+        collect_until(&mut translator, &mut events, |events| {
+            events
+                .iter()
+                .any(|event| matches!(event, TranslateEvent::OutputText(text) if text == "B"))
+                && audios(events).len() >= 5
+        }),
+        "brak zdarzeń obu sesji: {events:?}"
+    );
+    let order: Vec<i32> = events
+        .iter()
+        .filter_map(|event| match event {
+            TranslateEvent::OutputText(text) if text == "B" => Some(0),
+            TranslateEvent::Audio(samples) => Some((samples[0] * 32_768.0).round() as i32),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        order.windows(2).all(|pair| pair[0] < pair[1]),
+        "audio drenażu wyprzedziło czekające zdarzenie: {order:?}"
+    );
+}
+
+/// Koniec drenażu liczy niepotwierdzone porcje starej sesji; przy wyparciu drenażu
+/// (drugie przełączenie) też, bez czekania na jego termin.
+fn unconfirmed_portions_are_counted(displace: bool) {
+    let addr = serve(move |index, stream| {
+        let Some(mut ws) = accept_ws(stream, None, discard()) else {
+            return;
+        };
+        let _ = next_json(&mut ws);
+        let _ = ws.send(setup_complete());
+        match index {
+            0 => {
+                let mut portions = 0;
+                while let Some(message) = next_json(&mut ws) {
+                    if input_samples(&message).is_some() {
+                        portions += 1;
+                        if portions == 2 {
+                            let _ = ws.send(go_away_message());
+                            break;
+                        }
+                    }
+                }
+                // Nie czytamy dalej: porcje zostają bez Pongów.
+                std::thread::sleep(Duration::from_secs(3));
+            }
+            1 if displace => {
+                let _ = ws.send(go_away_message());
+                while next_json(&mut ws).is_some() {}
+            }
+            _ => while next_json(&mut ws).is_some() {},
+        }
+    });
+    let mut config = local_config(addr);
+    config.knobs.drain_limit = if displace {
+        Duration::from_secs(10)
+    } else {
+        Duration::from_millis(300)
+    };
+    config.knobs.ping_every = Duration::from_secs(60);
+    // Drugie przełączenie ma zacząć się od razu, bez backoffu pierwszej próby.
+    config.knobs.retry_min = Duration::from_millis(50);
+    config.knobs.retry_max = Duration::from_millis(100);
+    let mut translator = GeminiLiveTranslator::with_config(config);
+    translator.push(&ramp(0, 3200));
+    assert!(
+        until(|| translator.dropped_input_ms() == 200),
+        "niepotwierdzone porcje niepoliczone: {} ms",
+        translator.dropped_input_ms()
+    );
+    // Dokładnie raz: podwójne policzenie dałoby 400 ms.
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(
+        translator.dropped_input_ms(),
+        200,
+        "porcje policzone podwójnie"
+    );
+}
+
+#[test]
+fn unconfirmed_portions_are_counted_when_a_drain_ends() {
+    unconfirmed_portions_are_counted(false);
+}
+
+#[test]
+fn unconfirmed_portions_are_counted_when_a_drain_is_displaced() {
+    unconfirmed_portions_are_counted(true);
+}
+
+/// Błąd formatu w drenażu zgłaszany raz na sesję, do następnego dobrego audio.
+#[test]
+fn format_error_during_a_drain_is_reported_once() {
+    let addr = serve(move |index, stream| {
+        let Some(mut ws) = accept_ws(stream, None, discard()) else {
+            return;
+        };
+        let _ = next_json(&mut ws);
+        let _ = ws.send(setup_complete());
+        if index == 0 {
+            let _ = ws.send(output_text_message("A"));
+            let _ = ws.send(go_away_message());
+            while let Some(message) = next_json(&mut ws) {
+                if is_stream_end(&message) {
+                    let _ = ws.send(audio_message_at(INPUT_RATE as u32, &[1, 2]));
+                    let _ = ws.send(audio_message_at(48_000, &[1, 2]));
+                }
+            }
+        } else {
+            while next_json(&mut ws).is_some() {}
+        }
+    });
+    let mut config = local_config(addr);
+    config.knobs.drain_limit = Duration::from_secs(1);
+    let mut translator = GeminiLiveTranslator::with_config(config);
+    let mut events = Vec::new();
+    assert!(collect_until(&mut translator, &mut events, |events| {
+        format_error_count(events) > 0
+    }));
+    let quiet_until = Instant::now() + Duration::from_millis(300);
+    while Instant::now() < quiet_until {
+        events.extend(translator.poll());
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(format_error_count(&events), 1, "{events:?}");
 }

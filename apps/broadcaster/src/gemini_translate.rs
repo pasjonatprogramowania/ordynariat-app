@@ -329,8 +329,9 @@ impl Output {
     }
 }
 
-/// Wysłana porcja audio czekająca na potwierdzenie Pongiem: numer wymaganego Pinga i próbki.
-type InFlight = (u64, Vec<f32>);
+/// Wysłana porcja czekająca na potwierdzenie Pongiem: numer wymaganego Pinga i liczba
+/// rzeczywistych próbek (cisza keep-alive nie jest mową, więc się nie liczy).
+type InFlight = (u64, usize);
 
 /// Otwarta sesja tłumaczenia: socket, czas startu, numer w kolejności sesji i porcje bez Ponga.
 struct TranslateSession {
@@ -551,6 +552,8 @@ impl Worker {
                 Incoming::Pong(id) => {
                     confirm(&mut session.in_flight, id, self.pings_sent);
                     self.last_pong = Instant::now();
+                    // Pong to odpowiedź serwera: sesja żyje.
+                    self.mark_proven();
                 }
                 Incoming::GenerationComplete | Incoming::TurnComplete | Incoming::SetupComplete => {
                 }
@@ -638,7 +641,7 @@ impl Worker {
 
     fn count_in_flight(&mut self, in_flight: VecDeque<InFlight>) {
         for (_, samples) in in_flight {
-            self.count_dropped(samples.len());
+            self.count_dropped(samples);
         }
     }
 
@@ -798,6 +801,9 @@ impl Worker {
                     let oldest = self.draining.remove(0);
                     self.finish_drain(oldest);
                 }
+                // Po wyparciu najstarszego drenażu zdarzenia nowej sesji mogą już wyjść;
+                // bez tego wyprzedziłoby je audio czytane dalej z drenażu.
+                self.release_held();
             }
         } else {
             drop(previous);
@@ -809,12 +815,6 @@ impl Worker {
         self.last_ping = now;
         self.last_pong = now;
         self.trim_replay();
-        if let Some(outage) = self.outage.as_mut()
-            && outage.notified
-        {
-            outage.notified = false;
-            self.deliver(TranslateEvent::Connected);
-        }
     }
 
     fn attempt_failed(&mut self, error: EngineError) {
@@ -886,17 +886,21 @@ impl Worker {
         let mut failure = None;
         let mut sent = 0;
         while failure.is_none() && sent < MAX_SENDS_PER_PASS {
-            let Some(portion) = self.next_portion(now) else {
+            let Some((portion, real)) = self.next_portion(now) else {
                 break;
             };
             match session.send_audio(&portion) {
                 Ok(()) => {
-                    session.in_flight.push_back((self.pings_sent + 1, portion));
+                    if real > 0 {
+                        session.in_flight.push_back((self.pings_sent + 1, real));
+                    }
                     sent += 1;
                 }
                 Err(err) => {
-                    for sample in portion.into_iter().rev() {
-                        self.queue.push_front(sample);
+                    // Wracają tylko rzeczywiste próbki: dopełnienie ciszą nie jest mową
+                    // i nie może później zostać policzone jako utracone wejście.
+                    for sample in portion[..real].iter().rev() {
+                        self.queue.push_front(*sample);
                     }
                     failure = Some(io_failure(&err));
                 }
@@ -936,18 +940,20 @@ impl Worker {
             .map(|err| io_failure(&err))
     }
 
-    fn next_portion(&mut self, now: Instant) -> Option<Vec<f32>> {
+    /// Następna porcja do wysłania i ile w niej rzeczywistych próbek (resztę dopełnia cisza).
+    fn next_portion(&mut self, now: Instant) -> Option<(Vec<f32>, usize)> {
         if self.queue.len() >= PORTION {
-            return Some(self.queue.drain(..PORTION).collect());
+            return Some((self.queue.drain(..PORTION).collect(), PORTION));
         }
         if !self.keep_alive_due(now) {
             return None;
         }
+        let real = self.queue.len();
         let mut portion: Vec<f32> = self.queue.drain(..).collect();
         portion.resize(PORTION, 0.0);
         // Cisza liczy się jak wysłany dźwięk: następna dopiero po `keep_alive_after`.
         self.last_audio = now;
-        Some(portion)
+        Some((portion, real))
     }
 
     fn keep_alive_due(&self, now: Instant) -> bool {

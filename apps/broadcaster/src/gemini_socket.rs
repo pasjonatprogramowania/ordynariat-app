@@ -31,8 +31,6 @@ pub(crate) const KEY_HEADER: &str = "x-goog-api-key";
 /// Co ile sprawdzamy flagę zatrzymania i gniazdo.
 pub(crate) const TICK: Duration = Duration::from_millis(5);
 const STEP: Duration = Duration::from_millis(2);
-/// Jedna próba TCP; między próbami sprawdzamy flagę zatrzymania.
-const CONNECT_SLICE: Duration = Duration::from_millis(50);
 pub(crate) const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_MESSAGE_BYTES: usize = 1 << 20;
 const AUTH_HINTS: [&str; 5] = [
@@ -311,15 +309,19 @@ fn close_failure(frame: Option<CloseFrame>, rule: CloseRule) -> Failure {
             if quota {
                 return temporary(SERVICE_CLOSED);
             }
-            if key_words {
-                return permanent(KEY_REJECTED);
-            }
-            if matches!(code, 1007 | 1008) && !key_ok {
-                if speaks_about_model(&reason) {
-                    return permanent(REQUEST_REJECTED);
-                }
-                if code == 1008 {
+            // Słowa o kluczu są trwałe tylko przy 1007/1008: 1011 „permission check
+            // backend unavailable" po działającym kluczu to zwykłe zerwanie.
+            if matches!(code, 1007 | 1008) {
+                if key_words {
                     return permanent(KEY_REJECTED);
+                }
+                if !key_ok {
+                    if speaks_about_model(&reason) {
+                        return permanent(REQUEST_REJECTED);
+                    }
+                    if code == 1008 {
+                        return permanent(KEY_REJECTED);
+                    }
                 }
             }
             temporary(SERVICE_CLOSED)
@@ -356,6 +358,18 @@ pub(crate) fn temporary(message: &str) -> Failure {
     Failure::Temporary(EngineError::Unavailable(message.to_owned()))
 }
 
+/// Dolna granica czasu na jeden adres: wolne LTE albo łącze satelitarne potrzebuje sekund,
+/// a nie milisekund, na zestawienie połączenia.
+const MIN_ADDRESS_TIME: Duration = Duration::from_millis(1500);
+
+/// Czas na jeden adres: pozostały czas podzielony po równo między adresy, które zostały,
+/// ale nie mniej niż `MIN_ADDRESS_TIME`, żeby martwy pierwszy adres nie zjadł całego terminu
+/// pozostałych, i nigdy więcej niż pozostało.
+fn per_address(left: Duration, addresses_left: usize) -> Duration {
+    let share = left / u32::try_from(addresses_left.max(1)).unwrap_or(u32::MAX);
+    share.max(MIN_ADDRESS_TIME).min(left)
+}
+
 fn open_tcp(
     host: &str,
     port: u16,
@@ -363,34 +377,39 @@ fn open_tcp(
     shared: &Shared,
 ) -> Result<TcpStream, Failure> {
     // DNS nie da się przerwać: `to_socket_addrs` może trwać do odpowiedzi systemu.
-    let addresses = (host, port)
+    let addresses: Vec<_> = (host, port)
         .to_socket_addrs()
-        .map_err(|_| temporary(UNREACHABLE))?;
-    let mut last = None;
-    for address in addresses {
+        .map_err(|_| temporary(UNREACHABLE))?
+        .collect();
+    if addresses.is_empty() {
+        return Err(temporary(UNREACHABLE));
+    }
+    // Odmowa zostaje w `last` nawet po późniejszym przekroczeniu czasu: to czytelniejszy błąd.
+    let mut last: Option<io::Error> = None;
+    for (index, address) in addresses.iter().enumerate() {
+        // Wątek łączący jest odłączony; `stop()` nie czeka, ale między adresami kończymy.
         if shared.is_stopping() {
             return Err(Failure::Stopped);
         }
         shared.record_attempt();
-        loop {
-            if shared.is_stopping() {
-                return Err(Failure::Stopped);
+        let slice = per_address(time_left(deadline)?, addresses.len() - index);
+        match TcpStream::connect_timeout(address, slice) {
+            Ok(stream) => return Ok(stream),
+            Err(err) if is_timeout(&err) => {
+                last.get_or_insert(err);
             }
-            let slice = time_left(deadline)?.min(CONNECT_SLICE);
-            match TcpStream::connect_timeout(&address, slice) {
-                Ok(stream) => return Ok(stream),
-                Err(err) if is_timeout(&err) => {}
-                Err(err) => {
-                    last = Some(err);
-                    break;
-                }
-            }
+            Err(err) => last = Some(err),
         }
     }
-    Err(match last {
+    Err(connect_failure(last))
+}
+
+/// Ostatni błąd adresów: przekroczenie czasu zostaje czasem, odmowa portu zostaje błędem sieci.
+fn connect_failure(last: Option<io::Error>) -> Failure {
+    match last {
         Some(err) if is_timeout(&err) => Failure::Temporary(EngineError::Timeout),
         _ => temporary(UNREACHABLE),
-    })
+    }
 }
 
 fn handshake_stopped(shared: &Shared, deadline: Instant, message: &str) -> Failure {
@@ -456,5 +475,94 @@ fn handshake_failure(err: WsError) -> Failure {
         }
         WsError::Io(err) if is_timeout(&err) => Failure::Temporary(EngineError::Timeout),
         _ => temporary(UNREACHABLE),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Czas na jeden adres: pozostały czas podzielony między adresy, które zostały, ale nie
+    /// mniej niż dolna granica (wolne LTE czy satelita też musi zdążyć) i nigdy więcej niż
+    /// pozostało.
+    #[test]
+    fn per_address_dzieli_pozostaly_czas_miedzy_adresy() {
+        assert_eq!(
+            per_address(Duration::from_secs(4), 1),
+            Duration::from_secs(4)
+        );
+        assert_eq!(
+            per_address(Duration::from_secs(40), 8),
+            Duration::from_secs(5)
+        );
+        // 8 adresów z 12 s: po 1,5 s, nie po 625 ms.
+        assert_eq!(
+            per_address(Duration::from_secs(12), 8),
+            Duration::from_millis(1500)
+        );
+        assert_eq!(
+            per_address(Duration::from_secs(12), 3),
+            Duration::from_secs(4)
+        );
+        // Podział poniżej dolnej granicy podnosi plaster do 1,5 s.
+        assert_eq!(
+            per_address(Duration::from_secs(4), 3),
+            Duration::from_millis(1500)
+        );
+        // Mało czasu: plaster nie może być dłuższy niż pozostały czas.
+        assert_eq!(
+            per_address(Duration::from_millis(500), 8),
+            Duration::from_millis(500)
+        );
+        assert_eq!(
+            per_address(Duration::from_millis(3), 2),
+            Duration::from_millis(3)
+        );
+        assert_eq!(
+            per_address(Duration::from_secs(4), 0),
+            Duration::from_secs(4)
+        );
+    }
+
+    /// Flaga zatrzymania jest sprawdzana przed każdym adresem.
+    #[test]
+    fn stop_flag_before_connecting_gives_stopped() {
+        let shared = Shared::default();
+        shared.stop();
+        let outcome = open_tcp(
+            "127.0.0.1",
+            9,
+            Instant::now() + Duration::from_secs(1),
+            &shared,
+        );
+        assert!(
+            matches!(outcome, Err(Failure::Stopped)),
+            "flaga zatrzymania nie jest sprawdzana"
+        );
+    }
+
+    /// Odmowa portu to błąd sieci, nie przekroczenie czasu.
+    #[test]
+    fn refused_port_is_not_a_timeout() {
+        let refused = connect_failure(Some(io::Error::from(io::ErrorKind::ConnectionRefused)));
+        match refused {
+            Failure::Temporary(EngineError::Unavailable(message)) => {
+                assert_eq!(message, UNREACHABLE)
+            }
+            Failure::Temporary(EngineError::Timeout) => {
+                panic!("odmowa portu zgłoszona jako Timeout")
+            }
+            _ => panic!("oczekiwano błędu sieci przy odmowie portu"),
+        }
+        let timed_out = connect_failure(Some(io::Error::from(io::ErrorKind::TimedOut)));
+        assert!(matches!(
+            timed_out,
+            Failure::Temporary(EngineError::Timeout)
+        ));
+        let none = connect_failure(None);
+        assert!(matches!(
+            none,
+            Failure::Temporary(EngineError::Unavailable(_))
+        ));
     }
 }
