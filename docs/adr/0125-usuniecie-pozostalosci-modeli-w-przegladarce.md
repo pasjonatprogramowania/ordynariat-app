@@ -27,8 +27,8 @@ Przyjmujemy usunięcie wszystkiego, czego nie używa ani aplikacja pielgrzyma, a
    aplikacja nadawcy.
 5. **Usługa `models` zostaje**, bo może być lustrem modeli aplikacji nadawcy (`BROADCASTER_MODEL_MIRROR_URL`, ADR-0106). Jej manifest zawiera
    tylko cztery pliki nadawcy. R2 pozostaje drugim możliwym adresem lustra.
-6. **Dane w bazie zostają nietknięte.** Kolekcja `ai_provider_settings` jest niedostępna przez API i nic jej nie czyta.
-   Jej usunięcie jest nieodwracalne, więc wymaga osobnej zgody właściciela i osobnej migracji.
+6. **Kolekcja `ai_provider_settings` znika razem z danymi**, bo nic jej nie czyta. Usunięcie jest nieodwracalne, więc idzie
+   osobną migracją `1751011200_drop_ai_provider_settings.js` za zgodą właściciela (2026-12-23). `down` odtwarza tylko schemat.
 
 Workers AI jako usługa tłumaczenia w aplikacji nadawcy (ADR-0110) działa bez zmian: łączy się z Cloudflare
 bezpośrednio, własnym kluczem z magazynu systemu.
@@ -47,15 +47,16 @@ bezpośrednio, własnym kluczem z magazynu systemu.
 
 ### Neutralne
 
-- Zapisany token Cloudflare zostaje zaszyfrowany w bazie, dopóki właściciel nie zgodzi się na usunięcie kolekcji.
-  Nieużywany token warto od razu unieważnić w panelu Cloudflare.
+- Zapisany token Cloudflare znika z bazy, ale zaszyfrowany zostaje w starszych kopiach zapasowych do końca ich retencji.
+  Usunięcie z bazy go nie unieważnia: trzeba to zrobić w panelu Cloudflare (`docs/architecture/sekrety.md` § 4.14).
 
 ## Rozważone alternatywy
 
 | Alternatywa | Dlaczego odrzucona |
 | --- | --- |
 | Usunięcie usługi `models` i samo R2 | R2 nie jest jeszcze założone (#466), a nadawca straciłby własne lustro |
-| Usunięcie kolekcji w tym samym PR | Nieodwracalna utrata danych bez zgody właściciela |
+| Usunięcie kolekcji w tym samym PR co kod | Nieodwracalna utrata danych bez zgody właściciela |
+| Odczekanie kilku wydań przed usunięciem kolekcji (`apps/api/migrations/README.md`, zasada 2) | Po wycofaniu obrazu starszy kod czyta ustawienia z obsługą błędu i działa bez nich; nie działa tylko zapis nieużywanej karty w panelu |
 | Pozostawienie pośrednika „na przyszłość” | Nieużywane wejście do serwera, które może generować koszt |
 
 ## Powiązane

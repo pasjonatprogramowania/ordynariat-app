@@ -106,7 +106,6 @@ function normalize(collections) {
     'chat_room_keys',
     'chat_message_archive',
     'chat_mention_groups',
-    'ai_provider_settings',
   ]
   const out = {}
   for (const c of collections) {
