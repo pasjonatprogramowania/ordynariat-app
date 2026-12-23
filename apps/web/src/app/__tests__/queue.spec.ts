@@ -6,11 +6,12 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   update: vi.fn(),
   remove: vi.fn(),
+  session: { userId: 'u-demo' as string | null },
 }))
 
 vi.mock('@/stores/session', () => ({
   sessionClient: mocks,
-  useSessionStore: () => ({ userId: 'u-demo' }),
+  useSessionStore: () => mocks.session,
 }))
 
 import { sendQueuedWrite } from '@/app/queue'
@@ -34,6 +35,7 @@ describe('kolejka zapisów czatu', () => {
     mocks.create.mockReset()
     mocks.update.mockReset()
     mocks.remove.mockReset()
+    mocks.session.userId = 'u-demo'
   })
 
   it('reakcja z kolejki już zapisana na serwerze nie jest tworzona ponownie (brak 400 unique)', async () => {
@@ -211,5 +213,59 @@ describe('kolejka zapisów czatu', () => {
     expect(entry?.state).toBe('failed')
     expect(entry?.lastError).toBe('Możesz oddać tylko jeden głos.')
     expect(report.failed[0]?.reason).toBe('Możesz oddać tylko jeden głos.')
+  })
+
+  it('#768: wpis innego konta nie wychodzi nawet bez podanego właściciela i czeka w kolejce', async () => {
+    mocks.create.mockResolvedValue({ id: 'm1' })
+    const queue = createWriteQueue(sendQueuedWrite, createMemoryStorage())
+    const send = (body: string, ownerId: string) =>
+      queue.enqueue({
+        kind: 'chat.message.send',
+        payload: { room: 'r1', author: ownerId, body, type: 'text' },
+        ownerId,
+      })
+    await send('od poprzedniej osoby', 'u-inny')
+    await send('moja', 'u-demo')
+
+    const report = await queue.flush()
+
+    expect(report.sent).toBe(1)
+    expect(mocks.create).toHaveBeenCalledTimes(1)
+    expect(mocks.create.mock.calls[0]?.[1]).toMatchObject({ body: 'moja' })
+    expect(await queue.list()).toMatchObject([{ ownerId: 'u-inny', state: 'queued', attempts: 0 }])
+
+    // Po ponownym zalogowaniu tamtej osoby wpis wychodzi z jej konta.
+    mocks.session.userId = 'u-inny'
+    expect((await queue.flush('u-inny')).sent).toBe(1)
+    expect(await queue.list()).toEqual([])
+  })
+
+  it('#768: po wylogowaniu wpis konta czeka, a gość niczego nie wysyła', async () => {
+    mocks.session.userId = null
+    const res = await sendQueuedWrite(write('chat.reaction.toggle', { message: 'm1', emoji: 'x' }))
+    expect(res).toMatchObject({ ok: false, error: { kind: 'unauthorized' } })
+    expect(mocks.list).not.toHaveBeenCalled()
+    expect(mocks.create).not.toHaveBeenCalled()
+  })
+
+  it('#768: automatyczne ponowienie własnego wpisu działa mimo cudzych wpisów w kolejce', async () => {
+    vi.useFakeTimers()
+    try {
+      const queue = createWriteQueue(sendQueuedWrite, createMemoryStorage())
+      const payload = { room: 'r1', author: 'x', body: 'a', type: 'text' }
+      await queue.enqueue({ kind: 'chat.message.send', payload, ownerId: 'u-inny' })
+      await queue.enqueue({ kind: 'chat.message.send', payload, ownerId: 'u-demo' })
+      mocks.create
+        .mockRejectedValueOnce(new ApiError('Brak sieci', 0, 'network', 0, '', '', true))
+        .mockResolvedValue({ id: 'm1' })
+
+      await queue.flush()
+      expect(await queue.pendingCount()).toBe(2)
+      await vi.advanceTimersByTimeAsync(3000)
+
+      expect(await queue.list()).toMatchObject([{ ownerId: 'u-inny' }])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

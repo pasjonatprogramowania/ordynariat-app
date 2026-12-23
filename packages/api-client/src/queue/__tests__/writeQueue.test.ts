@@ -6,6 +6,7 @@ import {
   createMemoryStorage,
   createWriteQueue,
   RETRY_BACKOFF_MS,
+  WRITE_QUEUE_LIMIT,
   WRITE_QUEUE_MAX_ATTEMPTS,
 } from '../writeQueue.js'
 
@@ -355,6 +356,20 @@ describe('writeQueue', () => {
     expect(sent).toHaveLength(1)
     expect(report.remaining).toBe(0)
     expect(await queue.list()).toEqual([])
+  })
+
+  it('#768: pełna kolejka jednej osoby nie blokuje drugiej na tym samym telefonie', async () => {
+    const queue = createWriteQueue(senderReturning(ok(null)), createMemoryStorage())
+    for (let n = 0; n < WRITE_QUEUE_LIMIT; n++) {
+      await queue.enqueue({ kind: 'chat.message.send', payload: { n }, ownerId: 'user-a' })
+    }
+
+    await expect(
+      queue.enqueue({ kind: 'chat.message.send', payload: {}, ownerId: 'user-a' }),
+    ).rejects.toThrow('pełna')
+    await expect(
+      queue.enqueue({ kind: 'chat.message.send', payload: {}, ownerId: 'user-b' }),
+    ).resolves.toBeTruthy()
   })
 
   it('magazyn w pamięci jest oznaczony jako ulotny', () => {

@@ -14,6 +14,7 @@ import { isCacheStorageFailed, type QueuedWrite } from '@ordynariat/api-client'
 import { useSessionStore } from '@/stores/session'
 import { useGroupFeaturesStore } from '@/stores/groupFeatures'
 import { isSessionReady, writeQueue } from '@/app/queue'
+import { isOwnWrite } from '@/app/queueOwner'
 import { subscribeNetworkStatus } from '@/app/networkEvents'
 import { isChatOffText } from '@/utils/chatAvailability'
 
@@ -30,7 +31,7 @@ const storageKind = ref(writeQueue.storageKind())
 const cacheFailed = ref(isCacheStorageFailed())
 const authenticated = computed(() => session.isAuthenticated)
 const canFlushAsGuest = computed(
-  () => entries.value.length > 0 && entries.value.every((entry) => entry.kind === 'registration.submit'),
+  () => entries.value.length > 0 && entries.value.every((entry) => isOwnWrite(entry, null)),
 )
 const canSend = computed(() => authenticated.value || canFlushAsGuest.value)
 const storageWarning = computed(() => storageKind.value === 'memory' || cacheFailed.value)
@@ -46,10 +47,15 @@ let discardingChat = false
 const isChatRefused = (entry: QueuedWrite): boolean =>
   entry.kind.startsWith('chat.') && entry.state === 'failed' && isChatOffText(entry.lastError)
 
+const isOwn = (entry: QueuedWrite): boolean => isOwnWrite(entry, session.userId)
+
+/** #768: zalogowany widzi tylko swoje wpisy; gość widzi liczbę wszystkich, bo któreś konto musi się zalogować. */
+const visible = (list: QueuedWrite[]): QueuedWrite[] => (authenticated.value ? list.filter(isOwn) : list)
+
 const refresh = async (): Promise<void> => {
   try {
-    let list = await writeQueue.list()
-    const refused = list.filter(isChatRefused)
+    let list = visible(await writeQueue.list())
+    const refused = list.filter((entry) => isOwn(entry) && isChatRefused(entry))
     if (refused.length > 0 && !discardingChat) {
       discardingChat = true
       try {
@@ -59,11 +65,11 @@ const refresh = async (): Promise<void> => {
       }
       // Jeden spokojny komunikat zamiast czerwonego alertu wysyłki.
       chatDisabledNotice.value = true
-      list = await writeQueue.list()
+      list = visible(await writeQueue.list())
     }
     entries.value = list
     pending.value = list.length
-    failed.value = list.filter((entry) => entry.state === 'failed')
+    failed.value = list.filter((entry) => isOwn(entry) && entry.state === 'failed')
   } catch {
     // Magazyn niedostępny - baner magazynu mówi o tym wprost, nie pokazujemy „0”.
     entries.value = []
@@ -75,6 +81,15 @@ const refresh = async (): Promise<void> => {
   cacheFailed.value = isCacheStorageFailed()
 }
 
+// #768: po zmianie konta baner od razu pokazuje wpisy nowej osoby, a nie poprzedniej.
+watch(
+  () => session.userId,
+  () => {
+    chatDisabledNotice.value = false
+    void refresh()
+  },
+)
+
 // Ponowne włączenie czatu czyści spokojny komunikat.
 watch(chatDisabled, (off) => {
   if (!off) chatDisabledNotice.value = false
@@ -85,6 +100,8 @@ const flush = (): void => {
   // Ręczne „Wyślij teraz" ma pominąć backoff - użytkownik właśnie wrócił do sieci.
   void writeQueue
     .resetBackoff()
+    // Bez właściciela: także zapis na pielgrzymkę sprzed logowania. Cudze wpisy zatrzymuje
+    // `sendQueuedWrite`, a drugi przebieg skasowałby automatyczne ponowienie po błędzie sieci.
     .then(() => writeQueue.flush())
     .then(refresh, refresh)
 }
@@ -102,10 +119,7 @@ const goToLogin = (): void => {
 }
 
 onMounted(() => {
-  unsubscribe = writeQueue.subscribe((count) => {
-    pending.value = count
-    void refresh()
-  })
+  unsubscribe = writeQueue.subscribe(() => void refresh())
   unsubscribeNetwork = subscribeNetworkStatus((status) => {
     if (status === 'online') flush()
   })

@@ -10,6 +10,7 @@ import {
   toRawParticipantEdit,
   type Result,
 } from '@ordynariat/shared'
+import { isOwnWrite } from '@/app/queueOwner'
 import { sessionClient, useSessionStore } from '@/stores/session'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -45,6 +46,16 @@ const removeRows = async (
 
 export const sendQueuedWrite = async (write: QueuedWrite): Promise<Result<unknown>> => {
   const { userId } = useSessionStore()
+  // #768: na jednym telefonie mogło zmienić się konto. 401 zostawia wpis w kolejce bez zużycia
+  // próby - czeka na zalogowanie osoby, która go zrobiła. Starszego niż 7 dni
+  // kolejka nie wyśle, tylko go usunie przy najbliższym przebiegu.
+  if (!isOwnWrite(write, userId)) {
+    return fail({
+      kind: 'unauthorized',
+      message: 'Zapis czeka na zalogowanie osoby, która go zrobiła.',
+      retryable: false,
+    })
+  }
   const client = sessionClient
   const headers = { 'X-Idempotency-Key': write.idempotencyKey }
 
