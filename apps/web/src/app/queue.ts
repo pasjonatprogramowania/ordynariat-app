@@ -2,7 +2,14 @@
  * Kolejka zapisów offline aplikacji pielgrzyma - jedno miejsce, w którym
  * operacje z kolejki trafiają do repozytoriów z nagłówkiem idempotencji.
  */
-import { createWriteQueue, fail, ok, toAppError, type QueuedWrite } from '@ordynariat/api-client'
+import {
+  createWriteQueue,
+  fail,
+  ok,
+  toAppError,
+  type CipherFields,
+  type QueuedWrite,
+} from '@ordynariat/api-client'
 import {
   participantEditSchema,
   registrationFormSchema,
@@ -10,6 +17,8 @@ import {
   toRawParticipantEdit,
   type Result,
 } from '@ordynariat/shared'
+import { messageReencrypt } from '@/app/messageReencrypt'
+import { isOwnWrite } from '@/app/queueOwner'
 import { sessionClient, useSessionStore } from '@/stores/session'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -19,8 +28,43 @@ const invalid = (message: string): Result<never> => fail({ kind: 'validation', m
 
 const esc = (value: string): string => value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 
+/**
+ * Wiersz zapisany przez pierwszą próbę, której odpowiedź zginęła: ponowienie nie może
+ * trafić w unikalny indeks ani w blokadę drugiego głosu. Błąd sprawdzenia zostaje błędem
+ * zapisu (sieć -> ponowialny), a wpis kolejki czeka na następną próbę.
+ * Cofnięcie potrzebuje wszystkich własnych wierszy (stare duplikaty), reszta tylko jednego.
+ */
+const findExisting = (client: typeof sessionClient, collection: string, filter: string, perPage = '1') =>
+  client.list<{ id: string }>(collection, { query: { filter, perPage } })
+
+/** Cofnięcie kasuje własne wiersze; 404 znaczy, że wiersza już nie ma - to sukces. */
+const removeRows = async (
+  client: typeof sessionClient,
+  collection: string,
+  rows: { id: string }[],
+): Promise<void> => {
+  for (const row of rows) {
+    try {
+      await client.remove(collection, row.id)
+    } catch (error) {
+      if (!isRecord(error) || error.status !== 404) throw error
+    }
+  }
+}
+
+const waitsForOwner = (): Result<never> =>
+  fail({
+    kind: 'unauthorized',
+    message: 'Zapis czeka na zalogowanie osoby, która go zrobiła.',
+    retryable: false,
+  })
+
 export const sendQueuedWrite = async (write: QueuedWrite): Promise<Result<unknown>> => {
   const { userId } = useSessionStore()
+  // #768: na jednym telefonie mogło zmienić się konto. 401 zostawia wpis w kolejce bez zużycia
+  // próby - czeka na zalogowanie osoby, która go zrobiła. Starszego niż 7 dni
+  // kolejka nie wyśle, tylko go usunie przy najbliższym przebiegu.
+  if (!isOwnWrite(write, userId)) return waitsForOwner()
   const client = sessionClient
   const headers = { 'X-Idempotency-Key': write.idempotencyKey }
 
@@ -40,32 +84,55 @@ export const sendQueuedWrite = async (write: QueuedWrite): Promise<Result<unknow
       if (!isRecord(write.payload) || typeof write.payload.room !== 'string') {
         return invalid('Nieprawidłowe dane wiadomości w kolejce.')
       }
-      return ok(
-        await client.create(
+      const { payload } = write
+      const room = write.payload.room
+      // ADR-0060: w kolejce jest już szyfrogram, nie tekst.
+      const cipher: CipherFields | null =
+        typeof payload.ciphertext === 'string' && payload.ciphertext
+          ? {
+              ciphertext: payload.ciphertext,
+              iv: typeof payload.iv === 'string' ? payload.iv : '',
+              keyVersion: typeof payload.key_version === 'number' ? payload.key_version : 0,
+            }
+          : null
+      const post = (fields: CipherFields | null): Promise<unknown> =>
+        client.create(
           'chat_messages',
           {
-            room: write.payload.room,
-            body: typeof write.payload.body === 'string' ? write.payload.body : '',
-            // ADR-0060: w kolejce jest już szyfrogram, nie tekst.
-            ...(typeof write.payload.ciphertext === 'string' && write.payload.ciphertext
-              ? {
-                  ciphertext: write.payload.ciphertext,
-                  iv: typeof write.payload.iv === 'string' ? write.payload.iv : '',
-                  key_version: typeof write.payload.key_version === 'number' ? write.payload.key_version : 0,
-                }
+            room,
+            body: typeof payload.body === 'string' ? payload.body : '',
+            ...(fields
+              ? { ciphertext: fields.ciphertext, iv: fields.iv, key_version: fields.keyVersion }
               : {}),
-            type: typeof write.payload.type === 'string' ? write.payload.type : 'text',
-            pilgrimage: typeof write.payload.pilgrimage === 'string' ? write.payload.pilgrimage : '',
-            group: typeof write.payload.group === 'string' ? write.payload.group : '',
-            ...(typeof write.payload.reply_to === 'string' && write.payload.reply_to
-              ? { reply_to: write.payload.reply_to }
+            type: typeof payload.type === 'string' ? payload.type : 'text',
+            pilgrimage: typeof payload.pilgrimage === 'string' ? payload.pilgrimage : '',
+            group: typeof payload.group === 'string' ? payload.group : '',
+            ...(typeof payload.reply_to === 'string' && payload.reply_to
+              ? { reply_to: payload.reply_to }
               : {}),
-            ...(Array.isArray(write.payload.mentions) ? { mentions: write.payload.mentions } : {}),
+            ...(Array.isArray(payload.mentions) ? { mentions: payload.mentions } : {}),
             author_name: '',
           },
           { headers },
-        ),
-      )
+        )
+      let saved: unknown
+      try {
+        saved = await post(cipher)
+      } catch (error) {
+        if (!cipher || !messageReencrypt.run || !isRecord(error) || error.status !== 400) throw error
+        // #800: klucz pokoju mógł się zmienić, gdy wiadomość czekała. Ten sam klucz idempotencji
+        // pilnuje, żeby nowy szyfrogram nie utworzył drugiej wiadomości.
+        const fresh = await messageReencrypt.run(room, cipher, write.idempotencyKey)
+        if (useSessionStore().userId !== userId) return waitsForOwner()
+        if (!fresh.ok) return fresh
+        if (!fresh.data) throw error
+        saved = await post(fresh.data)
+      }
+      // Powtórzony klucz też oddaje id: czat dowiaduje się, pod którym wierszem jest wiadomość (#763).
+      if (isRecord(saved) && typeof saved.id === 'string') {
+        for (const listener of messageListeners) listener(write.idempotencyKey, saved.id)
+      }
+      return ok(saved)
     }
 
     if (write.kind === 'chat.reaction.toggle') {
@@ -76,14 +143,19 @@ export const sendQueuedWrite = async (write: QueuedWrite): Promise<Result<unknow
       ) {
         return invalid('Nieprawidłowe dane reakcji w kolejce.')
       }
+      const undo = write.payload.undo === true
       // Pierwsza próba online mogła zapisać reakcję, ale nie zdążyć z odpowiedzią —
       // wtedy ponowienie nie może trafić w unikalny indeks (message, user, emoji).
-      const existing = await client.list<{ id: string }>('chat_reactions', {
-        query: {
-          filter: `message = "${esc(write.payload.message)}" && user = "${esc(userId ?? '')}" && emoji = "${esc(write.payload.emoji)}"`,
-          perPage: '1',
-        },
-      })
+      const existing = await findExisting(
+        client,
+        'chat_reactions',
+        `message = "${esc(write.payload.message)}" && user = "${esc(userId ?? '')}" && emoji = "${esc(write.payload.emoji)}"`,
+        undo ? '500' : '1',
+      )
+      if (undo) {
+        await removeRows(client, 'chat_reactions', existing.items)
+        return ok(undefined)
+      }
       if (existing.items.length > 0) return ok({ deduplicated: true })
       return ok(
         await client.create(
@@ -102,6 +174,21 @@ export const sendQueuedWrite = async (write: QueuedWrite): Promise<Result<unknow
       ) {
         return invalid('Nieprawidłowe dane głosu w kolejce.')
       }
+      const undo = write.payload.undo === true
+      // Głos mógł już zostać policzony, a odpowiedź zginąć. W ankiecie jednokrotnego wyboru
+      // drugi POST dostaje 400 („Możesz oddać tylko jeden głos.”) przed sprawdzeniem klucza -
+      // kolejność hooków w PocketBase nie jest stała - więc istniejący głos kończy zapis.
+      const existing = await findExisting(
+        client,
+        'chat_poll_votes',
+        `poll = "${esc(write.payload.poll)}" && user = "${esc(userId ?? '')}" && option_id = "${esc(write.payload.optionId)}"`,
+        undo ? '500' : '1',
+      )
+      if (undo) {
+        await removeRows(client, 'chat_poll_votes', existing.items)
+        return ok(undefined)
+      }
+      if (existing.items.length > 0) return ok({ deduplicated: true })
       return ok(
         await client.create(
           'chat_poll_votes',
@@ -169,14 +256,30 @@ export const sendQueuedWrite = async (write: QueuedWrite): Promise<Result<unknow
       ),
     )
   } catch (error) {
-    // 409 z hooka idempotencji = pierwszy request dotarł, tylko odpowiedź
-    // zginęła. Traktujemy ponowienie jako sukces, żeby nie duplikować rekordu.
-    if (isRecord(error) && error.status === 409) return ok({ deduplicated: true })
+    // 409 z hooka idempotencji: wiersz klucza istnieje, ale bez record_id - pierwsze żądanie
+    // z tym kluczem może jeszcze trwać. Sukces usuwałby wpis z kolejki, zanim wiadomo, czy
+    // rekord powstał; po backoffie dostaniemy 200 z id (tamto się udało) albo klucz będzie
+    // usunięty i zapis powstanie (tamto padło). Trwały 409 zostaje widocznym błędem.
+    if (isRecord(error) && error.status === 409) {
+      return fail({
+        ...toAppError(error),
+        message: 'Nie wiadomo jeszcze, czy zapis dotarł na serwer.',
+        retryable: true,
+      })
+    }
     return fail(toAppError(error))
   }
 }
 
 export const writeQueue = createWriteQueue(sendQueuedWrite)
+
+type MessageSentListener = (idempotencyKey: string, messageId: string) => void
+const messageListeners = new Set<MessageSentListener>()
+
+/** Zgłasza id wiersza, pod którym serwer ma wiadomość wysłaną z kolejki. */
+export const onQueuedMessageSent = (listener: MessageSentListener): void => {
+  messageListeners.add(listener)
+}
 
 /**
  * Bramka startu (A-04): kolejka nie może wysłać zapisu przed

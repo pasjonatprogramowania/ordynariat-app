@@ -2,7 +2,7 @@
 // brak sekretów i wycieków kontekstu, jedna wersja PocketBase w repo.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -52,6 +52,28 @@ for (const [nazwa, tresc] of Object.entries(DOCKERFILE_FRONTU)) {
     assert.match(tresc, /COPY scripts\/csp\.mjs scripts\/csp\.d\.mts scripts\//)
   })
 }
+
+test('push-worker instaluje zależności z głównego package-lock.json (#787)', () => {
+  // Drugi plik blokady rozjeżdżał się przy każdym PR Dependabota, bo bot aktualizuje tylko główny.
+  const worker = readFileSync(join(ROOT, 'apps', 'push-worker', 'Dockerfile'), 'utf8')
+  assert.match(worker, /^COPY package\.json package-lock\.json \.\/$/m)
+  assert.match(worker, /npm ci --omit=dev --workspace @ordynariat\/push-worker/)
+  const override = readFileSync(join(ROOT, 'infra', 'docker', 'docker-compose.override.yml'), 'utf8')
+  const release = readFileSync(join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8')
+  assert.match(override, /context: \.\.\/\.\.\n\s+dockerfile: apps\/push-worker\/Dockerfile/)
+  assert.match(release, /context: \.\n\s+dockerfile: apps\/push-worker\/Dockerfile/)
+})
+
+test('żadna aplikacja z workspaces nie ma własnego package-lock.json (#787)', () => {
+  for (const group of ['apps', 'packages']) {
+    for (const name of readdirSync(join(ROOT, group))) {
+      assert.ok(
+        !existsSync(join(ROOT, group, name, 'package-lock.json')),
+        `${group}/${name} ma drugi plik blokady`,
+      )
+    }
+  }
+})
 
 test('API buduje na alpine:3.24', () => {
   assert.match(api, /FROM alpine:3\.24/)

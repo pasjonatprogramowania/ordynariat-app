@@ -1522,8 +1522,7 @@ impl Translator for OpenRouterTranslator {
 
 /// MT Workers AI: oficjalne REST Cloudflare.
 ///
-/// `infra/cloudflare/ai-proxy` (ADR-0080) nie wystawia `/translate` (tylko
-/// `/chat`, `/transcribe`, `/ocr`), więc nadawca woła API Cloudflare wprost:
+/// Nadawca woła API Cloudflare wprost, bez pośrednictwa naszego serwera:
 /// `POST /client/v4/accounts/{account_id}/ai/run/{model}`.
 pub struct WorkersAiTranslator {
     config: OnlineClientConfig,

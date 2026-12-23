@@ -28,7 +28,7 @@
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
-		Permissions-Policy "geolocation=(self), camera=(self), microphone=(self), payment=()"
+		Permissions-Policy "geolocation=(self), camera=(self), microphone=(), payment=()"
 		-Server
 	}
 
@@ -43,14 +43,14 @@
 	@documents path /documents/* /api/files/chat_messages/* /api/files/pilgrimage_documents/*
 	header @documents {
 		X-Frame-Options "SAMEORIGIN"
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org; media-src 'self' blob:; frame-src 'self' blob:; font-src 'self'; connect-src 'self' https://huggingface.co https://*.hf.co; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; worker-src 'self' blob:"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org; media-src 'self' blob:; frame-src 'self' blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; worker-src 'self'"
 	}
 
 	# Wszystkie pozostałe trasy zachowują pełną blokadę ramek.
 	@notDocuments not path /documents/* /api/files/chat_messages/* /api/files/pilgrimage_documents/*
 	header @notDocuments {
 		X-Frame-Options "DENY"
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org; media-src 'self' blob:; frame-src 'self' blob:; font-src 'self'; connect-src 'self' https://huggingface.co https://*.hf.co https://openrouter.ai {$MODEL_MIRROR_ORIGIN}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; worker-src 'self' blob:"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org; media-src 'self' blob:; frame-src 'self' blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; worker-src 'self'"
 	}
 
 	# Log bez query stringów i bez nagłówka Authorization (R-05).
@@ -108,7 +108,7 @@
 	# Kolejność bloków decyduje o poprawności: /api i /admin przed ogólnym.
 	# Żądanie do /api/* nigdy nie zwraca HTML (dowód poprawnej kolejności).
 	# Lustro modeli (ADR-0082). Pliki niezmienne dla danej ścieżki w manifeście;
-	# brak pliku = 404, przeglądarka pobiera wtedy z Hugging Face. `.part` to
+	# brak pliku = 404, aplikacja nadawcy pobiera wtedy z Hugging Face. `.part` to
 	# pobieranie w toku — nigdy nie serwowane.
 	handle_path /models/* {
 		@partial path *.part

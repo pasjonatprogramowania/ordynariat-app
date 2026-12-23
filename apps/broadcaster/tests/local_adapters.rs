@@ -9,6 +9,9 @@ use std::path::PathBuf;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+/// Portu 1 system nie przydziela testom, więc nikt na nim nie odpowie.
+const DEAD_ADDRESS: &str = "127.0.0.1:1";
+
 /// Atrapa serwera HTTP: jedno żądanie, odpowiedź z podanego handlera.
 fn serve_once(
     responder: impl FnOnce(&[u8]) -> (u16, &'static str, Vec<u8>) + Send + 'static,
@@ -253,13 +256,9 @@ fn http_503_and_unreachable_map_to_unavailable() {
     ));
     handle.join().unwrap();
 
-    // Port zwolniony po zamknięciu gniazda: połączenie zostanie odrzucone.
     // Windows zgłasza odmowę po ~2 s, więc limit czasu musi być dłuższy niż w teście timeoutu.
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap();
-    drop(listener);
     let mut stt = local_adapters::WhisperServerStt::new(config(
-        &format!("http://{address}"),
+        &format!("http://{DEAD_ADDRESS}"),
         Duration::from_secs(5),
     ));
     let result = stt.transcribe(&[0.0; 4], "pl");
