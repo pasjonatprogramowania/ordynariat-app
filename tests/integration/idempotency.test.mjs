@@ -28,6 +28,15 @@ const postJson = async (path, token, body, key) => parse(await post(path, token,
 const getJson = async (path, token) =>
   parse(await fetch(`${base}${path}`, { headers: { Authorization: token } }))
 
+const patchJson = async (path, token, body) =>
+  parse(
+    await fetch(`${base}${path}`, {
+      method: 'PATCH',
+      headers: { Authorization: token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  )
+
 test('X-Idempotency-Key: drugi identyczny zapis dostaje 200 z tym samym id, rekord powstaje raz', async () => {
   const admin = await superToken(base)
   const pilgrimage = await makePilgrimageApi(base, admin, { slug: `idem-${uid()}` })
@@ -233,4 +242,19 @@ test('X-Idempotency-Key: zwykły uczestnik czatu - ten sam klucz to jedna operac
     admin,
   )
   assert.equal(votes.body.totalItems, 1, 'dokładnie jeden głos użytkownika')
+
+  // Ten sam filtr, którego używa kolejka offline (poll && user && option_id), kluczem zwykłego
+  // użytkownika: ponowienie po zamknięciu ankiety nie może oddać drugiego głosu.
+  const queuePath = `/api/collections/chat_poll_votes/records?filter=${encodeURIComponent(
+    `poll = "${poll.body.id}" && user = "${u1.user.id}" && option_id = "o1"`,
+  )}`
+  const queuedVote = await getJson(queuePath, u1.token)
+  assert.equal(queuedVote.status, 200, JSON.stringify(queuedVote.body))
+  assert.equal(queuedVote.body.totalItems, 1, 'kolejka widzi własny głos')
+  const closed = await patchJson(`/api/collections/chat_polls/records/${poll.body.id}`, admin, {
+    closes_at: new Date(Date.now() - 60_000).toISOString(),
+  })
+  assert.equal(closed.status, 200, JSON.stringify(closed.body))
+  const queuedAfterClose = await getJson(queuePath, u1.token)
+  assert.equal(queuedAfterClose.body.totalItems, 1, 'po zamknięciu ankiety kolejka nadal widzi głos')
 })
