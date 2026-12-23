@@ -19,7 +19,8 @@ onRecordAuthRequest((e) => {
     // requestInfo() wołamy RAZ - body może być strumieniem jednokrotnego odczytu.
     const info = e.requestInfo()
     const body = (info && info.body) || {}
-    hasOtpId = Boolean(body && body.otpId)
+    // O sposobie logowania mówi serwer (`authMethod`), nie treść żądania.
+    hasOtpId = Boolean(body && body.otpId) && String(e.authMethod || '') === 'otp'
   } catch (err) {
     hasOtpId = false
   }
@@ -36,7 +37,7 @@ onRecordAuthRequest((e) => {
 routerAdd('POST', '/api/ordynariat/chat/e2ee/auto-recovery/seal', (e) => {
   const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
   if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
-    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
+    throw new ForbiddenError(groupFeatures.denialMessageFor($app, e.auth, 'chat'))
   const lib = require(__hooks + '/lib/chatAutoRecovery.js')
   try {
     e.response.header().set('Cache-Control', 'no-store')
@@ -70,7 +71,7 @@ routerAdd('POST', '/api/ordynariat/chat/e2ee/auto-recovery/seal', (e) => {
 routerAdd('POST', '/api/ordynariat/chat/e2ee/auto-recovery/unseal', (e) => {
   const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
   if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
-    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
+    throw new ForbiddenError(groupFeatures.denialMessageFor($app, e.auth, 'chat'))
   const lib = require(__hooks + '/lib/chatAutoRecovery.js')
   try {
     e.response.header().set('Cache-Control', 'no-store')
@@ -146,7 +147,7 @@ routerAdd('POST', '/api/ordynariat/chat/e2ee/auto-recovery/unseal', (e) => {
 routerAdd('DELETE', '/api/ordynariat/chat/e2ee/auto-recovery', (e) => {
   const groupFeatures = require(`${__hooks}/lib/groupFeatures.js`)
   if (groupFeatures.isFeatureBlocked($app, e.auth, 'chat'))
-    throw new ForbiddenError(groupFeatures.DENIED_MESSAGE)
+    throw new ForbiddenError(groupFeatures.denialMessageFor($app, e.auth, 'chat'))
   const lib = require(__hooks + '/lib/chatAutoRecovery.js')
   try {
     e.response.header().set('Cache-Control', 'no-store')
