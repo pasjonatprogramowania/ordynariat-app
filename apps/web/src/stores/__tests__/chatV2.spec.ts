@@ -26,11 +26,48 @@ const mocks = vi.hoisted(() => ({
   },
   /** Reaktywny kontekst pielgrzymki (getter w mocku) - zmiana unieważnia computed store'a. */
   pilgrimageState: { id: 'pg1' },
-  pollsCreate: vi.fn(),
-  sendPollMessage: vi.fn(),
+  pollsVote: vi.fn(
+    async (
+      _poll: string,
+      _option: string,
+      _user: string,
+      _key?: string,
+    ): Promise<{
+      ok: boolean
+      data?: unknown
+      error?: { kind?: string; message?: string; retryable?: boolean }
+    }> => ({ ok: true, data: undefined }),
+  ),
+  pollsCreate: vi.fn(
+    async (_input: {
+      room: string
+      question: string
+      options: { id: string; label: string }[]
+      multi?: boolean
+      idempotencyKey?: string
+    }): Promise<{
+      ok: boolean
+      data?: { id: string }
+      error?: { kind?: string; message?: string; retryable?: boolean }
+    }> => ({ ok: true, data: { id: 'p1' } }),
+  ),
+  sendPollMessage: vi.fn(
+    async (_input: {
+      room: string
+      body: string
+      pollId: string
+      pilgrimage: string
+      group?: string
+      idempotencyKey?: string
+    }): Promise<{
+      ok: boolean
+      data?: unknown
+      error?: { kind?: string; message?: string; retryable?: boolean }
+    }> => ({ ok: true, data: { id: 'm-poll' } }),
+  ),
   prepareRoom: vi.fn(async (_room: string) => ({ state: 'ready' as const, version: 1 })),
   init: vi.fn(async () => 'ready' as const),
-  enqueue: vi.fn(async () => ({ id: 'q1' })),
+  enqueue: vi.fn(async (_input: { idempotencyKey?: string }) => ({ id: 'q1' })),
   flush: vi.fn(async () => undefined),
   mgList: vi.fn(async (_room: string) => ({
     ok: true as boolean,
@@ -91,25 +128,33 @@ const mocks = vi.hoisted(() => ({
       ],
     },
   })),
-  sendText: vi.fn(async (p: Record<string, unknown>) => ({
-    ok: true,
-    data: {
-      id: 'm2',
-      room: String(p.room),
-      author: 'u1',
-      authorName: 'Jan K.',
-      body: String(p.body),
-      type: 'text',
-      attachments: [],
-      linkUrls: [],
-      pilgrimage: 'pg1',
-      group: 'g1',
-      dmParticipants: [],
-      replyTo: p.replyTo,
-      mentions: p.mentions || [],
-      created: '2026-08-15T12:05:00Z',
-    },
-  })),
+  sendText: vi.fn(
+    async (
+      p: Record<string, unknown>,
+    ): Promise<{
+      ok: boolean
+      data?: unknown
+      error?: { kind?: string; message?: string; retryable?: boolean }
+    }> => ({
+      ok: true,
+      data: {
+        id: 'm2',
+        room: String(p.room),
+        author: 'u1',
+        authorName: 'Jan K.',
+        body: String(p.body),
+        type: 'text',
+        attachments: [],
+        linkUrls: [],
+        pilgrimage: 'pg1',
+        group: 'g1',
+        dmParticipants: [],
+        replyTo: p.replyTo,
+        mentions: p.mentions || [],
+        created: '2026-08-15T12:05:00Z',
+      },
+    }),
+  ),
   pinsList: vi.fn(async () => ({
     ok: true,
     data: [
@@ -270,6 +315,7 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
         get: vi.fn(async () => ({ ok: false, error: { message: 'brak' } })),
         votes: vi.fn(async () => ({ ok: false, error: { message: 'brak' } })),
         create: mocks.pollsCreate,
+        vote: mocks.pollsVote,
         toggleVote: vi.fn(),
       },
       mentionGroups: { listByRoom: mocks.mgList, create: mocks.mgCreate, remove: mocks.mgRemove },
@@ -2212,5 +2258,161 @@ describe('useChatStore: kopia offline potwierdzona przez serwer (#755)', () => {
     expect(list.map((m) => m.id)).toEqual(['s1', expect.stringMatching(/^tmp_/)])
     expect(list[1]?.ciphertext).toBe('enc:Hej-1')
     expect(list[1]?._state).toBe('queued')
+  })
+})
+
+describe('useChatStore: jeden klucz idempotencji na wiadomość (#756)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    mocks.pilgrimageState.id = 'pg1'
+    mocks.currentRoute.value = { name: 'chat-room', params: { roomId: 'r-g1' } }
+    localStorage.removeItem('ordynariat:web:group-features:v1')
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+  })
+
+  const lastSentKey = () => mocks.sendText.mock.calls.at(-1)?.[0].idempotencyKey
+  const lastQueuedKey = () => mocks.enqueue.mock.calls.at(-1)?.[0]?.idempotencyKey
+
+  it('po błędzie ponawialnym ten sam klucz trafia do pierwszego POST i do kolejki', async () => {
+    mocks.sendText.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+    const store = useChatStore()
+    await store.loadRooms()
+
+    await store.sendText('r-g1', 'Raz')
+
+    expect(lastSentKey()).toEqual(expect.any(String))
+    expect(lastQueuedKey()).toBe(lastSentKey())
+  })
+
+  it('offline też używa klucza (bez pierwszego POST)', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    const store = useChatStore()
+    await store.loadRooms()
+
+    await store.sendText('r-g1', 'Offline')
+
+    expect(mocks.sendText).not.toHaveBeenCalled()
+    expect(lastQueuedKey()).toEqual(expect.any(String))
+  })
+
+  it('dwie wiadomości dostają dwa różne klucze', async () => {
+    const store = useChatStore()
+    await store.loadRooms()
+
+    await store.sendText('r-g1', 'Raz')
+    await store.sendText('r-g1', 'Dwa')
+
+    const keys = mocks.sendText.mock.calls.slice(-2).map(([input]) => input.idempotencyKey)
+    expect(keys[0]).toEqual(expect.any(String))
+    expect(keys[1]).not.toBe(keys[0])
+  })
+
+  it('po odmowie 4xx kolejna próba użytkownika ma nowy klucz i się udaje', async () => {
+    mocks.sendText.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'validation', message: 'Złe dane', retryable: false },
+    })
+    const store = useChatStore()
+    await store.loadRooms()
+
+    const refused = await store.sendText('r-g1', 'Raz')
+    expect(refused.ok).toBe(false)
+    expect(mocks.enqueue).not.toHaveBeenCalled()
+    const refusedKey = lastSentKey()
+
+    const retried = await store.sendText('r-g1', 'Raz')
+    expect(retried.ok).toBe(true)
+    expect(lastSentKey()).not.toBe(refusedKey)
+  })
+
+  it('głos: klucz z pierwszego POST trafia też do kolejki po błędzie ponawialnym', async () => {
+    mocks.pollsVote.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+    const store = useChatStore()
+
+    await store.votePoll('p1', 'o1')
+
+    const sentKey = mocks.pollsVote.mock.calls.at(-1)?.[3]
+    expect(sentKey).toEqual(expect.any(String))
+    expect(mocks.enqueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'chat.poll.vote', idempotencyKey: sentKey }),
+    )
+  })
+
+  it('głos offline trafia do kolejki z kluczem, bez POST', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    const store = useChatStore()
+
+    await store.votePoll('p1', 'o1')
+
+    expect(mocks.pollsVote).not.toHaveBeenCalled()
+    expect(mocks.enqueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'chat.poll.vote', idempotencyKey: expect.any(String) }),
+    )
+  })
+
+  it('dwa głosy dostają dwa różne klucze', async () => {
+    const store = useChatStore()
+
+    await store.votePoll('p1', 'o1')
+    await store.votePoll('p2', 'o2')
+
+    const keys = mocks.pollsVote.mock.calls.slice(-2).map(([, , , key]) => key)
+    expect(keys[0]).toEqual(expect.any(String))
+    expect(keys[1]).not.toBe(keys[0])
+  })
+
+  it('ankieta: jeden klucz dla POST ankiety, wiadomości i kolejki', async () => {
+    mocks.sendPollMessage.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+    const store = useChatStore()
+    await store.loadRooms()
+
+    await store.createPoll('r-g1', 'Kiedy zbiórka?', ['Rano', 'Wieczorem'])
+
+    const pollKey = mocks.pollsCreate.mock.calls.at(-1)?.[0]?.idempotencyKey
+    expect(pollKey).toEqual(expect.any(String))
+    expect(mocks.sendPollMessage.mock.calls.at(-1)?.[0]?.idempotencyKey).toBe(pollKey)
+    expect(mocks.enqueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'chat.poll.create', idempotencyKey: pollKey }),
+    )
+  })
+
+  it('ankieta offline trafia do kolejki z kluczem, bez POST', async () => {
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    const store = useChatStore()
+    await store.loadRooms()
+
+    await store.createPoll('r-g1', 'Kiedy zbiórka?', ['Rano'])
+
+    expect(mocks.pollsCreate).not.toHaveBeenCalled()
+    expect(mocks.enqueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'chat.poll.create', idempotencyKey: expect.any(String) }),
+    )
+  })
+
+  it('ankieta: błąd POST ankiety trafia do kolejki z tym samym kluczem', async () => {
+    mocks.pollsCreate.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'network', message: 'Brak sieci', retryable: true },
+    })
+    const store = useChatStore()
+    await store.loadRooms()
+
+    await store.createPoll('r-g1', 'Kiedy zbiórka?', ['Rano'])
+
+    const pollKey = mocks.pollsCreate.mock.calls.at(-1)?.[0]?.idempotencyKey
+    expect(pollKey).toEqual(expect.any(String))
+    expect(mocks.enqueue).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: 'chat.poll.create', idempotencyKey: pollKey }),
+    )
   })
 })

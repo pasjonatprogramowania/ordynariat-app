@@ -41,6 +41,10 @@ const decodeOne = <T>(map: (r: unknown) => Result<T>, r: unknown): T | null => {
   return res.ok ? res.data : null
 }
 
+/** Nagłówki idempotencji: ten sam klucz w pierwszej próbie i w ponowieniu z kolejki (#756). */
+const idempotencyOptions = (key?: string): { headers?: Record<string, string> } =>
+  key ? { headers: { 'X-Idempotency-Key': key } } : {}
+
 export class ChatRoomsRepository {
   constructor(private readonly client: PocketBaseClient) {}
 
@@ -125,6 +129,8 @@ export class ChatMessagesRepository {
     group?: string
     replyTo?: string
     mentions?: string[]
+    /** Klucz pierwszej próby - ponowienie z kolejki użyje tego samego (#756). */
+    idempotencyKey?: string
   }): Promise<Result<ChatMessage>> {
     try {
       const payload: Record<string, unknown> = {
@@ -140,7 +146,11 @@ export class ChatMessagesRepository {
       }
       if (input.replyTo) payload.reply_to = input.replyTo
       if (input.mentions && input.mentions.length > 0) payload.mentions = input.mentions
-      const raw = await this.client.create<unknown>(COLLECTIONS.chatMessages, payload)
+      const raw = await this.client.create<unknown>(
+        COLLECTIONS.chatMessages,
+        payload,
+        idempotencyOptions(input.idempotencyKey),
+      )
       const res = toChatMessage(raw)
       return res.ok ? res : fail(res.error)
     } catch (e) {
@@ -193,16 +203,22 @@ export class ChatMessagesRepository {
     pollId: string
     pilgrimage: string
     group?: string
+    /** Klucz pierwszej próby - ponowienie z kolejki użyje tego samego (#756). */
+    idempotencyKey?: string
   }): Promise<Result<ChatMessage>> {
     try {
-      const raw = await this.client.create<unknown>(COLLECTIONS.chatMessages, {
-        room: input.room,
-        body: input.body,
-        type: 'poll',
-        poll: input.pollId,
-        pilgrimage: input.pilgrimage,
-        group: input.group || '',
-      })
+      const raw = await this.client.create<unknown>(
+        COLLECTIONS.chatMessages,
+        {
+          room: input.room,
+          body: input.body,
+          type: 'poll',
+          poll: input.pollId,
+          pilgrimage: input.pilgrimage,
+          group: input.group || '',
+        },
+        idempotencyOptions(input.idempotencyKey),
+      )
       const res = toChatMessage(raw)
       return res.ok ? res : fail(res.error)
     } catch (e) {
@@ -281,14 +297,20 @@ export class ChatPollsRepository {
     question: string
     options: { id: string; label: string }[]
     multi?: boolean
+    /** Klucz pierwszej próby - ponowienie z kolejki użyje tego samego (#756). */
+    idempotencyKey?: string
   }): Promise<Result<ChatPoll>> {
     try {
-      const raw = await this.client.create<unknown>(COLLECTIONS.chatPolls, {
-        room: input.room,
-        question: input.question,
-        options: input.options,
-        multi: !!input.multi,
-      })
+      const raw = await this.client.create<unknown>(
+        COLLECTIONS.chatPolls,
+        {
+          room: input.room,
+          question: input.question,
+          options: input.options,
+          multi: !!input.multi,
+        },
+        idempotencyOptions(input.idempotencyKey),
+      )
       const res = toChatPoll(raw)
       return res.ok ? res : fail(res.error)
     } catch (e) {
@@ -310,9 +332,18 @@ export class ChatPollsRepository {
     }
   }
 
-  async vote(pollId: string, optionId: string, userId: string): Promise<Result<void>> {
+  async vote(
+    pollId: string,
+    optionId: string,
+    userId: string,
+    idempotencyKey?: string,
+  ): Promise<Result<void>> {
     try {
-      await this.client.create(COLLECTIONS.chatPollVotes, { poll: pollId, option_id: optionId, user: userId })
+      await this.client.create(
+        COLLECTIONS.chatPollVotes,
+        { poll: pollId, option_id: optionId, user: userId },
+        idempotencyOptions(idempotencyKey),
+      )
       return ok(undefined)
     } catch (e) {
       return fail(toAppError(e))
