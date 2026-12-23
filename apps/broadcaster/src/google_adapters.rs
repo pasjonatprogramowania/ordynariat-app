@@ -25,8 +25,8 @@ const GEMINI_STT_MODEL: &str = "gemini-transcribe-1";
 const GEMINI_MT_MODEL: &str = "gemini-3.5-flash-lite";
 const GEMINI_SPEECH_MODEL: &str = "gemini-3.5-flash-lite";
 const GEMINI_TTS_MODEL: &str = "gemini-3.8-flash-lite-tts";
-/// Domyślny głos TTS Gemini.
-const GEMINI_TTS_VOICE: &str = "Kore";
+/// Domyślny głos Gemini (synteza i mowa na mowę).
+pub const GEMINI_TTS_VOICE: &str = "Kore";
 
 /// Domyślny adres Speech-to-Text Google Cloud (region UE).
 const GOOGLE_CLOUD_SPEECH_URL: &str = "https://europe-west4-speech.googleapis.com";

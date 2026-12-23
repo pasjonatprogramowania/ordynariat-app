@@ -12,6 +12,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+/// Portu 1 system nie przydziela testom, więc nikt na nim nie odpowie.
+const DEAD_ADDRESS: &str = "127.0.0.1:1";
+
 /// Start bez anulowania.
 static NEVER: AtomicBool = AtomicBool::new(false);
 
@@ -74,9 +77,6 @@ fn wait_ready_polls_health_with_injected_clock() {
 
 #[test]
 fn wait_ready_times_out_when_health_never_ok() {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap();
-    drop(listener);
     let dir = temp_dir("health-timeout");
     let pid_file = dir.join("pid");
     let (binary, args) = fake_sidecar(&dir, &pid_file);
@@ -96,7 +96,7 @@ fn wait_ready_times_out_when_health_never_ok() {
 
     let error = process
         .wait_ready_with(
-            &format!("http://{address}"),
+            &format!("http://{DEAD_ADDRESS}"),
             policy,
             &NEVER,
             &mut sleep,
