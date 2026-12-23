@@ -1,13 +1,11 @@
 # Ordynariat App — Cyfrowy Przewodnik Pielgrzyma
 
-Monorepo aplikacji pielgrzymkowej Ordynariatu Polowego: **SPA/PWA dla pielgrzyma**,
-**panel administracyjny** w stylu Airtable/NocoDB oraz **backend** obsługujący
-wiele pielgrzymek równocześnie.
+Monorepo aplikacji pielgrzymkowej Ordynariatu Polowego: **PWA dla pielgrzyma**,
+**panel organizatora**, **aplikacja nadawcy** tłumaczenia mszy i wspólny **backend**,
+który obsługuje wiele pielgrzymek równocześnie.
 
-> **Status: E1–E8 zrealizowane, E9 (dokumentacja i onboarding) w toku.**
-> Aplikacja działa w strukturze docelowej: `apps/*`, `packages/*` i `infra/*`;
-> `legacy/pielgrzym-vue` pozostaje materiałem referencyjnym. Szczegóły:
-> sekcja [Stan projektu](#stan-projektu).
+> **Status: aplikacja działa i jest rozwijana.** Zakres i to, co jeszcze trwa:
+> sekcja [Stan projektu](#5-stan-projektu).
 
 ---
 
@@ -15,12 +13,14 @@ wiele pielgrzymek równocześnie.
 
 Aplikacja wspiera organizację i przebieg pielgrzymek:
 
-| Obszar                | Dla kogo    | Opis                                                                      |
-| --------------------- | ----------- | ------------------------------------------------------------------------- |
-| Przewodnik pielgrzyma | pielgrzym   | plan dnia, modlitwy, śpiewnik z diagramami chwytów, mapa punktów, kontakt |
-| Zapisy na pielgrzymkę | pielgrzym   | wybór pielgrzymki, zapis, dane uczestnika, status zapisu                  |
-| Panel administracyjny | organizator | widok tabelaryczny, edycja danych, lista uczestników danej pielgrzymki    |
-| Wiele pielgrzymek     | oba         | jeden system, wiele równoległych pielgrzymek, przełącznik kontekstu       |
+| Obszar                | Dla kogo                   | Opis                                                                                              |
+| --------------------- | -------------------------- | ------------------------------------------------------------------------------------------------- |
+| Przewodnik pielgrzyma | pielgrzym                  | plan dnia, modlitwy, śpiewnik z chwytami, mapa punktów, ogłoszenia, dokumenty, nagrania, kontakt  |
+| Zapisy na pielgrzymkę | pielgrzym                  | wybór pielgrzymki, zapis, dane uczestnika, status zapisu                                          |
+| Czat                  | pielgrzym, sztab           | pokoje i grupy szyfrowane end-to-end, ankiety, sprawdzanie obecności kodem QR, powiadomienia push |
+| Msza na żywo          | pielgrzym, nadawca         | słuchanie tłumaczenia mszy w aplikacji; dźwięk wysyła osobna aplikacja na komputer                |
+| Panel organizatora    | organizator, opiekun grupy | uczestnicy, grupy, plan, treści, czat, import i eksport CSV                                       |
+| Wiele pielgrzymek     | wszyscy                    | jeden system, wiele równoległych pielgrzymek, przełącznik kontekstu                               |
 
 Kluczowe wymagania niefunkcjonalne: **offline-first PWA**, **minimalne opóźnienie
 renderu UI** (dane z cache natychmiast, sieć tylko odświeża w tle), **logowanie
@@ -30,18 +30,20 @@ bez haseł** (kod jednorazowy na e-mail), **całość na Dockerze**.
 
 ## 2. Stack
 
-| Warstwa       | Technologia                                                           | Decyzja                                              |
-| ------------- | --------------------------------------------------------------------- | ---------------------------------------------------- |
-| Backend       | PocketBase 0.40.5 (Go + SQLite) na Dockerze                           | [ADR-0002](docs/adr/0002-backend-pocketbase.md)      |
-| Baza danych   | SQLite w wolumenie PocketBase                                         | [ADR-0002](docs/adr/0002-backend-pocketbase.md)      |
-| Frontend      | Vue 3 + Vite 8 + TypeScript + Pinia                                   | [ADR-0001](docs/adr/0001-monorepo-npm-workspaces.md) |
-| Biblioteka UI | Quasar 2 (motyw własny, zero dodatkowego CSS)                         | [ADR-0015](docs/adr/0015-quasar-zamiast-vuetify.md)  |
-| Routing       | Vue Router 5 (history mode)                                           | [ADR-0007](docs/adr/0007-routing-history-mode.md)    |
-| Logowanie     | OTP na e-mail (bez haseł, bez resetu hasła)                           | [ADR-0003](docs/adr/0003-auth-email-otp.md)          |
-| PWA           | vite-plugin-pwa + Workbox                                             | [ADR-0005](docs/adr/0005-pwa-offline-first.md)       |
-| Testy         | Vitest (unit), Playwright (E2E), PocketBase w kontenerze (integracja) | [ADR-0006](docs/adr/0006-strategia-testow.md)        |
-| CI/CD         | GitHub Actions + Docker Compose                                       | [ADR-0009](docs/adr/0009-cicd-github-actions.md)     |
-| Reverse proxy | Caddy (automatyczny HTTPS)                                            | [ADR-0009](docs/adr/0009-cicd-github-actions.md)     |
+| Warstwa       | Technologia                                                      | Decyzja                                                  |
+| ------------- | ---------------------------------------------------------------- | -------------------------------------------------------- |
+| Backend       | PocketBase 0.40.5 (Go + SQLite) na Dockerze                      | [ADR-0002](docs/adr/0002-backend-pocketbase.md)          |
+| Baza danych   | SQLite w wolumenie PocketBase                                    | [ADR-0002](docs/adr/0002-backend-pocketbase.md)          |
+| Frontend      | Vue 3 + Vite 8 + TypeScript + Pinia                              | [ADR-0001](docs/adr/0001-monorepo-npm-workspaces.md)     |
+| Biblioteka UI | Quasar 2 (motyw własny, zero dodatkowego CSS)                    | [ADR-0015](docs/adr/0015-quasar-zamiast-vuetify.md)      |
+| Routing       | Vue Router 5 (history mode)                                      | [ADR-0007](docs/adr/0007-routing-history-mode.md)        |
+| Logowanie     | OTP na e-mail (bez haseł, bez resetu hasła)                      | [ADR-0003](docs/adr/0003-auth-email-otp.md)              |
+| PWA           | vite-plugin-pwa + Workbox                                        | [ADR-0005](docs/adr/0005-pwa-offline-first.md)           |
+| Testy         | Vitest (unit), Playwright (E2E), lokalny PocketBase (integracja) | [ADR-0006](docs/adr/0006-strategia-testow.md)            |
+| CI/CD         | GitHub Actions + Docker Compose                                  | [ADR-0009](docs/adr/0009-cicd-github-actions.md)         |
+| Reverse proxy | Caddy (automatyczny HTTPS)                                       | [ADR-0009](docs/adr/0009-cicd-github-actions.md)         |
+| Powiadomienia | Web Push (`apps/push-worker`)                                    | [ADR-0012](docs/adr/0012-powiadomienia-push.md)          |
+| Msza na żywo  | aplikacja nadawcy (Rust, Tauri 2) i serwer dźwięku Icecast       | [ADR-0105](docs/adr/0105-transmisja-tlumaczenia-mszy.md) |
 
 Wszystkie decyzje architektoniczne wraz z uzasadnieniem i odrzuconymi
 alternatywami: [`docs/adr/`](docs/adr/README.md).
@@ -57,7 +59,9 @@ ordynariat-app/
 │   ├── web/          # SPA/PWA pielgrzyma (Vue 3 + Quasar)
 │   ├── admin/        # panel administracyjny (Vue 3 + Quasar, data-grid)
 │   ├── media-worker/ # konwersja nagrań do AAC m4a
-│   └── push-worker/  # wysyłka powiadomień Web Push
+│   ├── push-worker/  # wysyłka powiadomień Web Push
+│   ├── broadcaster/  # rdzeń nadawania tłumaczenia mszy (Rust)
+│   └── broadcaster-desktop/ # aplikacja nadawcy na komputer (Tauri 2)
 ├── packages/
 │   ├── shared/       # typy domenowe, walidacja (zod), stałe — wspólne dla appek
 │   ├── api-client/   # klient PocketBase + typowane repozytoria
@@ -65,11 +69,13 @@ ordynariat-app/
 ├── infra/
 │   ├── docker/       # docker-compose.yml, Dockerfile'e, healthchecki
 │   ├── caddy/        # konfiguracja reverse proxy + HTTPS
+│   ├── icecast/      # serwer dźwięku mszy na żywo
+│   ├── models/       # lustro modeli dla aplikacji nadawcy
 │   └── scripts/      # backup, restore, smoke-test
 ├── docs/
 │   ├── adr/          # Architecture Decision Records (obowiązkowe dla każdej zmiany architektury)
-│   ├── backlog/      # zadania/ = 20 pakietów roboczych (źródło GitHub Issues)
-│   │                 # epiki/   = 121 szczegółowych specyfikacji (rozwinięcie pakietów)
+│   ├── backlog/      # zadania/ = pakiety robocze (źródło GitHub Issues)
+│   │                 # epiki/   = szczegółowe specyfikacje (rozwinięcie pakietów)
 │   ├── architecture/ # opis systemu, model danych, kontrakty API
 │   ├── recon/        # analizy wejściowe (audyt kodu, design, ewaluacje)
 │   └── superpowers/  # specyfikacje i plany wykonawcze
@@ -136,16 +142,21 @@ Uzupełnij w nim:
   Zostają w `.env`: compose wymaga ich przy każdym starcie. Hasło zmieniaj
   w `.env` (i w menedżerze haseł), nie w panelu `/_/`.
 - `PB_MEDIA_WORKER_EMAIL`, `PB_MEDIA_WORKER_PASSWORD` - konto techniczne
-  konwersji nagrań; bez niego `media-worker` kończy start, a nagrania zostają
-  w statusie `pending`.
-- `SMTP_*` (albo `MAIL_API_KEY` + `MAIL_FROM`) — wysyłka kodów OTP.
+  konwersji nagrań; bez niego `media-worker` działa, ale nic nie robi, a nagrania
+  zostają w statusie `pending`.
+- `SMTP_*` i `MAIL_FROM` — wysyłka kodów OTP.
   **Bez skonfigurowanego SMTP nie da się zalogować** (kod nigdy nie dotrze);
   z pustymi polami stack wstanie, ale logowanie nie zadziała.
+- `ICECAST_SOURCE_PASSWORD`, `ICECAST_RELAY_PASSWORD`, `ICECAST_ADMIN_PASSWORD` -
+  trzy różne losowe hasła serwera dźwięku mszy (`openssl rand -hex 32`). Bez nich
+  kontener `icecast` restartuje się w kółko; reszta aplikacji działa.
+- `LIVE_MASS_SECRET` - potrzebny tylko do transmisji mszy; pusty ją wyłącza.
 
 Dla lokalnego developmentu ustaw także:
 
-- `APP_ENV=development` — bez tego compose użyje `production` i wyłączy
-  endpointy testowe/demo.
+- `APP_ENV` — zostaw puste albo wpisz `development`; lokalna nakładka
+  (`docker-compose.override.yml`) i tak ustawia `development`. Bez tej nakładki
+  compose użyje `production` i wyłączy endpointy testowe i demo.
 - `SEED_ON_START=true` — przy starcie API wstawi dane demonstracyjne.
 - `VITE_DEMO_ACCOUNTS=true` — build aplikacji pielgrzyma pokaże konta demo.
 - `OTP_TEST_ENDPOINT_ENABLED=true` i `DEMO_LOGIN_ENABLED=true` — włączają
@@ -156,7 +167,7 @@ Plik `.env` jest ignorowany przez git — nigdy go nie commituj.
 
 ### 4.5 Krok 4 — kontenery
 
-Co robi: buduje obrazy i startuje PocketBase, web, admin, Caddy, models, push-worker i media-worker.
+Co robi: buduje obrazy i startuje PocketBase, web, admin, Caddy, Icecast, models, push-worker i media-worker.
 
 ```bash
 docker compose --env-file .env \
@@ -165,7 +176,7 @@ docker compose --env-file .env \
   up -d --build
 ```
 
-Oczekiwany wynik: sześć usług w stanie `running` (cztery ze statusem
+Oczekiwany wynik: siedem usług w stanie `running` (pięć ze statusem
 `healthy`, push-worker i media-worker bez healthchecku). Usługa `models`
 kończy pracę po synchronizacji plików. Sprawdź:
 
@@ -190,8 +201,8 @@ Nigdy nie używaj `down -v` — kasuje wolumen z bazą danych.
 Migracje i import treści wykonują się automatycznie przy każdym starcie API
 (`docker-entrypoint.sh`). Nie uruchamiaj ich ręcznie.
 
-Dane demonstracyjne wstawia `SEED_ON_START=true` (sekcja 4.4). Dodatkowy seed
-pielgrzymek — Lourdes 2026, Rzym 2025 i Jasna Góra 2026 — uruchom ręcznie:
+Dane demonstracyjne, w tym pielgrzymki Lourdes 2026, Rzym 2025 i Jasna Góra 2026,
+wstawia `SEED_ON_START=true` (sekcja 4.4). Bez tej zmiennej same pielgrzymki dodasz ręcznie:
 
 ```bash
 docker compose --env-file .env \
@@ -225,8 +236,10 @@ npm run typecheck        # kontrola typów
 
 Oczekiwany wynik: dev serwuje stronę na podanym porcie,
 test/lint/typecheck kończą się bez błędów.
-Testy jednostkowe nie wymagają Dockera;
-testy integracyjne (`npm run test:integration`) wymagają.
+Testy jednostkowe nie wymagają Dockera. Testy integracyjne
+(`npm run test:integration`) uruchamiają PocketBase z pliku: zmienna `PB_BIN`
+albo `pocketbase` (Windows: `pocketbase.exe`) w katalogu głównym repo.
+Testy w przeglądarce (`npm run test:e2e`) wymagają działającego stacku.
 
 ### 4.9 Rozwiązywanie problemów
 
@@ -239,7 +252,7 @@ Portów nie zmieniamy w konfiguracji (AGENTS.md § 11).
 | Błąd ładowania `/assets/src-*.js` po przebudowie | Stary service worker serwuje poprzedni `index.html`; wyrejestruj go (DevTools → Application → Service Workers → Unregister), wyczyść dane witryny i odśwież                                                                                           |
 | Biała strona po starcie                          | Brak `VITE_PB_URL` w zbudowanym obrazie (zmienne `VITE_*` są wstrzykiwane w czasie budowy) — przebuduj obraz                                                                                                                                          |
 | Kod OTP odrzucany mimo poprawnego przepisania    | Brak `TZ=UTC` w kontenerach — sprawdź `.env` i zrestartuj stack                                                                                                                                                                                       |
-| Brak e-maila z kodem                             | SMTP nieskonfigurowane albo wiadomość w spamie; sprawdź `SMTP_*`/`MAIL_API_KEY` i tabelę `email_messages` w panelu PocketBase                                                                                                                         |
+| Brak e-maila z kodem                             | SMTP nieskonfigurowane albo wiadomość w spamie; sprawdź `SMTP_*` i tabelę `email_messages` w panelu PocketBase                                                                                                                                        |
 | 404 po odświeżeniu głębokiego adresu             | Brak fallbacku SPA w Caddy — sprawdź `infra/caddy/Caddyfile`                                                                                                                                                                                          |
 | Puste `/admin/`                                  | Zły `base` w buildzie panelu — `VITE_BASE_PATH` musi kończyć się ukośnikiem (`/admin/`), potem przebudowa                                                                                                                                             |
 | Wolumen `pb_data` pusty po restarcie             | Dane trzyma nazwany wolumen — nigdy nie używaj `down -v` (kasuje bazę)                                                                                                                                                                                |
@@ -308,27 +321,26 @@ organizatora wymaga ustawienia pola `role = "admin"` w kolekcji `users`
 4. Kod dla wszystkich kont to `12345` (pięć cyfr, zamiast sześciocyfrowego OTP).
    Żądanie kodu nie wysyła wiadomości.
 
-> **UWAGA:** to mechanizm wyłącznie deweloperski. **Przed buildem produkcyjnym
-> usuń `VITE_DEMO_ACCOUNTS` (m.in. z `apps/web/.env.development.local`) oraz plik
-> `apps/api/hooks/demoLogin.pb.js`.** Build wypisze w konsoli głośne
-> ostrzeżenie, a endpoint `/api/ordynariat/demo-login` jest niedostępny poza
-> `APP_ENV=development/local/test` oraz bez `OTP_TEST_ENDPOINT_ENABLED=true`
-> i `DEMO_LOGIN_ENABLED=true`.
+> **UWAGA:** to mechanizm wyłącznie deweloperski. Przy `APP_ENV=production`
+> endpoint `/api/ordynariat/demo-login` zwraca 404, a konta demo tracą uprawnienia
+> przy starcie API ([ADR-0088](docs/adr/0088-blokada-kont-demo-na-produkcji.md)).
+> Przed buildem produkcyjnym usuń też `VITE_DEMO_ACCOUNTS`, m.in. z
+> `apps/web/.env.development.local`, żeby aplikacja nie pokazywała kont demo.
 
 ---
 
 ## 5. Stan projektu
 
-Epiki E1–E8 są zrealizowane (historia: `git log master`):
-backend z migracjami i OTP, frontend pielgrzyma, panel organizatora,
-PWA offline-first, testy, CI/CD i runbook operacyjny.
-W toku: E9 — dokumentacja i onboarding (ten pakiet).
+Gotowe są: backend z logowaniem kodem, aplikacja pielgrzyma działająca bez zasięgu,
+panel organizatora, szyfrowany czat, nagrania, powiadomienia i transmisja tłumaczenia
+mszy. Bieżące zadania i ich status: [GitHub Issues](https://github.com/pasjonatprogramowania/ordynariat-app/issues).
 
-Pełny, wykonalny backlog: [`docs/backlog/`](docs/backlog/README.md).
+Aplikacja nadawcy (Windows, Linux, macOS) jest wydawana jako wersja próbna w
+[GitHub Releases](https://github.com/pasjonatprogramowania/ordynariat-app/releases);
+opis: [`apps/broadcaster-desktop/README.md`](apps/broadcaster-desktop/README.md).
 
-Backlog ma **trzy warstwy**: 9 epików (fazy projektu) → **20 pakietów roboczych** →
-GitHub Issues. Pakiet jest jednostką pracy i zamknięcia; epik to szczegółowa
-specyfikacja każdego zadania w środku pakietu.
+Specyfikacje zadań są w [`docs/backlog/`](docs/backlog/README.md): epik opisuje
+szczegóły, pakiet roboczy jest jednostką pracy, a jego status śledzi GitHub Issue.
 
 Co robią: walidacja struktury backlogu i podgląd synchronizacji issues.
 
@@ -338,7 +350,7 @@ npm run issues:plan         # pokazuje, co zostałoby utworzone — nic nie wysy
 ```
 
 Oczekiwany wynik: `backlog:validate` kończy się bez błędów.
-Wysyłka (`npm run issues:sync`) wymaga zgody człowieka — AGENTS.md § 3.
+Wysyłka (`npm run issues:sync`) zmienia zgłoszenia na GitHubie — zasady: AGENTS.md § 3.
 
 ### Sprawdzanie obecności kodem QR
 
@@ -366,7 +378,8 @@ menu „+” → **Sprawdzenie obecności** → osoby, tytuł, termin.
 
 - **Każdy agent AI musi przeczytać [AGENTS.md](AGENTS.md) przed pierwszą zmianą.**
 - Zmiana architektury wymaga nowego ADR-a ([szablon](docs/adr/0000-szablon.md)).
-- **Zakaz pushowania do zdalnego repozytorium bez wyraźnej zgody człowieka** — patrz AGENTS.md § 5.
+- `master` zmienia się tylko przez Pull Request. Co agent może wypchnąć bez pytania,
+  a co wymaga zgody człowieka: AGENTS.md § 3.
 - Commity w formacie [Conventional Commits](https://www.conventionalcommits.org/).
 - Zasady dla ludzi: [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -374,23 +387,26 @@ menu „+” → **Sprawdzenie obecności** → osoby, tytuł, termin.
 
 ## 8. Licencja
 
-Kod prywatny (repozytorium `private`). Treści religijne (pieśni, modlitwy) mogą być
-objęte odrębnymi prawami — patrz `docs/architecture/dane-i-prawa.md`.
+Repozytorium jest publiczne, ale nie ma pliku licencji: kod można czytać, a użycie go
+poza tym projektem wymaga zgody właściciela. Treści religijne (pieśni, modlitwy) mogą być
+objęte odrębnymi prawami; ich źródło i licencję zapisuje panel
+([ADR-0086](docs/adr/0086-proweniencja-formularzy-panelu-i-pola-licencji.md)).
 
 ---
 
 ## 9. Import CSV
 
-Każda z 8 zakładek panelu (uczestnicy, pieśni, modlitwy, ogłoszenia, dokumenty,
-punkty mapy, grupy, osoby) ma przycisk **Importuj** (ikona `mdi-upload` na dolnym
-pasku). Import działa w trzech krokach: wybór pliku → **dry-run** (podgląd
-walidacji każdego wiersza, zapis zablokowany przy błędach) → confirm (zapis
-wyłącznie poprawnych wierszy) → raport liczbowy (zaimportowane / pominięte).
+Osiem zakładek panelu (uczestnicy, plan, pieśni, modlitwy, ogłoszenia, dokumenty,
+punkty mapy, grupy) ma przycisk **Importuj** (ikona `mdi-upload` na dolnym
+pasku). Import działa w trzech krokach: wybór pliku → podgląd ze sprawdzeniem
+każdego wiersza → **Importuj**. Zapisują się tylko poprawne wiersze, a na końcu
+widać, ile zaimportowano i ile pominięto.
 
 ### 9.1 Zasady wspólne
 
 - Separator: **średnik** (`;`), kodowanie **UTF-8** (BOM dozwolony).
-- Pierwszy wiersz to nagłówek z dokładnymi nazwami kolumn z tabeli poniżej.
+- Pierwszy wiersz to nagłówek i jest pomijany. Kolumny są czytane **po kolejności**,
+  więc nie przestawiaj ich ani nie usuwaj; niepotrzebną zostaw pustą.
 - Dry-run przed zapisem: błędny wiersz pokazuje komunikat i **nie trafia do bazy**.
 - Duplikaty (ten sam slug pieśni/modlitwy) są **pomijane z raportem** — import
   nigdy nie nadpisuje istniejących rekordów.
@@ -402,85 +418,41 @@ wyłącznie poprawnych wierszy) → raport liczbowy (zaimportowane / pominięte)
 
 ### 9.2 Kolumny per zakładka
 
-`wymagane: tak` = pusty wiersz blokuje confirm dla tego wiersza.
+Najprościej zacząć od przycisku **Pobierz wzór** w oknie importu: plik ma właściwą
+kolejność kolumn i przykładowy wiersz. **Pogrubione** kolumny są wymagane; wiersz bez
+nich nie zostanie zapisany.
 
-**Uczestnicy** (`uczestnicy-wzor.csv`):
+| Zakładka    | Plik wzoru             | Kolumny w kolejności                                                                                                                |
+| ----------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Uczestnicy  | `uczestnicy-wzor.csv`  | **Imię**, **Nazwisko**, **E-mail**, **Telefon**, **Jednostka wojskowa**, **Stopień**, **Stanowisko**, Grupa                         |
+| Plan        | `plan-wzor.csv`        | **Dzień**, **Data**, **Tytuł dnia**, Grupy dnia, **Godzina od**, Godzina do, **Wydarzenie**, Miejsce, Adres, Opis, Grupy wydarzenia |
+| Pieśni      | `piesni-wzor.csv`      | Adres (slug), **Tytuł**, Kategoria, Autor, **Wiersze**                                                                              |
+| Modlitwy    | `modlitwy-wzor.csv`    | Adres (slug), **Tytuł**, Kategoria, **Treść modlitwy**                                                                              |
+| Ogłoszenia  | `ogloszenia-wzor.csv`  | **Tytuł**, **Treść ogłoszenia**, Zajawka, Grupy                                                                                     |
+| Dokumenty   | `dokumenty-wzor.csv`   | **Nazwa**, Opis, Adres pliku (PDF lub link)                                                                                         |
+| Punkty mapy | `punkty-mapy-wzor.csv` | **Nazwa punktu**, Typ, **Szerokość (lat)**, **Długość (lng)**, Opis                                                                 |
+| Grupy       | `grupy-wzor.csv`       | **Nazwa grupy**, Opiekun, Telefon opiekuna, Limit miejsc                                                                            |
 
-| kolumna   | wymagane | format                  | opis                       |
-| --------- | -------- | ----------------------- | -------------------------- |
-| firstName | tak      | tekst                   | imię (maks. 80 znaków)     |
-| lastName  | tak      | tekst                   | nazwisko (maks. 80 znaków) |
-| email     | tak      | e-mail                  | adres e-mail               |
-| phone     | tak      | telefon (min. 6 znaków) | telefon (min. 6 znaków)    |
-
-**Pieśni** (`piesni-wzor.csv`):
-
-| kolumna  | wymagane | format                       | opis                                              |
-| -------- | -------- | ---------------------------- | ------------------------------------------------- |
-| slug     | nie      | slug (małe litery, myślniki) | adres; pusty = generowany z tytułu                |
-| title    | tak      | tekst                        | tytuł (maks. 200 znaków)                          |
-| category | nie      | tekst                        | kategoria                                         |
-| author   | nie      | tekst                        | autor                                             |
-| text     | tak      | tekst                        | tekst, wiersze rozdzielone enterem (akordy puste) |
-
-**Modlitwy** (`modlitwy-wzor.csv`):
-
-| kolumna  | wymagane | format                       | opis                               |
-| -------- | -------- | ---------------------------- | ---------------------------------- |
-| slug     | nie      | slug (małe litery, myślniki) | adres; pusty = generowany z tytułu |
-| title    | tak      | tekst                        | tytuł (maks. 200 znaków)           |
-| category | nie      | tekst                        | kategoria                          |
-| body     | tak      | tekst                        | treść modlitwy                     |
-
-**Ogłoszenia** (`ogloszenia-wzor.csv`):
-
-| kolumna | wymagane | format | opis                     |
-| ------- | -------- | ------ | ------------------------ |
-| title   | tak      | tekst  | tytuł (maks. 200 znaków) |
-| body    | tak      | tekst  | treść ogłoszenia         |
-| excerpt | nie      | tekst  | zajawka                  |
-
-**Dokumenty** (`dokumenty-wzor.csv`):
-
-| kolumna     | wymagane | format                   | opis                                 |
-| ----------- | -------- | ------------------------ | ------------------------------------ |
-| name        | tak      | tekst                    | nazwa (maks. 200 znaków)             |
-| description | nie      | tekst                    | opis                                 |
-| fileUrl     | nie      | link http(s)://… albo /… | link `http(s)://…` albo ścieżka `/…` |
-
-**Punkty mapy** (`punkty-mapy-wzor.csv`):
-
-| kolumna     | wymagane | format                                               | opis                                         |
-| ----------- | -------- | ---------------------------------------------------- | -------------------------------------------- |
-| name        | tak      | tekst                                                | nazwa punktu (maks. 200 znaków)              |
-| category    | nie      | tekst                                                | typ: `parking`, `sklepy`, `nocleg`, …        |
-| lat         | tak      | szerokość geograficzna (liczba, przecinek dozwolony) | szerokość dziesiętnie (kropka lub przecinek) |
-| lng         | tak      | długość geograficzna (liczba, przecinek dozwolony)   | długość dziesiętnie (kropka lub przecinek)   |
-| description | nie      | tekst                                                | opis                                         |
-
-**Grupy** (`grupy-wzor.csv`):
-
-| kolumna     | wymagane | format                  | opis                           |
-| ----------- | -------- | ----------------------- | ------------------------------ |
-| name        | tak      | tekst                   | nazwa grupy (maks. 120 znaków) |
-| leaderName  | nie      | tekst                   | opiekun                        |
-| leaderPhone | nie      | telefon (min. 6 znaków) | telefon opiekuna               |
-| color       | nie      | kolor (#RRGGBB)         | kolor (np. `#ff0000`)          |
-| capacity    | nie      | liczba                  | limit miejsc (liczba)          |
-
-**Osoby** (`osoby-wzor.csv`):
-
-| kolumna | wymagane | format                  | opis                               |
-| ------- | -------- | ----------------------- | ---------------------------------- |
-| name    | tak      | tekst                   | imię i nazwisko (maks. 160 znaków) |
-| role    | nie      | tekst                   | funkcja                            |
-| phone   | nie      | telefon (min. 6 znaków) | telefon                            |
-| email   | nie      | e-mail                  | adres e-mail                       |
-| notes   | nie      | tekst                   | notatki                            |
+- Pusty adres (slug) pieśni lub modlitwy powstaje z tytułu.
+- Telefon uczestnika ma 9 cyfr, z `+48` albo bez. Data ma format `RRRR-MM-DD`, a godzina `GG:MM`.
+- Grupy wpisuj nazwami, które już istnieją w panelu; kilka nazw rozdziel przecinkiem.
+  U uczestnika podaj jedną grupę.
+- Szerokość i długość geograficzna przyjmują kropkę albo przecinek.
 
 ### 9.3 Eksport CSV
 
-Każda z 8 zakładek z importem ma obok przycisk **Eksportuj** (ikona `mdi-download`):
-pobiera listę bieżącej pielgrzymki (`perPage 500`) i zapisuje plik w **tym samym
-formacie co wzór importu** (separator `;`, BOM, CRLF, te same nagłówki i kolejność
-kolumn — gotowy do ponownego importu). Eksport punktów mapy nie obejmuje tras.
+Każda z tych zakładek ma obok przycisk **Eksportuj** (ikona `mdi-download`). Pobiera
+dane bieżącej pielgrzymki do pliku z separatorem `;` i BOM (otwiera się w polskim Excelu).
+
+- Plan, pieśni, modlitwy, ogłoszenia, dokumenty, punkty mapy i grupy: te same kolumny
+  co we wzorze importu. Eksport punktów mapy nie obejmuje tras.
+- Uczestnicy: w oknie eksportu wybierasz kolumny, więc taki plik nie musi pasować do importu.
+
+Eksport **nie jest kopią zapasową**. Przy ponownym imporcie takiego pliku:
+
+- plan: wydarzenia dodają się drugi raz, a dni bez wydarzeń są odrzucane,
+- pieśni: import nie przenosi akordów,
+- wartości zaczynające się od `+` lub `-` (telefon, ujemne współrzędne) mają
+  w pliku apostrof na początku i trzeba go usunąć.
+
+Kopie zapasowe bazy opisuje [runbook operacyjny](docs/architecture/operacje.md).
