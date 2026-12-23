@@ -2,7 +2,8 @@
 //
 // Klucz jest unikalny per właściciel i zapisywany PRZED utworzeniem rekordu.
 // Ponowienie po utracie odpowiedzi dostaje 200 z id istniejącego rekordu
-// (gdy record_id jest znany) albo 409; klient kolejki traktuje oba jako sukces.
+// (gdy record_id jest znany) albo 409; klient kolejki traktuje 409 jako
+// ponowienie z tym samym kluczem (czeka i próbuje dalej), nie jako sukces.
 // Jeśli e.next() zawiedzie, klucz jest usuwany, żeby ponowienie mogło spróbować od nowa.
 console.log('HOOKLOAD idempotency.pb.js')
 

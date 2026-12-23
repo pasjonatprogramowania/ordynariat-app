@@ -8,6 +8,7 @@ import {
   createIndexedDbKeyStore,
   createQrPairingTransport,
   decryptMessages,
+  newIdempotencyKey,
   sealAttachments,
 } from '@ordynariat/api-client'
 import { useChatE2ee } from '@ordynariat/ui/composables/useChatE2ee'
@@ -441,12 +442,21 @@ export const useChatStore = defineStore('chat', () => {
       mentions: opts?.mentions || [],
     }
 
+    // #756: klucz powstaje raz na wiadomość - pierwszy POST i ponowienie z kolejki niosą ten sam,
+    // więc serwer odrzuci duplikat także wtedy, gdy odpowiedź pierwszego żądania zginie.
+    const idempotencyKey = newIdempotencyKey()
+
     if (!navigator.onLine) {
       const list = messagesByRoom.value[roomId] || []
       const idx = list.findIndex((m) => m._tempId === tempId)
       const item = list[idx]
       try {
-        await writeQueue.enqueue({ kind: 'chat.message.send', payload, ownerId: session.userId ?? 'anon' })
+        await writeQueue.enqueue({
+          kind: 'chat.message.send',
+          payload,
+          ownerId: session.userId ?? 'anon',
+          idempotencyKey,
+        })
         if (item) item._state = 'queued'
       } catch {
         if (item) item._state = 'failed'
@@ -461,6 +471,7 @@ export const useChatStore = defineStore('chat', () => {
       group: room.group,
       replyTo: opts?.replyTo,
       mentions: opts?.mentions,
+      idempotencyKey,
     })
     if (!res.ok && isChatOffError(res.error)) {
       // ADR-0117: odmowa nie jest sukcesem - kopia zostaje oznaczona jako failed
@@ -486,7 +497,12 @@ export const useChatStore = defineStore('chat', () => {
       void saveRoomCache(roomId, messagesByRoom.value[roomId])
     } else if (res.error.retryable) {
       try {
-        await writeQueue.enqueue({ kind: 'chat.message.send', payload, ownerId: session.userId ?? 'anon' })
+        await writeQueue.enqueue({
+          kind: 'chat.message.send',
+          payload,
+          ownerId: session.userId ?? 'anon',
+          idempotencyKey,
+        })
         if (item) item._state = 'queued'
       } catch {
         if (item) item._state = 'failed'
@@ -992,12 +1008,15 @@ export const useChatStore = defineStore('chat', () => {
   const votePoll = async (pollId: string, optionId: string) => {
     const uid = session.userId || ''
     if (!uid) return
+    // #756: ten sam klucz dla pierwszego głosu i ponowienia z kolejki (brak unikalnego indeksu głosu).
+    const idempotencyKey = newIdempotencyKey()
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       try {
         await writeQueue.enqueue({
           kind: 'chat.poll.vote',
           payload: { poll: pollId, optionId },
           ownerId: session.userId ?? 'anon',
+          idempotencyKey,
         })
       } catch {
         /* ignore */
@@ -1007,7 +1026,7 @@ export const useChatStore = defineStore('chat', () => {
     const existing = (votesByPoll.value[pollId] || []).find((v) => v.user === uid && v.optionId === optionId)
     const res = existing
       ? await getRepos().polls.unvote(pollId, optionId, uid)
-      : await getRepos().polls.vote(pollId, optionId, uid)
+      : await getRepos().polls.vote(pollId, optionId, uid, idempotencyKey)
     if (!res.ok) noteChatOff(res.error)
     if (!res.ok && res.error?.retryable) {
       try {
@@ -1015,6 +1034,7 @@ export const useChatStore = defineStore('chat', () => {
           kind: 'chat.poll.vote',
           payload: { poll: pollId, optionId },
           ownerId: session.userId ?? 'anon',
+          idempotencyKey,
         })
       } catch {
         /* ignore */
@@ -1036,9 +1056,16 @@ export const useChatStore = defineStore('chat', () => {
       pilgrimage: room.pilgrimage,
       group: room.group || '',
     }
+    // #756: jeden klucz dla ankiety i jej wiadomości - ponowienie nie tworzy drugiej pary.
+    const idempotencyKey = newIdempotencyKey()
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       try {
-        await writeQueue.enqueue({ kind: 'chat.poll.create', payload, ownerId: session.userId ?? 'anon' })
+        await writeQueue.enqueue({
+          kind: 'chat.poll.create',
+          payload,
+          ownerId: session.userId ?? 'anon',
+          idempotencyKey,
+        })
       } catch {
         /* ignore */
       }
@@ -1049,12 +1076,18 @@ export const useChatStore = defineStore('chat', () => {
       question,
       options: payload.options,
       multi,
+      idempotencyKey,
     })
     if (!pollRes.ok) {
       noteChatOff(pollRes.error)
       if (pollRes.error?.retryable) {
         try {
-          await writeQueue.enqueue({ kind: 'chat.poll.create', payload, ownerId: session.userId ?? 'anon' })
+          await writeQueue.enqueue({
+            kind: 'chat.poll.create',
+            payload,
+            ownerId: session.userId ?? 'anon',
+            idempotencyKey,
+          })
         } catch {
           /* ignore */
         }
@@ -1068,6 +1101,7 @@ export const useChatStore = defineStore('chat', () => {
         pollId: pollRes.data.id,
         pilgrimage: room.pilgrimage,
         group: room.group || '',
+        idempotencyKey,
       })
       if (!msgRes.ok) noteChatOff(msgRes.error)
       if (msgRes.ok) {
@@ -1082,7 +1116,12 @@ export const useChatStore = defineStore('chat', () => {
         }
       } else if (msgRes.error?.retryable) {
         try {
-          await writeQueue.enqueue({ kind: 'chat.poll.create', payload, ownerId: session.userId ?? 'anon' })
+          await writeQueue.enqueue({
+            kind: 'chat.poll.create',
+            payload,
+            ownerId: session.userId ?? 'anon',
+            idempotencyKey,
+          })
         } catch {
           /* ignore */
         }
