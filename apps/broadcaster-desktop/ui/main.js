@@ -418,6 +418,7 @@ function renderBroadcastMessage(element, text) {
 function applyStatus(broadcast) {
   const view = describeBroadcastState(broadcast)
   const state = broadcast?.state ?? ''
+  const wasActive = isBroadcastActive({ state: broadcastState.dataset.state })
   broadcastState.textContent = view.label
   broadcastState.dataset.state = state
   broadcastState.className = `badge badge-${view.tone}`
@@ -450,6 +451,9 @@ function applyStatus(broadcast) {
     translationPaused = false
     renderTranslationPause()
   }
+  // Wyjście z trybu lokalnego w trakcie transmisji nie zatrzymuje silników: robi to jej koniec.
+  const ended = wasActive && !isBroadcastActive(broadcast) && distributionSwitchTo === null
+  if (ended && currentTranslation() !== 'machine_local') stopLocalEngines()
   syncTranslationPause()
   syncUpdateControls()
   // Tryb parowania to tryb widoczny w oknie: przy transmisji z jej statusu (radio już go
@@ -1061,6 +1065,12 @@ async function switchDistributionLive(next) {
     if (active !== chosen && document.activeElement === chosen) active?.focus()
   } finally {
     distributionSwitchTo = null
+    if (
+      !isBroadcastActive({ state: broadcastState.dataset.state }) &&
+      currentTranslation() !== 'machine_local'
+    ) {
+      stopLocalEngines()
+    }
     toggleBroadcast.disabled = false
     // Przyciski instalacji zależą też od trwającej zmiany trybu: po jej końcu wracają do stanu transmisji.
     syncUpdateControls()
