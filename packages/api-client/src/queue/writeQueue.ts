@@ -264,7 +264,8 @@ export const createWriteQueue = (
   const enqueue = async (input: EnqueueInput): Promise<string> => {
     const nowMs = now()
     const all = await purgeExpired(nowMs)
-    if (all.length >= WRITE_QUEUE_LIMIT) {
+    // #768: limit na konto - wpisy poprzedniej osoby nie mogą zablokować tej, która używa telefonu.
+    if (all.filter((write) => write.ownerId === input.ownerId).length >= WRITE_QUEUE_LIMIT) {
       throw new Error('Kolejka zapisów jest pełna. Połącz się z siecią i spróbuj ponownie.')
     }
     const write: QueuedWrite = {
