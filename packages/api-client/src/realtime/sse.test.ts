@@ -667,6 +667,21 @@ describe('RealtimeClient', () => {
     }
   })
 
+  it('onFirstSubscribed działa raz, po udanej subskrypcji pierwszego połączenia', async () => {
+    const onFirstSubscribed = vi.fn()
+    stubServer(() => okReply())
+    const client = new RealtimeClient({ baseUrl: 'http://pb.test', getToken: () => '', onFirstSubscribed })
+    try {
+      client.subscribe('chat_messages', () => {})
+      await vi.advanceTimersByTimeAsync(0)
+      client.subscribe('room_b', () => {})
+      await vi.advanceTimersByTimeAsync(0)
+      expect(onFirstSubscribed).toHaveBeenCalledTimes(1)
+    } finally {
+      client.stop()
+    }
+  })
+
   it('start offline, potem online: pierwsze udane połączenie z subskrypcją woła onReconnected', async () => {
     vi.stubGlobal('navigator', { onLine: false })
     const onReconnected = vi.fn()

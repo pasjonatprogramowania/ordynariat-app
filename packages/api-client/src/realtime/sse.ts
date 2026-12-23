@@ -27,6 +27,8 @@ interface RealtimeClientOptions {
    * Wołane raz na połączenie, po udanym POST (nie po PB_CONNECT, bo wtedy subskrypcja jeszcze nie działa).
    */
   onReconnected?: () => void
+  /** Pierwsza udana subskrypcja: dopiero od niej zdarzenia przychodzą na żywo. */
+  onFirstSubscribed?: () => void
 }
 
 export class RealtimeClient {
@@ -292,9 +294,10 @@ export class RealtimeClient {
     // Zerowane dopiero tutaj: samo połączenie bez subskrypcji to jeszcze nie sukces.
     this.backoff = 1000
     // Ponowne połączenie z udaną subskrypcją: właściciel dociąga przerwę (raz na połączenie).
-    if (connection > 1 && this.reportedConnectionNo !== connection) {
+    if (this.reportedConnectionNo !== connection) {
       this.reportedConnectionNo = connection
-      this.opts.onReconnected?.()
+      if (connection > 1) this.opts.onReconnected?.()
+      else this.opts.onFirstSubscribed?.()
     }
   }
 

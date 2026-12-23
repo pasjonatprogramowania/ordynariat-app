@@ -45,6 +45,20 @@ const decodeOne = <T>(map: (r: unknown) => Result<T>, r: unknown): T | null => {
 const idempotencyOptions = (key?: string): { headers?: Record<string, string> } =>
   key ? { headers: { 'X-Idempotency-Key': key } } : {}
 
+/**
+ * Powtórzony klucz idempotencji: serwer oddaje tylko `id` wcześniej zapisanego wiersza
+ * (hook idempotencji), więc dociągamy cały rekord - jak `sendText` (#810).
+ */
+const fetchRepeatedRow = async (
+  client: PocketBaseClient,
+  collection: string,
+  raw: unknown,
+): Promise<unknown> => {
+  if (typeof raw !== 'object' || raw === null || 'room' in raw || !('id' in raw)) return raw
+  const { id } = raw
+  return typeof id === 'string' ? client.view<unknown>(collection, id) : raw
+}
+
 export class ChatRoomsRepository {
   constructor(private readonly client: PocketBaseClient) {}
 
@@ -222,7 +236,8 @@ export class ChatMessagesRepository {
         },
         idempotencyOptions(input.idempotencyKey),
       )
-      const res = toChatMessage(raw)
+      const row = await fetchRepeatedRow(this.client, COLLECTIONS.chatMessages, raw)
+      const res = toChatMessage(row)
       return res.ok ? res : fail(res.error)
     } catch (e) {
       return fail(toAppError(e))
@@ -314,7 +329,8 @@ export class ChatPollsRepository {
         },
         idempotencyOptions(input.idempotencyKey),
       )
-      const res = toChatPoll(raw)
+      const row = await fetchRepeatedRow(this.client, COLLECTIONS.chatPolls, raw)
+      const res = toChatPoll(row)
       return res.ok ? res : fail(res.error)
     } catch (e) {
       return fail(toAppError(e))
