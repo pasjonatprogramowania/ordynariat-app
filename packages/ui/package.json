@@ -74,7 +74,7 @@
     "happy-dom": "^21.0.4",
     "quasar": "^2.36.0",
     "svguitar": "^2.11.1",
-    "typescript": "^5.6.0",
+    "typescript": "^6.0.3",
     "vitest": "^5.0.5",
     "vue": "^3.5.48",
     "vue-tsc": "^3.4.4"

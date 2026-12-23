@@ -41,7 +41,7 @@
     "happy-dom": "^21.0.4",
     "sass-embedded": "^1.109.0",
     "terser": "^5.51.2",
-    "typescript": "^5.6.0",
+    "typescript": "^6.0.3",
     "vite": "^8.4.4",
     "vite-plugin-pwa": "^2.0.0",
     "vite-plugin-vue-devtools": "^9.0.0-rc.6",
