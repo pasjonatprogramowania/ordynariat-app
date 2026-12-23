@@ -55,6 +55,16 @@ const explainChatOff = <T>(res: Result<T>): Result<T> =>
     ? { ok: false, error: { ...res.error, message: res.error.serverMessage } }
     : res
 
+/**
+ * #770: stan wczytań pokoju w jednej numeracji - numer ostatniego żądania, numer zastosowanej
+ * odpowiedzi i liczba otwartych wczytań. Dociąg bierze numer z tej samej sekwencji co strona.
+ */
+interface MessagesLoad {
+  requested: number
+  applied: number
+  open: number
+}
+
 export const useAdminChatStore = defineStore('adminChat', () => {
   const session = useAdminSessionStore()
   const context = useAdminContextStore()
@@ -238,21 +248,62 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     }
   }
 
+  /** #770: stan wczytań pokoju - spóźniona odpowiedź starszego nie nadpisze nowszej. */
+  const messagesLoadByRoom = new Map<string, MessagesLoad>()
+  const messagesLoad = (roomId: string): MessagesLoad => {
+    const load = messagesLoadByRoom.get(roomId) ?? { requested: 0, applied: 0, open: 0 }
+    messagesLoadByRoom.set(roomId, load)
+    return load
+  }
+
   const loadMessages = async (roomId: string) => {
     if (!roomId) return
     loadingMessages.value[roomId] = true
+    const epoch = realtimeEpoch
+    const pid = context.activeId
+    const load = messagesLoad(roomId)
+    load.open += 1
+    let changes: Set<string> | null = null
     try {
       await e2ee.ensureRoom(roomId)
+      // #770: numer żądania bierze się przy wysłaniu strony, nie przed czekaniem na tożsamość -
+      // dociąg wykonany w międzyczasie unieważniłby tę, potrzebną stronę.
+      // Śledzenie zmian też startuje tutaj: strona zawiera zmiany sprzed żądania.
+      changes = beginRealtimeChanges(roomId)
+      const requestId = ++load.requested
+      const changed = changes
       const res = await getRepos().messages.list(roomId, { perPage: 30 })
       if (res.ok) {
-        const plain = await decryptMessages(getE2ee(), roomId, [...res.data.items].reverse())
-        messagesByRoom.value = { ...messagesByRoom.value, [roomId]: plain }
+        const incoming = await decryptMessages(getE2ee(), roomId, [...res.data.items].reverse())
+        // Po wylogowaniu, zatrzymaniu realtime albo zmianie pielgrzymki strona jest nieaktualna.
+        if (epoch !== realtimeEpoch || pid !== context.activeId) return
+        // Spóźniona odpowiedź starszego żądania nie nadpisze listy, którą nowsze już zastosowało.
+        if (load.applied > requestId) return
+        load.applied = requestId
+        // Lista mogła się zmienić w trakcie odszyfrowania - czytamy ją dopiero teraz.
+        const existing = messagesByRoom.value[roomId] || []
+        const pageOldest = incoming.length ? createdTime(incoming[0]?.created) : undefined
+        const morePages = res.data.totalPages > 1
+        // Ta sama reguła co dociąg: bez potwierdzenia na stronie zostają tylko zmiany realtime
+        // mieszczące się w pobranej stronie; wiersz usunięty na serwerze znika.
+        const merged = mergeCaughtUp({
+          current: existing,
+          fetched: incoming,
+          isLocalCopy,
+          changedDuringCatchUp: changed,
+          keepCurrent: (m) =>
+            changed.has(m.id) && (!morePages || withinFetchedPage(createdTime(m.created), pageOldest)),
+        })
+        messagesByRoom.value = { ...messagesByRoom.value, [roomId]: merged }
         // #715: świeża najnowsza strona unieważnia kotwicę dociągu; offline liczymy ją od nowa.
         forgetCatchUpAnchor(roomId)
         if (!realtimeConnected.value) rememberCatchUpAnchor(roomId)
       }
     } finally {
-      loadingMessages.value[roomId] = false
+      if (changes) endRealtimeChanges(roomId, changes)
+      // Wskaźnik zdejmuje dopiero ostatnie otwarte wczytanie pokoju.
+      load.open -= 1
+      if (!load.open) loadingMessages.value[roomId] = false
     }
   }
 
@@ -275,6 +326,13 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     return Number.isNaN(time) ? 0 : time
   }
 
+  /**
+   * #770: czy wiersz mieści się w pobranej stronie? Wiersz starszy od niej zostawiłby dziurę,
+   * której nie da się już dociągnąć (starsze strony idą tylko wstecz od najstarszego wiersza).
+   */
+  const withinFetchedPage = (created: number, pageOldest?: number): boolean =>
+    pageOldest === undefined || created >= pageOldest
+
   /** Pokój otwarty teraz (trasa `admin-chat-room`); poza pokojem pusty identyfikator. */
   const openRoomId = (): string => {
     const route = router.currentRoute.value
@@ -286,8 +344,11 @@ export const useAdminChatStore = defineStore('adminChat', () => {
    * Trzymana, dopóki dociąg połączy listę (albo ją zastąpi); `has` odróżnia brak kotwicy od pustej listy.
    */
   const catchUpAnchors = new Map<string, string | undefined>()
-  /** #715: wiadomości zmienione przez realtime w trakcie dociągu - pobrana strona ich nie nadpisze. */
-  const catchUpChangedByRoom = new Map<string, Set<string>>()
+  /**
+   * #715, #770: zmiany realtime w trakcie żądań - każdy otwarty przebieg ma własny zbiór.
+   * Wspólny zbiór gubił zmiany, gdy jedno z żądań kończyło się wcześniej.
+   */
+  const realtimeChangesByRoom = new Map<string, Set<Set<string>>>()
   /** #715: reakcje już zamówione w dociągu - drugi przebieg ich nie powtarza. */
   const catchUpReactions = new Set<string>()
 
@@ -302,9 +363,26 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     catchUpAnchors.delete(roomId)
   }
 
-  /** Zmiana listy przez realtime w trakcie dociągu: pobrana strona nie nadpisze tej wiadomości. */
-  const noteCatchUpChange = (roomId: string, messageId: string): void => {
-    catchUpChangedByRoom.get(roomId)?.add(messageId)
+  /** Zmiana realtime w trakcie żądania: pobrana strona nie nadpisze tej wiadomości. */
+  const noteRealtimeChange = (roomId: string, messageId: string): void => {
+    for (const changed of realtimeChangesByRoom.get(roomId) ?? []) changed.add(messageId)
+  }
+
+  /** Otwiera własny zbiór zmian dla pokoju; zwraca go do przekazania scalaniu. */
+  const beginRealtimeChanges = (roomId: string): Set<string> => {
+    const changed = new Set<string>()
+    const open = realtimeChangesByRoom.get(roomId)
+    if (open) open.add(changed)
+    else realtimeChangesByRoom.set(roomId, new Set([changed]))
+    return changed
+  }
+
+  /** Kończy śledzenie: zbiór znika, gdy nie trzyma go już żadne żądanie. */
+  const endRealtimeChanges = (roomId: string, changed: Set<string>): void => {
+    const open = realtimeChangesByRoom.get(roomId)
+    if (!open) return
+    open.delete(changed)
+    if (!open.size) realtimeChangesByRoom.delete(roomId)
   }
 
   /** Przerwanie oczekiwania na ponowienie: nowe połączenie albo stopRealtime kończy czekanie od razu. */
@@ -353,9 +431,14 @@ export const useAdminChatStore = defineStore('adminChat', () => {
   const catchUpRoom = async (roomId: string, epoch: number): Promise<void> => {
     rememberCatchUpAnchor(roomId)
     const anchorId = catchUpAnchors.get(roomId)
-    const changed = new Set<string>()
-    catchUpChangedByRoom.set(roomId, changed)
-    const stale = (): boolean => epoch !== realtimeEpoch || openRoomId() !== roomId || chatDisabled()
+    const changed = beginRealtimeChanges(roomId)
+    // #770: dociąg bierze numer z tej samej sekwencji co wczytania pokoju - wczytanie
+    // rozpoczęte przed nim nie cofnie dociągniętych wierszy.
+    const load = messagesLoad(roomId)
+    const requestId = ++load.requested
+    const pid = context.activeId
+    const stale = (): boolean =>
+      epoch !== realtimeEpoch || pid !== context.activeId || openRoomId() !== roomId || chatDisabled()
     const pagesNewestFirst: ChatMessage[][] = []
     let bridged = false
     /** Ostatnia strona historii: dociągnięte strony to cała dostępna historia, także bez kotwicy. */
@@ -392,9 +475,14 @@ export const useAdminChatStore = defineStore('adminChat', () => {
         before = next
       }
     } finally {
-      if (catchUpChangedByRoom.get(roomId) === changed) catchUpChangedByRoom.delete(roomId)
+      endRealtimeChanges(roomId, changed)
     }
     if (stale() || !pagesNewestFirst.length) return
+    // Nowsze wczytanie już zastosowało swoją listę - dociągnięta strona jest starsza.
+    // Pomijamy wtedy tylko zapisy listy i kotwicy; klucze, obecność, ankiety, piny i reakcje
+    // odświeżamy dalej.
+    const superseded = load.applied > requestId
+    if (!superseded) load.applied = requestId
     const current = messagesByRoom.value[roomId] || []
     const newestPage = pagesNewestFirst[0]!
     // Połączenie albo cała historia: dociągnięta historia. Zastąpienie: najnowsza strona,
@@ -418,8 +506,10 @@ export const useAdminChatStore = defineStore('adminChat', () => {
       changedDuringCatchUp: changed,
     })
     // Bez zmian merge zwraca tę samą tablicę - wtedy nie podmieniamy stanu.
-    if (merged !== current) messagesByRoom.value = { ...messagesByRoom.value, [roomId]: merged }
-    forgetCatchUpAnchor(roomId)
+    if (!superseded && merged !== current) {
+      messagesByRoom.value = { ...messagesByRoom.value, [roomId]: merged }
+    }
+    if (!superseded) forgetCatchUpAnchor(roomId)
     // To samo co live handler: nowa wersja klucza, sprawdzenie obecności i ankiety -
     // żądania raz na pokój, nie raz na wiadomość.
     const roomsNeedingKeys = new Set<string>()
@@ -533,6 +623,8 @@ export const useAdminChatStore = defineStore('adminChat', () => {
       mentions: opts?.mentions,
     })
     if (res.ok) {
+      // #770: odpowiedź POST to zmiana w trakcie żądania - pobrana strona nie może jej cofnąć.
+      noteRealtimeChange(roomId, res.data.id)
       const list = messagesByRoom.value[roomId] || []
       if (!list.some((m) => m.id === res.data.id)) {
         messagesByRoom.value = { ...messagesByRoom.value, [roomId]: [...list, { ...res.data, body }] }
@@ -581,6 +673,8 @@ export const useAdminChatStore = defineStore('adminChat', () => {
       files: sealed.uploads,
     })
     if (res.ok) {
+      // #770: odpowiedź POST to zmiana w trakcie żądania - pobrana strona nie może jej cofnąć.
+      noteRealtimeChange(roomId, res.data.id)
       const list = messagesByRoom.value[roomId] || []
       if (!list.some((m) => m.id === res.data.id)) {
         messagesByRoom.value = {
@@ -645,6 +739,8 @@ export const useAdminChatStore = defineStore('adminChat', () => {
       group: room.group || '',
     })
     if (msgRes.ok) {
+      // #770: odpowiedź POST to zmiana w trakcie żądania - pobrana strona nie może jej cofnąć.
+      noteRealtimeChange(roomId, msgRes.data.id)
       // Realtime mógł już dodać tę wiadomość (SSE szybsze niż odpowiedź POST).
       const list = (messagesByRoom.value[roomId] || []).filter((m) => m.id !== msgRes.data.id)
       messagesByRoom.value = { ...messagesByRoom.value, [roomId]: [...list, msgRes.data] }
@@ -762,9 +858,11 @@ export const useAdminChatStore = defineStore('adminChat', () => {
   const deleteMessage = async (messageId: string) => {
     const res = await getRepos().messages.remove(messageId)
     if (!res.ok) return res
-    for (const list of Object.values(messagesByRoom.value)) {
+    for (const [roomId, list] of Object.entries(messagesByRoom.value)) {
       const i = list.findIndex((m) => m.id === messageId)
       if (i < 0) continue
+      // #770: strona pobrana przed usunięciem nie może przywrócić treści.
+      noteRealtimeChange(roomId, messageId)
       list[i] = {
         ...list[i]!,
         body: '',
@@ -977,7 +1075,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
             ? recObj.room
             : ''
         if (!roomId || !id) return
-        noteCatchUpChange(roomId, id)
+        noteRealtimeChange(roomId, id)
         const cur = messagesByRoom.value[roomId] || []
         messagesByRoom.value = {
           ...messagesByRoom.value,
@@ -988,7 +1086,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
       if (!decoded.ok || !decoded.data.room) return
       const msg = (await decryptMessages(getE2ee(), decoded.data.room, [decoded.data]))[0]!
       // #715: zmiana live w trakcie dociągu - pobrana strona nie nadpisze tej wiadomości.
-      noteCatchUpChange(msg.room, msg.id)
+      noteRealtimeChange(msg.room, msg.id)
       if (msg.ciphertext && !msg.body) void e2ee.ensureRoom(msg.room)
       const cur = messagesByRoom.value[msg.room] || []
       const idx = cur.findIndex((m) => m.id === msg.id)
@@ -1047,9 +1145,9 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     catchUpRetryAbort?.()
     realtime?.stop()
     realtime = null
-    // Po zatrzymaniu kotwica i zmiany z realtime nie mają właściciela; nowa sesja zaczyna od nowa.
+    // Po zatrzymaniu kotwica i zamówione reakcje nie mają właściciela; nowa sesja zaczyna od nowa.
+    // Otwarte zbiory zmian zwalniają żądania w `finally`.
     catchUpAnchors.clear()
-    catchUpChangedByRoom.clear()
     catchUpReactions.clear()
     realtimeConnected.value = false
   }

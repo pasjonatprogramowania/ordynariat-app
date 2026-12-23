@@ -404,5 +404,13 @@ const participantRulesHandler = () => (e) => {
   e.next()
 }
 
+// Pierwszy hook żądania rezerwuje klucz i opakowuje resztę łańcucha (także e.next()).
+onRecordCreateRequest((e) => {
+  let info = null
+  try {
+    info = e.requestInfo()
+  } catch (err) {}
+  require(__hooks + '/lib/idempotency.js').guard(e, info, () => e.next())
+}, 'participants')
 onRecordCreateRequest(participantRulesHandler(), 'participants')
 onRecordUpdateRequest(participantRulesHandler(), 'participants')

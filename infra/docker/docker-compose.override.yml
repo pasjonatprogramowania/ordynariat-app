@@ -58,7 +58,8 @@ services:
   # Produkcja pobiera obraz z ghcr.io; lokalnie i w E2E budujemy z kodu.
   push-worker:
     build:
-      context: ../../apps/push-worker
+      context: ../..
+      dockerfile: apps/push-worker/Dockerfile
     image: 'ordynariat-push-worker:local'
 
   media-worker:
