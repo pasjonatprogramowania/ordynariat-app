@@ -96,6 +96,9 @@ export const useChatE2ee = (
   let generation = 0
   const owner = () => opts.getOwner?.() ?? null
   let secretsOwner = owner()
+  // Zakładanie kluczy trwa na serwerze mimo resetu. Dwa naraz dla jednej osoby zostawiłyby
+  // kopię, do której pokazany kod nie pasuje, więc następna praca tej osoby czeka na koniec.
+  const creating = new Map<string | null, Promise<void>>()
 
   /** Odświeża stan kopii z silnika; błąd sieci zostawia poprzedni stan i nie rzuca. */
   const refreshBackupStatus = async (): Promise<E2eeBackupStatus> => {
@@ -128,6 +131,22 @@ export const useChatE2ee = (
     recoveryCode.value = res.recoveryCode
   }
 
+  const createKeys = async (create: () => Promise<E2eeSetupResult>): Promise<void> => {
+    const createdFor = owner()
+    const work = create().then((res) => applySetupResult(res, createdFor))
+    creating.set(createdFor, work)
+    try {
+      await work
+    } finally {
+      if (creating.get(createdFor) === work) creating.delete(createdFor)
+    }
+  }
+
+  /** Czeka na klucze zakładane przed resetem; ich błąd obsługuje ten, kto je zakładał. */
+  const pendingKeys = async (): Promise<void> => {
+    await creating.get(owner())?.catch(() => undefined)
+  }
+
   // Prośba o trwały magazyn nigdy nie blokuje ani nie psuje czatu: klucze działają
   // też bez niej, tylko system może je wyczyścić przy braku miejsca.
   const ensureStoragePersistence = async (): Promise<void> => {
@@ -144,8 +163,9 @@ export const useChatE2ee = (
     if (identity.value === 'ready') return
     if (initPromise) return initPromise
     const started = generation
-    const createdFor = owner()
     const promise = (async () => {
+      await pendingKeys()
+      if (started !== generation) return
       const state = await engine.init()
       if (started !== generation) return
       identity.value = state
@@ -157,7 +177,7 @@ export const useChatE2ee = (
         // Pierwsze użycie: klucze powstają automatycznie. Kod pokazujemy tylko, gdy nie ma
         // automatycznego odzysku - inaczej wystarczy dyskretna informacja.
         // Kod pokazujemy także po zmianie pielgrzymki w trakcie: drugi raz nie powstanie.
-        applySetupResult(await engine.setup(), createdFor)
+        await createKeys(() => engine.setup())
         if (started !== generation) return
         identity.value = 'ready'
         void ensureStoragePersistence()
@@ -220,7 +240,7 @@ export const useChatE2ee = (
       if (started === generation) error.value = failMessage(e)
       return false
     } finally {
-      busy.value = false
+      if (started === generation) busy.value = false
     }
   }
 
@@ -263,8 +283,9 @@ export const useChatE2ee = (
     run(
       async () => {
         const started = generation
-        const createdFor = owner()
-        applySetupResult(await getEngine()!.resetIdentity(), createdFor)
+        await pendingKeys()
+        if (started !== generation) return
+        await createKeys(() => getEngine()!.resetIdentity())
         if (started !== generation) return
         identity.value = 'ready'
         recoveryRequest.value = null
@@ -298,6 +319,7 @@ export const useChatE2ee = (
 
   const reset = (): void => {
     generation++
+    busy.value = false
     initPromise = null
     for (const t of timers.values()) clearTimeout(t)
     timers.clear()

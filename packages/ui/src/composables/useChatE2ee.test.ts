@@ -185,6 +185,87 @@ describe('useChatE2ee', () => {
       expect(s.roomState.value).toEqual({ r2: 'ready' })
     })
 
+    it('ta sama osoba po resecie czeka na trwające zakładanie kluczy zamiast zakładać drugie', async () => {
+      let finish!: (v: { recoveryCode: string }) => void
+      const first = engine({
+        init: vi.fn(async () => 'needs_setup' as const),
+        setup: vi.fn(() => new Promise<{ recoveryCode: string }>((r) => (finish = r))),
+      })
+      const second = engine()
+      let current = first
+      const s = useChatE2ee(() => current, { getOwner: () => 'anna' })
+      const before = s.ensureRoom('r1')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(first.setup).toHaveBeenCalledTimes(1)
+
+      s.reset()
+      current = second
+      const after = s.ensureRoom('r1')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(second.init).not.toHaveBeenCalled()
+
+      finish({ recoveryCode: 'KOD-PIERWSZY' })
+      expect(await before).toBe(false)
+      expect(await after).toBe(true)
+      expect(second.setup).not.toHaveBeenCalled()
+      expect(s.recoveryCode.value).toBe('KOD-PIERWSZY')
+    })
+
+    it('nieudane zakładanie kluczy sprzed resetu nie blokuje nowego', async () => {
+      let fail!: (e: Error) => void
+      const first = engine({
+        init: vi.fn(async () => 'needs_setup' as const),
+        setup: vi.fn(() => new Promise<{ recoveryCode: string }>((_, reject) => (fail = reject))),
+      })
+      const second = engine({
+        init: vi.fn(async () => 'needs_setup' as const),
+        setup: vi.fn(async () => ({ recoveryCode: 'KOD-DRUGI' })),
+      })
+      let current = first
+      const s = useChatE2ee(() => current, { getOwner: () => 'anna' })
+      const before = s.ensureRoom('r1')
+      await vi.advanceTimersByTimeAsync(0)
+      s.reset()
+      current = second
+      const after = s.ensureRoom('r1')
+      fail(new Error('sieć'))
+      expect(await before).toBe(false)
+      expect(await after).toBe(true)
+      expect(s.recoveryCode.value).toBe('KOD-DRUGI')
+    })
+
+    it('następna osoba nie czeka na zakładanie kluczy poprzedniej', async () => {
+      const first = engine({
+        init: vi.fn(async () => 'needs_setup' as const),
+        setup: vi.fn(() => new Promise<{ recoveryCode: string }>(() => {})),
+      })
+      let current = first
+      let person = 'anna'
+      const s = useChatE2ee(() => current, { getOwner: () => person })
+      void s.ensureRoom('r1')
+      await vi.advanceTimersByTimeAsync(0)
+      person = 'jan'
+      current = engine()
+      s.reset()
+      expect(await s.ensureRoom('r1')).toBe(true)
+    })
+
+    it('reset zwalnia blokadę przycisków, a spóźniony koniec pracy nie zdejmuje nowej', async () => {
+      const ends: Array<() => void> = []
+      const s = useChatE2ee(() => engine({ recover: vi.fn(() => new Promise<void>((r) => ends.push(r))) }))
+      const old = s.recover('KOD')
+      expect(s.busy.value).toBe(true)
+      s.reset()
+      expect(s.busy.value).toBe(false)
+      const next = s.recover('KOD')
+      ends[0]!()
+      await old
+      expect(s.busy.value).toBe(true)
+      ends[1]!()
+      await next
+      expect(s.busy.value).toBe(false)
+    })
+
     it('stary silnik po resecie nie zakłada kluczy', async () => {
       const slow = gate<'needs_setup'>()
       const old = engine({ init: vi.fn(() => slow.promise) })
