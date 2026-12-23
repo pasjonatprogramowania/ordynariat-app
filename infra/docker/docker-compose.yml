@@ -169,8 +169,6 @@ services:
       CADDY_EMAIL: '${CADDY_EMAIL:-admin@example.com}'
       # Ingest transmisji mszy (ADR-0115): osobny host poza proxy Cloudflare.
       INGEST_ADDRESS: '${INGEST_ADDRESS:-ingest.localhost}'
-      # Origin R2 dopisywany do connect-src CSP, gdy lustro modeli jest poza serwerem (ADR-0098).
-      MODEL_MIRROR_ORIGIN: '${MODEL_MIRROR_ORIGIN:-}'
       STAGING_BASIC_AUTH_USER: '${STAGING_BASIC_AUTH_USER:-}'
       STAGING_BASIC_AUTH_HASH: '${STAGING_BASIC_AUTH_HASH:-}'
     volumes:
@@ -208,8 +206,8 @@ services:
   # Lustro modeli (ADR-0082): przy każdym starcie dociąga z Hugging Face pliki
   # z infra/models/manifest.txt, których brak w infra/models/data (obecne są
   # pomijane), i kończy pracę. Caddy serwuje gotowe pliki pod /models/*.
-  # Bez zależności w drugą stronę: aplikacja działa, zanim lustro się zapełni
-  # (przeglądarka pobiera wtedy z Hugging Face).
+  # Modele pobiera tylko aplikacja nadawcy (ADR-0125); zanim lustro się zapełni,
+  # bierze je z Hugging Face.
   models:
     image: 'caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0'
     restart: on-failure:5

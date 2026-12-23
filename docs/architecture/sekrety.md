@@ -31,8 +31,6 @@
 | `LIVE_MASS_SECRET` (ADR-0105) | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | podrobienie tokenu nadawcy (nadawanie własnego dźwięku do wszystkich słuchaczy) i biletów słuchaczy; rotacja unieważnia aktywne tokeny i bilety | wygeneruj nową wartość (`openssl rand -hex 32`), zmień w `.env`, zastosuj `$DC up -d --wait api`, nadawca pobiera nowy token | stary token nadawcy odrzucany przez `source-auth` (403) | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `ICECAST_SOURCE_PASSWORD`, `ICECAST_RELAY_PASSWORD`, `ICECAST_ADMIN_PASSWORD` (ADR-0105) | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po incydencie | hasło admina: panel Icecasta (rozłączanie słuchaczy i źródła); hasła źródła/przekaźnika są losowe i nieużywane przez nadawcę (ten loguje się tokenem z API) | nowe losowe wartości w `.env`, zastosuj `$DC up -d --wait icecast` (restart nie czyta `.env` ponownie) | stare hasło admina odrzucane przez `/admin/` Icecasta (401) | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `PB_MEDIA_WORKER_PASSWORD` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po zmianie personelu | konto techniczne konwersji nagrań czyta oczekujące `recordings` i oryginały oraz zapisuje wynik konwersji | § 4.13 | § 4.13 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
-| `CLOUDFLARE_API_TOKEN` | baza PocketBase (`ai_provider_settings`, szyfrowane AES-256-GCM) lub `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po podejrzeniu wycieku | wywołania Workers AI na koncie Cloudflare (limit 10k neuronów/dzień) oraz opcjonalny deploy Workera | § 4.14 | § 4.14 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
-| `AI_SETTINGS_ENCRYPTION_KEY` | `.env` na serwerze + menedżer haseł | administrator systemu | 12 mies. lub po podejrzeniu wycieku | odszyfrowanie tokenu `CLOUDFLARE_API_TOKEN` z `ai_provider_settings` (wymaga ponownego zapisu klucza w panelu po rotacji) | § 4.14 | § 4.14 | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `GOOGLE_CLOUD_API_KEY` (ADR-0110) | wyłącznie aplikacja nadawcy (magazyn sekretów systemu / env lokalny przy testach); nigdy w repo, API ani aplikacji pielgrzyma | administrator systemu / operator nadawcy | 12 mies. lub po podejrzeniu wycieku | wywołania Google Cloud Speech-to-Text i Text-to-Speech (ograniczone w GCP do obu API; limit budżetu i alert po stronie GCP) | wygeneruj nowy klucz ograniczony do Speech/TTS w konsoli GCP, wpisz w nadawcy, unieważnij stary klucz | wywołanie `speech:recognize` / `text:synthesize` starym kluczem zwraca `401`/`403` | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 | `GEMINI_API_KEY` (ADR-0110) | wyłącznie aplikacja nadawcy (magazyn sekretów systemu / env lokalny przy testach); nigdy w repo, API ani aplikacji pielgrzyma | administrator systemu / operator nadawcy | 12 mies. lub po podejrzeniu wycieku | wywołania Gemini API (STT/MT/TTS) i zużycie limitu projektu AI Studio / GCP | wygeneruj nowy klucz w Google AI Studio, wpisz w nadawcy, usuń stary klucz w panelu | wywołanie `generateContent` starym kluczem zwraca `401`/`403` | brak wpisów | do ustalenia przy pierwszym wdrożeniu |
 
@@ -84,8 +82,6 @@ blokować build, gdy data następnej rotacji minie.
 | `VAPID_PUBLIC_KEY` | razem z parą VAPID | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 | `PB_WORKER_PASSWORD` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 | `PB_MEDIA_WORKER_PASSWORD` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
-| `CLOUDFLARE_API_TOKEN` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
-| `AI_SETTINGS_ENCRYPTION_KEY` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 | `GOOGLE_CLOUD_API_KEY` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 | `GEMINI_API_KEY` | 12 mies. | brak wpisów | do ustalenia przy pierwszym wdrożeniu | OCZEKUJE |
 
@@ -369,17 +365,11 @@ Jeśli `PB_WORKER_PASSWORD` było wcześniej hasłem superusera, **zrotuj też
 `PB_ADMIN_PASSWORD`** (nowa wartość w `.env` + restart API). Entrypoint robi
 `superuser upsert`, więc stare poświadczenie superusera przestaje działać.
 
-### 4.14 `CLOUDFLARE_API_TOKEN` i `AI_SETTINGS_ENCRYPTION_KEY` (ADR-0080)
+### 4.14 Wycofane: `CLOUDFLARE_API_TOKEN` i `AI_SETTINGS_ENCRYPTION_KEY` (ADR-0125)
 
-```bash
-# 1. W panelu Cloudflare (My Profile -> API Tokens) utwórz nowy token (Workers AI:Edit, Workers Scripts:Edit, Account Settings:Read)
-# 2. Zapisz nowy token w panelu admina (/ustawienia -> Cloudflare Workers AI) albo w .env na serwerze
-# 3. Unieważnij (Revoke) stary token w panelu Cloudflare
-# 4. Przy rotacji AI_SETTINGS_ENCRYPTION_KEY wygeneruj nowy klucz (openssl rand -base64 32),
-#    ustaw go w .env, zrestartuj API i wpisz ponownie token w panelu admina
-```
-
-**Weryfikacja:** wywołanie testowe starym tokenem zwraca `401`/`403`; nowy token przechodzi test statusu/czatu w aplikacji, a w bazie i odpowiedzi API token pozostaje zamaskowany.
+Serwer nie używa już tych sekretów. Jeśli były ustawione, unieważnij token w panelu Cloudflare
+(My Profile -> API Tokens -> Revoke) i usuń obie zmienne z `.env` na serwerze.
+Token do wgrywania modeli na R2 trzyma się tylko w środowisku użytkownika ([operacje.md](operacje.md) § 15).
 
 ## 5. Rejestr rotacji
 

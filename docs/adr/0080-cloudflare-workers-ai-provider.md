@@ -1,6 +1,6 @@
 # ADR-0080: Opcjonalny provider Cloudflare Workers AI (proxy serwerowe, klucz tylko po stronie serwera)
 
-- **Status:** Zatwierdzony
+- **Status:** Zastąpiony przez ADR-0125
 - **Data:** 2026-12-13
 - **Decydenci:** zespół techniczny na zlecenie właściciela produktu
 - **Dotyczy:** issues [#481](https://github.com/pasjonatprogramowania/ordynariat-app/issues/481), [#482](https://github.com/pasjonatprogramowania/ordynariat-app/issues/482), [#468](https://github.com/pasjonatprogramowania/ordynariat-app/issues/468), [#467](https://github.com/pasjonatprogramowania/ordynariat-app/issues/467), [#486](https://github.com/pasjonatprogramowania/ordynariat-app/issues/486), [ADR-0064](0064-asystent-ai-lokalny-model-openrouter-rag.md), [ADR-0070](0070-tlumaczenie-mszy-na-zywo-offline.md)

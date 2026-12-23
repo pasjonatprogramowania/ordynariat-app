@@ -1345,8 +1345,7 @@ mod tests {
         .unwrap();
         let mut listed: Vec<&str> = manifest
             .lines()
-            .filter(|line| line.contains("GGUF") || line.contains("whisper.cpp"))
-            .filter(|line| !line.starts_with('#'))
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
             .collect();
         let expected: Vec<String> = MODELS
             .iter()

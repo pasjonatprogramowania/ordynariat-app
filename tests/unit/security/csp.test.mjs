@@ -2,26 +2,23 @@
 // w dev CSP blokowałoby HMR (inline/eval), dlatego testujemy gotowy HTML.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { CSP_MARKER, apiOrigin, assertCspMeta, buildCsp, renderCspMeta } from '../../../scripts/csp.mjs'
 
-test('CSP: connect-src, img-src i media-src dopuszczają API/blob/HF, script-src tylko wasm-unsafe-eval bez unsafe-eval', () => {
+test('CSP: connect-src, img-src i media-src dopuszczają tylko API i blob, script-src wyłącznie self (ADR-0125)', () => {
   const csp = buildCsp('https://api.example.org:8443/base')
 
-  assert.match(
-    csp,
-    // ADR-0064: asystent łączy się z OpenRouterem wprost z przeglądarki (klucz użytkownika).
-    /connect-src 'self' https:\/\/api\.example\.org:8443 https:\/\/huggingface\.co https:\/\/\*\.hf\.co https:\/\/openrouter\.ai(;|$)/,
-  )
+  assert.match(csp, /connect-src 'self' https:\/\/api\.example\.org:8443(;|$)/)
   assert.match(csp, /img-src [^;]*blob: [^;]*https:\/\/api\.example\.org:8443/)
   assert.match(csp, /media-src 'self' blob: https:\/\/api\.example\.org:8443/)
   // ADR-0062: odszyfrowany PDF z czatu w podglądzie <iframe> jako objectURL.
   assert.match(csp, /frame-src 'self' blob:/)
-  assert.match(csp, /worker-src 'self' blob:/)
+  assert.match(csp, /worker-src 'self'(;|$)/)
   assert.match(csp, /https:\/\/\*\.tile\.openstreetmap\.org/)
-  assert.doesNotMatch(csp, /(?<!wasm-)unsafe-eval/)
+  assert.doesNotMatch(csp, /unsafe-eval/)
 
   const scriptSrc = csp.split('; ').find((part) => part.startsWith('script-src'))
-  assert.equal(scriptSrc, "script-src 'self' 'wasm-unsafe-eval'")
+  assert.equal(scriptSrc, "script-src 'self'")
 })
 
 test('CSP: domyślnie dopuszcza lokalne API dev-servera', () => {
@@ -29,16 +26,15 @@ test('CSP: domyślnie dopuszcza lokalne API dev-servera', () => {
   assert.equal(apiOrigin('http://localhost:8090/api'), 'http://localhost:8090')
 })
 
-test('CSP: VITE_MODEL_MIRROR_URL dopuszcza origin lustra modeli w connect-src (ADR-0098)', () => {
-  const csp = buildCsp('https://api.example.org', 'https://models.example.org/models')
-  assert.match(csp, /connect-src [^;]*https:\/\/models\.example\.org(;|$)/)
+test('CSP w Caddy: bez adresów modeli i WebAssembly, z których aplikacje już nie korzystają (ADR-0125)', () => {
+  const caddyfile = readFileSync(new URL('../../../infra/caddy/Caddyfile', import.meta.url), 'utf8')
+  const policies = caddyfile.split('\n').filter((line) => line.includes('Content-Security-Policy "'))
 
-  const bezLustra = buildCsp('https://api.example.org', '')
-  assert.doesNotMatch(bezLustra, /models\.example\.org/)
-  assert.throws(
-    () => buildCsp('https://api.example.org', 'ftp://models.example.org'),
-    /VITE_MODEL_MIRROR_URL/,
-  )
+  assert.equal(policies.length, 2)
+  for (const policy of policies) {
+    assert.match(policy, /script-src 'self';/)
+    assert.match(policy, /connect-src 'self';/)
+  }
 })
 
 test('CSP: render zamienia znacznik na meta tagę', () => {

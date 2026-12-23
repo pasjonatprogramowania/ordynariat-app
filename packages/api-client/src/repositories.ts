@@ -120,7 +120,6 @@ import type {
 import { cachedResult, cachedResultOnce, cacheKey, clearCache, readCache, ttlFor } from './cache.js'
 import { buildFileUrl, type PocketBaseClient } from './client.js'
 import type { RequestOptions } from './http.js'
-import { CloudflareAiRepository } from './repositories/cloudflareAiRepo.js'
 import { LiveMassRepository } from './repositories/liveMassRepo.js'
 import { fail, ok, toAppError } from './result.js'
 import { expiresAtFromToken } from './session.js'
@@ -2024,7 +2023,6 @@ export interface Repositories {
   users: UsersRepository
   system: SystemRepository
   auth: AuthRepository
-  cloudflareAi: CloudflareAiRepository
   liveMass: LiveMassRepository
 }
 
@@ -2057,7 +2055,6 @@ export const createRepositories = (
   users: new UsersRepository(client, namespace),
   system: new SystemRepository(client),
   auth: new AuthRepository(client),
-  cloudflareAi: new CloudflareAiRepository(client),
   liveMass: new LiveMassRepository(client),
 })
 
