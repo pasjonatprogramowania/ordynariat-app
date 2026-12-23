@@ -432,6 +432,48 @@ describe('writeQueue', () => {
     ).resolves.toBeTruthy()
   })
 
+  it('#762: wpis odrzucony w chwili zapisu nieudanej próby nie wraca do kolejki', async () => {
+    const storage = createMemoryStorage()
+    const readAll = storage.getAll
+    let discardOnRead = false
+    const queue = createWriteQueue(async () => {
+      discardOnRead = true
+      return networkFailure()
+    }, storage)
+    const id = await queue.enqueue({ kind: 'chat.message.send', payload: {} })
+    storage.getAll = async () => {
+      const entries = await readAll()
+      if (discardOnRead) {
+        // Kolejka już sprawdziła, że wpis istnieje, a jeszcze go nie zapisała.
+        discardOnRead = false
+        void queue.discard(id)
+      }
+      return entries
+    }
+
+    await queue.flush()
+
+    await vi.waitFor(async () => expect(await queue.list()).toEqual([]))
+  })
+
+  it('#762: wpis odrzucony w trakcie resetBackoff nie wraca do kolejki', async () => {
+    const storage = createMemoryStorage()
+    const queue = createWriteQueue(senderReturning(networkFailure()), storage)
+    const id = await queue.enqueue({ kind: 'chat.message.send', payload: {} })
+    await queue.flush()
+    const readAll = storage.getAll
+    storage.getAll = async () => {
+      storage.getAll = readAll
+      const entries = await readAll()
+      void queue.discard(id)
+      return entries
+    }
+
+    await queue.resetBackoff()
+
+    await vi.waitFor(async () => expect(await queue.list()).toEqual([]))
+  })
+
   it('magazyn w pamięci jest oznaczony jako ulotny', () => {
     const queue = createWriteQueue(senderReturning(ok(null)), createMemoryStorage())
 

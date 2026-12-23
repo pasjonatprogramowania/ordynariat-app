@@ -262,6 +262,17 @@ export const createWriteQueue = (
   /** Prośba o wysłanie, która przyszła w trakcie przebiegu. */
   let rerun: { ownerId: string | undefined; allowRetry: boolean } | null = null
 
+  /**
+   * Zmiany wpisów idą po kolei. Bez tego usunięcie mogłoby trafić między odczyt a zapis innej
+   * zmiany, a ona zapisałaby z powrotem wpis, który osoba właśnie odrzuciła (#762).
+   */
+  let lastChange: Promise<unknown> = Promise.resolve()
+  const change = <T>(operation: () => Promise<T>): Promise<T> => {
+    const result = lastChange.then(operation)
+    lastChange = result.catch(() => undefined)
+    return result
+  }
+
   const clearRetryTimer = (): void => {
     if (retryTimer === null) return
     clearTimeout(retryTimer)
@@ -282,7 +293,7 @@ export const createWriteQueue = (
     const all = await storage.getAll()
     const kept: QueuedWrite[] = []
     for (const write of all) {
-      if (isExpired(write, nowMs)) await storage.delete(write.id)
+      if (isExpired(write, nowMs)) await change(() => storage.delete(write.id))
       else kept.push(write)
     }
     return kept
@@ -335,7 +346,9 @@ export const createWriteQueue = (
       (await storage.getAll()).some((entry) => entry.id === id)
     const keep = async (write: QueuedWrite): Promise<void> => {
       if (write.state === 'queued') waitingPolls.add(pollOf(write))
-      if (await isKept(write)) await storage.put(write)
+      await change(async () => {
+        if (await isKept(write)) await storage.put(write)
+      })
     }
 
     for (const write of all) {
@@ -349,7 +362,7 @@ export const createWriteQueue = (
         waitingPolls.add(poll)
         continue
       }
-      if (!(await isKept(write))) continue
+      if (!(await change(() => isKept(write)))) continue
 
       let result: Result<unknown>
       try {
@@ -359,7 +372,7 @@ export const createWriteQueue = (
       }
 
       if (result.ok) {
-        await storage.delete(write.id)
+        await change(() => storage.delete(write.id))
         sent += 1
         continue
       }
@@ -473,13 +486,14 @@ export const createWriteQueue = (
 
   const flush = (ownerId?: string): Promise<FlushReport> => startFlush(ownerId, true)
 
-  const update = async (id: string, patch: Partial<QueuedWrite>): Promise<void> => {
-    const all = await storage.getAll()
-    const write = all.find((entry) => entry.id === id)
-    if (!write) return
-    await storage.put({ ...write, ...patch })
-    notify()
-  }
+  const update = (id: string, patch: Partial<QueuedWrite>): Promise<void> =>
+    change(async () => {
+      const all = await storage.getAll()
+      const write = all.find((entry) => entry.id === id)
+      if (!write) return
+      await storage.put({ ...write, ...patch })
+      notify()
+    })
 
   return {
     enqueue,
@@ -496,20 +510,21 @@ export const createWriteQueue = (
     },
     clear: async () => {
       clearRetryTimer()
-      await storage.clear()
+      await change(() => storage.clear())
       notify()
     },
     discard: async (id) => {
-      await storage.delete(id)
+      await change(() => storage.delete(id))
       notify()
     },
     retry: (id) => update(id, { attempts: 0, state: 'queued', lastError: null, nextAttemptAt: null }),
-    resetBackoff: async () => {
-      const all = await storage.getAll()
-      for (const write of all) {
-        if (write.nextAttemptAt !== null) await storage.put({ ...write, nextAttemptAt: null })
-      }
-    },
+    resetBackoff: () =>
+      change(async () => {
+        const all = await storage.getAll()
+        for (const write of all) {
+          if (write.nextAttemptAt !== null) await storage.put({ ...write, nextAttemptAt: null })
+        }
+      }),
     storageKind: () => storage.kind ?? 'memory',
   }
 }
