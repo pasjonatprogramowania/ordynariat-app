@@ -8,15 +8,19 @@ import {
   createIndexedDbKeyStore,
   createQrPairingTransport,
   decryptMessages,
+  fail,
   newIdempotencyKey,
+  ok,
   sealAttachments,
 } from '@ordynariat/api-client'
 import { useChatE2ee } from '@ordynariat/ui/composables/useChatE2ee'
+import { messageReencrypt } from '@/app/messageReencrypt'
 import { onQueuedMessageSent, writeQueue } from '@/app/queue'
 import { notifyLater } from '@/app/notifyLater'
 import { router } from '@/router'
 import { requestPersistentStorage } from '@/app/storagePersistence'
 import {
+  ChatCryptoError,
   buildPinExpiresAt,
   generateIdentity,
   mergeCaughtUp,
@@ -165,6 +169,41 @@ export const useChatStore = defineStore('chat', () => {
     ok: false as const,
     error: { kind: 'validation' as const, message: E2EE_LOCKED_MESSAGE, retryable },
   })
+
+  // #800: tekst wraca z szyfrogramu tylko w pamięci i od razu dostaje bieżący klucz pokoju.
+  messageReencrypt.run = async (roomId, old, idempotencyKey) => {
+    const engine = getE2ee()
+    const author = session.userId
+    if (!engine || !author) return ok(null)
+    if (!(await e2ee.ensureRoom(roomId))) {
+      // Bez dostępu do pokoju klucz nie przyjdzie: zostaje powód odmowy z serwera.
+      const state = e2ee.roomState.value[roomId]
+      if (state !== 'waiting' && state !== 'offline_no_key') return ok(null)
+      return fail({
+        kind: 'validation',
+        message: 'Telefon nie ma jeszcze nowego klucza tego czatu. Wiadomość czeka.',
+        retryable: true,
+      })
+    }
+    try {
+      const { text, files } = await engine.decryptContent(roomId, { ...old, author })
+      const fresh = await engine.encrypt(roomId, text, files)
+      if (fresh.keyVersion === old.keyVersion) return ok(null)
+      // Po szyfrogramie zdarzenie na żywo rozpoznaje kopię na ekranie.
+      for (const [tempId, out] of outgoing) {
+        const copy = out.idempotencyKey === idempotencyKey ? localCopy(roomId, tempId) : undefined
+        if (copy) copy.ciphertext = fresh.ciphertext
+      }
+      return ok(fresh)
+    } catch (error) {
+      if (!(error instanceof ChatCryptoError)) throw error
+      return fail({
+        kind: 'validation',
+        message: 'Nie można odczytać tej wiadomości na tym telefonie. Napisz ją jeszcze raz.',
+        retryable: false,
+      })
+    }
+  }
 
   // #724: klucz efemeryczny bieżącej sesji parowania QR (komputer) - tylko w pamięci.
   let pendingQrKey: CryptoKey | null = null
