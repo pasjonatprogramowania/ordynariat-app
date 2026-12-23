@@ -19,7 +19,7 @@ use tungstenite::protocol::Message;
 
 use crate::chunking::SAMPLE_RATE;
 use crate::gemini_socket::{
-    self, CONNECTION_LOST, CloseRule, Failure, Frame, PRODUCTION_ENDPOINT, Shared, TICK,
+    self, CONNECTION_LOST, CloseRule, Failure, Frame, Input, PRODUCTION_ENDPOINT, Shared, TICK,
     WRITE_TIMEOUT, Ws, clear_deadline, connect, io_failure, ping_message, read_frame,
     stream_end_message, temporary, time_left,
 };
@@ -62,6 +62,9 @@ pub trait StreamingStt: Send {
     fn poll(&mut self) -> Vec<TranscriptEvent>;
     /// Kończy klienta.
     fn stop(&mut self);
+    /// Zapomina zbuforowany dźwięk i wysłany bez potwierdzenia: po ponownym
+    /// połączeniu nie wraca to, co już powiedziały segmenty.
+    fn discard_pending(&mut self);
 }
 
 /// Ustawienia klienta.
@@ -121,7 +124,7 @@ impl GeminiLiveConfig {
 /// Klient Gemini Live: wątek roboczy prowadzi sesje, a `push`/`poll` nie blokują.
 #[derive(Debug)]
 pub struct GeminiLiveStt {
-    audio: Option<Sender<Vec<f32>>>,
+    audio: Option<Sender<Input>>,
     events: Receiver<TranscriptEvent>,
     dropped: Arc<AtomicU64>,
     shared: Arc<Shared>,
@@ -172,7 +175,7 @@ impl StreamingStt for GeminiLiveStt {
             return;
         }
         if let Some(audio) = &self.audio {
-            let _ = audio.send(pcm.to_vec());
+            let _ = audio.send(Input::Audio(pcm.to_vec()));
         }
     }
 
@@ -191,6 +194,12 @@ impl StreamingStt for GeminiLiveStt {
                 // Wątek zostanie odłączony; kończy się sam, bo co krok widzi flagę zatrzymania.
                 Err(RecvTimeoutError::Timeout) => {}
             }
+        }
+    }
+
+    fn discard_pending(&mut self) {
+        if let Some(audio) = &self.audio {
+            let _ = audio.send(Input::Discard);
         }
     }
 }
@@ -331,13 +340,13 @@ impl Worker {
         }
     }
 
-    fn run(mut self, audio: Receiver<Vec<f32>>) {
+    fn run(mut self, audio: Receiver<Input>) {
         while !self.terminal && !self.shared.is_stopping() {
             match audio.recv_timeout(TICK) {
-                Ok(pcm) => {
-                    self.accept_audio(pcm);
+                Ok(input) => {
+                    self.accept(input);
                     while let Ok(more) = audio.try_recv() {
-                        self.accept_audio(more);
+                        self.accept(more);
                     }
                 }
                 Err(RecvTimeoutError::Timeout) => {}
@@ -348,6 +357,13 @@ impl Worker {
             self.poll_connector();
             self.run_timers();
             self.send_ready(Instant::now());
+        }
+    }
+
+    fn accept(&mut self, input: Input) {
+        match input {
+            Input::Audio(pcm) => self.accept_audio(pcm),
+            Input::Discard => self.discard(),
         }
     }
 
@@ -371,6 +387,24 @@ impl Worker {
 
     fn count_dropped(&self, samples: usize) {
         self.dropped.fetch_add(samples as u64, Ordering::Relaxed);
+    }
+
+    /// Wykonuje żądanie zapomnienia dźwięku: czyści kolejkę i niepotwierdzone porcje
+    /// żywej sesji, licząc je jako odrzucone, żeby reconnect ich nie powtórzył. Po odnowieniu
+    /// sesji znikają też czekające teksty i sesje kończone: wszystkie pochodzą z tej samej mowy.
+    fn discard(&mut self) {
+        let queued = std::mem::take(&mut self.queue);
+        self.count_dropped(queued.len());
+        let unconfirmed = self
+            .live
+            .as_mut()
+            .map(|session| std::mem::take(&mut session.in_flight))
+            .unwrap_or_default();
+        self.count_in_flight(unconfirmed);
+        self.held.clear();
+        for drain in std::mem::take(&mut self.draining) {
+            self.finish_drain(drain);
+        }
     }
 
     fn emit(&self, event: TranscriptEvent) {

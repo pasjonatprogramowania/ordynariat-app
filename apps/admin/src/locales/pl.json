@@ -873,6 +873,12 @@
     "preparing": "Dokument w przygotowaniu"
   },
   "chat": {
+    "state": {
+      "sending": "Wysyłanie…",
+      "queued": "Czeka na zasięg – wyśle się sama",
+      "failed": "Nie wysłano",
+      "retry": "Ponów"
+    },
     "disabledForPilgrimage": "Czat jest wyłączony w tej pielgrzymce. Możesz go włączyć w ustawieniach pielgrzymki.",
     "goToPilgrimages": "Przejdź do pielgrzymek",
     "copy": "Kopiuj tekst",
