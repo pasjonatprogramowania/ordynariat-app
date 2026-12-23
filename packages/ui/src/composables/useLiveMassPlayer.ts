@@ -37,7 +37,61 @@ export interface LiveMassAdapter {
 const STATUS_POLL_MS = 10_000
 export const RECONNECT_DELAY_MS = 3_000
 export const MAX_RECONNECTS = 5
+export const STALLED_GRACE_MS = 8_000
 export const ADDRESS_KEY = 'ordynariat.liveMass.address'
+
+/**
+ * Minimalny 46-bajtowy plik WAV (RIFF/WAVE 8kHz 8-bit mono PCM, 2 próbki ciszy 0x80).
+ * Zgodny z CSP (media-src 'self' blob:) — odblokowuje audio na iOS Safari synchronicznie w geście użytkownika.
+ */
+const SILENT_WAV_BYTES = new Uint8Array([
+  0x52,
+  0x49,
+  0x46,
+  0x46, // "RIFF"
+  0x26,
+  0x00,
+  0x00,
+  0x00, // chunk size (38)
+  0x57,
+  0x41,
+  0x56,
+  0x45, // "WAVE"
+  0x66,
+  0x6d,
+  0x74,
+  0x20, // "fmt "
+  0x10,
+  0x00,
+  0x00,
+  0x00, // subchunk1 size (16)
+  0x01,
+  0x00, // audio format (1 = PCM)
+  0x01,
+  0x00, // num channels (1)
+  0x40,
+  0x1f,
+  0x00,
+  0x00, // sample rate (8000)
+  0x40,
+  0x1f,
+  0x00,
+  0x00, // byte rate (8000 * 1 * 1 = 8000)
+  0x01,
+  0x00, // block align (1)
+  0x08,
+  0x00, // bits per sample (8)
+  0x64,
+  0x61,
+  0x74,
+  0x61, // "data"
+  0x02,
+  0x00,
+  0x00,
+  0x00, // subchunk2 size (2)
+  0x80,
+  0x80, // 2 bajty ciszy (PCM 8-bit unsigned midpoint)
+])
 
 type PlaybackState = 'playing' | 'paused' | 'none'
 
@@ -67,12 +121,16 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
   let audioEl: HTMLAudioElement | null = null
   let pollTimer: ReturnType<typeof setInterval> | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+  let stalledTimer: ReturnType<typeof setTimeout> | null = null
   let reconnects = 0
   /** Każde Słuchaj/Zatrzymaj unieważnia lotne żądanie biletu. */
   let attempt = 0
   /** Użytkownik chce słuchać - odróżnia pauzę systemową od świadomego stopu. */
   let shouldPlay = false
   let stopping = false
+  let unlocking = false
+  let audioUnlocked = false
+  let silentBlobUrl: string | null = null
   let wakeLockSentinel: WakeLockSentinel | null = null
   /** Panel mszy poprosił o polling — ukrycie karty tylko wstrzymuje timer. */
   let pollingRequested = false
@@ -108,7 +166,61 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     }
   }
 
+  function clearStalledTimer(): void {
+    if (stalledTimer) clearTimeout(stalledTimer)
+    stalledTimer = null
+  }
+
+  function getSilentBlobUrl(): string | null {
+    if (silentBlobUrl) return silentBlobUrl
+    if (
+      typeof URL === 'undefined' ||
+      typeof URL.createObjectURL !== 'function' ||
+      typeof Blob === 'undefined'
+    ) {
+      return null
+    }
+    try {
+      silentBlobUrl = URL.createObjectURL(new Blob([SILENT_WAV_BYTES], { type: 'audio/wav' }))
+    } catch {
+      silentBlobUrl = null
+    }
+    return silentBlobUrl
+  }
+
+  function unlockAudioForGesture(el: HTMLAudioElement): void {
+    const blobUrl = getSilentBlobUrl()
+    if (!blobUrl) return
+    unlocking = true
+    audioUnlocked = true
+    el.muted = true
+    el.src = blobUrl
+    try {
+      void Promise.resolve(el.play())
+        .then(() => {
+          if (unlocking && audioEl === el) {
+            el.pause()
+          }
+        })
+        .catch(() => {
+          if (unlocking && audioEl === el) {
+            audioUnlocked = false
+            unlocking = false
+            el.muted = false
+          }
+        })
+    } catch {
+      if (unlocking && audioEl === el) {
+        audioUnlocked = false
+        unlocking = false
+        el.muted = false
+      }
+    }
+  }
+
   function onPlaying(): void {
+    if (unlocking) return
+    clearStalledTimer()
     reconnects = 0
     state.value = 'playing'
     setPlaybackState('playing')
@@ -116,18 +228,34 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
 
   /** Zewnętrzna pauza: połączenie telefoniczne, odłączenie słuchawek, system. */
   function onPause(): void {
+    if (unlocking) return
+    clearStalledTimer()
     if (!shouldPlay || stopping || audioEl?.ended || audioEl?.error) return
     state.value = 'paused'
     setPlaybackState('paused')
   }
 
+  function onStalled(): void {
+    if (!shouldPlay || unlocking) return
+    if (state.value !== 'playing' && state.value !== 'connecting') return
+    if (stalledTimer !== null) return
+    stalledTimer = setTimeout(() => {
+      stalledTimer = null
+      onDropped(new Event('stalled'))
+    }, STALLED_GRACE_MS)
+  }
+
   /** Zerwany strumień (słaby zasięg, koniec transmisji): nowy bilet po chwili, z limitem prób. */
   function onDropped(ev?: Event): void {
-    if (!shouldPlay) return
+    if (!shouldPlay || unlocking) return
+    clearStalledTimer()
     // Chromium potrafi wyemitować `pause` tuż przed `ended`/`error` przy zerwaniu
     // źródła Icecasta — taki spadek musi nadal uruchamiać ponowne łączenie.
     const streamInterrupted =
-      ev?.type === 'ended' || ev?.type === 'error' || Boolean(audioEl?.ended || audioEl?.error)
+      ev?.type === 'ended' ||
+      ev?.type === 'error' ||
+      ev?.type === 'stalled' ||
+      Boolean(audioEl?.ended || audioEl?.error)
     const canReconnect =
       state.value === 'playing' ||
       state.value === 'connecting' ||
@@ -135,7 +263,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
       (state.value === 'paused' && streamInterrupted)
     if (!canReconnect) return
     if (reconnects >= MAX_RECONNECTS) {
-      stop()
+      teardownAudio()
       state.value = 'error'
       return
     }
@@ -162,7 +290,9 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     el.addEventListener('pause', onPause)
     el.addEventListener('error', onDropped)
     el.addEventListener('ended', onDropped)
-    el.addEventListener('stalled', onDropped)
+    el.addEventListener('stalled', onStalled)
+    el.addEventListener('timeupdate', clearStalledTimer)
+    el.addEventListener('canplay', clearStalledTimer)
     document.body.appendChild(el)
     audioEl = el
     setupMediaSession()
@@ -193,14 +323,24 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
       url = value
     } else {
       const res = await adapter.getTicket()
-      if (current !== attempt) return
+      if (current !== attempt || !shouldPlay) return
       if (!res.ok) {
+        unlocking = false
+        if (el.muted) el.muted = false
+        if (silentBlobUrl && el.src === silentBlobUrl) {
+          stopping = true
+          el.removeAttribute('src')
+          el.pause()
+          stopping = false
+        }
         if (state.value === 'reconnecting' && shouldPlay) onDropped()
         else state.value = 'error'
         return
       }
       url = new URL(res.data.streamUrl, adapter.getBaseUrl()).href
     }
+    unlocking = false
+    el.muted = false
     el.src = url
     el.volume = volume.value / 100
     try {
@@ -214,8 +354,9 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
 
   function listen(): void {
     clearReconnect()
+    clearStalledTimer()
     reconnects = 0
-    ensureAudio()
+    const el = ensureAudio()
     if (source.value === 'address') {
       const value = normalizedAddress()
       if (!value) {
@@ -225,6 +366,8 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
       }
       addressError.value = false
       localStorage.setItem(ADDRESS_KEY, value)
+    } else if (!audioUnlocked) {
+      unlockAudioForGesture(el)
     }
     shouldPlay = true
     state.value = 'connecting'
@@ -233,29 +376,50 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
 
   function pause(): void {
     const wasActive = shouldPlay
+    attempt++
     shouldPlay = false
+    unlocking = false
     clearReconnect()
-    if (audioEl) audioEl.pause()
+    clearStalledTimer()
+    if (audioEl) {
+      audioEl.muted = false
+      if (silentBlobUrl && audioEl.src === silentBlobUrl) {
+        stopping = true
+        audioEl.pause()
+        audioEl.removeAttribute('src')
+        stopping = false
+      } else {
+        audioEl.pause()
+      }
+    }
     if (wasActive) {
       state.value = 'paused'
       setPlaybackState('paused')
     }
   }
 
-  function stop(): void {
+  function teardownAudio(): void {
     attempt++
     clearReconnect()
-    shouldPlay = false
+    clearStalledTimer()
+    unlocking = false
     stopping = true
     if (audioEl) {
       audioEl.pause()
       audioEl.removeAttribute('src')
       audioEl.load()
+      audioEl.muted = false
     }
     stopping = false
-    state.value = 'idle'
     releaseWakeLock()
     setPlaybackState('none')
+  }
+
+  function stop(): void {
+    shouldPlay = false
+    audioUnlocked = false
+    teardownAudio()
+    state.value = 'idle'
   }
 
   function toggle(): void {
@@ -348,7 +512,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
       releaseWakeLock()
       return
     }
-    if (shouldPlay) void requestWakeLock()
+    if (shouldPlay && state.value !== 'error') void requestWakeLock()
   }
 
   /** Ukryta karta oszczędza baterię i sieć; powrót wznawia polling i zerwane połączenie. */
@@ -361,7 +525,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
       ensureStatusPolling()
       void refreshStatus()
     }
-    if (keepAwake.value && shouldPlay) void requestWakeLock()
+    if (keepAwake.value && shouldPlay && state.value !== 'error') void requestWakeLock()
     if (shouldPlay && audioEl?.paused && state.value === 'reconnecting') {
       clearReconnect()
       void connect()
@@ -370,7 +534,10 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
 
   function onOnline(): void {
     if (shouldPlay && (state.value === 'reconnecting' || state.value === 'error')) {
+      reconnects = 0
+      state.value = 'reconnecting'
       clearReconnect()
+      clearStalledTimer()
       void connect()
     }
   }
@@ -386,6 +553,14 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
   function dispose(): void {
     stop()
     releaseStatusPolling()
+    if (silentBlobUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      try {
+        URL.revokeObjectURL(silentBlobUrl)
+      } catch {
+        /* ignoruj błąd zwolnienia */
+      }
+      silentBlobUrl = null
+    }
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }
@@ -397,7 +572,9 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
       audioEl.removeEventListener('pause', onPause)
       audioEl.removeEventListener('error', onDropped)
       audioEl.removeEventListener('ended', onDropped)
-      audioEl.removeEventListener('stalled', onDropped)
+      audioEl.removeEventListener('stalled', onStalled)
+      audioEl.removeEventListener('timeupdate', clearStalledTimer)
+      audioEl.removeEventListener('canplay', clearStalledTimer)
       audioEl.remove()
       audioEl = null
     }
