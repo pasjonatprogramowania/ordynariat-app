@@ -19,6 +19,7 @@ vi.mock('@/stores/session', () => ({
 }))
 
 import { ADDRESS_KEY, MAX_RECONNECTS, RECONNECT_DELAY_MS, useLiveMassStore } from '../liveMass'
+import { STALLED_GRACE_MS } from '@ordynariat/ui/composables/useLiveMassPlayer'
 
 interface MetadataLike {
   title?: string
@@ -141,10 +142,15 @@ describe('liveMass store - trwały odtwarzacz (#617)', () => {
   it('Słuchaj pobiera bilet i gra; Stop czyści źródło i stan', async () => {
     const liveMass = createStore()
     liveMass.listen()
+    expect(play).toHaveBeenCalledTimes(1)
+    expect(audio().src).toMatch(/^blob:/)
+    expect(audio().muted).toBe(true)
+
     await flushPromises()
     expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(1)
     expect(audio().src).toBe('https://app.example.org/live/msza.mp3?ticket=t1')
-    expect(play).toHaveBeenCalledTimes(1)
+    expect(audio().muted).toBe(false)
+    expect(play).toHaveBeenCalledTimes(2)
 
     audio().dispatchEvent(new Event('playing'))
     expect(liveMass.state).toBe('playing')
@@ -155,6 +161,165 @@ describe('liveMass store - trwały odtwarzacz (#617)', () => {
     expect(audio().getAttribute('src')).toBeNull()
     expect(liveMass.state).toBe('idle')
     expect(liveMass.listening).toBe(false)
+  })
+
+  it('iOS unlock: listen() w trybie server synchronicznie odblokowuje audio z blob: i ignoruje zdarzenia cichego klipu', async () => {
+    const liveMass = createStore()
+    liveMass.listen()
+
+    // Synchronicznie przed pobraniem biletu: play() na blob:, muted true, connecting
+    expect(play).toHaveBeenCalledTimes(1)
+    expect(audio().src).toMatch(/^blob:/)
+    expect(audio().muted).toBe(true)
+    expect(liveMass.state).toBe('connecting')
+
+    // Zdarzenia z cichego klipu odblokowującego są ignorowane
+    audio().dispatchEvent(new Event('playing'))
+    expect(liveMass.state).toBe('connecting')
+    audio().dispatchEvent(new Event('ended'))
+    expect(liveMass.state).toBe('connecting')
+
+    // Po rozstrzygnięciu biletu: właściwy URL, odmutowanie, właściwe play()
+    await flushPromises()
+    expect(audio().src).toBe('https://app.example.org/live/msza.mp3?ticket=t1')
+    expect(audio().muted).toBe(false)
+    expect(play).toHaveBeenCalledTimes(2)
+
+    // Właściwy strumień przełącza w 'playing'
+    audio().dispatchEvent(new Event('playing'))
+    expect(liveMass.state).toBe('playing')
+  })
+
+  it('stalled grace period: stalled nie zrywa od razu, a timeupdate/playing anuluje timer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const liveMass = createStore()
+    liveMass.listen()
+    await vi.advanceTimersByTimeAsync(0)
+    audio().dispatchEvent(new Event('playing'))
+    expect(liveMass.state).toBe('playing')
+
+    // Pojedyncze stalled nie powoduje natychmiastowego reconnectu
+    audio().dispatchEvent(new Event('stalled'))
+    expect(liveMass.state).toBe('playing')
+    expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(1)
+
+    // Przed upływem STALLED_GRACE_MS przychodzi timeupdate
+    await vi.advanceTimersByTimeAsync(STALLED_GRACE_MS - 1_000)
+    audio().dispatchEvent(new Event('timeupdate'))
+    expect(liveMass.state).toBe('playing')
+
+    // Po minięciu pierwotnego terminu nadal gra i brak nowego biletu
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(liveMass.state).toBe('playing')
+    expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(1)
+
+    // Kolejne stalled bez odzyskania bufora czeka pełne STALLED_GRACE_MS i wchodzi w reconnecting
+    audio().dispatchEvent(new Event('stalled'))
+    await vi.advanceTimersByTimeAsync(STALLED_GRACE_MS - 1)
+    expect(liveMass.state).toBe('playing')
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(liveMass.state).toBe('reconnecting')
+
+    // Po RECONNECT_DELAY_MS pobiera bilet
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+    expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(2)
+  })
+
+  it('online po wyczerpaniu MAX_RECONNECTS wznawia połączenie, a po stop() nie wznawia', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const liveMass = createStore()
+    liveMass.listen()
+    await vi.advanceTimersByTimeAsync(0)
+    audio().dispatchEvent(new Event('playing'))
+
+    // Wyczerpujemy MAX_RECONNECTS
+    for (let i = 0; i < MAX_RECONNECTS; i++) {
+      audio().dispatchEvent(new Event('error'))
+      expect(liveMass.state).toBe('reconnecting')
+      await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+    }
+    audio().dispatchEvent(new Event('error'))
+    expect(liveMass.state).toBe('error')
+
+    // Zdarzenie online po błędzie automatycznie resetuje reconnects i wznawia connect()
+    window.dispatchEvent(new Event('online'))
+    expect(liveMass.state).toBe('reconnecting')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(MAX_RECONNECTS + 2)
+
+    audio().dispatchEvent(new Event('playing'))
+    expect(liveMass.state).toBe('playing')
+
+    // Po jawnym stop() zdarzenie online NIE wznawia
+    liveMass.stop()
+    expect(liveMass.state).toBe('idle')
+    window.dispatchEvent(new Event('online'))
+    expect(liveMass.state).toBe('idle')
+  })
+
+  it('AbortError na cichej obietnicy unlock po przejęciu przez connect() nie kasuje audioUnlocked ani odtwarzania', async () => {
+    let rejectUnlock: ((reason?: unknown) => void) | undefined
+    const unlockPromise = new Promise<void>((_, reject) => {
+      rejectUnlock = reject
+    })
+
+    // Pierwsze wywołanie play() (unlock) zwraca obietnicę, która zostanie odrzucona przez AbortError
+    play.mockImplementationOnce(() => unlockPromise)
+    // Drugie wywołanie play() (właściwy strumień po getTicket) działa poprawnie
+    play.mockImplementationOnce(async () => {})
+
+    const liveMass = createStore()
+    liveMass.listen()
+
+    expect(play).toHaveBeenCalledTimes(1)
+    expect(audio().src).toMatch(/^blob:/)
+
+    // connect() rozwiązuje getTicket() i przejmuje el zanim rozstrzygnie się unlockPromise
+    await flushPromises()
+    expect(audio().src).toBe('https://app.example.org/live/msza.mp3?ticket=t1')
+    expect(audio().muted).toBe(false)
+    expect(play).toHaveBeenCalledTimes(2)
+
+    // Teraz unlock rzuca AbortError (ponieważ element zaczął ładować nowy src)
+    const abortErr = new Error('The play() request was interrupted')
+    abortErr.name = 'AbortError'
+    rejectUnlock?.(abortErr)
+    await flushPromises()
+
+    // Stan nie powinien zostać zresetowany ani zmutowany
+    expect(audio().muted).toBe(false)
+    audio().dispatchEvent(new Event('playing'))
+    expect(liveMass.state).toBe('playing')
+
+    // Kolejne listen() bez stop() nie powtarza unlocka (audioUnlocked pozostało true)
+    liveMass.listen()
+    expect(play).toHaveBeenCalledTimes(2)
+    await flushPromises()
+    expect(play).toHaveBeenCalledTimes(3)
+  })
+
+  it('pause() wywołane zanim rozwiąże się getTicket() anuluje start strumienia', async () => {
+    const liveMass = createStore()
+    liveMass.listen()
+
+    expect(play).toHaveBeenCalledTimes(1)
+    expect(audio().src).toMatch(/^blob:/)
+    expect(liveMass.state).toBe('connecting')
+
+    // Użytkownik klika pause() zanim getTicket() wróci
+    liveMass.pause()
+    expect(liveMass.state).toBe('paused')
+    expect(audio().getAttribute('src')).toBeNull()
+    expect(audio().muted).toBe(false)
+
+    // getTicket() kończy się w tle
+    await flushPromises()
+
+    // Po zakończeniu getTicket stan pozostaje paused, brak drugiego wywołania play() ze strumieniem
+    expect(liveMass.state).toBe('paused')
+    expect(play).toHaveBeenCalledTimes(1)
+    expect(audio().getAttribute('src')).toBeNull()
   })
 
   it('Media Session: metadane z ikonami PWA oraz akcje play/pause/stop', async () => {
