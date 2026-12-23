@@ -1136,7 +1136,7 @@ export const useChatStore = defineStore('chat', () => {
 
   type ChoiceKind = 'chat.reaction.toggle' | 'chat.poll.vote'
 
-  /** Własne wpisy kolejki dla jednego celu (ta sama opcja ankiety albo emoji pod wiadomością). */
+  /** Własne wpisy kolejki pasujące do celu: opcja ankiety, cała ankieta albo emoji pod wiadomością. */
   const queuedFor = async (kind: ChoiceKind, target: Record<string, string>) =>
     (await writeQueue.list()).filter(
       ({ kind: entryKind, ownerId, payload }) =>
@@ -1194,7 +1194,10 @@ export const useChatStore = defineStore('chat', () => {
       return undefined
     }
     const waiting = await queuedFor(choice.kind, choice.target).catch(() => [])
-    if (waiting.some((entry) => entry.state === 'queued')) {
+    // Serwer pilnuje jednego głosu na ankietę, więc czekające cofnięcie A wstrzymuje też głos na B.
+    const { poll } = choice.target
+    const before = poll ? await queuedFor(choice.kind, { poll }).catch(() => []) : waiting
+    if (before.some((entry) => entry.state === 'queued')) {
       await queue()
       void writeQueue.flush(session.userId ?? 'anon').catch(() => undefined)
       return undefined
