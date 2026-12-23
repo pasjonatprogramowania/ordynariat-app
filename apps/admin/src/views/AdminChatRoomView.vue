@@ -237,17 +237,51 @@ const handleDeleteMentionGroup = async (groupId: string): Promise<void> => {
   if (res && !res.ok) Notify.create({ type: 'negative', message: 'Nie udało się usunąć grupy.' })
 }
 
+const panel = ref<InstanceType<typeof ChatRoomPanel> | null>(null)
+/**
+ * Tekst nieudanej wiadomości, którego nie dało się wrócić do pola (inny pokój albo nowa
+ * treść w polu). Leży w magazynie, więc przeżywa wyjście na listę; klucz ma osobę i pokój (#810).
+ */
+const unsentKey = (room: string): string => `${session.userId}:${room}`
+const unsentText = computed(() => chat.unsentByRoom[unsentKey(roomId.value)] ?? '')
+
+const restoreUnsent = (): void => {
+  const key = unsentKey(roomId.value)
+  const text = chat.unsentByRoom[key]
+  if (!text) return
+  if (panel.value?.restoreDraft({ body: text, mentions: [] }, { append: true })) {
+    delete chat.unsentByRoom[key]
+  }
+}
+
+const discardUnsent = (): void => {
+  delete chat.unsentByRoom[unsentKey(roomId.value)]
+}
+
 const handleSendText = async (payload: { body: string; replyTo?: string; mentions: string[] }) => {
   if (sending.value) return
   sending.value = true
   sendError.value = ''
+  const room = roomId.value
+  const key = unsentKey(room)
   try {
-    const res = await chat.sendText(roomId.value, payload.body, {
+    const res = await chat.sendText(room, payload.body, {
       replyTo: payload.replyTo,
       mentions: payload.mentions,
     })
     if (res && !res.ok) {
-      sendError.value = res.error?.message || 'Nie udało się wysłać wiadomości.'
+      const message = res.error?.message || 'Nie udało się wysłać wiadomości.'
+      const restored = roomId.value === room && Boolean(panel.value?.restoreDraft(payload))
+      if (!restored) {
+        // Druga nieudana wiadomość nie zastępuje pierwszej.
+        const earlier = chat.unsentByRoom[key]
+        chat.unsentByRoom[key] = earlier ? `${earlier}\n${payload.body}` : payload.body
+      }
+      // Po zmianie konta następna osoba nie dostaje cudzego błędu.
+      if (unsentKey(room) !== key) return
+      // Błąd zawsze widoczny: w tym pokoju pod polem, w innym powiadomieniem.
+      if (roomId.value === room) sendError.value = message
+      else Notify.create({ type: 'negative', message })
     }
   } finally {
     sending.value = false
@@ -278,7 +312,9 @@ const handleSendFiles = async (payload: {
 }
 
 const handleCreatePoll = async (payload: { question: string; options: string[]; multi: boolean }) => {
-  await chat.createPoll?.(roomId.value, payload.question, payload.options, payload.multi)
+  sendError.value = ''
+  const res = await chat.createPoll?.(roomId.value, payload.question, payload.options, payload.multi)
+  if (res && !res.ok) sendError.value = res.error?.message || 'Nie udało się dodać ankiety.'
 }
 
 const handleCreatePin = async (payload: {
@@ -382,7 +418,32 @@ const handleQrUnlocked = async (payload: { pairingId: string; wrappedPayload: st
         />
       </template>
     </QBanner>
+    <QBanner v-if="unsentText" class="q-ma-sm rounded-borders" data-testid="chat-unsent-banner">
+      <template #avatar>
+        <QIcon name="mdi-message-alert-outline" color="negative" />
+      </template>
+      <div class="utd-chat-unsent-text">{{ unsentText }}</div>
+      <template #action>
+        <QBtn
+          flat
+          no-caps
+          :label="t('chat.unsentMessage.restore')"
+          style="min-height: 44px"
+          data-testid="chat-unsent-restore"
+          @click="restoreUnsent"
+        />
+        <QBtn
+          flat
+          no-caps
+          :label="t('chat.unsentMessage.discard')"
+          style="min-height: 44px"
+          data-testid="chat-unsent-discard"
+          @click="discardUnsent"
+        />
+      </template>
+    </QBanner>
     <ChatRoomPanel
+      ref="panel"
       :room="room"
       :room-id="roomId"
       :messages="messages"
@@ -442,3 +503,9 @@ const handleQrUnlocked = async (payload: { pairingId: string; wrappedPayload: st
     />
   </template>
 </template>
+
+<style scoped>
+.utd-chat-unsent-text {
+  white-space: pre-wrap;
+}
+</style>

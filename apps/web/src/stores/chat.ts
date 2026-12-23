@@ -582,7 +582,8 @@ export const useChatStore = defineStore('chat', () => {
   })
 
   /** #768: konto zmieniło się w trakcie wysyłania - tekst poprzedniej osoby nie wychodzi z nowego. */
-  const isForeign = (out: OutgoingText): boolean => out.ownerId !== (session.userId ?? 'anon')
+  const currentOwner = (): string => session.userId ?? 'anon'
+  const isForeign = (out: { ownerId: string }): boolean => out.ownerId !== currentOwner()
 
   /** Wspólna droga pierwszej wysyłki i „Ponów". `undefined`: konto się zmieniło, nic nie wysłano. */
   const deliverText = async (tempId: string, out: OutgoingText) => {
@@ -727,6 +728,7 @@ export const useChatStore = defineStore('chat', () => {
     body = '',
     opts?: { replyTo?: string; mentions?: string[] },
   ) => {
+    const ownerId = currentOwner()
     const room = await ensureRoom(roomId)
     if (!room) {
       return {
@@ -757,6 +759,8 @@ export const useChatStore = defineStore('chat', () => {
     } catch {
       return e2eeError(true)
     }
+    // Wylogowanie w trakcie szyfrowania: pliki tej osoby nie idą z konta następnej (#810).
+    if (isForeign({ ownerId })) return e2eeError(false)
     const res = await getRepos().messages.sendWithFiles({
       room: roomId,
       body: '',
@@ -768,6 +772,7 @@ export const useChatStore = defineStore('chat', () => {
       mentions: opts?.mentions,
       files: sealed.uploads,
     })
+    if (isForeign({ ownerId })) return res
     if (!res.ok) noteChatOff(res.error)
     if (res.ok) {
       // #757: odpowiedź POST to zmiana w trakcie żądania - pobrana strona nie może jej cofnąć.
@@ -1056,7 +1061,8 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   const ensureRealtime = () => {
-    if (chatDisabled() || realtime) return
+    // Bez sesji połączenie nic nie dostanie, a zajęłoby miejsce połączeniu po zalogowaniu.
+    if (chatDisabled() || realtime || !session.userId) return
     realtimeEverConnected = false
     realtime = new RealtimeClient({
       baseUrl: sessionClient.url,
@@ -1082,6 +1088,18 @@ export const useChatStore = defineStore('chat', () => {
         if (connected) realtimeEverConnected = true
       },
       onReconnected: () => catchUpAfterReconnect(),
+      // Wiadomość wysłana między wczytaniem strony a subskrypcją nie przyszła żadną z dróg.
+      onFirstSubscribed: () => {
+        const roomId = openRoomId()
+        if (!roomId || chatDisabled()) return
+        // Po przeładowaniu wiadomości dociągamy też ankiety i piny: ankieta z przerwy nie ma karty (#810).
+        void loadMessages(roomId).then(() => {
+          for (const m of messagesByRoom.value[roomId] ?? []) {
+            if (m.type === 'poll' && m.poll) void loadPoll(m.poll)
+          }
+          void loadPins(roomId)
+        })
+      },
     })
     realtime.subscribe('chat_messages', async (ev) => {
       const epoch = realtimeEpoch
@@ -1220,11 +1238,11 @@ export const useChatStore = defineStore('chat', () => {
   type ChoiceKind = 'chat.reaction.toggle' | 'chat.poll.vote'
 
   /** Własne wpisy kolejki pasujące do celu: opcja ankiety, cała ankieta albo emoji pod wiadomością. */
-  const queuedFor = async (kind: ChoiceKind, target: Record<string, string>) =>
+  const queuedFor = async (kind: ChoiceKind, target: Record<string, string>, owner: string) =>
     (await writeQueue.list()).filter(
       ({ kind: entryKind, ownerId, payload }) =>
         entryKind === kind &&
-        ownerId === session.userId &&
+        ownerId === owner &&
         Object.entries(target).every(([key, value]) => (payload as Record<string, unknown>)?.[key] === value),
     )
 
@@ -1241,17 +1259,18 @@ export const useChatStore = defineStore('chat', () => {
     target: Record<string, string>,
     undo: boolean,
     show: (given: boolean) => void,
+    ownerId: string,
     idempotencyKey?: string,
   ): Promise<void> => {
     try {
-      const older = await queuedFor(kind, target)
+      const older = await queuedFor(kind, target, ownerId)
       await writeQueue.enqueue({
         kind,
         payload: { ...target, ...(undo ? { undo: true } : {}) },
-        ownerId: session.userId ?? 'anon',
+        ownerId,
         idempotencyKey,
       })
-      show(!undo)
+      if (!isForeign({ ownerId })) show(!undo)
       await dropQueued(older)
     } catch {
       /* Pełna kolejka albo brak pamięci: ekran zostaje bez zmian, mówi o tym baner. */
@@ -1270,19 +1289,25 @@ export const useChatStore = defineStore('chat', () => {
     send: () => Promise<R>
     idempotencyKey?: string
   }): Promise<R | undefined> => {
+    // Właściciel z chwili dotknięcia: po wylogowaniu w trakcie wybór czeka na tę samą osobę (#810).
+    const ownerId = currentOwner()
     const queue = () =>
-      queueChoice(choice.kind, choice.target, choice.given, choice.show, choice.idempotencyKey)
+      queueChoice(choice.kind, choice.target, choice.given, choice.show, ownerId, choice.idempotencyKey)
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       await queue()
       return undefined
     }
-    const waiting = await queuedFor(choice.kind, choice.target).catch(() => [])
+    const waiting = await queuedFor(choice.kind, choice.target, ownerId).catch(() => [])
     // Serwer pilnuje jednego głosu na ankietę, więc czekające cofnięcie A wstrzymuje też głos na B.
     const { poll } = choice.target
-    const before = poll ? await queuedFor(choice.kind, { poll }).catch(() => []) : waiting
+    const before = poll ? await queuedFor(choice.kind, { poll }, ownerId).catch(() => []) : waiting
     if (before.some((entry) => entry.state === 'queued')) {
       await queue()
-      void writeQueue.flush(session.userId ?? 'anon').catch(() => undefined)
+      void writeQueue.flush(currentOwner()).catch(() => undefined)
+      return undefined
+    }
+    if (isForeign({ ownerId })) {
+      await queue()
       return undefined
     }
     const res = await choice.send()
@@ -1365,18 +1390,23 @@ export const useChatStore = defineStore('chat', () => {
     }
     // #756: jeden klucz dla ankiety i jej wiadomości - ponowienie nie tworzy drugiej pary.
     const idempotencyKey = newIdempotencyKey()
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    const ownerId = currentOwner()
+    /** Czy ankieta czeka w kolejce; pełna kolejka albo brak pamięci to zwykły błąd wysłania. */
+    const queuePoll = async (): Promise<boolean> => {
       try {
-        await writeQueue.enqueue({
-          kind: 'chat.poll.create',
-          payload,
-          ownerId: session.userId ?? 'anon',
-          idempotencyKey,
-        })
+        await writeQueue.enqueue({ kind: 'chat.poll.create', payload, ownerId, idempotencyKey })
+        return true
       } catch {
-        /* ignore */
+        return false
       }
-      return { ok: false as const, error: { kind: 'network', message: 'Brak połączenia', retryable: true } }
+    }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      const queued = await queuePoll()
+      return {
+        ok: false as const,
+        queued,
+        error: { kind: 'network', message: 'Brak połączenia', retryable: true },
+      }
     }
     const pollRes = await getRepos().polls.create({
       room: roomId,
@@ -1386,20 +1416,13 @@ export const useChatStore = defineStore('chat', () => {
       idempotencyKey,
     })
     if (!pollRes.ok) {
-      noteChatOff(pollRes.error)
-      if (pollRes.error?.retryable) {
-        try {
-          await writeQueue.enqueue({
-            kind: 'chat.poll.create',
-            payload,
-            ownerId: session.userId ?? 'anon',
-            idempotencyKey,
-          })
-        } catch {
-          /* ignore */
-        }
-      }
-      return pollRes
+      if (!isForeign({ ownerId })) noteChatOff(pollRes.error)
+      return pollRes.error?.retryable ? { ...pollRes, queued: await queuePoll() } : pollRes
+    }
+    // Wylogowanie po utworzeniu ankiety: jej wiadomość wyśle kolejka z konta tej osoby (#810).
+    if (isForeign({ ownerId })) {
+      await queuePoll()
+      return undefined
     }
     try {
       const msgRes = await getRepos().messages.sendPollMessage({
@@ -1410,6 +1433,12 @@ export const useChatStore = defineStore('chat', () => {
         group: room.group || '',
         idempotencyKey,
       })
+      // Zmiana konta w trakcie żądania: cudza wiadomość nie trafia do listy ani cache,
+      // ale nieudana czeka w kolejce swojego autora - inaczej ankieta zostaje bez wiadomości (#810).
+      if (isForeign({ ownerId })) {
+        if (!msgRes.ok && msgRes.error?.retryable) await queuePoll()
+        return msgRes
+      }
       if (!msgRes.ok) noteChatOff(msgRes.error)
       if (msgRes.ok) {
         const roomIdKey = roomId
@@ -1424,16 +1453,7 @@ export const useChatStore = defineStore('chat', () => {
           /* ignore */
         }
       } else if (msgRes.error?.retryable) {
-        try {
-          await writeQueue.enqueue({
-            kind: 'chat.poll.create',
-            payload,
-            ownerId: session.userId ?? 'anon',
-            idempotencyKey,
-          })
-        } catch {
-          /* ignore */
-        }
+        return { ...msgRes, queued: await queuePoll() }
       }
       return msgRes
     } catch (e) {

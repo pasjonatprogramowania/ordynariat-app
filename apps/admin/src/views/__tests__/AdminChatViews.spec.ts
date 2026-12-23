@@ -3,6 +3,7 @@ import { Notify, Quasar } from 'quasar'
 import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import ChatRoomPanel from '@ordynariat/ui/ChatRoomPanel.vue'
 import ChatE2eeQrUnlockDialog from '@ordynariat/ui/ChatE2eeQrUnlockDialog.vue'
 import pl from '@/locales/pl.json'
 import AdminChatListView from '../AdminChatListView.vue'
@@ -25,8 +26,11 @@ const mocks = vi.hoisted(() => ({
   })),
   newsCreate: vi.fn(async (_payload?: Record<string, unknown>) => ({ ok: true, data: { id: 'n-new' } })),
   sendText: vi.fn(async () => ({ ok: true })),
+  createPoll: vi.fn(async (): Promise<unknown> => ({ ok: true })),
   dismissE2eeNotice: vi.fn(),
   e2eeNotice: false,
+  userId: 'u-adm',
+  unsentByRoom: {} as Record<string, string>,
   contextActive: { id: 'pg1', name: 'Pielgrzymka Wojskowa 2026', chatDisabled: false },
 }))
 
@@ -35,82 +39,89 @@ vi.mock('quasar', async (importOriginal) => {
   return { ...actual, Notify: { create: vi.fn() } }
 })
 
-vi.mock('@/stores/chat', () => ({
-  useAdminChatStore: () => ({
-    rooms: [
-      {
-        id: 'r-g1',
-        pilgrimage: 'pg1',
-        group: 'g1',
-        roomType: 'group',
-        dmParticipants: [],
-        name: 'Grupa Biała',
-        lastMessageAt: '2026-08-15T10:00:00Z',
+vi.mock('@/stores/chat', async () => {
+  const { reactive } = await import('vue')
+  // Jeden stan na plik, jak w prawdziwym magazynie: przeżywa zamknięcie widoku.
+  mocks.unsentByRoom = reactive<Record<string, string>>({})
+  return {
+    useAdminChatStore: () => ({
+      unsentByRoom: mocks.unsentByRoom,
+      rooms: [
+        {
+          id: 'r-g1',
+          pilgrimage: 'pg1',
+          group: 'g1',
+          roomType: 'group',
+          dmParticipants: [],
+          name: 'Grupa Biała',
+          lastMessageAt: '2026-08-15T10:00:00Z',
+        },
+        {
+          id: 'r-g2',
+          pilgrimage: 'pg1',
+          group: 'g2',
+          roomType: 'group',
+          dmParticipants: [],
+          name: 'Grupa Czerwona',
+          lastMessageAt: '2026-08-15T11:00:00Z',
+        },
+      ],
+      sortedRooms: [
+        {
+          id: 'r-g2',
+          pilgrimage: 'pg1',
+          group: 'g2',
+          roomType: 'group',
+          dmParticipants: [],
+          name: 'Grupa Czerwona',
+          lastMessageAt: '2026-08-15T11:00:00Z',
+        },
+        {
+          id: 'r-g1',
+          pilgrimage: 'pg1',
+          group: 'g1',
+          roomType: 'group',
+          dmParticipants: [],
+          name: 'Grupa Biała',
+          lastMessageAt: '2026-08-15T10:00:00Z',
+        },
+      ],
+      messagesByRoom: { 'r-g1': [] },
+      reactionsByMessage: {},
+      polls: {},
+      votesByPoll: {},
+      pinsByRoom: { 'r-g1': [] },
+      mutedRoomIds: {},
+      unreadCounts: {},
+      mentionsByRoom: {},
+      lastBodies: {},
+      directory: [],
+      loadingRooms: false,
+      loadingMessages: {},
+      loadingDirectory: false,
+      realtimeConnected: true,
+      officialPhoneForRoom: () => '+48500100200',
+      loadRooms: mocks.loadRooms,
+      loadMessages: mocks.loadMessages,
+      loadPins: mocks.loadPins,
+      loadDirectory: mocks.loadDirectory,
+      loadRoomPrefs: mocks.loadRoomPrefs,
+      ensureRealtime: mocks.ensureRealtime,
+      stopRealtime: mocks.stopRealtime,
+      markRead: mocks.markRead,
+      shareHistory: mocks.shareHistory,
+      openGroupRoom: mocks.openGroupRoom,
+      sendText: mocks.sendText,
+      createPoll: mocks.createPoll,
+      get e2eeAutoProtectedNotice() {
+        return mocks.e2eeNotice
       },
-      {
-        id: 'r-g2',
-        pilgrimage: 'pg1',
-        group: 'g2',
-        roomType: 'group',
-        dmParticipants: [],
-        name: 'Grupa Czerwona',
-        lastMessageAt: '2026-08-15T11:00:00Z',
-      },
-    ],
-    sortedRooms: [
-      {
-        id: 'r-g2',
-        pilgrimage: 'pg1',
-        group: 'g2',
-        roomType: 'group',
-        dmParticipants: [],
-        name: 'Grupa Czerwona',
-        lastMessageAt: '2026-08-15T11:00:00Z',
-      },
-      {
-        id: 'r-g1',
-        pilgrimage: 'pg1',
-        group: 'g1',
-        roomType: 'group',
-        dmParticipants: [],
-        name: 'Grupa Biała',
-        lastMessageAt: '2026-08-15T10:00:00Z',
-      },
-    ],
-    messagesByRoom: { 'r-g1': [] },
-    reactionsByMessage: {},
-    polls: {},
-    votesByPoll: {},
-    pinsByRoom: { 'r-g1': [] },
-    mutedRoomIds: {},
-    unreadCounts: {},
-    mentionsByRoom: {},
-    lastBodies: {},
-    directory: [],
-    loadingRooms: false,
-    loadingMessages: {},
-    loadingDirectory: false,
-    realtimeConnected: true,
-    officialPhoneForRoom: () => '+48500100200',
-    loadRooms: mocks.loadRooms,
-    loadMessages: mocks.loadMessages,
-    loadPins: mocks.loadPins,
-    loadDirectory: mocks.loadDirectory,
-    loadRoomPrefs: mocks.loadRoomPrefs,
-    ensureRealtime: mocks.ensureRealtime,
-    stopRealtime: mocks.stopRealtime,
-    markRead: mocks.markRead,
-    shareHistory: mocks.shareHistory,
-    openGroupRoom: mocks.openGroupRoom,
-    sendText: mocks.sendText,
-    get e2eeAutoProtectedNotice() {
-      return mocks.e2eeNotice
-    },
-    dismissE2eeAutoProtectedNotice: mocks.dismissE2eeNotice,
-    startE2eeQrUnlock: vi.fn(),
-    pollE2eeQrUnlock: vi.fn(),
-  }),
-}))
+      dismissE2eeAutoProtectedNotice: mocks.dismissE2eeNotice,
+      startE2eeQrUnlock: vi.fn(),
+      pollE2eeQrUnlock: vi.fn(),
+    }),
+  }
+})
 
 vi.mock('@/stores/adminContext', () => ({
   useAdminContextStore: () => ({
@@ -130,7 +141,7 @@ vi.mock('@/stores/adminSession', () => ({
     news: { create: (payload: Record<string, unknown>) => mocks.newsCreate(payload) },
   },
   useAdminSessionStore: () => ({
-    userId: 'u-adm',
+    userId: mocks.userId,
     user: { id: 'u-adm', role: 'admin', name: 'Organizator' },
     isStaff: true,
   }),
@@ -154,6 +165,7 @@ describe('AdminChatViews', () => {
     vi.clearAllMocks()
     mocks.contextActive.chatDisabled = false
     mocks.e2eeNotice = false
+    for (const key of Object.keys(mocks.unsentByRoom)) delete mocks.unsentByRoom[key]
   })
 
   it('AdminChatListView wyświetla wszystkie grupy pielgrzymki na współdzielonym ChatListPanel', async () => {
@@ -242,6 +254,163 @@ describe('AdminChatViews', () => {
     })
     expect(mocks.sendText).toHaveBeenCalledWith('r-g1', 'Ogłoszenie z czatu\nZbiórka o 6:30')
     wrapper.unmount()
+  })
+
+  describe('nieudane wysłanie (#809)', () => {
+    const openRoom = async () => {
+      const router = makeRouter()
+      await router.push('/komunikacja/r-g1')
+      await router.isReady()
+      const wrapper = mount(AdminChatRoomView, {
+        global: {
+          plugins: [Quasar, i18n, router],
+          stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+        },
+      })
+      await flushPromises()
+      return wrapper
+    }
+    const failed = { ok: false, error: { message: 'Brak połączenia', retryable: true } }
+
+    it('tekst wraca do pola, a nowo zaczętego nie nadpisuje', async () => {
+      const wrapper = await openRoom()
+      const input = wrapper.get<HTMLTextAreaElement>('[data-testid="chat-composer-input"]')
+      const send = async (whilePending = '') => {
+        let settle!: (value: unknown) => void
+        mocks.sendText.mockReturnValueOnce(new Promise((resolve) => (settle = resolve)) as never)
+        await input.setValue('Zbiórka o 8')
+        await wrapper.get('[data-testid="chat-send-btn"]').trigger('click')
+        expect(input.element.value).toBe('')
+        if (whilePending) await input.setValue(whilePending)
+        settle(failed)
+        await flushPromises()
+      }
+      await send()
+      expect(input.element.value).toBe('Zbiórka o 8')
+      expect(wrapper.text()).toContain('Brak połączenia')
+      await send('Nowa treść')
+      expect(input.element.value).toBe('Nowa treść')
+      wrapper.unmount()
+    })
+
+    it('odrzucona ankieta pokazuje błąd', async () => {
+      const wrapper = await openRoom()
+      mocks.createPoll.mockResolvedValueOnce(failed)
+      wrapper
+        .findComponent(ChatRoomPanel)
+        .vm.$emit('createPoll', { question: 'Kiedy?', options: ['Rano', 'Wieczorem'], multi: false })
+      await flushPromises()
+      expect(wrapper.text()).toContain('Brak połączenia')
+      wrapper.unmount()
+    })
+
+    it('zmiana pokoju w trakcie wysyłania: tekst czeka w banerze, a błąd leci powiadomieniem (#810)', async () => {
+      const router = makeRouter()
+      await router.push('/komunikacja/r-g1')
+      await router.isReady()
+      const wrapper = mount(AdminChatRoomView, {
+        global: {
+          plugins: [Quasar, i18n, router],
+          stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+        },
+      })
+      await flushPromises()
+      const input = wrapper.get<HTMLTextAreaElement>('[data-testid="chat-composer-input"]')
+      let settle!: (value: unknown) => void
+      mocks.sendText.mockReturnValueOnce(new Promise((resolve) => (settle = resolve)) as never)
+      await input.setValue('Zbiórka o 8')
+      await wrapper.get('[data-testid="chat-send-btn"]').trigger('click')
+      await router.push('/komunikacja/r-g2')
+      await flushPromises()
+      settle(failed)
+      await flushPromises()
+
+      expect(Notify.create).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'negative', message: 'Brak połączenia' }),
+      )
+      // Po powrocie do pokoju, z którego wysyłano, tekst czeka w banerze.
+      await router.push('/komunikacja/r-g1')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="chat-unsent-banner"]').text()).toContain('Zbiórka o 8')
+      wrapper.unmount()
+    })
+
+    it('wyjście na listę pokojów nie gubi nieudanej wiadomości, a inna osoba jej nie widzi (#810)', async () => {
+      const first = await openRoom()
+      let settle!: (value: unknown) => void
+      mocks.sendText.mockReturnValueOnce(new Promise((resolve) => (settle = resolve)) as never)
+      await first.get('[data-testid="chat-composer-input"]').setValue('Zbiórka o 8')
+      await first.get('[data-testid="chat-send-btn"]').trigger('click')
+      first.unmount()
+      settle(failed)
+      await flushPromises()
+
+      const second = await openRoom()
+      expect(second.get('[data-testid="chat-unsent-banner"]').text()).toContain('Zbiórka o 8')
+      second.unmount()
+      mocks.userId = 'u-inny'
+      try {
+        const other = await openRoom()
+        expect(other.find('[data-testid="chat-unsent-banner"]').exists()).toBe(false)
+        other.unmount()
+      } finally {
+        mocks.userId = 'u-adm'
+      }
+    })
+
+    it('nowa treść w polu: nieudana wiadomość trafia do baneru, „Przywróć do pola” dopisuje po nowej linii (#810)', async () => {
+      const wrapper = await openRoom()
+      const input = wrapper.get<HTMLTextAreaElement>('[data-testid="chat-composer-input"]')
+      let settle!: (value: unknown) => void
+      mocks.sendText.mockReturnValueOnce(new Promise((resolve) => (settle = resolve)) as never)
+      await input.setValue('Zbiórka o 8')
+      await wrapper.get('[data-testid="chat-send-btn"]').trigger('click')
+      await input.setValue('Nowa treść')
+      settle(failed)
+      await flushPromises()
+
+      const banner = wrapper.get('[data-testid="chat-unsent-banner"]')
+      expect(banner.text()).toContain('Zbiórka o 8')
+      await banner.get('[data-testid="chat-unsent-restore"]').trigger('click')
+      expect(input.element.value).toBe('Nowa treść\nZbiórka o 8')
+      expect(wrapper.find('[data-testid="chat-unsent-banner"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('dwie nieudane wiadomości czekają razem, druga nie zastępuje pierwszej (#810)', async () => {
+      const wrapper = await openRoom()
+      const input = wrapper.get<HTMLTextAreaElement>('[data-testid="chat-composer-input"]')
+      for (const text of ['Zbiórka o 8', 'Zbiórka o 9']) {
+        let settle!: (value: unknown) => void
+        mocks.sendText.mockReturnValueOnce(new Promise((resolve) => (settle = resolve)) as never)
+        await input.setValue(text)
+        await wrapper.get('[data-testid="chat-send-btn"]').trigger('click')
+        await input.setValue('Nowa treść')
+        settle(failed)
+        await flushPromises()
+      }
+      const banner = wrapper.get('[data-testid="chat-unsent-banner"]')
+      expect(banner.text()).toContain('Zbiórka o 8')
+      expect(banner.text()).toContain('Zbiórka o 9')
+      wrapper.unmount()
+    })
+
+    it('„Odrzuć” usuwa nieudaną wiadomość z baneru (#810)', async () => {
+      const wrapper = await openRoom()
+      const input = wrapper.get<HTMLTextAreaElement>('[data-testid="chat-composer-input"]')
+      let settle!: (value: unknown) => void
+      mocks.sendText.mockReturnValueOnce(new Promise((resolve) => (settle = resolve)) as never)
+      await input.setValue('Zbiórka o 8')
+      await wrapper.get('[data-testid="chat-send-btn"]').trigger('click')
+      await input.setValue('Nowa treść')
+      settle(failed)
+      await flushPromises()
+
+      await wrapper.get('[data-testid="chat-unsent-discard"]').trigger('click')
+      expect(wrapper.find('[data-testid="chat-unsent-banner"]').exists()).toBe(false)
+      expect(input.element.value).toBe('Nowa treść')
+      wrapper.unmount()
+    })
   })
 
   it('sztab otwiera dialog nowego czatu grupy i zaklada pokoj dla wybranej grupy', async () => {

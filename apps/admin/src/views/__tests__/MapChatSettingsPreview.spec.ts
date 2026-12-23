@@ -78,6 +78,7 @@ vi.mock('@/stores/adminSession', () => ({
 vi.mock('@/stores/chat', () => ({
   useAdminChatStore: () => ({
     rooms,
+    unsentByRoom: {},
     sortedRooms: rooms,
     messagesByRoom: {
       'r-g1': [

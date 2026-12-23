@@ -19,6 +19,8 @@ const server = vi.hoisted(() => ({
   failOnce: null as { op: string; status: number } | null,
   /** Wstrzymuje zapis głosu na serwerze, żeby test zrobił coś w trakcie przebiegu kolejki. */
   hold: null as Promise<void> | null,
+  /** Kto jest zalogowany, gdy przychodzi odpowiedź: '' = wylogowanie w trakcie żądania. */
+  userAfter: null as string | null,
 }))
 
 vi.mock('@/router', () => ({ router: { currentRoute: { value: {} } } }))
@@ -37,6 +39,7 @@ vi.mock('@/stores/session', async () => {
     if (server.failOnce?.op !== op) return
     const { status } = server.failOnce
     server.failOnce = null
+    if (server.userAfter !== null) server.user = server.userAfter
     throw new ApiError('Błąd', status, status === 0 ? 'network' : 'server', 0, '', '', true)
   }
   const client = {
@@ -63,8 +66,9 @@ vi.mock('@/stores/session', async () => {
       await server.hold
       const taken = c === 'chat_poll_votes' && server.rows.some((r) => r.c === c && r.user === server.user)
       if (taken) throw new ApiError('Możesz oddać tylko jeden głos.', 400)
-      const row = { ...data, c, id: `id${(server.next += 1)}`, user: server.user }
+      const row = { ...data, c, id: `id${(server.next += 1)}`, user: server.user, author: server.user }
       server.rows.push(row)
+      if (server.userAfter !== null) server.user = server.userAfter
       return row
     },
     remove: async (_c: string, id: string) => {
@@ -131,6 +135,7 @@ describe('głos i reakcja przy słabym zasięgu (#762)', () => {
     server.rows = []
     server.failOnce = null
     server.hold = null
+    server.userAfter = null
     network(true)
     await writeQueue.clear()
   })
@@ -152,6 +157,48 @@ describe('głos i reakcja przy słabym zasięgu (#762)', () => {
     network(true)
     await flush()
     expect(saved()).toEqual(expected)
+  })
+
+  describe('zmiana osoby w trakcie żądania (#810)', () => {
+    const owners = async (): Promise<string[]> =>
+      (await writeQueue.list()).map((e) => `${e.ownerId}:${e.kind}`)
+
+    it.each([
+      ['wylogowanie', ''],
+      ['inna osoba', 'u2'],
+    ])('nieudany głos i reakcja czekają na osobę, która je oddała: %s', async (_name, next) => {
+      server.userAfter = next
+      server.failOnce = { op: 'create', status: 0 }
+      await vote('o1')
+      expect(await owners()).toEqual(['u1:chat.poll.vote'])
+      expect(shown()).toEqual([])
+
+      server.user = 'u1'
+      server.failOnce = { op: 'create', status: 0 }
+      await react()
+      expect(await owners()).toEqual(['u1:chat.poll.vote', 'u1:chat.reaction.toggle'])
+    })
+
+    const newPoll = () => useChatStore().createPoll('r1', 'Kiedy?', ['Rano', 'Wieczorem'])
+    const openRoom = (): void => {
+      useChatStore().rooms = [{ id: 'r1', pilgrimage: 'pg1', group: '' }] as never
+    }
+
+    it('nieudana ankieta czeka na osobę, która ją założyła', async () => {
+      openRoom()
+      server.userAfter = 'u2'
+      server.failOnce = { op: 'create', status: 0 }
+      expect(await newPoll()).toMatchObject({ ok: false, queued: true })
+      expect(await owners()).toEqual(['u1:chat.poll.create'])
+    })
+
+    it('wiadomość ankiety nie wychodzi z konta następnej osoby', async () => {
+      openRoom()
+      server.userAfter = 'u2'
+      await newPoll()
+      expect(server.rows.map((r) => `${r.c}:${r.user}`)).toEqual(['chat_polls:u1'])
+      expect(await owners()).toEqual(['u1:chat.poll.create'])
+    })
   })
 
   it('cofnięty głos nie wraca, gdy pierwsza wysyłka po powrocie sieci się nie uda', async () => {

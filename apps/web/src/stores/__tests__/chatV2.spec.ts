@@ -13,8 +13,11 @@ const mocks = vi.hoisted(() => ({
   /** #715: dociąg sprawdzeń obecności - test liczy żądania. */
   attendanceList: vi.fn(async (_room: string) => ({ ok: true, data: [] })),
   /** #715: opcje każdego klienta realtime, żeby test mógł zasymulować utratę i powrót połączenia. */
+  /** Zalogowana osoba; null = wylogowanie. */
+  userId: 'u1' as string | null,
   realtimeOptions: [] as {
     onReconnected?: () => void
+    onFirstSubscribed?: () => void
     onStatusChange?: (connected: boolean) => void
   }[],
   /** Trasa, z której store czyta otwarty pokój. */
@@ -50,6 +53,20 @@ const mocks = vi.hoisted(() => ({
       data?: { id: string }
       error?: { kind?: string; message?: string; retryable?: boolean }
     }> => ({ ok: true, data: { id: 'p1' } }),
+  ),
+  pollsGet: vi.fn(
+    async (_poll: string): Promise<{ ok: boolean; data?: unknown; error?: { message?: string } }> => ({
+      ok: true,
+      data: {
+        id: 'p1',
+        room: 'r-g1',
+        author: 'u2',
+        question: 'Kto jedzie?',
+        options: [{ id: 'o1', label: 'Tak' }],
+        multi: false,
+        created: '2026-08-15T10:00:00Z',
+      },
+    }),
   ),
   pollsUnvote: vi.fn(
     async (
@@ -329,7 +346,8 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
   /** Zapamiętuje opcje klienta realtime; poza tym działa jak prawdziwy klient (bez sieci w testach). */
   class RecordingRealtimeClient extends actual.RealtimeClient {
     constructor(opts: ConstructorParameters<typeof actual.RealtimeClient>[0]) {
-      super(opts)
+      // Pierwszą subskrypcję (#810) zgłasza test, jak ponowne połączenie.
+      super({ ...opts, onFirstSubscribed: undefined })
       mocks.realtimeOptions.push(opts)
     }
   }
@@ -354,7 +372,7 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
         toggle: mocks.reactionsToggle,
       },
       polls: {
-        get: vi.fn(async () => ({ ok: false, error: { message: 'brak' } })),
+        get: mocks.pollsGet,
         votes: vi.fn(async () => ({ ok: false, error: { message: 'brak' } })),
         create: mocks.pollsCreate,
         vote: mocks.pollsVote,
@@ -397,7 +415,9 @@ vi.mock('@/stores/session', () => ({
   sessionClient: { fileUrl: () => '' },
   useSessionStore: () => ({
     token: 'tok-1',
-    userId: 'u1',
+    get userId() {
+      return mocks.userId
+    },
     user: { id: 'u1', role: 'admin', name: 'Jan Kowalski' },
     isAuthenticated: true,
     isAdmin: true,
@@ -622,6 +642,33 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
     await store.createPoll('r-g1', 'Kiedy zbiórka?', ['Rano', 'Wieczorem'])
     expect(store.messagesByRoom['r-g1']?.filter((m) => m.id === 'm-poll')).toHaveLength(1)
     subSpy.mockRestore()
+  })
+
+  it('zmiana konta w trakcie wysyłania ankiety: wiadomość nie trafia do listy ani do cache (#810)', async () => {
+    const store = useChatStore()
+    await store.loadRooms()
+    vi.mocked(chatCacheMocks.saveRoomCache).mockClear()
+    mocks.pollsCreate.mockResolvedValueOnce({ ok: true, data: { id: 'p1' } })
+    mocks.sendPollMessage.mockImplementationOnce(async () => {
+      mocks.userId = 'u2'
+      return {
+        ok: true,
+        data: {
+          id: 'm-poll',
+          room: 'r-g1',
+          type: 'poll',
+          poll: 'p1',
+          created: '2026-08-15T12:40:00Z',
+        },
+      }
+    })
+    try {
+      await store.createPoll('r-g1', 'Kiedy zbiórka?', ['Rano', 'Wieczorem'])
+    } finally {
+      mocks.userId = 'u1'
+    }
+    expect(store.messagesByRoom['r-g1']?.map((m) => m.id) ?? []).not.toContain('m-poll')
+    expect(chatCacheMocks.saveRoomCache).not.toHaveBeenCalled()
   })
 
   it('SSE create własnej wiadomości przed odpowiedzią POST: bez duplikatu (#364)', async () => {
@@ -1043,6 +1090,69 @@ describe('useChatStore: dociąg po ponownym połączeniu (#715)', () => {
   const m1 = serverRow('m1', '2026-08-15T09:00:00Z')
   const m2 = serverRow('m2', '2026-08-15T10:00:00Z')
   const m3 = serverRow('m3', '2026-08-15T11:00:00Z')
+
+  it('pierwsza subskrypcja dociąga otwarty pokój: wiadomość sprzed niej nie ginie (#810)', async () => {
+    const store = useChatStore()
+    mocks.messagesList.mockResolvedValueOnce(serverPage([m1]) as never)
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    mocks.messagesList.mockResolvedValueOnce(serverPage([m1, m2]) as never)
+    mocks.realtimeOptions.at(-1)?.onFirstSubscribed?.()
+    await vi.waitFor(() => expect(ids(store)).toEqual(['m1', 'm2']))
+  })
+
+  it('wylogowanie i brak odpowiedzi na wiadomość ankiety: czeka w kolejce autora (#810)', async () => {
+    const store = useChatStore()
+    await store.loadRooms()
+    mocks.enqueue.mockClear()
+    mocks.pollsCreate.mockResolvedValueOnce({ ok: true, data: { id: 'p1' } })
+    mocks.sendPollMessage.mockImplementationOnce(async () => {
+      mocks.userId = 'u2'
+      return { ok: false, error: { kind: 'network', message: 'timeout', retryable: true } }
+    })
+    try {
+      await store.createPoll('r-g1', 'Kiedy zbiórka?', ['Rano', 'Wieczorem'])
+    } finally {
+      mocks.userId = 'u1'
+    }
+    expect(mocks.enqueue).toHaveBeenCalledTimes(1)
+    expect(mocks.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'chat.poll.create', ownerId: 'u1' }),
+    )
+  })
+
+  it('pierwsza subskrypcja dociąga też ankiety i piny otwartego pokoju (#810)', async () => {
+    const store = useChatStore()
+    mocks.messagesList.mockResolvedValueOnce(serverPage([m1]) as never)
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const pollRow = {
+      ...serverRow('m-poll', '2026-08-15T12:00:00Z', 'Kto jedzie?'),
+      type: 'poll',
+      poll: 'p1',
+    }
+    mocks.messagesList.mockResolvedValueOnce(serverPage([m1, pollRow]) as never)
+    mocks.pollsGet.mockClear()
+    mocks.pinsList.mockClear()
+    mocks.realtimeOptions.at(-1)?.onFirstSubscribed?.()
+    await vi.waitFor(() => expect(ids(store)).toEqual(['m1', 'm-poll']))
+    await vi.waitFor(() => expect(mocks.pollsGet).toHaveBeenCalledWith('p1'))
+    expect(mocks.pinsList).toHaveBeenCalledWith('r-g1')
+  })
+
+  it('po wylogowaniu połączenie na żywo nie powstaje, a po zalogowaniu tak (#810)', () => {
+    const store = useChatStore()
+    const before = mocks.realtimeOptions.length
+    try {
+      mocks.userId = null
+      store.ensureRealtime()
+      expect(mocks.realtimeOptions).toHaveLength(before)
+    } finally {
+      mocks.userId = 'u1'
+    }
+    store.ensureRealtime()
+    expect(mocks.realtimeOptions).toHaveLength(before + 1)
+  })
 
   it('ponowne połączenie dociąga listę pokoi i otwarty pokój: bez duplikatów, z kopią w kolejce i pinami', async () => {
     const store = useChatStore()
