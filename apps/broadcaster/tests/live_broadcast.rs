@@ -1603,6 +1603,7 @@ struct FakeStreaming {
     pushed: Arc<AtomicUsize>,
     discarded: Arc<AtomicUsize>,
     stopped: Arc<AtomicBool>,
+    lost_ms: Arc<AtomicUsize>,
 }
 
 impl StreamingStt for FakeStreaming {
@@ -1625,6 +1626,10 @@ impl StreamingStt for FakeStreaming {
     fn discard_pending(&mut self) {
         self.discarded.fetch_add(1, Ordering::SeqCst);
     }
+
+    fn lost_ms(&self) -> u64 {
+        self.lost_ms.load(Ordering::SeqCst) as u64
+    }
 }
 
 /// Uchwyty atrapy: klient trafia do transmisji, a test wstrzykuje zdarzenia i czyta liczniki.
@@ -1635,6 +1640,7 @@ struct StreamingKit {
     pushed: Arc<AtomicUsize>,
     discarded: Arc<AtomicUsize>,
     stopped: Arc<AtomicBool>,
+    lost_ms: Arc<AtomicUsize>,
 }
 
 impl StreamingKit {
@@ -1644,6 +1650,7 @@ impl StreamingKit {
         let pushed = Arc::new(AtomicUsize::new(0));
         let discarded = Arc::new(AtomicUsize::new(0));
         let stopped = Arc::new(AtomicBool::new(false));
+        let lost_ms = Arc::new(AtomicUsize::new(0));
         Self {
             streaming: Some(FakeStreaming {
                 events: receiver,
@@ -1651,12 +1658,14 @@ impl StreamingKit {
                 pushed: Arc::clone(&pushed),
                 discarded: Arc::clone(&discarded),
                 stopped: Arc::clone(&stopped),
+                lost_ms: Arc::clone(&lost_ms),
             }),
             events,
             seen: acked,
             pushed,
             discarded,
             stopped,
+            lost_ms,
         }
     }
 
@@ -1758,6 +1767,30 @@ fn streaming_final_is_translated_and_spoken() {
     );
     let frame = frames_rx.recv_timeout(DEADLINE).expect("porcja mowy");
     assert!(!frame.is_empty(), "mowa finału dotarła do wyjścia");
+    live.stop();
+}
+
+/// Mowa, która wypadła z bufora klienta, trafia do licznika pominiętych porcji okna.
+#[test]
+fn speech_lost_by_the_streaming_client_is_shown_as_dropped_portions() {
+    let mut kit = StreamingKit::new();
+    let slot = BroadcastSlot::new();
+    let live = LiveBroadcast::start(
+        &slot,
+        || Ok(Box::new(SilentSource)),
+        LiveMode::Machine {
+            engines: fake_engines(),
+            languages: languages(),
+            streaming: kit.take(),
+        },
+        MemorySink::default(),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji");
+    assert_eq!(live.snapshot().dropped, 0);
+    kit.lost_ms.store(3_650, Ordering::SeqCst);
+    wait_until("37 pominiętych porcji", || live.snapshot().dropped == 37);
     live.stop();
 }
 

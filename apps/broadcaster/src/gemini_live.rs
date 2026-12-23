@@ -65,6 +65,11 @@ pub trait StreamingStt: Send {
     /// Zapomina zbuforowany dźwięk i wysłany bez potwierdzenia: po ponownym
     /// połączeniu nie wraca to, co już powiedziały segmenty.
     fn discard_pending(&mut self);
+    /// Mowa (w ms), która wypadła z pełnego bufora i nie zabrzmi żadną drogą. Bez dźwięku
+    /// wycofanego pauzą i tego, który przejęły segmenty.
+    fn lost_ms(&self) -> u64 {
+        0
+    }
 }
 
 /// Ustawienia klienta.
@@ -127,6 +132,7 @@ pub struct GeminiLiveStt {
     audio: Option<Sender<Input>>,
     events: Receiver<TranscriptEvent>,
     dropped: Arc<AtomicU64>,
+    overflowed: Arc<AtomicU64>,
     shared: Arc<Shared>,
     worker: Option<(JoinHandle<()>, Receiver<()>)>,
 }
@@ -143,12 +149,14 @@ impl GeminiLiveStt {
         let (events_tx, events_rx) = mpsc::channel();
         let (done_tx, done_rx) = mpsc::channel();
         let dropped = Arc::new(AtomicU64::new(0));
+        let overflowed = Arc::new(AtomicU64::new(0));
         let shared = Arc::new(Shared::default());
         let worker = Worker::new(
             Arc::new(config),
             Arc::clone(&shared),
             events_tx,
             Arc::clone(&dropped),
+            Arc::clone(&overflowed),
         );
         let handle = thread::spawn(move || {
             worker.run(audio_rx);
@@ -158,6 +166,7 @@ impl GeminiLiveStt {
             audio: Some(audio_tx),
             events: events_rx,
             dropped,
+            overflowed,
             shared,
             worker: Some((handle, done_rx)),
         }
@@ -202,6 +211,10 @@ impl StreamingStt for GeminiLiveStt {
             let _ = audio.send(Input::Discard);
         }
     }
+
+    fn lost_ms(&self) -> u64 {
+        self.overflowed.load(Ordering::Relaxed) * 1000 / u64::from(SAMPLE_RATE)
+    }
 }
 
 impl Drop for GeminiLiveStt {
@@ -219,6 +232,8 @@ struct Session {
     started: Instant,
     seq: u64,
     in_flight: VecDeque<InFlight>,
+    /// Czy serwer odezwał się po otwarciu sesji (choćby Pongiem).
+    heard: bool,
 }
 
 /// Sesja po przełączeniu: dokańcza transkrypcję do `deadline` albo `DRAIN_QUIET` po finale.
@@ -270,6 +285,7 @@ struct Worker {
     shared: Arc<Shared>,
     events: Sender<TranscriptEvent>,
     dropped: Arc<AtomicU64>,
+    overflowed: Arc<AtomicU64>,
     buffer_samples: usize,
     queue: VecDeque<f32>,
     pings_sent: u64,
@@ -304,6 +320,7 @@ impl Worker {
         shared: Arc<Shared>,
         events: Sender<TranscriptEvent>,
         dropped: Arc<AtomicU64>,
+        overflowed: Arc<AtomicU64>,
     ) -> Self {
         let now = Instant::now();
         let buffer = config.knobs.buffer_limit.as_micros() * u128::from(SAMPLE_RATE) / 1_000_000;
@@ -313,6 +330,7 @@ impl Worker {
             shared,
             events,
             dropped,
+            overflowed,
             queue: VecDeque::new(),
             pings_sent: 0,
             last_ping: now,
@@ -382,6 +400,7 @@ impl Worker {
             let excess = self.queue.len() - self.buffer_samples;
             self.queue.drain(..excess);
             self.count_dropped(excess);
+            self.overflowed.fetch_add(excess as u64, Ordering::Relaxed);
         }
     }
 
@@ -423,6 +442,9 @@ impl Worker {
                 proven: self.key_ok,
             },
         );
+        session.heard |= incoming
+            .iter()
+            .any(|message| !matches!(message, Incoming::SetupComplete));
         for message in incoming {
             match message {
                 Incoming::Interim(text) => {
@@ -444,9 +466,9 @@ impl Worker {
         match end {
             Some(failure) => {
                 let unconfirmed = std::mem::take(&mut session.in_flight);
-                let lived = session.started.elapsed();
+                let healthy = session.heard && self.lived_long(&session);
                 drop(session);
-                self.drop_live(failure, unconfirmed, lived);
+                self.drop_live(failure, unconfirmed, healthy);
             }
             None => self.live = Some(session),
         }
@@ -547,7 +569,12 @@ impl Worker {
         }
     }
 
-    fn drop_live(&mut self, failure: Failure, unconfirmed: VecDeque<InFlight>, lived: Duration) {
+    fn lived_long(&self, session: &Session) -> bool {
+        session.started.elapsed() >= self.config.knobs.connect_timeout
+    }
+
+    /// `healthy`: sesja żyła dłużej niż limit łączenia i serwer się w niej odezwał.
+    fn drop_live(&mut self, failure: Failure, unconfirmed: VecDeque<InFlight>, healthy: bool) {
         if let Some(error) = self.pending.take() {
             // Żywa sesja właśnie się skończyła: zgłaszamy odrzucone połączenie zastępcze.
             self.count_in_flight(unconfirmed);
@@ -565,8 +592,8 @@ impl Worker {
                 self.proven = false;
                 self.requeue_unconfirmed(unconfirmed);
                 self.attempts = self.attempts.saturating_add(1);
-                // Krótkie zerwanie nie przesuwa zegara przerwy: seria szybkich zerwań to jedna przerwa.
-                self.schedule(error, lived >= self.config.knobs.connect_timeout);
+                // Krótkie zerwanie i milcząca usługa nie przesuwają zegara: ich seria to jedna przerwa.
+                self.schedule(error, healthy);
             }
             Failure::Stopped => {}
         }
@@ -783,9 +810,9 @@ impl Worker {
             None => self.live = Some(session),
             Some(failure) => {
                 let unconfirmed = std::mem::take(&mut session.in_flight);
-                let lived = session.started.elapsed();
+                let healthy = session.heard && self.lived_long(&session);
                 drop(session);
-                self.drop_live(failure, unconfirmed, lived);
+                self.drop_live(failure, unconfirmed, healthy);
             }
         }
     }
@@ -923,5 +950,6 @@ fn connect_session(config: &GeminiLiveConfig, shared: &Arc<Shared>) -> Result<Se
         started: Instant::now(),
         seq: 0,
         in_flight: VecDeque::new(),
+        heard: false,
     })
 }

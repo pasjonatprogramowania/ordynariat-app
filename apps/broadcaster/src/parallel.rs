@@ -180,11 +180,19 @@ struct SharedStats {
     failed: AtomicU64,
     sink_errors: AtomicU64,
     pacer_dropped: AtomicU64,
+    pacer_lost: AtomicU64,
 }
 
 impl SharedStats {
     fn bump(counter: &AtomicU64) {
         counter.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn store_pacer(&self, pacer: &Pacer, withdrawn: u64) {
+        let dropped = pacer.dropped_samples();
+        self.pacer_dropped.store(dropped, Ordering::SeqCst);
+        self.pacer_lost
+            .store(dropped.saturating_sub(withdrawn), Ordering::SeqCst);
     }
 
     fn snapshot(&self) -> Stats {
@@ -194,6 +202,7 @@ impl SharedStats {
             failed: self.failed.load(Ordering::SeqCst),
             sink_errors: self.sink_errors.load(Ordering::SeqCst),
             pacer_dropped: self.pacer_dropped.load(Ordering::SeqCst),
+            pacer_lost: self.pacer_lost.load(Ordering::SeqCst),
         }
     }
 }
@@ -1123,6 +1132,8 @@ fn sink_worker<S: Sink>(
 
     let work = || {
         let mut pacer_epoch = shared.pause.current();
+        // Próbki wycofane pauzą: pominięte celowo, więc nie są zgubioną mową.
+        let mut withdrawn = 0u64;
         loop {
             if shared.stopped.load(Ordering::SeqCst) {
                 break;
@@ -1131,11 +1142,8 @@ fn sink_worker<S: Sink>(
             let pause = shared.pause.observe();
             if pause.epoch != pacer_epoch {
                 if let Some(pacer) = pacer.as_mut() {
-                    pacer.discard();
-                    shared
-                        .stats
-                        .pacer_dropped
-                        .store(pacer.dropped_samples(), Ordering::SeqCst);
+                    withdrawn += pacer.discard() as u64;
+                    shared.stats.store_pacer(pacer, withdrawn);
                 }
                 pacer_epoch = pause.epoch;
             }
@@ -1168,10 +1176,7 @@ fn sink_worker<S: Sink>(
                             break;
                         }
                         pacer.feed(&item.audio);
-                        shared
-                            .stats
-                            .pacer_dropped
-                            .store(pacer.dropped_samples(), Ordering::SeqCst);
+                        shared.stats.store_pacer(pacer, withdrawn);
                         let latency = shared.clock.now() - item.started;
                         let step = sent_step(&shared.stats, mode, item, samples, latency);
                         let _ = shared.steps.send(step);
@@ -1210,10 +1215,7 @@ fn sink_worker<S: Sink>(
                             &shared.pause,
                             pacer_epoch,
                         );
-                        shared
-                            .stats
-                            .pacer_dropped
-                            .store(pacer.dropped_samples(), Ordering::SeqCst);
+                        shared.stats.store_pacer(pacer, withdrawn);
                     }
                 }
                 Pop::Closed => {

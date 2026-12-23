@@ -847,6 +847,7 @@ fn pause_discards_speech_buffered_in_pacer_and_counts_it() {
     wait_until("licznik pominiętego audio pacera", || {
         p.stats().pacer_dropped > 0
     });
+    assert_eq!(p.stats().pacer_lost, 0, "pauza to nie zgubiona mowa");
     p.stop();
 }
 
@@ -1465,5 +1466,23 @@ fn pause_switched_on_and_off_while_sink_blocked_discards_old_speech() {
             "stara mowa nie może wrócić"
         );
     }
+    p.stop();
+}
+
+#[test]
+fn speech_that_does_not_fit_the_pacer_is_counted_as_lost() {
+    let mut p = ParallelPipeline::new(
+        engines(TagStt, PassTranslator, LongTts),
+        MemorySink::default(),
+        languages(),
+        4,
+    )
+    .with_pacer(Pacer::new(SAMPLE_RATE, 10).with_max_queue(SAMPLE_RATE as usize))
+    .with_tick_interval(Duration::from_millis(1));
+    p.push_segment(&segment(1.0));
+    // 5 s mowy przy buforze 1 s: co najmniej 3 s wypada.
+    wait_until("zgubiona mowa w liczniku", || {
+        p.stats().pacer_lost >= u64::from(SAMPLE_RATE) * 3
+    });
     p.stop();
 }

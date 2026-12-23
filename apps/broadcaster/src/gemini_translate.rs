@@ -739,10 +739,12 @@ impl Worker {
                 self.count_in_flight(unconfirmed);
                 self.switching = false;
                 self.switch_requested = false;
+                // `proven` daje tu także Pong, więc milcząca usługa go nie ma.
+                let healthy = self.proven && lived >= self.config.knobs.connect_timeout;
                 self.proven = false;
                 self.attempts = self.attempts.saturating_add(1);
-                // Krótkie zerwanie nie przesuwa zegara przerwy: seria szybkich zerwań to jedna przerwa.
-                self.schedule(error, lived >= self.config.knobs.connect_timeout);
+                // Krótkie zerwanie i milcząca usługa nie przesuwają zegara: ich seria to jedna przerwa.
+                self.schedule(error, healthy);
             }
             Failure::Stopped => {}
         }
