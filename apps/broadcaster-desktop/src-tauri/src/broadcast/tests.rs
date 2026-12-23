@@ -91,6 +91,29 @@ impl PcmSource for DyingSource {
     }
 }
 
+/// Urządzenie zgłaszające odłączenie po kilku porcjach, dopiero gdy test na to pozwoli.
+struct GatedDyingSource {
+    reads: usize,
+    ready: Arc<AtomicBool>,
+}
+
+impl PcmSource for GatedDyingSource {
+    fn read(&mut self, _max: usize) -> Vec<f32> {
+        if !self.ready.load(Ordering::SeqCst) {
+            return Vec::new();
+        }
+        if self.reads < 3 {
+            self.reads += 1;
+            return tone(0.3, 1600);
+        }
+        Vec::new()
+    }
+
+    fn error(&self) -> Option<String> {
+        (self.reads >= 3).then(|| "Urządzenie audio zostało odłączone.".to_string())
+    }
+}
+
 /// Silnik STT zwracający stałą wypowiedź.
 struct FakeStt;
 
@@ -607,7 +630,7 @@ fn preview_shows_the_texts_of_the_engines() {
 }
 
 #[test]
-fn translation_pause_applies_to_the_live_output_and_is_remembered_before_start() {
+fn translation_pause_before_start_is_ignored_and_pause_while_live_mutes_output() {
     let loud = Arc::new(AtomicBool::new(false));
     let silent = Arc::new(AtomicBool::new(false));
     let controller = controller_with(Backends {
@@ -624,23 +647,209 @@ fn translation_pause_applies_to_the_live_output_and_is_remembered_before_start()
     });
 
     controller.set_translation_paused(true);
-    assert!(controller.translation_paused(), "pauza przed startem");
+    assert!(
+        !controller.translation_paused(),
+        "pauza przed startem jest ignorowana"
+    );
     controller
         .start(Distribution::Tunnel, None, &tunnel_voice_settings())
         .expect("start");
-    wait_until("cisza po starcie w pauzie", || {
-        silent.load(Ordering::SeqCst)
-    });
-    assert!(!loud.load(Ordering::SeqCst), "w pauzie nie może wejść głos");
+    wait_until("głos po starcie bez pauzy", || loud.load(Ordering::SeqCst));
+    assert!(
+        !silent.load(Ordering::SeqCst),
+        "bez pauzy nie może być ciszy"
+    );
+    assert!(
+        !controller.translation_paused(),
+        "start nie zapamiętuje pauzy sprzed startu"
+    );
+
+    controller.set_translation_paused(true);
     assert!(
         controller.translation_paused(),
-        "pauza zostaje do zatrzymania"
+        "pauza działa w trakcie transmisji"
     );
+    wait_until("cisza po pauzie", || silent.load(Ordering::SeqCst));
     controller.stop();
     assert!(
         !controller.translation_paused(),
         "zatrzymanie zdejmuje pauzę"
     );
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn a_broadcast_that_ends_by_itself_clears_the_translation_pause() {
+    let ready = Arc::new(AtomicBool::new(false));
+    let controller = controller_with(Backends {
+        source: {
+            let ready = Arc::clone(&ready);
+            Arc::new(move |_device: Option<String>| {
+                Ok(Box::new(GatedDyingSource {
+                    reads: 0,
+                    ready: Arc::clone(&ready),
+                }) as Box<dyn PcmSource>)
+            })
+        },
+        ..Fixture::default().backends()
+    });
+    controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    wait_until("transmisja trwa", || controller.status().state == "live");
+    controller.set_translation_paused(true);
+    assert!(
+        controller.translation_paused(),
+        "pauza w trakcie transmisji"
+    );
+    ready.store(true, Ordering::SeqCst);
+    wait_until("błąd po odłączeniu mikrofonu", || {
+        controller.status().state == "error"
+    });
+    assert!(
+        !controller.translation_paused(),
+        "ponowienie nie może nadawać ciszy, gdy okno nie pokazuje pauzy"
+    );
+}
+
+#[test]
+fn a_failed_start_clears_the_translation_pause() {
+    let (entered_tx, entered_rx) = channel::<()>();
+    let (release_tx, release_rx) = channel::<()>();
+    let entered = Arc::new(Mutex::new(entered_tx));
+    let release = Arc::new(Mutex::new(release_rx));
+    let controller = Arc::new(controller_with(Backends {
+        tunnel: Arc::new(move |_explicit, _url, _cancel| {
+            let _ = lock(&entered).send(());
+            let _ = lock(&release).recv();
+            Err("test: tunel niedostępny".to_string())
+        }),
+        ..Fixture::default().backends()
+    }));
+    let starter = {
+        let controller = Arc::clone(&controller);
+        std::thread::spawn(move || {
+            controller.start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        })
+    };
+    entered_rx
+        .recv_timeout(Duration::from_secs(10))
+        .expect("start doszedł do tunelu");
+    controller.set_translation_paused(true);
+    assert!(controller.translation_paused(), "pauza podczas łączenia");
+    drop(release_tx);
+    let error = starter
+        .join()
+        .expect("wątek startu")
+        .expect_err("start bez tunelu");
+    assert!(error.contains("test:"), "{error}");
+    assert!(!controller.translation_paused());
+}
+
+#[test]
+fn a_broadcast_that_ends_after_reaping_does_not_keep_an_ignored_pause() {
+    let ready_first = Arc::new(AtomicBool::new(false));
+    let loud = Arc::new(AtomicBool::new(false));
+    let silent = Arc::new(AtomicBool::new(false));
+    let controller = controller_with(Backends {
+        source: {
+            let ready_first = Arc::clone(&ready_first);
+            let second = Arc::new(AtomicBool::new(false));
+            Arc::new(move |_device: Option<String>| {
+                if !second.swap(true, Ordering::SeqCst) {
+                    Ok(Box::new(GatedDyingSource {
+                        reads: 0,
+                        ready: Arc::clone(&ready_first),
+                    }) as Box<dyn PcmSource>)
+                } else {
+                    Ok(Box::new(PacedTone::default()) as Box<dyn PcmSource>)
+                }
+            })
+        },
+        encoder: {
+            let (loud, silent) = (Arc::clone(&loud), Arc::clone(&silent));
+            Arc::new(move || {
+                Ok(Box::new(SilenceProbe {
+                    loud: Arc::clone(&loud),
+                    silent: Arc::clone(&silent),
+                }) as Box<dyn Mp3Encoder + Send>)
+            })
+        },
+        ..Fixture::default().backends()
+    });
+    controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    ready_first.store(true, Ordering::SeqCst);
+    wait_until("stan błędu po odłączeniu wejścia", || {
+        controller.status().state == "error"
+    });
+    wait_until("zwolnione gniazdo", || !controller.is_live());
+
+    controller.set_translation_paused(true);
+    assert!(
+        !controller.translation_paused(),
+        "pauza po zamknięciu jest ignorowana"
+    );
+    loud.store(false, Ordering::SeqCst);
+    silent.store(false, Ordering::SeqCst);
+    controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("ponowny start");
+    assert!(!controller.translation_paused());
+    wait_until("głośne wyjście po ponownym starcie", || {
+        loud.load(Ordering::SeqCst)
+    });
+    assert!(
+        !silent.load(Ordering::SeqCst),
+        "ponowienie nie może nadawać ciszy"
+    );
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn looking_at_another_mode_does_not_stop_the_engines_of_a_live_local_broadcast() {
+    let controller = controller();
+    install_engine(&controller, test_engine(41_056, 60));
+    let settings = Settings {
+        translation: TranslationMode::MachineLocal,
+        distribution: Distribution::Tunnel,
+        ..Settings::default()
+    };
+    controller
+        .start(Distribution::Tunnel, None, &settings)
+        .expect("start");
+    controller.leave_local_mode();
+    assert!(controller.local_engines_running(), "transmisja trwa");
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+    controller.leave_local_mode();
+    assert!(!controller.local_engines_running(), "po transmisji");
+}
+
+#[test]
+fn leaving_local_mode_stops_the_engines_of_an_online_broadcast() {
+    let controller = controller();
+    install_engine(&controller, test_engine(41_057, 60));
+    controller
+        .set_secret("gemini_api_key", "klucz-testowy")
+        .expect("klucz");
+    let settings = Settings {
+        translation: TranslationMode::MachineOnline,
+        distribution: Distribution::Tunnel,
+        ..Settings::default()
+    };
+    controller
+        .start(Distribution::Tunnel, None, &settings)
+        .expect("start");
+    wait_until("transmisja trwa", || controller.status().state == "live");
+    controller.leave_local_mode();
+    assert!(
+        !controller.local_engines_running(),
+        "transmisja online nie używa silników lokalnych"
+    );
+    controller.stop();
     wait_until("zamknięcie transmisji", || !controller.is_live());
 }
 
@@ -2222,5 +2431,37 @@ fn a_custom_choice_of_services_keeps_the_recognition_of_whole_utterances() {
         request.starts_with("POST /rest"),
         "{}",
         request.lines().next().unwrap_or_default()
+    );
+}
+
+#[test]
+fn speech_to_speech_opens_one_live_session_and_a_refused_key_ends_in_a_warning_not_another_mode() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let controller = start_online(OnlinePreset::SpeechToSpeech, &listener);
+
+    let request = first_request(&listener);
+    let path = request.lines().next().unwrap_or_default();
+    assert!(path.starts_with("GET /live"), "{path}");
+    assert!(!path.contains(GEMINI_TEST_KEY), "klucz w adresie");
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let status = loop {
+        let status = controller.status();
+        if status.warning.is_some() || Instant::now() > deadline {
+            break status;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let warning = status.warning.clone().expect("ostrzeżenie o kluczu");
+    assert!(warning.contains("Gemini"), "{warning}");
+    assert_eq!(status.state, "live", "słuchacze słyszą ciszę, a nie koniec");
+    assert!(!format!("{status:?}").contains(GEMINI_TEST_KEY));
+    // Dłużej niż pierwsze ponowienie i niż limit wypowiedzi (5 s), który przy ciągłym
+    // tonie kończy pierwszy segment zwykłego rozpoznawania.
+    std::thread::sleep(Duration::from_secs(7));
+    listener.set_nonblocking(true).expect("nasłuch");
+    assert!(
+        listener.accept().is_err(),
+        "ponowienie z odrzuconym kluczem albo przejście na inny tryb"
     );
 }

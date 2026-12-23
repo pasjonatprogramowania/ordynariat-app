@@ -2,14 +2,15 @@
 //!
 //! Ustawienia nie zawierają kluczy API — te mieszkają w magazynie sekretów.
 //! Moduł mówi, których kluczy brakuje, i buduje z nich silniki potoku.
-//! Prawdziwa ścieżka audio należy do #661.
+//! Ścieżkę audio prowadzi `broadcast.rs`.
 
 use broadcaster::gemini_live::{GeminiLiveConfig, GeminiLiveStt, StreamingStt};
+use broadcaster::gemini_translate::{GeminiLiveTranslator, GeminiTranslateConfig, LiveTranslator};
 use broadcaster::google_adapters::{
-    GeminiConfig, GeminiStt, GeminiTranslator, GeminiTts, GoogleCloudStt, GoogleCloudSttConfig,
-    GoogleCloudTts, GoogleCloudTtsConfig, map_bcp47,
+    GEMINI_TTS_VOICE, GeminiConfig, GeminiStt, GeminiTranslator, GeminiTts, GoogleCloudStt,
+    GoogleCloudSttConfig, GoogleCloudTts, GoogleCloudTtsConfig, map_bcp47,
 };
-use broadcaster::live::StreamingFactory;
+use broadcaster::live::{StreamingFactory, TranslatorFactory};
 use broadcaster::online_adapters::{
     ApiKey, InworldTts, OnlineClientConfig, OpenRouterTranslator, SonioxStt, WorkersAiTranslator,
 };
@@ -85,6 +86,8 @@ pub enum OnlinePreset {
     Gemini,
     /// Każdy etap wybrany osobno.
     Custom,
+    /// Mowa na mowę jednym modelem Gemini (ADR-0124); drożej, więc tylko z wyboru nadawcy.
+    SpeechToSpeech,
 }
 
 /// Provider rozpoznawania mowy.
@@ -275,7 +278,7 @@ impl OnlineStages {
     /// Etap STT po uwzględnieniu presetu.
     fn effective_stt(&self) -> SttProvider {
         match self.preset {
-            OnlinePreset::Gemini => SttProvider::Gemini,
+            OnlinePreset::Gemini | OnlinePreset::SpeechToSpeech => SttProvider::Gemini,
             OnlinePreset::Custom => self.stt,
         }
     }
@@ -283,7 +286,7 @@ impl OnlineStages {
     /// Etap MT po uwzględnieniu presetu.
     fn effective_mt(&self) -> MtProvider {
         match self.preset {
-            OnlinePreset::Gemini => MtProvider::Gemini,
+            OnlinePreset::Gemini | OnlinePreset::SpeechToSpeech => MtProvider::Gemini,
             OnlinePreset::Custom => self.mt,
         }
     }
@@ -291,7 +294,7 @@ impl OnlineStages {
     /// Etap TTS po uwzględnieniu presetu.
     fn effective_tts(&self) -> TtsProvider {
         match self.preset {
-            OnlinePreset::Gemini => TtsProvider::Gemini,
+            OnlinePreset::Gemini | OnlinePreset::SpeechToSpeech => TtsProvider::Gemini,
             OnlinePreset::Custom => self.tts,
         }
     }
@@ -683,6 +686,35 @@ pub fn build_streaming_stt(
     Some(Box::new(move || {
         Box::new(GeminiLiveStt::with_config(config)) as Box<dyn StreamingStt>
     }))
+}
+
+/// Tłumaczenie mowa na mowę (ADR-0124); `None` = inny zestaw usług.
+///
+/// Puste pole głosu daje głos domyślny aplikacji, bo model bez wskazanego głosu naśladuje mówcę.
+pub fn build_speech_translator(
+    stages: &OnlineStages,
+    secret: impl Fn(&str) -> Option<String>,
+    endpoints: &Endpoints,
+) -> Result<Option<TranslatorFactory>, String> {
+    if stages.preset != OnlinePreset::SpeechToSpeech {
+        return Ok(None);
+    }
+    validate(stages, |key| {
+        secret(key).is_some_and(|value| !value.trim().is_empty())
+    })?;
+    let voice = match stages.voices.gemini.trim() {
+        "" => GEMINI_TTS_VOICE,
+        voice => voice,
+    };
+    let key = secret(GEMINI_KEY).unwrap_or_default();
+    let mut config = GeminiTranslateConfig::new(key, &stages.target_lang, voice)
+        .map_err(|error| error.to_string())?;
+    if let Some(endpoint) = &endpoints.gemini_live {
+        config.knobs.endpoint = endpoint.clone();
+    }
+    Ok(Some(Box::new(move || {
+        Box::new(GeminiLiveTranslator::with_config(config)) as Box<dyn LiveTranslator>
+    })))
 }
 
 /// Buduje silniki trybu online z sekretów i adresów usług.
@@ -1288,6 +1320,31 @@ mod tests {
             ..stages
         };
         assert!(used.prepare_for_save(true).is_err());
+    }
+
+    #[test]
+    fn speech_to_speech_needs_only_the_gemini_key_and_is_never_the_default() {
+        assert_eq!(OnlineStages::default().preset, OnlinePreset::Gemini);
+        let old: OnlineStages = serde_json::from_str("{}").expect("stare ustawienia");
+        assert_eq!(old.preset, OnlinePreset::Gemini);
+
+        // Wybory etapów z „Własnego wyboru usług” zostają zapisane, ale nie są używane.
+        let stages: OnlineStages = serde_json::from_str(
+            r#"{"preset":"speech_to_speech","stt":"soniox","mt":"workers_ai","tts":"inworld"}"#,
+        )
+        .expect("ustawienia");
+        assert_eq!(required_secret_keys(&stages), vec![GEMINI_KEY]);
+        validate(&stages, |key| key == GEMINI_KEY).expect("sam klucz Gemini");
+
+        let key = |name: &str| (name == GEMINI_KEY).then(|| "klucz".to_string());
+        let build = |stages: &OnlineStages, secret: &dyn Fn(&str) -> Option<String>| {
+            build_speech_translator(stages, secret, &Endpoints::default())
+                .map(|factory| factory.is_some())
+        };
+        assert_eq!(build(&stages, &key), Ok(true));
+        assert_eq!(build(&OnlineStages::default(), &key), Ok(false));
+        let error = build(&stages, &|_| None).expect_err("brak klucza");
+        assert!(error.contains("Gemini"), "{error}");
     }
 
     #[test]

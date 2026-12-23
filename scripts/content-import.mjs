@@ -3,8 +3,9 @@
  * Import rejestru treści do PocketBase (ADR-0018, issue #156).
  *
  * Domyślnie tryb `--dry-run`: waliduje cały plik i wypisuje raport, nic nie
- * zapisując. Zapis tylko z `--write`. Walidacja odbywa się PRZED pierwszym
- * zapisem, więc jeden błędny rekord nie zostawia połowy danych.
+ * zapisując. Zapis tylko z `--write`. Import jest all-or-nothing: najpierw
+ * waliduje plik i sprawdza wszystkie rekordy w bazie, a błąd zapisu cofa
+ * zmiany z dziennika (utworzone rekordy usuwa, zaktualizowane przywraca).
  *
  * Uruchomienie:
  *   npm run content:import -- --file apps/api/content/catalog.json
@@ -12,6 +13,7 @@
  *
  * Wymaga PB_URL, PB_ADMIN_EMAIL, PB_ADMIN_PASSWORD (jak seed).
  */
+import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -25,7 +27,13 @@ const ADMIN_PASSWORD = process.env.PB_ADMIN_PASSWORD
 
 const args = process.argv.slice(2)
 const fileArg = args.find((arg) => arg.startsWith('--file='))
-const file = fileArg ? fileArg.slice('--file='.length) : DEFAULT_CATALOG
+const fileIndex = args.indexOf('--file')
+const fileValue = fileIndex !== -1 ? args[fileIndex + 1] : undefined
+if (fileIndex !== -1 && (!fileValue || fileValue.startsWith('--'))) {
+  console.error('content:import: podaj ścieżkę po --file.')
+  process.exit(1)
+}
+const file = fileArg?.slice('--file='.length) || fileValue || DEFAULT_CATALOG
 const write = args.includes('--write')
 const dryRun = !write || args.includes('--dry-run')
 
@@ -38,10 +46,13 @@ async function api(path, method, token, body) {
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   })
-  if (response.status !== 200) {
+  if (response.status !== 200 && response.status !== 204) {
     const text = (await response.text()).slice(0, 300)
-    throw new Error(`${method} ${path} -> ${response.status}: ${text}`)
+    throw Object.assign(new Error(`${method} ${path} -> ${response.status}: ${text}`), {
+      status: response.status,
+    })
   }
+  if (response.status === 204) return null
   return response.json()
 }
 
@@ -117,22 +128,17 @@ function itemPayload(item, pilgrimageId) {
   return { ...common, subtitle: item.subtitle || '', body: item.body || '' }
 }
 
-async function upsert(collection, pilgrimageId, item, token) {
-  const filter = encodeURIComponent(
-    `pilgrimage = '${pilgrimageId}' && slug = '${item.slug.replace(/'/g, "\\'")}'`,
-  )
-  const existing = await api(
-    `/api/collections/${collection}/records?filter=${filter}&perPage=1`,
-    'GET',
-    token,
-  )
-  const payload = itemPayload(item, pilgrimageId)
-  if (existing.items && existing.items.length > 0) {
-    await api(`/api/collections/${collection}/records/${existing.items[0].id}`, 'PATCH', token, payload)
-    return 'updated'
+async function lookupExisting(collection, pilgrimageId, slug, token) {
+  const filter = encodeURIComponent(`pilgrimage = '${pilgrimageId}' && slug = '${slug.replace(/'/g, "\\'")}'`)
+  return api(`/api/collections/${collection}/records?filter=${filter}&perPage=1`, 'GET', token)
+}
+
+function previousValues(record, payload) {
+  const previous = {}
+  for (const key of Object.keys(payload)) {
+    if (record[key] !== undefined) previous[key] = record[key]
   }
-  await api(`/api/collections/${collection}/records`, 'POST', token, payload)
-  return 'created'
+  return previous
 }
 
 async function main() {
@@ -144,7 +150,7 @@ async function main() {
     process.exit(1)
   }
 
-  const report = { created: 0, updated: 0, accepted: 0, rejected: 0 }
+  const report = { created: 0, updated: 0 }
   if (dryRun) {
     console.log(
       `content:import: DRY-RUN (${file}) - ${validation.counts.song} pieśni, ` +
@@ -156,30 +162,115 @@ async function main() {
 
   const token = await login()
   const pilgrimages = new Map()
+  const plan = []
+  const failures = []
   for (const item of catalog.items) {
+    const collection = item.item_type === 'song' ? 'songs' : 'prayers'
     try {
       if (!pilgrimages.has(item.pilgrimage_slug)) {
-        pilgrimages.set(item.pilgrimage_slug, await findPilgrimage(token, item.pilgrimage_slug))
+        try {
+          pilgrimages.set(item.pilgrimage_slug, {
+            record: await findPilgrimage(token, item.pilgrimage_slug),
+          })
+        } catch (error) {
+          pilgrimages.set(item.pilgrimage_slug, { error })
+        }
       }
-      const pilgrimage = pilgrimages.get(item.pilgrimage_slug)
-      const collection = item.item_type === 'song' ? 'songs' : 'prayers'
-      const action = await upsert(collection, pilgrimage.id, item, token)
-      report[action] += 1
-      report.accepted += 1
+      const cached = pilgrimages.get(item.pilgrimage_slug)
+      if (cached.error) throw cached.error
+      const existing = await lookupExisting(collection, cached.record.id, item.slug, token)
+      plan.push({
+        item,
+        collection,
+        existing: existing.items && existing.items.length > 0 ? existing.items[0] : null,
+        payload: itemPayload(item, cached.record.id),
+      })
     } catch (error) {
-      report.rejected += 1
-      console.error(` - ${item.item_type}/${item.slug}: ${error.message}`)
+      failures.push(` - ${item.item_type}/${item.slug}: ${error.message}`)
+    }
+  }
+  if (failures.length > 0) {
+    console.error(`content:import: ${failures.length} błędów przed zapisem, nic nie zapisano.`)
+    for (const line of failures) console.error(line)
+    process.exitCode = 1
+    return
+  }
+
+  const journal = []
+  let failure = null
+  for (const entry of plan) {
+    // Wpis w dzienniku przed żądaniem: połączenie może się zerwać już po zapisie na serwerze.
+    // Id nowego rekordu nadaje skrypt, więc cofnięcie nigdy nie trafi w rekord innej osoby.
+    const change = {
+      collection: entry.collection,
+      id: entry.existing?.id ?? randomBytes(8).toString('hex').slice(0, 15),
+      previous: entry.existing && previousValues(entry.existing, entry.payload),
+    }
+    journal.push(change)
+    try {
+      if (entry.existing) {
+        await api(
+          `/api/collections/${entry.collection}/records/${entry.existing.id}`,
+          'PATCH',
+          token,
+          entry.payload,
+        )
+        report.updated += 1
+      } else {
+        await api(`/api/collections/${entry.collection}/records`, 'POST', token, {
+          ...entry.payload,
+          id: change.id,
+        })
+        report.created += 1
+      }
+    } catch (error) {
+      // 4xx = serwer odrzucił zapis, więc nie ma czego cofać.
+      if (error.status >= 400 && error.status < 500) journal.pop()
+      failure = { entry, error }
+      break
     }
   }
 
-  console.log(
-    `content:import: utworzone=${report.created} zaktualizowane=${report.updated} ` +
-      `odrzucone=${report.rejected}`,
-  )
-  if (report.rejected > 0) process.exit(1)
+  if (failure) {
+    console.error(` - ${failure.entry.item.item_type}/${failure.entry.item.slug}: ${failure.error.message}`)
+    const undoFailures = []
+    for (const change of [...journal].reverse()) {
+      try {
+        if (change.previous) {
+          await api(
+            `/api/collections/${change.collection}/records/${change.id}`,
+            'PATCH',
+            token,
+            change.previous,
+          )
+          continue
+        }
+        await api(`/api/collections/${change.collection}/records/${change.id}`, 'DELETE', token)
+      } catch (undoError) {
+        // 404 przy usuwaniu: serwer nie zdążył utworzyć rekordu, więc nie ma czego cofać.
+        if (!change.previous && undoError.status === 404) continue
+        undoFailures.push({ change, error: undoError })
+      }
+    }
+    if (undoFailures.length > 0) {
+      console.error('content:import: nie udało się cofnąć wszystkich zmian:')
+      for (const { change, error: undoError } of undoFailures) {
+        console.error(` - ${change.collection}/${change.id}: ${undoError.message}`)
+      }
+    }
+    console.error(
+      undoFailures.length > 0
+        ? 'content:import: błąd zapisu, część rekordów została zmieniona.'
+        : 'content:import: błąd zapisu, nic nie zostało zmienione.',
+    )
+    process.exitCode = 1
+    return
+  }
+
+  console.log(`content:import: utworzone=${report.created} zaktualizowane=${report.updated} odrzucone=0`)
 }
 
 main().catch((error) => {
   console.error(`content:import: ${error.message}`)
-  process.exit(1)
+  process.exitCode = 1
 })

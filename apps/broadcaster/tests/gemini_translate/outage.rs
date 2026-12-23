@@ -593,3 +593,44 @@ fn close_1008_with_quota_reason_is_temporary() {
     );
     assert_eq!(rejected_count(&events), 0, "{:?}", kinds(&events));
 }
+
+/// Pauza w czasie przerwy: po powrocie wychodzi tylko mowa po niej, a wycofana nie jest stratą.
+/// Mutacja: flaga obok kanału kasuje też dźwięk oddany po wycofaniu.
+#[test]
+fn discard_forgets_exactly_the_audio_pushed_before_it() {
+    let (attempt_tx, attempt_rx) = mpsc::channel::<()>();
+    let (gate_tx, gate_rx) = mpsc::channel::<()>();
+    let gate = Mutex::new(gate_rx);
+    let (heard_tx, heard_rx) = mpsc::channel::<Vec<i16>>();
+    let addr = serve(move |_, stream| {
+        let _ = attempt_tx.send(());
+        let _ = gate.lock().expect("bramka").recv();
+        let Some(mut ws) = accept_ws(stream, None, discard()) else {
+            return;
+        };
+        let _ = next_json(&mut ws);
+        let _ = ws.send(setup_complete());
+        while let Some(message) = next_json(&mut ws) {
+            if let Some(samples) = input_samples(&message) {
+                let _ = heard_tx.send(samples);
+            }
+        }
+    });
+    let mut config = local_config(addr);
+    config.knobs.connect_timeout = Duration::from_secs(5);
+    let mut translator = GeminiLiveTranslator::with_config(config);
+    attempt_rx.recv_timeout(WAIT).expect("próba połączenia");
+    translator.push(&ramp(0, 8_000));
+    translator.discard_pending();
+    translator.push(&ramp(8_000, 8_000));
+    gate_tx.send(()).expect("otwarcie bramki");
+    let mut received = Vec::new();
+    let deadline = Instant::now() + WAIT;
+    while received.len() < 8_000 && Instant::now() < deadline {
+        if let Ok(samples) = heard_rx.recv_timeout(Duration::from_millis(100)) {
+            received.extend(samples);
+        }
+    }
+    assert_eq!(received, expected(8_000, 8_000));
+    assert_eq!(translator.dropped_ms(), 0);
+}

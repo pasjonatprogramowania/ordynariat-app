@@ -757,9 +757,19 @@ impl BroadcastController {
 
     /// Wstrzymuje albo wznawia tłumaczenie („Wycisz tłumaczenie (pieśń/cisza)”).
     ///
-    /// Działająca transmisja zmienia pauzę od razu; bez transmisji pauza czeka na następny start.
+    /// Działająca transmisja (także w trakcie startu) zmienia pauzę od razu. Poza nimi
+    /// wstrzymanie jest ignorowane — spóźniony klik nie wyciszy następnej transmisji.
+    /// Wznowienie działa zawsze.
     pub fn set_translation_paused(&self, paused: bool) {
         let session = lock(&self.session);
+        if paused
+            && !matches!(
+                session.state,
+                BroadcastState::Live | BroadcastState::Connecting
+            )
+        {
+            return;
+        }
         if let Some(live) = session.live.as_ref() {
             live.set_paused(paused);
         }
@@ -930,6 +940,7 @@ impl BroadcastController {
         }
         session.cancel = None;
         session.state = BroadcastState::Error(message.clone());
+        self.translation_paused.store(false, Ordering::SeqCst);
         message
     }
 
@@ -1048,6 +1059,21 @@ impl BroadcastController {
             *slot = None;
         }
         running
+    }
+
+    /// Wyjście z trybu lokalnego w oknie. Trwająca transmisja korzystająca z silników
+    /// lokalnych musi je zatrzymać dopiero po swoim końcu.
+    pub(crate) fn leave_local_mode(&self) {
+        let in_use = {
+            let session = lock(&self.session);
+            matches!(
+                session.state,
+                BroadcastState::Live | BroadcastState::Connecting
+            ) && session.translation == TranslationMode::MachineLocal
+        };
+        if !in_use {
+            self.stop_local_engines();
+        }
     }
 
     /// Zatrzymuje silniki lokalne; brak silników nie jest błędem.
@@ -1176,9 +1202,19 @@ impl BroadcastController {
         if settings.translation == TranslationMode::Voice {
             return Ok((LiveMode::Voice(VoiceConfig::default()), StreamMode::Voice));
         }
-        let engines = self.machine_engines(settings)?;
         let online = settings.translation == TranslationMode::MachineOnline;
-        let streaming = if online && self.backends.engines.is_none() {
+        let services = online && self.backends.engines.is_none();
+        if services
+            && let Some(create) = online_stages::build_speech_translator(
+                &settings.online,
+                |key| self.secret_value(key),
+                &self.backends.endpoints,
+            )?
+        {
+            return Ok((LiveMode::Speech(create), StreamMode::Machine));
+        }
+        let engines = self.machine_engines(settings)?;
+        let streaming = if services {
             online_stages::build_streaming_stt(
                 &settings.online,
                 |key| self.secret_value(key),
@@ -1362,6 +1398,9 @@ impl BroadcastController {
             .error
             .unwrap_or_else(|| "Transmisja zakończyła się nieoczekiwanie.".to_string());
         session.state = BroadcastState::Error(message);
+        // Okno zdejmuje pauzę przy każdym końcu transmisji. Zostawiona tutaj dałaby po
+        // ponowieniu „Na żywo” z ciszą i bez śladu w oknie.
+        self.translation_paused.store(false, Ordering::SeqCst);
         self.close_in_background(session);
     }
 

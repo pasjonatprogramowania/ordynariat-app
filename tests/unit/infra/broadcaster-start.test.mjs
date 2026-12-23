@@ -356,6 +356,8 @@ async function createApp({
       }
       case 'get_pairing':
         return { url: null, qr_svg: null }
+      case 'stop_local_engines':
+        return null
       default:
         throw 'komenda poza zakresem testu'
     }
@@ -464,6 +466,8 @@ async function createApp({
     buttonText: () => get('#toggle-broadcast').textContent,
     dialogOpen: () => get('#distribution-dialog').open,
     dialogText: () => get('#distribution-dialog-text').textContent,
+    dialogTitle: () => get('#distribution-dialog-title').textContent,
+    latency: () => get('#preview-latency').textContent,
     confirmDialog: () => clickButton(get('#distribution-dialog-confirm'), '„Zmień tryb”'),
     cancelDialog: () => clickButton(get('#distribution-dialog-cancel'), '„Anuluj”'),
     escapeDialog: () => get('#distribution-dialog').close(),
@@ -727,6 +731,7 @@ test('zapis odrzucony po zatrzymaniu: błąd widoczny, stan odświeżony, transm
     'save_settings',
     'save_settings',
     'get_status',
+    'stop_local_engines',
   ])
   assert.equal(app.status(), 'Formularz ma błąd')
   assert.equal(app.state(), 'stopped', 'badge pokazuje stan z kontrolera')
@@ -785,7 +790,7 @@ test('transmisja zakończyła się przy otwartym oknie: po „Zmień tryb” nic
   app.endBroadcast()
   app.confirmDialog()
   await changing
-  assert.deepEqual(app.commandsSince(mark), ['get_status', 'save_settings'])
+  assert.deepEqual(app.commandsSince(mark), ['get_status', 'save_settings', 'stop_local_engines'])
   const saved = app.argsSince(mark).find(({ command }) => command === 'save_settings')
   assert.equal(saved.args.settings.distribution, 'tunnel', 'wybór zapisany')
   assert.equal(app.choice.distribution, 'tunnel', 'radio pokazuje wybór')
@@ -874,7 +879,7 @@ test('zmiana trybu po zakończeniu transmisji błędem: tylko zapis wyboru', asy
   app.queueStatus({ state: 'error', error: 'Brak mikrofonu.', mode: 'server' })
   app.confirmDialog()
   await changing
-  assert.deepEqual(app.commandsSince(mark), ['get_status', 'save_settings'])
+  assert.deepEqual(app.commandsSince(mark), ['get_status', 'save_settings', 'stop_local_engines'])
   assert.equal(app.choice.distribution, 'tunnel')
   assert.equal(app.state(), 'error')
 })
@@ -1026,6 +1031,57 @@ test('transmisja zakończona przy otwartym oknie: nowy wybór zostaje po odpytan
   assert.equal(app.choice.distribution, 'tunnel', 'odpytanie wróciło do starego trybu')
 })
 
+test('koniec transmisji w trybie innym niż lokalny zatrzymuje silniki lokalne', async () => {
+  const app = await createApp({ translation: 'voice', live: true })
+  const mark = app.mark()
+  app.endBroadcast()
+  app.fireTimer()
+  await settle()
+  assert.ok(app.commandsSince(mark).includes('stop_local_engines'), 'silniki lokalne nie zatrzymane')
+})
+
+test('koniec transmisji w trybie lokalnym nie zatrzymuje silników lokalnych', async () => {
+  const app = await createApp({ translation: 'machine_local', live: true })
+  const mark = app.mark()
+  app.endBroadcast()
+  app.fireTimer()
+  await settle()
+  assert.ok(
+    !app.commandsSince(mark).includes('stop_local_engines'),
+    'silniki lokalne zatrzymane mimo trybu lokalnego',
+  )
+})
+
+test('nieudana zmiana trybu na żywo zatrzymuje silniki lokalne', async () => {
+  const app = await createApp({
+    translation: 'voice',
+    live: true,
+    switchError: 'Nie udało się zmienić trybu.',
+  })
+  const mark = app.mark()
+  const changing = requestLiveSwitch(app, 'tunnel')
+  await settle()
+  app.confirmDialog()
+  await changing
+  assert.ok(
+    app.commandsSince(mark).includes('stop_local_engines'),
+    'silniki lokalne nie zatrzymane po nieudanej zmianie',
+  )
+})
+
+test('anulowana zmiana trybu przy trwającej transmisji nie zatrzymuje silników lokalnych', async () => {
+  const app = await createApp({ translation: 'voice', live: true })
+  const mark = app.mark()
+  const changing = requestLiveSwitch(app, 'tunnel')
+  await settle()
+  app.cancelDialog()
+  await changing
+  assert.ok(
+    !app.commandsSince(mark).includes('stop_local_engines'),
+    'silniki lokalne zatrzymane mimo anulowanej zmiany',
+  )
+})
+
 test('stan błędu: wybór trybu zostaje po odpytaniu, „Spróbuj ponownie” startuje w nim', async () => {
   const app = await createApp({ translation: 'voice', state: 'error' })
   app.choice.distribution = 'tunnel'
@@ -1037,6 +1093,64 @@ test('stan błędu: wybór trybu zostaje po odpytaniu, „Spróbuj ponownie” s
   await app.click()
   const started = app.argsSince(mark).find(({ command }) => command === 'start_broadcast')
   assert.equal(started.args.mode, 'tunnel', '„Spróbuj ponownie” użył innego trybu')
+})
+
+test('mowa na mowę: start dopiero po potwierdzeniu kosztu, „Anuluj” niczego nie uruchamia', async () => {
+  const app = await createApp({ translation: 'machine_online' })
+  app.choice.online_preset = 'speech_to_speech'
+  const refused = app.click()
+  await settle()
+  assert.equal(app.dialogOpen(), true, 'start bez pokazania kosztu')
+  assert.equal(app.dialogTitle(), 'Uruchomić tłumaczenie mowa na mowę?')
+  assert.match(app.dialogText(), /2,2 USD za godzinę/)
+  assert.deepEqual(app.startCalls(), [], 'start przed odpowiedzią')
+  app.cancelDialog()
+  await refused
+  assert.deepEqual(app.startCalls(), [], 'start mimo odmowy')
+  assert.equal(app.toggleDisabled(), false, 'przycisk startu zostaje zablokowany')
+
+  const accepted = app.click()
+  await settle()
+  app.confirmDialog()
+  await accepted
+  assert.deepEqual(app.startCalls(), ['start_broadcast'])
+  assert.equal(app.state(), 'live')
+
+  const stopping = app.click()
+  await settle()
+  assert.equal(app.dialogOpen(), false, 'zatrzymanie nie pyta o koszt')
+  await stopping
+  assert.equal(app.state(), 'stopped')
+})
+
+test('mowa na mowę: bez okna potwierdzenia transmisja nie startuje', async () => {
+  const app = await createApp({ translation: 'machine_online' })
+  app.choice.online_preset = 'speech_to_speech'
+  app.breakDialog()
+  await app.click()
+  assert.deepEqual(app.startCalls(), [])
+  assert.match(app.status(), /Nie udało się otworzyć okna potwierdzenia/)
+})
+
+test('mowa na mowę: zmiana trybu na żywo podaje koszt w tym samym oknie', async () => {
+  const app = await createApp({ translation: 'machine_online', live: true })
+  app.choice.online_preset = 'speech_to_speech'
+  const changing = requestLiveSwitch(app, 'tunnel')
+  await settle()
+  assert.equal(app.dialogTitle(), 'Zmienić tryb w trakcie transmisji?')
+  assert.match(app.dialogText(), /2,2 USD za godzinę/)
+  app.confirmDialog()
+  await changing
+  assert.equal(app.dialogOpen(), false, 'drugie pytanie po zatrzymaniu zostawiłoby ciszę')
+  assert.equal(app.state(), 'live')
+})
+
+test('koszt mowy na mowę dotyczy tylko trybu online: żywy głos startuje bez pytania', async () => {
+  const app = await createApp({ translation: 'voice' })
+  app.choice.online_preset = 'speech_to_speech'
+  await app.click()
+  assert.equal(app.dialogOpen(), false)
+  assert.equal(app.state(), 'live')
 })
 
 test('main.js nie używa window.confirm, alert ani prompt', () => {
@@ -1054,7 +1168,7 @@ test('okno potwierdzenia zmiany trybu jest w index.html jak okno aktualizacji', 
   assert.match(dialog, /<button id="distribution-dialog-confirm" type="button">Zmień tryb<\/button>/)
   assert.match(
     dialog,
-    /<button id="distribution-dialog-cancel" type="button" class="secondary">Anuluj<\/button>/,
+    /<button id="distribution-dialog-cancel" type="button" class="secondary" autofocus>Anuluj<\/button>/,
   )
   assert.doesNotMatch(dialog, /class="hint"/, 'tekst okna poniżej 16 px')
 })

@@ -5,7 +5,7 @@
  * żeby bootstrap nie blokował głównego wątku (P-09).
  */
 import { MotionConfig } from 'motion-v'
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { notifyLater } from '@/app/notifyLater'
@@ -33,6 +33,16 @@ let disposeAppData: (() => void) | undefined
 let disposeBackButton: (() => void) | undefined
 
 const { offlineReady, dismissOfflineReady } = useUpdatePrompt()
+
+const inChat = computed(() => route.name === 'chat' || route.name === 'chat-room')
+/** Zamknięty panel zabiera swój przycisk: fokus przechodzi na następny panel albo na treść. */
+const keepFocus = async (event: MouseEvent): Promise<void> => {
+  const stack = event.currentTarget as HTMLElement
+  await nextTick()
+  if ((event.target as Node).isConnected || document.activeElement !== document.body) return
+  const next = stack.querySelector('button') ?? document.getElementById('main-content')
+  next?.focus({ preventScroll: true })
+}
 
 const title = computed(() => {
   const name = route.name as string | undefined
@@ -117,9 +127,38 @@ watch(offlineReady, (ready) => {
         <BottomNav />
       </template>
 
-      <OfflineQueueBanner />
+      <!-- W czacie komunikaty leżą nad ekranem i nie przesuwają rozmowy (#763). -->
+      <div :class="{ 'floating-notices': inChat }">
+        <div class="floating-notices__stack" @click="keepFocus">
+          <OfflineQueueBanner :floating="inChat" />
+          <div id="chat-notices" />
+        </div>
+      </div>
       <LiveMassMiniBar />
       <router-view />
     </AppShell>
   </MotionConfig>
 </template>
+
+<style scoped>
+.floating-notices {
+  position: relative;
+  z-index: 50;
+  flex: none;
+  height: 0;
+}
+
+/* Odstępy między panelami przepuszczają dotyk do czatu pod spodem. */
+.floating-notices > .floating-notices__stack {
+  position: absolute;
+  inset: 0 0 auto;
+  max-height: 70dvh;
+  overflow-y: auto;
+  pointer-events: none;
+}
+
+.floating-notices :deep(.q-banner) {
+  pointer-events: auto;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+</style>

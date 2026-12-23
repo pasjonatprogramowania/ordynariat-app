@@ -103,6 +103,24 @@ describe('ChatMessagesRepository', () => {
     expect(String(calls[0]?.init?.body ?? '')).toContain('"reply_to":"m0"')
   })
 
+  it('powtórzony klucz: serwer oddaje samo id, a repozytorium dociąga cały wiersz (#763)', async () => {
+    const row = {
+      id: 'm9',
+      room: 'r1',
+      author: 'u1',
+      author_name: 'Jan',
+      body: 'hi',
+      type: 'text',
+      pilgrimage: 'p1',
+      created: '2026-08-15T10:00:00.000Z',
+    }
+    const { calls } = installFetch((_url, init) => jsonResponse(init?.method === 'POST' ? { id: 'm9' } : row))
+    const repo = new ChatMessagesRepository(client())
+    const res = await repo.sendText({ room: 'r1', body: 'hi', pilgrimage: 'p1', idempotencyKey: 'k1' })
+    expect(res).toMatchObject({ ok: true, data: { id: 'm9', body: 'hi' } })
+    expect(calls).toHaveLength(2)
+  })
+
   it('listuje wiadomości pokoju', async () => {
     installFetch(() =>
       jsonResponse({

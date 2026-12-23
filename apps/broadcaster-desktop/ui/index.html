@@ -115,6 +115,16 @@
                 <small>Osobny provider dla każdego etapu.</small>
               </span>
             </label>
+            <label class="option">
+              <input type="radio" name="online_preset" value="speech_to_speech" />
+              <span>
+                <strong>Mowa na mowę (eksperymentalne)</strong>
+                <small>
+                  Gemini tłumaczy głos od razu, z najkrótszym opóźnieniem. Około 2,2 USD za godzinę, także w
+                  czasie ciszy. Śpiew i organy też może próbować tłumaczyć.
+                </small>
+              </span>
+            </label>
           </fieldset>
 
           <div id="custom-stages" hidden>
@@ -514,7 +524,7 @@
         <p id="distribution-dialog-text"></p>
         <div class="actions">
           <button id="distribution-dialog-confirm" type="button">Zmień tryb</button>
-          <button id="distribution-dialog-cancel" type="button" class="secondary">Anuluj</button>
+          <button id="distribution-dialog-cancel" type="button" class="secondary" autofocus>Anuluj</button>
         </div>
       </dialog>
 

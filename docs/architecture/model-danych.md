@@ -173,7 +173,7 @@ w rekordzie użytkownika. Jedno źródło prawdy.
 | `lines` | json | tak | `[{ "text": string, "chords": string }]` — `chords` to symbole rozdzielone spacją |
 | `sort_order` | number | nie | kolejność w śpiewniku |
 | `is_published` | bool | tak (domyślnie `false`) | publikacja wymaga pól proweniencji (3.6a) |
-| `search_text` | text(50000) | nie | zdenormalizowany tytuł i teksty wersów do wyszukiwania serwerowego; wypełnia importer (3.6c) |
+| `search_text` | text(50000) | nie | zdenormalizowany tytuł, kategoria, tagi i teksty wersów do wyszukiwania serwerowego; wylicza serwer przy każdym zapisie rekordu (hook) i importer (3.6c) |
 | `youtube_url` | url(512) | nie | link do zweryfikowanego wykonania; brak = UI pokazuje wyszukiwanie YouTube (ADR-0022) |
 
 **Uwaga:** `lines` zostaje JSON-em (struktura wewnętrzna pieśni nie jest filtrowana
@@ -195,8 +195,9 @@ biblioteki `svguitar` i pozostaje w bundlu klienta
 | `sort_order` | number | nie | |
 | `is_published` | bool | tak | publikacja wymaga pól proweniencji (3.6a) |
 
-Wyszukiwanie modlitw korzysta z pól `title` i `body`; osobna kolumna `search_text`
-istnieje tylko w `songs` (ADR-0022).
+Wyszukiwanie modlitw korzysta z pól `title` i `search_text` (tytuł, kategoria, treść),
+a sortowanie po długości z `content_length`. Oba pola wylicza serwer przy każdym zapisie
+rekordu (hook) i importer (3.6c).
 
 ### 3.6a Proweniencja treści (ADR-0018)
 
@@ -277,8 +278,8 @@ obu katalogów, więc każda zmiana powoduje ponowny import na wszystkich
 opublikowanych pielgrzymkach.
 
 **Odczyt w kliencie:** listy pieśni i modlitw są stronicowane po 30 rekordów
-i filtrowane po stronie API (`search_text` dla pieśni, `title`/`body` dla
-modlitw); szczegół jest pobierany po `slug`. Cache w `localStorage` służy tylko
+i filtrowane po stronie API (`title` i `search_text`); szczegół jest
+pobierany po `slug`. Cache w `localStorage` służy tylko
 do natychmiastowego renderu i jest odświeżany w tle (ADR-0005, ADR-0014).
 
 ### 3.7 `plan_days` — dni pielgrzymki
@@ -504,13 +505,11 @@ Jeden rekord `{ anonymous_enabled: bool }`; odczyt publiczny, zapis admin.
 Brak rekordu oznacza `false` (opinia domyślnie wyłączona). Administrator
 włącza ją, tworząc lub edytując rekord w panelu PocketBase.
 
-### 3.21 `ai_provider_settings` — konfiguracja providera AI po stronie serwera (ADR-0080)
+### 3.21 `ai_provider_settings` — dawne ustawienia dostawcy AI (nieużywane, ADR-0125)
 
 Kolekcja wewnętrzna (`listRule`/`viewRule`/`createRule`/`updateRule`/`deleteRule` = `null`, brak dostępu przez REST klienta).
-Przechowuje po jednym rekordzie per `provider` (np. `cloudflare`): `enabled` (bool), `account_id` (text),
-`api_token_enc` (text, `hidden: true`, szyfrowany AES-256-GCM przez `$security.encrypt`), `api_token_mask` (text, np. `cf_***1234`),
-`chat_model`, `chat_fallback_model`, `stt_model`, `ocr_model`, `updated_by`. Odczyt maskowany oraz zapis wyłącznie przez
-endpointy hooka `cloudflareAi.pb.js` dla roli `admin` / superadmina.
+Kod aplikacji już z niej nie korzysta. Może zawierać zapisany wcześniej token (`api_token_enc`, szyfrowany AES-256-GCM),
+dlatego zostaje niedostępna do czasu zgody właściciela na migrację, która ją usunie.
 
 ## 4. Reguły dostępu (API rules)
 
