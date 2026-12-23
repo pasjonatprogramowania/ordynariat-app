@@ -54,6 +54,16 @@ export interface UiMessage extends ChatMessage {
   _tempId?: string
 }
 
+/**
+ * #757: stan wczytań pokoju w jednej numeracji - numer ostatniego żądania, numer zastosowanej
+ * odpowiedzi i liczba otwartych wczytań. Dociąg bierze numer z tej samej sekwencji co strona.
+ */
+interface MessagesLoad {
+  requested: number
+  applied: number
+  open: number
+}
+
 export const useChatStore = defineStore('chat', () => {
   const session = useSessionStore()
   const pilgrimageStore = usePilgrimageStore()
@@ -253,8 +263,8 @@ export const useChatStore = defineStore('chat', () => {
     m._state === 'sending' || m._state === 'queued' || m._state === 'failed'
 
   /**
-   * #755: starsza strona z potwierdzonym wierszem zużywa kopię lokalną tak samo jak `mergeOptimistic`.
-   * Wiersz już znany kopii nie zużywa - może czekać na własne potwierdzenie.
+   * #755: starsza strona z potwierdzonym wierszem zużywa kopię lokalną tak samo jak scalanie
+   * najnowszej strony. Wiersz już znany kopii nie zużywa - może czekać na własne potwierdzenie.
    */
   const mergeOlder = (existing: UiMessage[], incoming: UiMessage[]): UiMessage[] => {
     const ids = new Set(existing.map((m) => m.id))
@@ -265,46 +275,74 @@ export const useChatStore = defineStore('chat', () => {
     return [...fresh, ...existing.filter((m) => !consumed.has(m.id))]
   }
 
-  const mergeOptimistic = (roomId: string, incoming: UiMessage[]) => {
-    const existing = messagesByRoom.value[roomId] || []
-    const optimistic = existing.filter(
-      (m) => m._state === 'sending' || m._state === 'queued' || m._state === 'failed',
-    )
-    const ids = new Set(incoming.map((m) => m.id))
-    // #755: wiersz, którego nie było na liście, potwierdza kopię offline tego samego autora i szyfrogramu,
-    // więc kopia znika i wiadomość jest widoczna raz. Wiersz już znany nie zużywa kopii.
-    const known = new Set(existing.map((m) => m.id))
-    const consumed = new Set<string>()
-    for (const m of incoming) {
-      if (!known.has(m.id)) takePendingCopy(optimistic, m, consumed)
-    }
-    return [
-      ...incoming,
-      ...optimistic.filter((m) => !ids.has(m.id) && !ids.has(m._tempId || '') && !consumed.has(m.id)),
-    ]
+  /** #757: stan wczytań pokoju - spóźniona odpowiedź starszego nie nadpisze nowszej. */
+  const messagesLoadByRoom = new Map<string, MessagesLoad>()
+  const messagesLoad = (roomId: string): MessagesLoad => {
+    const load = messagesLoadByRoom.get(roomId) ?? { requested: 0, applied: 0, open: 0 }
+    messagesLoadByRoom.set(roomId, load)
+    return load
   }
 
   const loadMessages = async (roomId: string, opts: { before?: string } = {}) => {
     loadingMessages.value[roomId] = true
+    const epoch = realtimeEpoch
+    const load = messagesLoad(roomId)
+    load.open += 1
+    let changes: Set<string> | null = null
     try {
       if (!opts.before) await e2ee.ensureRoom(roomId)
       if (!opts.before) {
         const cached = await loadRoomCache(roomId)
         if (cached && !messagesByRoom.value[roomId]?.length) {
           const plain = await decryptMessages(getE2ee(), roomId, cached)
-          messagesByRoom.value[roomId] = plain.map((m) => ({ ...m, _state: 'sent' as MsgState }))
+          // Wiersze live z czasu odszyfrowania cache nie mogą zniknąć pod listą cache;
+          // po wylogowaniu cache też nie wraca do stanu. Cache to wiersze serwera, więc
+          // scalanie traktuje bieżące wiersze jako nowsze (wszystkie zmienione).
+          if (epoch === realtimeEpoch) {
+            const now = messagesByRoom.value[roomId] || []
+            messagesByRoom.value[roomId] = mergeCaughtUp({
+              current: now,
+              fetched: plain.map((m) => ({ ...m, _state: 'sent' as MsgState })),
+              isLocalCopy,
+              changedDuringCatchUp: new Set(now.map((m) => m.id)),
+            })
+          }
         }
       }
       if (typeof navigator !== 'undefined' && !navigator.onLine) return
+      // #757: numer żądania bierze się przy wysłaniu strony, nie przed czekaniem na tożsamość
+      // albo cache - dociąg wykonany w międzyczasie unieważniłby tę, potrzebną stronę.
+      // Śledzenie zmian też startuje tutaj: strona zawiera zmiany sprzed żądania.
+      changes = beginRealtimeChanges(roomId)
+      const requestId = ++load.requested
+      const changed = changes
       const res = await getRepos().messages.list(roomId, { perPage: 30, before: opts.before })
       if (!res.ok) noteChatOff(res.error)
       if (res.ok) {
-        const existing = messagesByRoom.value[roomId] || []
         const incoming = await decryptMessages(getE2ee(), roomId, (res.data.items as UiMessage[]).reverse()) // API returns desc
+        // Po wylogowaniu albo zatrzymaniu realtime strona jest nieaktualna.
+        if (epoch !== realtimeEpoch) return
+        // Spóźniona odpowiedź starszego żądania nie nadpisze listy, którą nowsze już zastosowało.
+        if (load.applied > requestId) return
+        load.applied = requestId
+        // #757: lista mogła się zmienić w trakcie odszyfrowania - czytamy ją dopiero teraz.
+        const existing = messagesByRoom.value[roomId] || []
         if (opts.before) {
           messagesByRoom.value[roomId] = mergeOlder(existing, incoming)
         } else {
-          messagesByRoom.value[roomId] = mergeOptimistic(roomId, incoming)
+          const pageOldest = incoming.length ? createdTime(incoming[0]?.created) : undefined
+          const morePages = res.data.totalPages > 1
+          // #757: ta sama reguła co dociąg. Przeładowanie zostawia bez potwierdzenia na stronie
+          // tylko zmiany realtime i kopie lokalne, więc wiersz usunięty na serwerze (albo stary
+          // cache z IndexedDB) znika.
+          messagesByRoom.value[roomId] = mergeCaughtUp({
+            current: existing,
+            fetched: incoming,
+            isLocalCopy,
+            changedDuringCatchUp: changed,
+            keepCurrent: (m) =>
+              changed.has(m.id) && (!morePages || withinFetchedPage(createdTime(m.created), pageOldest)),
+          })
           // Lista wraca do najnowszych 30 — starsze strony trzeba będzie dociągnąć od nowa.
           olderExhaustedByRoom.value = { ...olderExhaustedByRoom.value, [roomId]: false }
           // #715: świeża najnowsza strona unieważnia kotwicę dociągu; offline liczymy ją od nowa.
@@ -314,7 +352,10 @@ export const useChatStore = defineStore('chat', () => {
         }
       }
     } finally {
-      loadingMessages.value[roomId] = false
+      if (changes) endRealtimeChanges(roomId, changes)
+      // Wskaźnik zdejmuje dopiero ostatnie otwarte wczytanie pokoju.
+      load.open -= 1
+      if (!load.open) loadingMessages.value[roomId] = false
     }
   }
 
@@ -487,6 +528,8 @@ export const useChatStore = defineStore('chat', () => {
     const idx = list.findIndex((m) => m._tempId === tempId)
     const item = list[idx]
     if (res.ok) {
+      // #757: odpowiedź POST to zmiana w trakcie żądania - pobrana strona nie może jej cofnąć.
+      noteRealtimeChange(roomId, res.data.id)
       // Realtime mógł już dodać tę wiadomość (SSE szybsze niż odpowiedź POST) — wtedy znika kopia tymczasowa.
       const live = list.findIndex((m) => m.id === res.data.id)
       if (live >= 0 && idx >= 0) {
@@ -563,6 +606,8 @@ export const useChatStore = defineStore('chat', () => {
     })
     if (!res.ok) noteChatOff(res.error)
     if (res.ok) {
+      // #757: odpowiedź POST to zmiana w trakcie żądania - pobrana strona nie może jej cofnąć.
+      noteRealtimeChange(roomId, res.data.id)
       if (!messagesByRoom.value[roomId]) messagesByRoom.value[roomId] = []
       const exists = messagesByRoom.value[roomId].some((m) => m.id === res.data.id)
       if (!exists)
@@ -594,6 +639,13 @@ export const useChatStore = defineStore('chat', () => {
     return Number.isNaN(time) ? 0 : time
   }
 
+  /**
+   * #757: czy wiersz mieści się w pobranej stronie? Wiersz starszy od niej zostawiłby dziurę,
+   * której nie da się już dociągnąć (starsze strony idą tylko wstecz od najstarszego wiersza).
+   */
+  const withinFetchedPage = (created: number, pageOldest?: number): boolean =>
+    pageOldest === undefined || created >= pageOldest
+
   /** Pokój otwarty teraz (trasa `chat-room`); poza pokojem pusty identyfikator. */
   const openRoomId = (): string => {
     const route = router.currentRoute.value
@@ -605,8 +657,11 @@ export const useChatStore = defineStore('chat', () => {
    * Trzymana, dopóki dociąg połączy listę (albo ją zastąpi); `has` odróżnia brak kotwicy od pustej listy.
    */
   const catchUpAnchors = new Map<string, string | undefined>()
-  /** #715: wiadomości zmienione przez realtime w trakcie dociągu - pobrana strona ich nie nadpisze. */
-  const catchUpChangedByRoom = new Map<string, Set<string>>()
+  /**
+   * #715, #757: zmiany realtime w trakcie żądań - każdy otwarty przebieg ma własny zbiór.
+   * Wspólny zbiór z licznikiem dzierżaw gubił zmiany, gdy jedno z żądań kończyło się wcześniej.
+   */
+  const realtimeChangesByRoom = new Map<string, Set<Set<string>>>()
   /** #715: reakcje już zamówione w dociągu - drugi przebieg ich nie powtarza. */
   const catchUpReactions = new Set<string>()
 
@@ -621,9 +676,26 @@ export const useChatStore = defineStore('chat', () => {
     catchUpAnchors.delete(roomId)
   }
 
-  /** Zmiana listy przez realtime w trakcie dociągu: pobrana strona nie nadpisze tej wiadomości. */
-  const noteCatchUpChange = (roomId: string, messageId: string): void => {
-    catchUpChangedByRoom.get(roomId)?.add(messageId)
+  /** Zmiana realtime w trakcie żądania: pobrana strona nie nadpisze tej wiadomości. */
+  const noteRealtimeChange = (roomId: string, messageId: string): void => {
+    for (const changed of realtimeChangesByRoom.get(roomId) ?? []) changed.add(messageId)
+  }
+
+  /** Otwiera własny zbiór zmian dla pokoju; zwraca go do przekazania scalaniu. */
+  const beginRealtimeChanges = (roomId: string): Set<string> => {
+    const changed = new Set<string>()
+    const open = realtimeChangesByRoom.get(roomId)
+    if (open) open.add(changed)
+    else realtimeChangesByRoom.set(roomId, new Set([changed]))
+    return changed
+  }
+
+  /** Kończy śledzenie: zbiór znika, gdy nie trzyma go już żadne żądanie. */
+  const endRealtimeChanges = (roomId: string, changed: Set<string>): void => {
+    const open = realtimeChangesByRoom.get(roomId)
+    if (!open) return
+    open.delete(changed)
+    if (!open.size) realtimeChangesByRoom.delete(roomId)
   }
 
   /** Przerwanie oczekiwania na ponowienie: nowe połączenie albo stopRealtime kończy czekanie od razu. */
@@ -672,8 +744,11 @@ export const useChatStore = defineStore('chat', () => {
   const catchUpRoom = async (roomId: string, epoch: number): Promise<void> => {
     rememberCatchUpAnchor(roomId)
     const anchorId = catchUpAnchors.get(roomId)
-    const changed = new Set<string>()
-    catchUpChangedByRoom.set(roomId, changed)
+    const changed = beginRealtimeChanges(roomId)
+    // #757: dociąg bierze numer z tej samej sekwencji co wczytania pokoju - wczytanie
+    // rozpoczęte przed nim nie cofnie dociągniętych wierszy.
+    const load = messagesLoad(roomId)
+    const requestId = ++load.requested
     const stale = (): boolean => epoch !== realtimeEpoch || openRoomId() !== roomId || chatDisabled()
     const pagesNewestFirst: UiMessage[][] = []
     let bridged = false
@@ -712,9 +787,14 @@ export const useChatStore = defineStore('chat', () => {
         before = next
       }
     } finally {
-      if (catchUpChangedByRoom.get(roomId) === changed) catchUpChangedByRoom.delete(roomId)
+      endRealtimeChanges(roomId, changed)
     }
     if (stale() || !pagesNewestFirst.length) return
+    // Nowsze wczytanie już zastosowało swoją listę - dociągnięta strona jest starsza.
+    // Pomijamy wtedy tylko zapisy listy, kotwicy i końca historii; klucze, obecność,
+    // ankiety, piny i reakcje odświeżamy dalej.
+    const superseded = load.applied > requestId
+    if (!superseded) load.applied = requestId
     const current = messagesByRoom.value[roomId] || []
     const newestPage = pagesNewestFirst[0]!
     // Połączenie albo cała historia: dociągnięta historia. Zastąpienie: najnowsza strona,
@@ -731,7 +811,7 @@ export const useChatStore = defineStore('chat', () => {
       if (isLocalCopy(m)) return true
       if (!oldestFetched) return changed.has(m.id)
       const created = createdTime(m.created)
-      return created >= pageOldest && (changed.has(m.id) || created >= pageNewest)
+      return withinFetchedPage(created, pageOldest) && (changed.has(m.id) || created >= pageNewest)
     }
     const base = bridged ? current : current.filter(keepAfterReplace)
     const merged = mergeCaughtUp({
@@ -741,9 +821,11 @@ export const useChatStore = defineStore('chat', () => {
       changedDuringCatchUp: changed,
     })
     // Bez zmian merge zwraca tę samą tablicę - wtedy nie podmieniamy stanu.
-    if (merged !== current) messagesByRoom.value[roomId] = merged
-    forgetCatchUpAnchor(roomId)
-    if (!bridged) olderExhaustedByRoom.value = { ...olderExhaustedByRoom.value, [roomId]: false }
+    if (!superseded && merged !== current) messagesByRoom.value[roomId] = merged
+    if (!superseded) forgetCatchUpAnchor(roomId)
+    if (!superseded && !bridged) {
+      olderExhaustedByRoom.value = { ...olderExhaustedByRoom.value, [roomId]: false }
+    }
     void saveRoomCache(roomId, messagesByRoom.value[roomId] || [])
     // To samo co live handler: nowa wersja klucza, sprawdzenie obecności i ankiety -
     // żądania raz na pokój, nie raz na wiadomość.
@@ -843,7 +925,7 @@ export const useChatStore = defineStore('chat', () => {
         if (!decoded.ok || !decoded.data.room) return
         const msg = (await decryptMessages(getE2ee(), decoded.data.room, [decoded.data]))[0]!
         // #715: zmiana live w trakcie dociągu - pobrana strona nie nadpisze tej wiadomości.
-        noteCatchUpChange(msg.room, msg.id)
+        noteRealtimeChange(msg.room, msg.id)
         // Nowa wersja klucza (rotacja) mogła jeszcze do nas nie dotrzeć — dociągnij klucze pokoju.
         if (msg.ciphertext && !msg.body) void e2ee.ensureRoom(msg.room)
         if (!messagesByRoom.value[msg.room]) messagesByRoom.value[msg.room] = []
@@ -889,7 +971,7 @@ export const useChatStore = defineStore('chat', () => {
             ? recObj.room
             : ''
         if (!roomId || !id) return
-        noteCatchUpChange(roomId, id)
+        noteRealtimeChange(roomId, id)
         const list = messagesByRoom.value[roomId] || []
         messagesByRoom.value[roomId] = list.filter((m) => m.id !== id)
         void saveRoomCache(roomId, messagesByRoom.value[roomId] || [])
@@ -938,9 +1020,10 @@ export const useChatStore = defineStore('chat', () => {
     catchUpRetryAbort?.()
     realtime?.stop()
     realtime = null
-    // Po zatrzymaniu kotwica i zmiany z realtime nie mają właściciela; nowa sesja zaczyna od nowa.
+    // Po zatrzymaniu kotwica i zamówione reakcje nie mają właściciela; nowa sesja zaczyna od nowa.
+    // Otwarte zbiory zmian zwalniają same żądania w `finally` - czyszczenie ich tutaj
+    // odcięłoby działające żądanie od dalszych zdarzeń.
     catchUpAnchors.clear()
-    catchUpChangedByRoom.clear()
     catchUpReactions.clear()
     realtimeConnected.value = false
   }
@@ -1106,6 +1189,8 @@ export const useChatStore = defineStore('chat', () => {
       if (!msgRes.ok) noteChatOff(msgRes.error)
       if (msgRes.ok) {
         const roomIdKey = roomId
+        // #757: odpowiedź POST to zmiana w trakcie żądania - pobrana strona nie może jej cofnąć.
+        noteRealtimeChange(roomIdKey, msgRes.data.id)
         // Realtime mógł już dodać tę wiadomość (SSE szybsze niż odpowiedź POST).
         const list = (messagesByRoom.value[roomIdKey] || []).filter((m) => m.id !== msgRes.data.id)
         messagesByRoom.value = { ...messagesByRoom.value, [roomIdKey]: [...list, msgRes.data as UiMessage] }
@@ -1218,6 +1303,8 @@ export const useChatStore = defineStore('chat', () => {
     for (const [roomId, list] of Object.entries(messagesByRoom.value)) {
       const i = list.findIndex((m) => m.id === messageId)
       if (i < 0) continue
+      // #757: usunięcie w trakcie żądania - pobrana strona nie wskrzesi wiadomości.
+      noteRealtimeChange(roomId, messageId)
       list[i] = {
         ...list[i]!,
         body: '',
