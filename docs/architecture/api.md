@@ -1055,17 +1055,3 @@ Kolekcje: `chat_rooms`, `chat_messages`, `chat_reactions`, `chat_polls`, `chat_p
 - **Push:** worker wysyła wpisy z `chat_push_outbox` (per odbiorca, treść skrócona, retencja 24 h); odbiorcy z `chat_room_prefs.muted = true` są pomijani.
 
 Uwagi: reguły izolacji pokojów `direct` oraz dostępu do grup podlegają weryfikacji integracyjnej w `tests/integration/chat.test.mjs`.
-
-## 11. Dawne ustawienia dostawcy AI (ADR-0125)
-
-### ai_provider_settings
-
-Kolekcji `ai_provider_settings` nic już nie czyta ani nie zapisuje. Pośrednik Cloudflare Workers AI i jego adresy zostały usunięte ([ADR-0125](../adr/0125-usuniecie-pozostalosci-modeli-w-przegladarce.md)). Reguły API są **deny-all** dla klientów (`403`/`404`). Kolekcja zostaje w bazie do osobnej decyzji właściciela.
-
-```bash
-# api-example: ai-provider-settings-list
-# expected: 200
-# Kolekcja wewnętrzna (deny-all dla klientów); token superusera omija reguły.
-curl -sS "$BASE/api/collections/ai_provider_settings/records?perPage=10" \
-  --oauth2-bearer "$TOKEN"
-```

@@ -269,9 +269,14 @@ test('S-04: pielgrzym nie widzi szkicu dokumentu, admin pielgrzymki widzi', asyn
   assert.ok(adminIds.includes(draft.body.id), 'admin nie widzi szkicu')
 })
 
-test('ADR-0092: kolekcje RODO bez celu nie istnieją', async () => {
+test('ADR-0092, ADR-0125: usunięte kolekcje nie istnieją', async () => {
   await setup()
-  for (const collection of ['data_requests', 'deletion_tokens', 'retention_reports']) {
+  for (const collection of [
+    'data_requests',
+    'deletion_tokens',
+    'retention_reports',
+    'ai_provider_settings',
+  ]) {
     const asSuper = await api('GET', `/api/collections/${collection}/records?perPage=1`, su)
     assert.equal(asSuper.status, 404, `${collection} nadal istnieje: ${asSuper.status}`)
   }
@@ -358,25 +363,4 @@ test('S-06: superadministrator usuwa zwykłe konto, log nie zawiera PII', async 
   assert.ok(entry, `brak wpisu delete_user: ${JSON.stringify(logs.body.items)}`)
   assert.equal(JSON.stringify(entry).includes(target.email), false, 'log zawiera adres e-mail')
   assert.equal(JSON.stringify(entry).includes('Testowe-haslo'), false, 'log zawiera hasło')
-})
-
-// ADR-0125: pośrednika już nie ma, ale kolekcja zostaje i może nadal trzymać identyfikator konta i token.
-test('ai_provider_settings: gość, pielgrzym, admin i superadministrator nie odczytają ani nie zapiszą ustawień', async () => {
-  await setup()
-  const path = '/api/collections/ai_provider_settings/records'
-  const saved = await api('POST', path, su, { provider: 'cloudflare', account_id: 'konto-testowe' })
-  assert.equal(saved.status, 200, JSON.stringify(saved.body))
-  for (const token of [null, userA.token, adminA.token, appSuper.token]) {
-    for (const [method, target, body] of [
-      ['GET', path],
-      ['GET', `${path}/${saved.body.id}`],
-      ['POST', path, { provider: 'cloudflare' }],
-      ['PATCH', `${path}/${saved.body.id}`, { enabled: true }],
-      ['DELETE', `${path}/${saved.body.id}`],
-    ]) {
-      const refused = await api(method, target, token, body)
-      assert.ok([403, 404].includes(refused.status), `${method} ${target}: ${refused.status}`)
-      assert.equal(JSON.stringify(refused.body).includes('konto-testowe'), false)
-    }
-  }
 })

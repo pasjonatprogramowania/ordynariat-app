@@ -34,5 +34,14 @@
     "adr": "ADR-0092",
     "issue": 508,
     "reason": "Usunięcie zbędnych zbiorów RODO; dane i tak usuwane po pielgrzymce"
+  },
+  {
+    "file": "1751011200_drop_ai_provider_settings.js",
+    "collection": "ai_provider_settings",
+    "field": null,
+    "kind": "collection-removed",
+    "adr": "ADR-0125",
+    "issue": 765,
+    "reason": "Nieużywane ustawienia pośrednika Workers AI; zgoda właściciela 2026-12-23"
   }
 ]

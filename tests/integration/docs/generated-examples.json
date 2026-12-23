@@ -10,16 +10,6 @@
     "expectedStatus": 200
   },
   {
-    "name": "ai-provider-settings-list",
-    "method": "GET",
-    "path": "/api/collections/ai_provider_settings/records?perPage=10",
-    "headers": {
-      "Authorization": "Bearer $TOKEN"
-    },
-    "body": null,
-    "expectedStatus": 200
-  },
-  {
     "name": "auth-refresh",
     "method": "POST",
     "path": "/api/collections/users/auth-refresh",
