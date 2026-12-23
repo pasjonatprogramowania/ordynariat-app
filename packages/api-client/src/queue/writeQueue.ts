@@ -283,7 +283,7 @@ export const createWriteQueue = (
       await storage.put(write)
     } catch (error) {
       if (isQuotaExceededError(error)) {
-        throw new Error('Brak miejsca na urządzeniu. Zwolnij miejsce i spróbuj ponownie.')
+        throw new Error('Brak miejsca na urządzeniu. Zwolnij miejsce i spróbuj ponownie.', { cause: error })
       }
       throw error
     }
