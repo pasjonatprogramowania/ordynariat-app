@@ -276,7 +276,14 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
     }
     decrypt = async (_room: string, m: { ciphertext?: string; body?: string }) =>
       m.ciphertext === 'nokey' ? '' : m.ciphertext ? m.ciphertext.replace(/^enc:/, '') : (m.body ?? '')
-    decryptContent = async (room: string, m: { ciphertext?: string; body?: string }) => ({
+    decryptContent = async (room: string, m: { ciphertext?: string; body?: string }) => {
+      // Test może wstrzymać odszyfrowanie (`__gate`) albo zasymulować brak klucza (`__locked`).
+      const gate = (globalThis as { __gate?: (m: unknown) => unknown }).__gate
+      if (gate) await gate(m)
+      if ((globalThis as { __locked?: boolean }).__locked) throw new Error('no key')
+      return this.decryptContent0(room, m)
+    }
+    decryptContent0 = async (room: string, m: { ciphertext?: string; body?: string }) => ({
       // `file:` to zaszyfrowany plik bez podpisu: treść pusta, ale klucz pliku jest w kopercie.
       text: String(m.ciphertext ?? '').startsWith('file:') ? '' : await this.decrypt(room, m),
       files: String(m.ciphertext ?? '').startsWith('file:')
@@ -2414,5 +2421,652 @@ describe('useChatStore: jeden klucz idempotencji na wiadomość (#756)', () => {
     expect(mocks.enqueue).toHaveBeenLastCalledWith(
       expect.objectContaining({ kind: 'chat.poll.create', idempotencyKey: pollKey }),
     )
+  })
+})
+
+describe('useChatStore: przeładowanie pokoju w trakcie zmian (#757)', () => {
+  const t = (n: number) => new Date(Date.UTC(2026, 7, 15, 9, 0, 0) + n * 1000).toISOString()
+  const ids = (store: ReturnType<typeof useChatStore>) =>
+    (store.messagesByRoom['r-g1'] ?? []).map((m) => m.id)
+  /** Handlery subskrypcji przechwycone od klienta realtime - test podaje zdarzenia live. */
+  const handlers: Record<string, (ev: { action: string; record: unknown }) => unknown> = {}
+  const spySubscribe = async () => {
+    const { RealtimeClient } = await import('@ordynariat/api-client')
+    return vi.spyOn(RealtimeClient.prototype, 'subscribe').mockImplementation(((
+      topic: string,
+      cb: (ev: { action: string; record: unknown }) => unknown,
+    ) => {
+      handlers[topic] = cb
+      return () => {}
+    }) as never)
+  }
+  /** Następne żądanie strony czeka, aż test je zwolni - w trakcie może przyjść realtime. */
+  const holdNextPage = () => {
+    let release!: (v: unknown) => void
+    const held = new Promise((resolve) => (release = resolve))
+    mocks.messagesList.mockImplementationOnce((() => held) as never)
+    return { release }
+  }
+  const live = (action: string, id: string, created: string, extra: Record<string, unknown> = {}) => ({
+    action,
+    record: {
+      id,
+      room: 'r-g1',
+      author: 'u2',
+      author_name: 'Anna N.',
+      body: id,
+      type: 'text',
+      pilgrimage: 'pg1',
+      group: 'g1',
+      dm_participants: [],
+      created: created.replace('T', ' '),
+      ...extra,
+    },
+  })
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    mocks.pilgrimageState.id = 'pg1'
+    mocks.currentRoute.value = { name: 'chat-room', params: { roomId: 'r-g1' } }
+    localStorage.removeItem('ordynariat:web:group-features:v1')
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+    // Strumień z ramką PB_CONNECT, który nie kończy się sam; POST subskrypcji dostaje 200.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') return new Response('{}', { status: 200 })
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start: (c) =>
+              c.enqueue(new TextEncoder().encode('event: PB_CONNECT\ndata: {"clientId":"c1"}\n\n')),
+          }),
+          { status: 200 },
+        )
+      }),
+    )
+  })
+
+  afterEach(() => {
+    useChatStore().stopRealtime()
+    const g = globalThis as { __gate?: unknown; __locked?: boolean }
+    g.__gate = undefined
+    g.__locked = false
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    localStorage.removeItem('ordynariat:web:group-features:v1')
+  })
+
+  it('potwierdzenie realtime w trakcie strony zostaje', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockResolvedValueOnce(
+      serverPage([serverRow('s1', t(1)), serverRow('s2', t(2))]) as never,
+    )
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    await store.sendText('r-g1', 'moja')
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    await handlers.chat_messages?.(
+      live('create', 's9', t(9), { author: 'u1', author_name: 'Jan K.', body: '', ciphertext: 'enc:moja' }),
+    )
+    held.release(serverPage([serverRow('s1', t(1)), serverRow('s2', t(2))]))
+    await loading
+
+    expect(ids(store)).toEqual(['s1', 's2', 's9'])
+    expect(ids(store).filter((id) => id.startsWith('tmp_'))).toEqual([])
+    s.mockRestore()
+  })
+
+  it('cudza wiadomość odebrana w trakcie strony zostaje', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockResolvedValueOnce(serverPage([serverRow('s1', t(1))]) as never)
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    await handlers.chat_messages?.(live('create', 's9', t(9)))
+    held.release(serverPage([serverRow('s1', t(1))]))
+    await loading
+
+    expect(ids(store)).toEqual(['s1', 's9'])
+    s.mockRestore()
+  })
+
+  it('usunięcie realtime w trakcie strony nie wraca z pobranej strony', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    mocks.messagesList.mockResolvedValueOnce(
+      serverPage([serverRow('s1', t(1)), serverRow('s2', t(2)), serverRow('s3', t(3))]) as never,
+    )
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    await handlers.chat_messages?.({ action: 'delete', record: { id: 's3', room: 'r-g1' } })
+    held.release(serverPage([serverRow('s1', t(1)), serverRow('s2', t(2)), serverRow('s3', t(3))]))
+    await loading
+
+    expect(ids(store)).toEqual(['s1', 's2'])
+    s.mockRestore()
+  })
+
+  it('wiersz nieobecny na serwerze i nietknięty przez realtime znika przy przeładowaniu', async () => {
+    const store = useChatStore()
+    mocks.messagesList.mockResolvedValueOnce(
+      serverPage([serverRow('s1', t(1)), serverRow('s2', t(2))]) as never,
+    )
+    await store.loadMessages('r-g1')
+    mocks.messagesList.mockResolvedValueOnce(serverPage([serverRow('s2', t(2))]) as never)
+    await store.loadMessages('r-g1')
+
+    expect(ids(store)).toEqual(['s2'])
+  })
+
+  it('własna wiadomość potwierdzona odpowiedzią POST w trakcie strony zostaje', async () => {
+    const store = useChatStore()
+    await store.loadRooms()
+    mocks.messagesList.mockResolvedValueOnce(serverPage([serverRow('s1', t(1))]) as never)
+    await store.loadMessages('r-g1')
+    let releaseSend!: (v: unknown) => void
+    mocks.sendText.mockImplementationOnce((() => new Promise((r) => (releaseSend = r))) as never)
+    const sending = store.sendText('r-g1', 'moja')
+    await vi.waitFor(() => expect(releaseSend).toBeTypeOf('function'))
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    releaseSend({
+      ok: true,
+      data: { ...serverRow('s9', t(9), 'moja'), author: 'u1', authorName: 'Jan K.' },
+    })
+    await sending
+    held.release(serverPage([serverRow('s1', t(1))]))
+    await loading
+
+    expect(ids(store)).toContain('s9')
+  })
+
+  it('cache z IndexedDB: wiersz usunięty na serwerze znika po przeładowaniu', async () => {
+    const store = useChatStore()
+    vi.mocked(chatCacheMocks.loadRoomCache).mockResolvedValueOnce([
+      encryptedRow('c1', t(1), 'stara'),
+      encryptedRow('c2', t(2), 'jest'),
+    ] as never)
+    mocks.messagesList.mockResolvedValueOnce(serverPage([encryptedRow('c2', t(2), 'jest')]) as never)
+    await store.loadMessages('r-g1')
+
+    expect(ids(store)).toEqual(['c2'])
+  })
+
+  const defer = () => {
+    let go!: (v?: unknown) => void
+    const p = new Promise((resolve) => (go = resolve))
+    return { p, go }
+  }
+  const chatGlobals = globalThis as { __gate?: (m: unknown) => unknown; __locked?: boolean }
+  /** Pokój otwarty z gotową listą i działającym realtime. */
+  const open = async (rows: unknown[]) => {
+    await spySubscribe()
+    const store = useChatStore()
+    await store.loadRooms()
+    mocks.messagesList.mockResolvedValueOnce(serverPage(rows) as never)
+    await store.loadMessages('r-g1')
+    store.ensureRealtime()
+    return store
+  }
+
+  it('wiadomość live bez klucza przy przybyciu nie zostaje pusta, gdy strona ma ją odszyfrowaną', async () => {
+    await spySubscribe()
+    const store = useChatStore()
+    store.ensureRealtime()
+    const key = defer()
+    chatGlobals.__locked = true
+    mocks.prepareRoom.mockImplementationOnce((async () => {
+      await key.p
+      return { state: 'ready' as const, version: 1 }
+    }) as never)
+    mocks.messagesList.mockResolvedValueOnce(
+      serverPage([encryptedRow('s1', t(1), 'a'), encryptedRow('s9', t(9), 'tajne')]) as never,
+    )
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    await handlers.chat_messages?.(
+      live('create', 's9', t(9), { body: '', ciphertext: 'enc:tajne', iv: 'iv', key_version: 1 }),
+    )
+    chatGlobals.__locked = false
+    key.go()
+    await loading
+    await settle()
+
+    expect(store.messagesByRoom['r-g1']!.map((m) => m.id + ':' + m.body)).toEqual(['s1:a', 's9:tajne'])
+  })
+
+  const fail = () => ({ ok: false, error: { kind: 'timeout', message: 'timeout', retryable: true } })
+
+  it('wiadomość live w trakcie odszyfrowania cache nie znika, gdy strona się nie uda', async () => {
+    await spySubscribe()
+    const store = useChatStore()
+    store.ensureRealtime()
+    vi.mocked(chatCacheMocks.loadRoomCache).mockResolvedValueOnce([encryptedRow('s1', t(1), 'a')] as never)
+    const gate = defer()
+    let first = true
+    chatGlobals.__gate = () => (first ? ((first = false), gate.p) : undefined)
+    mocks.messagesList.mockResolvedValueOnce(fail() as never)
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    await handlers.chat_messages?.(live('create', 's9', t(9)))
+    gate.go()
+    await loading
+
+    expect(ids(store)).toEqual(['s1', 's9'])
+  })
+
+  it('wylogowanie w trakcie odszyfrowania cache: cache nie wraca do stanu', async () => {
+    await spySubscribe()
+    const store = useChatStore()
+    store.ensureRealtime()
+    vi.mocked(chatCacheMocks.loadRoomCache).mockResolvedValueOnce([encryptedRow('s1', t(1), 'a')] as never)
+    const gate = defer()
+    chatGlobals.__gate = () => gate.p
+    mocks.messagesList.mockResolvedValueOnce(serverPage([]) as never)
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    store.resetState()
+    gate.go()
+    await loading
+
+    expect(ids(store)).toEqual([])
+  })
+
+  it('starsze wczytanie kończy się pierwsze, nowsze nie udaje się: strona starszego zostaje', async () => {
+    await spySubscribe()
+    const store = useChatStore()
+    await store.loadRooms()
+    const first = holdNextPage()
+    const a = store.loadMessages('r-g1')
+    await settle()
+    const second = holdNextPage()
+    const b = store.loadMessages('r-g1')
+    await settle()
+    first.release(serverPage([serverRow('s1', t(1))]))
+    await a
+    second.release(fail())
+    await b
+
+    expect(ids(store)).toEqual(['s1'])
+  })
+
+  it('wskaźnik wczytywania trzyma się do końca ostatniego otwartego żądania', async () => {
+    await spySubscribe()
+    const store = useChatStore()
+    await store.loadRooms()
+    const first = holdNextPage()
+    const a = store.loadMessages('r-g1')
+    await settle()
+    const second = holdNextPage()
+    const b = store.loadMessages('r-g1')
+    await settle()
+    second.release(fail())
+    await b
+    expect(store.loadingMessages['r-g1']).toBe(true)
+    first.release(serverPage([serverRow('s1', t(1))]))
+    await a
+
+    expect([ids(store), store.loadingMessages['r-g1']]).toEqual([['s1'], false])
+  })
+
+  it('wyjątek w jednym wczytaniu nie zostawia wskaźnika ani nie blokuje drugiego', async () => {
+    await spySubscribe()
+    const store = useChatStore()
+    await store.loadRooms()
+    const first = holdNextPage()
+    const a = store.loadMessages('r-g1')
+    await settle()
+    mocks.messagesList.mockRejectedValueOnce(new Error('boom') as never)
+    await expect(store.loadMessages('r-g1')).rejects.toThrow('boom')
+    expect(store.loadingMessages['r-g1']).toBe(true)
+    first.release(serverPage([serverRow('s1', t(1))]))
+    await a
+
+    expect([ids(store), store.loadingMessages['r-g1']]).toEqual([['s1'], false])
+  })
+
+  it('onRoomReady: pokój był oczekujący, potem gotowy; nieudane żądanie nie gubi strony', async () => {
+    await spySubscribe()
+    const store = useChatStore()
+    await store.loadRooms()
+    mocks.prepareRoom.mockResolvedValueOnce({ state: 'waiting', version: 0 } as never)
+    mocks.messagesList.mockResolvedValueOnce(fail() as never)
+    await store.loadMessages('r-g1')
+    mocks.messagesList.mockClear()
+    mocks.messagesList
+      .mockResolvedValueOnce(serverPage([serverRow('s1', t(1))]) as never)
+      .mockResolvedValueOnce(fail() as never)
+    await store.loadMessages('r-g1')
+    await settle()
+    await settle()
+
+    expect([mocks.messagesList.mock.calls.length, ids(store)]).toEqual([2, ['s1']])
+  })
+
+  it('nowsze wczytanie wraca wcześniej offline: strona starszego zostaje', async () => {
+    await spySubscribe()
+    const store = useChatStore()
+    await store.loadRooms()
+    const first = holdNextPage()
+    const a = store.loadMessages('r-g1')
+    await settle()
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })
+    await store.loadMessages('r-g1')
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+    first.release(serverPage([serverRow('s1', t(1))]))
+    await a
+
+    expect(ids(store)).toEqual(['s1'])
+  })
+
+  it('wiersz live bez odczytanej treści ustępuje czytelnej wersji ze strony', async () => {
+    const store = await open([encryptedRow('s1', t(1), 'a')])
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    chatGlobals.__locked = true
+    await handlers.chat_messages?.(
+      live('create', 's9', t(9), { body: '', ciphertext: 'enc:tajne', iv: 'iv', key_version: 2 }),
+    )
+    chatGlobals.__locked = false
+    held.release(serverPage([encryptedRow('s1', t(1), 'a'), encryptedRow('s9', t(9), 'tajne')]))
+    await loading
+    await settle()
+
+    expect(store.messagesByRoom['r-g1']!.map((m) => m.id + ':' + m.body)).toEqual(['s1:a', 's9:tajne'])
+  })
+
+  it('dociąg zastosowany, spóźniona odpowiedź starszego wczytania nie cofa dociągniętych wierszy', async () => {
+    const store = await open([serverRow('s1', t(1))])
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    mocks.messagesList.mockResolvedValueOnce(
+      serverPage([serverRow('s1', t(1)), serverRow('s2', t(2))]) as never,
+    )
+    mocks.realtimeOptions.at(-1)!.onReconnected?.()
+    await settle()
+    await settle()
+    await settle()
+    const mid = ids(store)
+    held.release(serverPage([serverRow('s1', t(1))]))
+    await loading
+
+    expect([mid, ids(store)]).toEqual([
+      ['s1', 's2'],
+      ['s1', 's2'],
+    ])
+  })
+
+  it('wskaźnik wczytywania należy do nowego wczytania po wylogowaniu', async () => {
+    const store = await open([serverRow('s1', t(1))])
+    const first = holdNextPage()
+    const a = store.loadMessages('r-g1')
+    await settle()
+    store.resetState()
+    const second = holdNextPage()
+    const b = store.loadMessages('r-g1')
+    await settle()
+    first.release(serverPage([serverRow('s1', t(1))]))
+    await a
+    expect(store.loadingMessages['r-g1']).toBe(true)
+    second.release(serverPage([serverRow('s2', t(2))]))
+    await b
+
+    expect([ids(store), store.loadingMessages['r-g1']]).toEqual([['s2'], false])
+  })
+
+  it('jedna strona: zmieniony wiersz starszy od strony zostaje', async () => {
+    const store = await open([serverRow('s1', t(1))])
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    await handlers.chat_messages?.(live('create', 's5', t(5)))
+    const mid = ids(store)
+    held.release(serverPage([serverRow('s10', t(10)), serverRow('s11', t(11))]))
+    await loading
+
+    expect([mid, ids(store)]).toEqual([
+      ['s1', 's5'],
+      ['s5', 's10', 's11'],
+    ])
+  })
+
+  it('zmiana live starsza od strony nie zostaje: starsze strony ruszają od najstarszego wiersza strony', async () => {
+    const store = await open([serverRow('m100', t(100))])
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    await handlers.chat_messages?.(live('update', 'm5', t(5), { deleted_at: t(200), body: '' }))
+    held.release(serverPage([serverRow('m99', t(99)), serverRow('m100', t(100))], 4))
+    await loading
+
+    expect(ids(store)).toEqual(['m99', 'm100'])
+    mocks.messagesList.mockClear()
+    await store.loadOlderMessages('r-g1')
+    expect(mocks.messagesList).toHaveBeenCalledWith('r-g1', { perPage: 30, before: t(99) })
+  })
+
+  it('odpowiedź POST ankiety w trakcie odszyfrowania strony zostaje', async () => {
+    const store = await open([encryptedRow('s1', t(1), 'a')])
+    const gate = defer()
+    chatGlobals.__gate = () => gate.p
+    mocks.messagesList.mockResolvedValueOnce(serverPage([encryptedRow('s1', t(1), 'a')]) as never)
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    mocks.sendPollMessage.mockResolvedValueOnce({
+      ok: true,
+      data: { ...serverRow('mp', t(9)), type: 'poll', poll: 'p1' },
+    } as never)
+    await store.createPoll('r-g1', 'q', ['a', 'b'])
+    expect(ids(store)).toEqual(['s1', 'mp'])
+    gate.go()
+    await loading
+
+    expect(ids(store)).toEqual(['s1', 'mp'])
+  })
+
+  it('własne usunięcie w trakcie strony nie wraca z pobranej strony', async () => {
+    const store = await open([serverRow('s1', t(1)), serverRow('s2', t(2)), serverRow('s3', t(3))])
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    await store.deleteMessage('s2')
+    held.release(serverPage([serverRow('s1', t(1)), serverRow('s2', t(2)), serverRow('s3', t(3))]))
+    await loading
+
+    expect(store.messagesByRoom['r-g1']!.map((m) => m.id + (m.deletedAt ? ':del' : ''))).toEqual([
+      's1',
+      's2:del',
+      's3',
+    ])
+  })
+
+  it('nagrobek sprzed przeładowania zostaje, gdy strona jeszcze go nie zna', async () => {
+    const store = await open([serverRow('s1', t(1)), serverRow('s2', t(2))])
+    await store.deleteMessage('s2')
+    mocks.messagesList.mockResolvedValueOnce(
+      serverPage([serverRow('s1', t(1)), serverRow('s2', t(2))]) as never,
+    )
+    await store.loadMessages('r-g1')
+
+    expect(store.messagesByRoom['r-g1']!.find((m) => m.id === 's2')?.deletedAt).toBeTruthy()
+  })
+
+  it('zatrzymanie w trakcie pobierania strony: odpowiedź nie trafia do stanu ani do cache', async () => {
+    const store = await open([serverRow('s1', t(1))])
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    store.resetState()
+    vi.mocked(chatCacheMocks.saveRoomCache).mockClear()
+    held.release(serverPage([serverRow('s1', t(1))]))
+    await loading
+
+    expect(ids(store)).toEqual([])
+    expect(vi.mocked(chatCacheMocks.saveRoomCache)).not.toHaveBeenCalled()
+  })
+
+  it('dwa wczytania pokoju: starsza odpowiedź nie nadpisze nowszej', async () => {
+    const store = await open([serverRow('s1', t(1))])
+    const first = holdNextPage()
+    const a = store.loadMessages('r-g1')
+    await settle()
+    const second = holdNextPage()
+    const b = store.loadMessages('r-g1')
+    await settle()
+    second.release(serverPage([serverRow('s1', t(1)), serverRow('s2', t(2))]))
+    await b
+    first.release(serverPage([serverRow('s1', t(1))]))
+    await a
+
+    expect(ids(store)).toEqual(['s1', 's2'])
+    expect(store.loadingMessages['r-g1']).toBe(false)
+  })
+
+  it('wczytanie czeka na tożsamość: dociąg bez klucza nie unieważnia późniejszej czytelnej strony', async () => {
+    const s = await spySubscribe()
+    const store = useChatStore()
+    await store.loadRooms()
+    store.ensureRealtime()
+    const key = defer()
+    mocks.init.mockImplementationOnce((async () => {
+      await key.p
+      return 'ready'
+    }) as never)
+    chatGlobals.__locked = true
+    const page = () => serverPage([encryptedRow('s1', t(1), 'a'), encryptedRow('s2', t(2), 'b')])
+    mocks.messagesList.mockResolvedValueOnce(page() as never).mockResolvedValueOnce(page() as never)
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    mocks.realtimeOptions.at(-1)!.onReconnected?.()
+    await settle()
+    await settle()
+    await settle()
+    const mid = store.messagesByRoom['r-g1']!.map((m) => m.id + ':' + m.body)
+    chatGlobals.__locked = false
+    key.go()
+    await loading
+    await settle()
+    await settle()
+
+    expect([mid, store.messagesByRoom['r-g1']!.map((m) => m.id + ':' + m.body)]).toEqual([
+      ['s1:', 's2:'],
+      ['s1:a', 's2:b'],
+    ])
+    s.mockRestore()
+  })
+
+  it('wczytanie w trakcie czekania na pokój: dociąg nie unieważnia późniejszej nowszej strony', async () => {
+    const store = await open([serverRow('s1', t(1))])
+    const room = defer()
+    mocks.prepareRoom.mockImplementationOnce((async () => {
+      await room.p
+      return { state: 'ready' as const, version: 1 }
+    }) as never)
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    mocks.messagesList.mockResolvedValueOnce(
+      serverPage([serverRow('s1', t(1)), serverRow('s2', t(2))]) as never,
+    )
+    mocks.realtimeOptions.at(-1)!.onReconnected?.()
+    await settle()
+    await settle()
+    await settle()
+    mocks.messagesList.mockResolvedValueOnce(
+      serverPage([serverRow('s1', t(1)), serverRow('s2', t(2)), serverRow('s3', t(3))]) as never,
+    )
+    room.go()
+    await loading
+
+    expect(ids(store)).toEqual(['s1', 's2', 's3'])
+  })
+
+  it('plik wysłany w trakcie strony zostaje', async () => {
+    const store = await open([serverRow('s1', t(1))])
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    await store.sendFiles('r-g1', [new File(['x'], 'a.pdf', { type: 'application/pdf' })], 'file')
+    held.release(serverPage([serverRow('s1', t(1))]))
+    await loading
+
+    expect(ids(store)).toEqual(['s1', 'm3'])
+  })
+
+  it('wczytanie kończy się w trakcie dociągu: późniejsza zmiana live trafia do dociągu', async () => {
+    const rows = [serverRow('s1', t(1)), serverRow('s2', t(2)), serverRow('s3', t(3)), serverRow('s4', t(4))]
+    const store = await open(rows)
+    const opts = mocks.realtimeOptions.at(-1)!
+    const catchUpPage = holdNextPage()
+    opts.onReconnected?.()
+    await settle()
+    await settle()
+    const loadPage = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    loadPage.release(fail())
+    await loading
+    await handlers.chat_messages?.(live('update', 's2', t(2), { body: 'live' }))
+    catchUpPage.release(serverPage([serverRow('s1', t(1)), serverRow('s3', t(3))]))
+    await settle()
+    await settle()
+
+    expect(ids(store)).toContain('s2')
+  })
+
+  it('nieudane żądanie kończy wczytywanie i nie zostawia zmian dla następnego', async () => {
+    const store = await open([serverRow('s1', t(1), 'stare')])
+    mocks.messagesList.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'timeout', message: 'timeout', retryable: true },
+    } as never)
+    await store.loadMessages('r-g1')
+    expect(store.loadingMessages['r-g1']).toBe(false)
+    // Zmiana po nieudanym żądaniu nie może wrócić w następnym: strona zaczęła się później.
+    await handlers.chat_messages?.(live('update', 's1', t(1), { body: 'live' }))
+    const held = holdNextPage()
+    const loading = store.loadMessages('r-g1')
+    await settle()
+    held.release(serverPage([serverRow('s1', t(1), 'page')]))
+    await loading
+
+    expect(store.messagesByRoom['r-g1']![0]?.body).toBe('page')
+  })
+
+  it('nowsze wczytanie wyprzedza dociąg: piny i reakcje i tak się odświeżają', async () => {
+    const store = await open([serverRow('s1', t(1))])
+    mocks.pinsList.mockClear()
+    mocks.reactionsListByMessage.mockClear()
+    const catchUpPage = holdNextPage()
+    mocks.realtimeOptions.at(-1)!.onReconnected?.()
+    await settle()
+    await settle()
+    mocks.messagesList.mockResolvedValueOnce(
+      serverPage([serverRow('s1', t(1)), serverRow('s2', t(2))]) as never,
+    )
+    await store.loadMessages('r-g1')
+    catchUpPage.release(serverPage([serverRow('s1', t(1)), serverRow('s2', t(2))]))
+    await settle()
+    await settle()
+
+    expect([
+      ids(store),
+      mocks.pinsList.mock.calls.length,
+      mocks.reactionsListByMessage.mock.calls.length > 0,
+    ]).toEqual([['s1', 's2'], 1, true])
   })
 })

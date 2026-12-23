@@ -13,6 +13,7 @@ export interface MergeCaughtUpMessage {
   author?: string
   ciphertext?: string
   body?: string
+  encryptedFiles?: unknown[]
 }
 
 export interface MergeCaughtUpInput<T extends MergeCaughtUpMessage> {
@@ -24,6 +25,11 @@ export interface MergeCaughtUpInput<T extends MergeCaughtUpMessage> {
   isLocalCopy: (message: T) => boolean
   /** Identyfikatory zmienione przez realtime po starcie dociągu: pobrana strona ich nie nadpisze. */
   changedDuringCatchUp: ReadonlySet<string>
+  /**
+   * #757: które wiersze bieżącej listy zostają bez potwierdzenia na pobranej stronie.
+   * Dociąg zostawia wszystkie (domyślnie); przeładowanie pokoju tylko zmienione przez realtime.
+   */
+  keepCurrent?: (message: T) => boolean
 }
 
 const sameValue = (a: unknown, b: unknown): boolean => {
@@ -41,11 +47,17 @@ const sameRecord = (a: object, b: object): boolean => {
   return true
 }
 
+/** #757: wiersz zaszyfrowany, którego nie udało się odszyfrować przy przybyciu. */
+const undecrypted = (m: MergeCaughtUpMessage): boolean =>
+  Boolean(m.ciphertext) && !m.body && !m.encryptedFiles?.length
+
 /**
  * Łączy pobrane strony z bieżącą listą:
  * - wiadomości serwera rosnąco po `created`, potem `id`;
  * - kopie lokalne zostają na końcu, w swojej kolejności, chyba że serwer potwierdził tę samą treść;
- * - pobrany wiersz nie nadpisuje wiadomości zmienionej przez realtime po starcie dociągu;
+ * - pobrany wiersz nie nadpisuje wiadomości zmienionej przez realtime po starcie dociągu,
+ *   chyba że wiersz live nie ma odczytanej treści, a strona ją ma;
+ * - wiersz bez potwierdzenia na stronie zostaje tylko wtedy, gdy `keepCurrent` go wskaże;
  * - nagrobek zostaje nagrobkiem;
  * - gdy nic się nie zmieniło, zwraca TĘ SAMĄ tablicę (wywołujący nie podmienia stanu).
  */
@@ -54,20 +66,30 @@ export function mergeCaughtUp<T extends MergeCaughtUpMessage>({
   fetched,
   isLocalCopy,
   changedDuringCatchUp,
+  keepCurrent,
 }: MergeCaughtUpInput<T>): T[] {
+  const keep = keepCurrent ?? (() => true)
   const currentById = new Map(current.map((m) => [m.id, m]))
   const fetchedIds = new Set(fetched.map((m) => m.id))
   const server = new Map<string, T>()
-  for (const m of current) if (!isLocalCopy(m)) server.set(m.id, m)
+  for (const m of current) if (!isLocalCopy(m) && keep(m)) server.set(m.id, m)
   const copies = current.filter(isLocalCopy)
   // Jedna kopia lokalna znika najwyżej raz - dwie wysyłki tej samej treści zostają rozdzielone.
   const consumedLocals = new Set<string>()
   for (const f of fetched) {
     const cur = currentById.get(f.id)
-    if (changedDuringCatchUp.has(f.id)) continue
-    if (cur && sameRecord(cur, f)) continue
+    // #757: nieodszyfrowany wiersz live ustępuje czytelnej wersji ze strony.
+    const yieldsToPage = cur !== undefined && undecrypted(cur) && !undecrypted(f)
+    if (changedDuringCatchUp.has(f.id) && !yieldsToPage) continue
+    // Ta sama wersja już na liście: nie podmieniamy referencji. Wiersz odrzucony przez
+    // `keepCurrent` nie jest na liście wynikowej, więc strona musi go dodać z powrotem.
+    if (cur && sameRecord(cur, f) && server.has(f.id)) continue
     // Nagrobek zostaje: strona bez `deletedAt` nie wskrzesza usuniętej wiadomości.
-    if (cur?.deletedAt && !f.deletedAt) continue
+    // Także wtedy, gdy `keepCurrent` odrzucił go z listy wynikowej.
+    if (cur?.deletedAt && !f.deletedAt) {
+      server.set(f.id, cur)
+      continue
+    }
     server.set(f.id, f)
     // #755: tylko wiersz, którego nie było na liście, potwierdza kopię; znany już jej nie zużywa.
     if (!cur) takePendingCopy(copies, f, consumedLocals)
