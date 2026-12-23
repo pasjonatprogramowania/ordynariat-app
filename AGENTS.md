@@ -172,8 +172,8 @@ Nie umieszczasz: logiki biznesowej w komponencie Vue (→ `packages/shared`/stor
 | Vite       | 8.3+, `@vitejs/devtools`, `vite-plugin-vue-devtools@9` (dev) | 0020 |
 | TypeScript | 5.6+, `strict: true`                                         | —    |
 | Pinia      | 4.x (setup stores)                                           | —    |
-| Vue Router | 4.x, history mode                                            | 0007 |
-| vue-i18n   | 10.x, `legacy: false`                                        | 0008 |
+| Vue Router | 5.x, history mode                                            | 0007 |
+| vue-i18n   | 11.x, `legacy: false`                                        | 0008 |
 | PocketBase | 0.40.5 (`PB_VERSION`)                                        | 0002 |
 | Testy      | Vitest, `@vue/test-utils`, MSW, Playwright                   | 0006 |
 | PWA        | `vite-plugin-pwa` (Workbox)                                  | 0005 |
