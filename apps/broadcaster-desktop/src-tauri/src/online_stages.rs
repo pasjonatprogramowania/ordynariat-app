@@ -2,7 +2,7 @@
 //!
 //! Ustawienia nie zawierają kluczy API — te mieszkają w magazynie sekretów.
 //! Moduł mówi, których kluczy brakuje, i buduje z nich silniki potoku.
-//! Prawdziwa ścieżka audio należy do #661.
+//! Ścieżkę audio prowadzi `broadcast.rs`.
 
 use broadcaster::gemini_live::{GeminiLiveConfig, GeminiLiveStt, StreamingStt};
 use broadcaster::gemini_translate::{GeminiLiveTranslator, GeminiTranslateConfig, LiveTranslator};
