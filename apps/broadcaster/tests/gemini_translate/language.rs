@@ -30,7 +30,7 @@ fn unknown_language_is_refused_with_a_polish_message() {
     );
 }
 
-/// Kody z tabeli (a nie dowolny ciąg z `-`) trafiają do `setup` jako BCP-47.
+/// Kody z tabeli (a nie dowolny ciąg z `-`) trafiają do `setup` jako `targetLanguageCode`.
 #[test]
 fn explicit_language_table_maps_only_known_codes() {
     let (lang_tx, lang_rx) = mpsc::channel::<String>();
@@ -42,7 +42,7 @@ fn explicit_language_table_maps_only_known_codes() {
             return;
         };
         let code = setup
-            .pointer("/setup/generationConfig/speechConfig/languageCode")
+            .pointer("/setup/generationConfig/translationConfig/targetLanguageCode")
             .and_then(|value| value.as_str())
             .unwrap_or_default()
             .to_owned();
@@ -51,18 +51,20 @@ fn explicit_language_table_maps_only_known_codes() {
         while next_json(&mut ws).is_some() {}
     });
     let cases = [
-        ("en", "en-US"),
-        ("de", "de-DE"),
-        ("uk", "uk-UA"),
-        ("it", "it-IT"),
-        ("es", "es-419"),
-        ("fr", "fr-FR"),
+        ("en", "en"),
+        ("de", "de"),
+        ("uk", "uk"),
+        ("it", "it"),
+        ("es", "es"),
+        ("fr", "fr"),
         ("pt", "pt-BR"),
-        ("pl", "pl-PL"),
-        ("EN", "en-US"),
-        ("es-419", "es-419"),
+        ("pl", "pl"),
+        ("EN", "en"),
+        ("es-419", "es"),
         ("pt-BR", "pt-BR"),
-        ("es-US", "es-US"),
+        ("pt-PT", "pt-PT"),
+        ("es-US", "es"),
+        ("es-ES", "es"),
     ];
     for (input, expected) in cases {
         let _translator = GeminiLiveTranslator::with_config(config_for(addr, input));
@@ -75,9 +77,7 @@ fn explicit_language_table_maps_only_known_codes() {
 
 #[test]
 fn unknown_or_malformed_language_codes_are_refused() {
-    for input in [
-        "xx", "xx-YY", "-", "english-", "es-ES", "pt-PT", "en-", "english", "",
-    ] {
+    for input in ["xx", "xx-YY", "-", "english-", "en-", "english", ""] {
         let error = GeminiLiveTranslator::new(KEY.to_owned(), input, "Kore")
             .err()
             .unwrap_or_else(|| panic!("język {input:?} nie może być przyjęty"));
