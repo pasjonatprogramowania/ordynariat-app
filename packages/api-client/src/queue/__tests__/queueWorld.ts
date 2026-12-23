@@ -238,6 +238,8 @@ export class QueueWorld {
         void this.queue.resetBackoff().then(() => this.flush())
         break
       case 'reload':
+        // Przeglądarka nie zamyka strony między mikrozadaniami.
+        await this.clock.advance(0)
         this.page.open = false
         this.page = { open: true, sending: new Set() }
         this.pageTimers.forEach(this.clock.cancel)

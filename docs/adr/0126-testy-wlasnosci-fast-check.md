@@ -27,7 +27,8 @@ Przyjmujemy `fast-check` 5.x jako zależność deweloperską `packages/api-clien
 
 ### Pozytywne
 
-- Pierwsze uruchomienie znalazło cztery błędy kolejki, których nie wykryło 25 istniejących testów.
+- Pierwsze testy znalazły cztery błędy kolejki, których nie wykryło 25 istniejących testów: trzy przy 300 próbach,
+  czwarty przy szerszym szukaniu.
 - Przy błędzie biblioteka sama skraca ciąg do najkrótszego, który go wywołuje.
 
 ### Negatywne / koszty

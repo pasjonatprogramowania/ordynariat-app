@@ -82,7 +82,10 @@ const useTimers = (
   vi.stubGlobal('clearTimeout', clock.cancel)
 }
 
-describe('własności kolejki zapisów', () => {
+// Szersze szukanie trwa dłużej niż domyślny limit czasu testu.
+const options = process.env.FC_RUNS ? { timeout: 600_000 } : {}
+
+describe('własności kolejki zapisów', options, () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
