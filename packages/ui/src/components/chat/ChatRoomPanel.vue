@@ -764,6 +764,19 @@ const measureNearBottom = (): void => {
   nearBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX
 }
 
+/** Baner nad czatem albo klawiatura zmniejsza listę: kto był na jej dole, dalej widzi ostatnią wiadomość. */
+watch(scrollContainer, (el, _previous, onCleanup) => {
+  if (!el || typeof ResizeObserver === 'undefined') return
+  let height = el.clientHeight
+  const observer = new ResizeObserver(() => {
+    const wasNearBottom = el.scrollHeight - el.scrollTop - height <= NEAR_BOTTOM_PX
+    height = el.clientHeight
+    if (wasNearBottom) el.scrollTop = el.scrollHeight
+  })
+  observer.observe(el)
+  onCleanup(() => observer.disconnect())
+})
+
 /**
  * Przewijanie tylko tam, gdzie czytelnik tego oczekuje: zmiana pokoju, pierwsze wczytanie,
  * własna wysłana wiadomość albo nowa wiadomość przy dolnej krawędzi listy. Podmiana listy

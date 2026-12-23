@@ -33,6 +33,9 @@ test('pielgrzym widzi, czy wiadomość czeka na zasięg, i ponawia nieudaną (#7
   const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
   const { roomId, cleanup } = await createIsolatedRoom(request, auth, pilgrimageId)
 
+  const text = `Zbiórka ${Date.now().toString(36)}`
+  const bubble = page.locator('[data-testid^="chat-msg-"]', { hasText: text })
+
   /** Zrzut na dwóch telefonach w jasnym i ciemnym motywie; przy okazji brak poziomego scrolla. */
   const shots = async (name: string): Promise<void> => {
     for (const [width, height] of [
@@ -43,6 +46,7 @@ test('pielgrzym widzi, czy wiadomość czeka na zasięg, i ponawia nieudaną (#7
       for (const dark of [false, true]) {
         await setDark(page, dark)
         const path = testInfo.outputPath(`${name}-${width}-${dark ? 'ciemny' : 'jasny'}.png`)
+        await expect(bubble, `wiadomość widoczna w całości przy ${width} px`).toBeInViewport({ ratio: 1 })
         await page.screenshot({ path, animations: 'disabled' })
       }
       const overflow = await page.evaluate(
@@ -54,15 +58,58 @@ test('pielgrzym widzi, czy wiadomość czeka na zasięg, i ponawia nieudaną (#7
     await page.setViewportSize({ width: 390, height: 844 })
   }
 
+  /**
+   * Panel nad czatem: odstęp od krawędzi, ikona i przycisk na jednej wysokości, czytelny napis w ciemnym
+   * motywie. Zamyka się przyciskiem, a czat pod nim stoi w miejscu.
+   */
+  const expectBanner = async (id: string, button: string): Promise<void> => {
+    await setDark(page, true)
+    const banner = page.getByTestId(id)
+    const look = await banner.evaluate((el, buttonId) => {
+      const box = el.getBoundingClientRect()
+      const middle = (node: Element | null): number => {
+        const rect = node?.getBoundingClientRect()
+        return rect ? rect.top + rect.height / 2 : NaN
+      }
+      const action = el.querySelector(`[data-testid="${buttonId}"]`)
+      return {
+        left: box.left,
+        right: document.documentElement.clientWidth - box.right,
+        skew: Math.abs(middle(el.querySelector('.q-banner__avatar')) - middle(action)),
+        text: getComputedStyle(el).color,
+        label: action ? getComputedStyle(action.querySelector('.q-btn__content') ?? action).color : '',
+      }
+    }, button)
+    expect(look).toMatchObject({ left: 8, right: 8, label: look.text })
+    expect(look.skew, 'ikona i przycisk na jednej wysokości').toBeLessThanOrEqual(1)
+    await setDark(page, false)
+    const input = page.getByTestId('chat-composer-input')
+    const header = page.getByTestId('chat-e2ee-note')
+    const layout = async () => [(await header.boundingBox())?.y, (await input.boundingBox())?.y]
+    const covered = await layout()
+    await banner.getByTestId('offline-queue-close').click()
+    await expect(banner).toHaveCount(0)
+    expect(await layout(), 'panel nie przesuwa czatu').toEqual(covered)
+  }
+
   try {
     await page.setViewportSize({ width: 390, height: 844 })
     await seedSession(page, auth, pilgrimageId, 'web')
     await page.goto('/chat')
     await page.getByTestId(`chat-room-${roomId}`).click({ timeout: 15_000 })
-    await ackE2eeDialog(page)
+    let notices = 0
+    await ackE2eeDialog(page, 15_000, async () => {
+      notices += 1
+      await page.screenshot({
+        path: testInfo.outputPath('0-chronione-390-jasny.png'),
+        animations: 'disabled',
+      })
+    })
     await expect(page.getByTestId('chat-e2ee-note')).toContainText('Szyfrowane end-to-end', {
       timeout: 30_000,
     })
+
+    await expect.poll(() => notices, 'panel o ochronie wiadomości dał się zamknąć').toBe(1)
 
     let server: Server = 'hang'
     let release = (): void => {}
@@ -77,10 +124,8 @@ test('pielgrzym widzi, czy wiadomość czeka na zasięg, i ponawia nieudaną (#7
       return route.abort('connectionreset')
     })
 
-    const text = `Zbiórka ${Date.now().toString(36)}`
     await page.getByTestId('chat-composer-input').fill(text)
     await page.getByTestId('chat-send-btn').click()
-    const bubble = page.locator('[data-testid^="chat-msg-"]', { hasText: text })
     const state = page.getByTestId('chat-msg-state')
     await expect(state).toContainText('Wysyłanie…')
     await shots('1-wysylanie')
@@ -90,6 +135,7 @@ test('pielgrzym widzi, czy wiadomość czeka na zasięg, i ponawia nieudaną (#7
     await expect(state).toContainText('Czeka na zasięg – wyśle się sama')
     await expect(page.getByTestId('chat-msg-retry')).toHaveCount(0)
     await shots('2-czeka')
+    await expectBanner('offline-queue-banner', 'offline-queue-send')
 
     server = 'refuse'
     await page.evaluate(() => window.dispatchEvent(new Event('online')))
@@ -100,6 +146,14 @@ test('pielgrzym widzi, czy wiadomość czeka na zasięg, i ponawia nieudaną (#7
       44,
     )
     await shots('3-nie-wyslano')
+    await page.setViewportSize({ width: 360, height: 640 })
+    const [retryBox, discardBox] = await Promise.all(
+      ['offline-queue-retry', 'offline-queue-discard'].map((id) => page.getByTestId(id).boundingBox()),
+    )
+    expect(discardBox?.y, 'przyciski odmowy w jednym wierszu przy 360 px').toBe(retryBox?.y)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expectBanner('offline-queue-failed', 'offline-queue-retry')
+    await shots('4-panel-zamkniety')
 
     server = 'ok'
     await retry.click()

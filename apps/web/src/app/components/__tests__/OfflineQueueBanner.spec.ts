@@ -15,6 +15,13 @@ const queueState = reactive({
   storage: 'indexeddb' as string,
 })
 
+const changed = vi.hoisted(() => ({ notify: () => undefined as void }))
+const setQueue = async (entries: typeof queueState.entries): Promise<void> => {
+  queueState.entries = entries
+  changed.notify()
+  await flushPromises()
+}
+
 const discardMock = vi.hoisted(() => vi.fn())
 const flushMock = vi.hoisted(() => vi.fn())
 
@@ -30,7 +37,10 @@ vi.mock('@/app/queue', () => ({
   isSessionReady: () => true,
   writeQueue: {
     list: () => Promise.resolve(queueState.entries),
-    subscribe: () => () => undefined,
+    subscribe: (listener: () => void) => {
+      changed.notify = listener
+      return () => undefined
+    },
     storageKind: () => queueState.storage,
     resetBackoff: () => Promise.resolve(),
     flush: flushMock,
@@ -52,8 +62,9 @@ vi.mock('vue-router', () => ({ useRouter: () => ({ push: pushMock }) }))
 
 const i18n = createI18n({ legacy: false, locale: 'pl', messages: { pl } })
 
-const mountBanner = () =>
+const mountBanner = (props: { floating?: boolean } = {}) =>
   mount(OfflineQueueBanner, {
+    props,
     attachTo: document.body,
     global: { plugins: [Quasar, i18n] },
   })
@@ -176,6 +187,8 @@ describe('OfflineQueueBanner — gość', () => {
     await flushPromises()
 
     expect(discardMock).not.toHaveBeenCalled()
+    // Odrzucony wpis nie „czeka na wysłanie": „Wyślij teraz" by go nie ruszyło (#763).
+    expect(document.body.querySelector('[data-testid="offline-queue-banner"]')).toBeNull()
     const alert = document.body.querySelector('[data-testid="offline-queue-failed"]')
     expect(alert).not.toBeNull()
     expect(alert?.textContent).toContain('Brak uprawnień do tej operacji.')
@@ -284,5 +297,59 @@ describe('OfflineQueueBanner — zmiana konta na tym samym telefonie (#768)', ()
     mountBanner()
     await flushPromises()
     expect(document.body.querySelector('[data-testid="offline-queue-banner"]')).toBeNull()
+  })
+
+  describe('panel nad czatem (#763)', () => {
+    const shown = (id: string): boolean => !!document.body.querySelector(`[data-testid="${id}"]`)
+    const close = async (id: string): Promise<void> => {
+      document.body
+        .querySelector<HTMLElement>(`[data-testid="${id}"] [data-testid="offline-queue-close"]`)
+        ?.click()
+      await flushPromises()
+    }
+    const failedEntry = (id: string) => ({
+      id,
+      ownerId: 'u-a',
+      kind: 'chat.message.send',
+      state: 'failed',
+      lastError: 'Odmowa',
+    })
+
+    it('zamyka się przyciskiem, a wpisy zostają w kolejce', async () => {
+      login('u-a')
+      const wrapper = mountBanner({ floating: true })
+      await flushPromises()
+      await close('offline-queue-banner')
+      expect(shown('offline-queue-banner')).toBe(false)
+      expect(discardMock).not.toHaveBeenCalled()
+      // Poza czatem nic nie zasłania ekranu, więc informacja wraca.
+      await wrapper.setProps({ floating: false })
+      expect(shown('offline-queue-banner')).toBe(true)
+      expect(shown('offline-queue-close')).toBe(false)
+    })
+
+    it('zamknięta informacja o czekaniu wraca dopiero po opróżnieniu kolejki', async () => {
+      login('u-a')
+      mountBanner({ floating: true })
+      await flushPromises()
+      await close('offline-queue-banner')
+      const [first] = queueState.entries
+      await setQueue([first!, { ...first!, id: 'c' }])
+      expect(shown('offline-queue-banner')).toBe(false)
+      await setQueue([])
+      await setQueue([first!])
+      expect(shown('offline-queue-banner')).toBe(true)
+    })
+
+    it('zamknięta odmowa nie wraca, ale następna odmowa znowu pokazuje panel', async () => {
+      login('u-a')
+      queueState.entries = [failedEntry('x')]
+      mountBanner({ floating: true })
+      await flushPromises()
+      await close('offline-queue-failed')
+      expect(shown('offline-queue-failed')).toBe(false)
+      await setQueue([failedEntry('x'), failedEntry('y')])
+      expect(shown('offline-queue-failed')).toBe(true)
+    })
   })
 })

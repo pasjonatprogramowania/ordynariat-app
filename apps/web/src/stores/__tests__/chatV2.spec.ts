@@ -382,6 +382,7 @@ vi.mock('@/app/queue', () => ({
     subscribe: mocks.queueSubscribe,
     discard: mocks.queueDiscard,
   },
+  onQueuedMessageSent: vi.fn(),
 }))
 
 vi.mock('@/features/chat/cache', () => ({

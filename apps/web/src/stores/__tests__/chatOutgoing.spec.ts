@@ -12,6 +12,10 @@ const fake = vi.hoisted(() => ({
   /** Kolejne odpowiedzi POST: status błędu, 'lost' = zapisane, ale odpowiedź zginęła. */
   replies: [] as (number | 'lost')[],
   locked: false,
+  /** Wersja klucza pokoju: inną serwer odrzuca (rotacja po zmianie składu grupy). */
+  keyVersion: 1,
+  /** Wstrzymuje pobranie klucza pokoju. */
+  keyGate: null as Promise<void> | null,
   posts: 0,
   next: 0,
   disk: new Map<string, Row[]>(),
@@ -44,7 +48,7 @@ vi.mock('@ordynariat/ui/composables/useChatE2ee', async () => {
   return {
     useChatE2ee: () =>
       new Proxy(
-        { error: ref(null), ensureRoom: async () => undefined, reset: () => undefined },
+        { error: ref(null), ensureRoom: async () => void (await fake.keyGate), reset: () => undefined },
         { get: (target, key) => Reflect.get(target, key) ?? ref(null) },
       ),
   }
@@ -56,7 +60,7 @@ vi.mock('@ordynariat/api-client', async (original) => {
     ChatE2ee: class {
       async encrypt(_room: string, body: string) {
         if (fake.locked) throw new Error('brak klucza')
-        return { ciphertext: `c:${body}:${(fake.next += 1)}`, iv: 'iv', keyVersion: 1 }
+        return { ciphertext: `c:${body}:${(fake.next += 1)}`, iv: 'iv', keyVersion: fake.keyVersion }
       }
       async decrypt(m: { ciphertext?: string }) {
         return String(m.ciphertext).split(':')[1]
@@ -90,31 +94,29 @@ vi.mock('@/stores/session', async () => {
         totalPages: 1,
       }
     },
-    view: async (_c: string, id: string) => ({
-      id,
-      pilgrimage: 'pg1',
-      group: 'g1',
-      room_type: 'group',
-      name: 'Grupa',
-    }),
+    view: async (collection: string, id: string) =>
+      collection === 'chat_messages'
+        ? fake.rows.find((r) => r.id === id)
+        : { id, pilgrimage: 'pg1', group: 'g1', room_type: 'group', name: 'Grupa' },
     create: async (_c: string, data: Row, opts: { headers: Record<string, string> }) => {
       fake.posts += 1
       const reply = fake.replies.shift()
       if (reply === 0) throw lost()
       if (typeof reply === 'number') throw new ApiError('Odmowa', reply)
       const key = opts.headers['X-Idempotency-Key']!
-      let row = fake.rows.find((r) => r.id === fake.keys.get(key))
-      if (!row) {
-        row = {
-          ...data,
-          id: `m${(fake.next += 1)}`,
-          author: 'u1',
-          author_name: 'Jan',
-          created: new Date().toISOString(),
-        }
-        fake.rows.push(row)
-        fake.keys.set(key, row.id)
+      // Hook idempotencji na powtórzony klucz oddaje samo id, a nie cały wiersz.
+      const saved = fake.keys.get(key)
+      if (saved) return { id: saved }
+      if (data.key_version !== fake.keyVersion) throw new ApiError('Klucz pokoju jest nieaktualny.', 400)
+      const row = {
+        ...data,
+        id: `m${(fake.next += 1)}`,
+        author: 'u1',
+        author_name: 'Jan',
+        created: new Date().toISOString(),
       }
+      fake.rows.push(row)
+      fake.keys.set(key, row.id)
       if (reply === 'lost') throw lost()
       return row
     },
@@ -163,7 +165,16 @@ const onDisk = (): string[] => (fake.disk.get('r1') ?? []).map((m) => m.id)
 
 beforeEach(async () => {
   setActivePinia(createPinia())
-  Object.assign(fake, { rows: [], replies: [], posts: 0, locked: false, diskGate: null, pageFails: false })
+  Object.assign(fake, {
+    rows: [],
+    replies: [],
+    posts: 0,
+    locked: false,
+    keyVersion: 1,
+    keyGate: null,
+    diskGate: null,
+    pageFails: false,
+  })
   fake.keys.clear()
   fake.disk.clear()
   fake.on.clear()
@@ -179,6 +190,28 @@ describe('wysłanie wiadomości przy słabym zasięgu (#763)', () => {
     await idle()
     expect(fake.rows).toHaveLength(1)
     expect(await writeQueue.list()).toEqual([])
+    // Doręczona bez zdarzenia na żywo: przestaje „czekać" i ma id z serwera, więc strona jej nie powtórzy.
+    expect(states()).toEqual(['Jestem:sent'])
+    expect(lastId()).toBe(fake.rows[0]!.id)
+    await useChatStore().loadMessages('r1')
+    expect(useChatStore().messagesByRoom['r1']).toHaveLength(1)
+  })
+
+  it('zdarzenie na żywo przed potwierdzeniem z kolejki: dalej jedna wiadomość', async () => {
+    network(false)
+    const store = useChatStore()
+    store.ensureRealtime()
+    await store.sendText('r1', 'Jestem')
+    // Inny szyfrogram niż w kopii lokalnej: zostaje ją rozpoznać po id.
+    const { idempotencyKey } = (await writeQueue.list())[0]!
+    const row = { ...serverRow('m-1', 1), author: 'u1', ciphertext: 'c:Jestem:stary' }
+    fake.rows.push(row)
+    fake.keys.set(idempotencyKey, row.id)
+    await live('create', row)
+    network(true)
+    await writeQueue.flush('u1')
+    await idle()
+    expect(states()).toEqual(['Jestem:sent'])
   })
 
   it('dalej bez zasięgu: czeka w kolejce, a kolejka sama planuje ponowienie', async () => {
@@ -221,6 +254,52 @@ describe('wysłanie wiadomości przy słabym zasięgu (#763)', () => {
     expect(fake.rows).toHaveLength(1)
   })
 
+  it('serwer jeszcze zapisuje pierwszą próbę (409): wiadomość wraca do kolejki i dochodzi', async () => {
+    const store = useChatStore()
+    fake.replies = [400, 409]
+    await store.sendText('r1', 'Jestem')
+    expect(states()).toEqual(['Jestem:failed'])
+    await store.retryText(lastId())
+    await idle()
+    expect(states()).toEqual(['Jestem:sent'])
+    expect(fake.rows).toHaveLength(1)
+  })
+
+  it('zmiana klucza pokoju: „Ponów" szyfruje nowym kluczem', async () => {
+    const store = useChatStore()
+    network(false)
+    await store.sendText('r1', 'Jestem')
+    fake.keyVersion = 2
+    network(true)
+    await writeQueue.flush('u1')
+    await idle()
+    expect(states()).toEqual(['Jestem:failed'])
+    await store.retryText(lastId())
+    expect(states()).toEqual(['Jestem:sent'])
+    expect(fake.rows).toMatchObject([{ key_version: 2 }])
+  })
+
+  it('zmiana w kolejce w trakcie „Ponów" nie cofa stanu do „Nie wysłano"', async () => {
+    const store = useChatStore()
+    network(false)
+    await store.sendText('r1', 'Jestem')
+    network(true)
+    fake.replies = [400]
+    await writeQueue.flush('u1')
+    await idle()
+    let open = (): void => undefined
+    fake.keyGate = new Promise<void>((resolve) => (open = resolve))
+    const retry = store.retryText(lastId())
+    network(false)
+    await writeQueue.enqueue({ kind: 'chat.reaction.toggle', payload: {}, ownerId: 'u1' })
+    await idle()
+    expect(states()).toEqual(['Jestem:sending'])
+    network(true)
+    open()
+    await retry
+    expect(states()).toEqual(['Jestem:sent'])
+  })
+
   it('brak klucza pokoju: tekst zostaje przy wiadomości i da się go ponowić', async () => {
     const store = useChatStore()
     fake.locked = true
@@ -252,6 +331,9 @@ describe('historia na telefonie i zdarzenia na żywo (#771)', () => {
     useChatStore().ensureRealtime()
     await live('create', serverRow('c', 3))
     expect(onDisk()).toEqual(['a', 'b', 'c'])
+    // Zapisana historia była już kiedyś na ekranie: nieprzeczytana jest tylko nowa wiadomość.
+    useChatStore().rooms = [{ id: 'r1' } as never]
+    expect(useChatStore().unreadCounts).toEqual({ r1: 1 })
 
     network(false)
     await useChatStore().loadMessages('r1')
@@ -295,5 +377,7 @@ describe('historia na telefonie i zdarzenia na żywo (#771)', () => {
     await pending
     await idle()
     expect(store.messagesByRoom).toEqual({})
+    // Zatrzymanie czatu w trakcie czytania pamięci nie zastępuje historii pustą listą.
+    expect(onDisk()).toEqual(['a', 'b'])
   })
 })

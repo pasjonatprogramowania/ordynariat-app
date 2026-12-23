@@ -268,25 +268,25 @@ const chatOffSendMessage = (error: unknown): string => {
 
 /** Pierwsza wysyłka i „Ponów": ten sam komunikat o błędzie (#763). */
 const deliver = async (send: () => ReturnType<typeof chat.retryText>) => {
+  sendError.value = ''
+  const res = await withOwnChatOffNotice(send)
+  if (!res || res.ok) return
+  const chatOff = chatOffSendMessage(res.error)
+  if (chatOff) notifyLater({ type: 'warning', message: chatOff })
+  else sendError.value = res.error?.message || 'Nie udało się wysłać wiadomości.'
+}
+
+const handleSendText = async (payload: { body: string; replyTo?: string; mentions: string[] }) => {
   if (sending.value) return
   sending.value = true
-  sendError.value = ''
   try {
-    const res = await withOwnChatOffNotice(send)
-    if (res && !res.ok) {
-      const chatOff = chatOffSendMessage(res.error)
-      if (chatOff) notifyLater({ type: 'warning', message: chatOff })
-      else sendError.value = res.error?.message || 'Nie udało się wysłać wiadomości.'
-    }
+    await deliver(() =>
+      chat.sendText(roomId.value, payload.body, { replyTo: payload.replyTo, mentions: payload.mentions }),
+    )
   } finally {
     sending.value = false
   }
 }
-
-const handleSendText = (payload: { body: string; replyTo?: string; mentions: string[] }) =>
-  deliver(() =>
-    chat.sendText(roomId.value, payload.body, { replyTo: payload.replyTo, mentions: payload.mentions }),
-  )
 
 const handleSendFiles = async (payload: {
   files: File[]
@@ -403,20 +403,24 @@ const handleQrUnlocked = async (payload: { pairingId: string; wrappedPayload: st
     :poll-pairing="chat.pollE2eeQrUnlock"
     @unlocked="handleQrUnlocked"
   />
-  <!-- Nieblokujące potwierdzenie: kopia zapieczętowana, więc kod nie jest potrzebny do odzysku. -->
-  <QBanner
-    v-if="chat.e2eeAutoProtectedNotice && !chatDisabled"
-    class="q-ma-sm rounded-borders"
-    data-testid="e2ee-auto-protected-notice"
-  >
-    <template #avatar>
-      <QIcon name="mdi-account-lock-outline" color="primary" />
-    </template>
-    Twoje wiadomości są chronione. Odzyskasz je automatycznie po zalogowaniu.
-    <template #action>
-      <QBtn flat no-caps label="OK" style="min-height: 44px" @click="chat.dismissE2eeAutoProtectedNotice()" />
-    </template>
-  </QBanner>
+  <!-- Panel nad czatem (App.vue): kopia zapieczętowana, więc kod nie jest potrzebny do odzysku. -->
+  <Teleport v-if="chat.e2eeAutoProtectedNotice && !chatDisabled" defer to="#chat-notices">
+    <QBanner class="q-ma-sm rounded-borders" data-testid="e2ee-auto-protected-notice">
+      <template #avatar>
+        <QIcon name="mdi-account-lock-outline" color="primary" />
+      </template>
+      Twoje wiadomości są chronione. Odzyskasz je automatycznie po zalogowaniu.
+      <template #action>
+        <QBtn
+          flat
+          no-caps
+          label="OK"
+          style="min-height: 44px"
+          @click="chat.dismissE2eeAutoProtectedNotice()"
+        />
+      </template>
+    </QBanner>
+  </Teleport>
   <ChatRoomPanel
     :room="room"
     :room-id="roomId"

@@ -34,6 +34,8 @@ let disposeBackButton: (() => void) | undefined
 
 const { offlineReady, dismissOfflineReady } = useUpdatePrompt()
 
+const inChat = computed(() => route.name === 'chat' || route.name === 'chat-room')
+
 const title = computed(() => {
   const name = route.name as string | undefined
   if (name === 'plan' || name === 'plan-event') return t('plan.title')
@@ -117,9 +119,38 @@ watch(offlineReady, (ready) => {
         <BottomNav />
       </template>
 
-      <OfflineQueueBanner />
+      <!-- W czacie komunikaty leżą nad ekranem i nie przesuwają rozmowy (#763). -->
+      <div :class="{ 'floating-notices': inChat }">
+        <div class="floating-notices__stack">
+          <OfflineQueueBanner :floating="inChat" />
+          <div id="chat-notices" />
+        </div>
+      </div>
       <LiveMassMiniBar />
       <router-view />
     </AppShell>
   </MotionConfig>
 </template>
+
+<style scoped>
+.floating-notices {
+  position: relative;
+  z-index: 50;
+  flex: none;
+  height: 0;
+}
+
+/* Odstępy między panelami przepuszczają dotyk do czatu pod spodem. */
+.floating-notices > .floating-notices__stack {
+  position: absolute;
+  inset: 0 0 auto;
+  max-height: 70dvh;
+  overflow-y: auto;
+  pointer-events: none;
+}
+
+.floating-notices :deep(.q-banner) {
+  pointer-events: auto;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+</style>
