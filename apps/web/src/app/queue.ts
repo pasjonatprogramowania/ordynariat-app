@@ -2,7 +2,14 @@
  * Kolejka zapisów offline aplikacji pielgrzyma - jedno miejsce, w którym
  * operacje z kolejki trafiają do repozytoriów z nagłówkiem idempotencji.
  */
-import { createWriteQueue, fail, ok, toAppError, type QueuedWrite } from '@ordynariat/api-client'
+import {
+  createWriteQueue,
+  fail,
+  ok,
+  toAppError,
+  type CipherFields,
+  type QueuedWrite,
+} from '@ordynariat/api-client'
 import {
   participantEditSchema,
   registrationFormSchema,
@@ -10,6 +17,7 @@ import {
   toRawParticipantEdit,
   type Result,
 } from '@ordynariat/shared'
+import { messageReencrypt } from '@/app/messageReencrypt'
 import { isOwnWrite } from '@/app/queueOwner'
 import { sessionClient, useSessionStore } from '@/stores/session'
 
@@ -44,18 +52,19 @@ const removeRows = async (
   }
 }
 
+const waitsForOwner = (): Result<never> =>
+  fail({
+    kind: 'unauthorized',
+    message: 'Zapis czeka na zalogowanie osoby, która go zrobiła.',
+    retryable: false,
+  })
+
 export const sendQueuedWrite = async (write: QueuedWrite): Promise<Result<unknown>> => {
   const { userId } = useSessionStore()
   // #768: na jednym telefonie mogło zmienić się konto. 401 zostawia wpis w kolejce bez zużycia
   // próby - czeka na zalogowanie osoby, która go zrobiła. Starszego niż 7 dni
   // kolejka nie wyśle, tylko go usunie przy najbliższym przebiegu.
-  if (!isOwnWrite(write, userId)) {
-    return fail({
-      kind: 'unauthorized',
-      message: 'Zapis czeka na zalogowanie osoby, która go zrobiła.',
-      retryable: false,
-    })
-  }
+  if (!isOwnWrite(write, userId)) return waitsForOwner()
   const client = sessionClient
   const headers = { 'X-Idempotency-Key': write.idempotencyKey }
 
@@ -75,30 +84,50 @@ export const sendQueuedWrite = async (write: QueuedWrite): Promise<Result<unknow
       if (!isRecord(write.payload) || typeof write.payload.room !== 'string') {
         return invalid('Nieprawidłowe dane wiadomości w kolejce.')
       }
-      const saved = await client.create(
-        'chat_messages',
-        {
-          room: write.payload.room,
-          body: typeof write.payload.body === 'string' ? write.payload.body : '',
-          // ADR-0060: w kolejce jest już szyfrogram, nie tekst.
-          ...(typeof write.payload.ciphertext === 'string' && write.payload.ciphertext
-            ? {
-                ciphertext: write.payload.ciphertext,
-                iv: typeof write.payload.iv === 'string' ? write.payload.iv : '',
-                key_version: typeof write.payload.key_version === 'number' ? write.payload.key_version : 0,
-              }
-            : {}),
-          type: typeof write.payload.type === 'string' ? write.payload.type : 'text',
-          pilgrimage: typeof write.payload.pilgrimage === 'string' ? write.payload.pilgrimage : '',
-          group: typeof write.payload.group === 'string' ? write.payload.group : '',
-          ...(typeof write.payload.reply_to === 'string' && write.payload.reply_to
-            ? { reply_to: write.payload.reply_to }
-            : {}),
-          ...(Array.isArray(write.payload.mentions) ? { mentions: write.payload.mentions } : {}),
-          author_name: '',
-        },
-        { headers },
-      )
+      const { payload } = write
+      const room = write.payload.room
+      // ADR-0060: w kolejce jest już szyfrogram, nie tekst.
+      const cipher: CipherFields | null =
+        typeof payload.ciphertext === 'string' && payload.ciphertext
+          ? {
+              ciphertext: payload.ciphertext,
+              iv: typeof payload.iv === 'string' ? payload.iv : '',
+              keyVersion: typeof payload.key_version === 'number' ? payload.key_version : 0,
+            }
+          : null
+      const post = (fields: CipherFields | null): Promise<unknown> =>
+        client.create(
+          'chat_messages',
+          {
+            room,
+            body: typeof payload.body === 'string' ? payload.body : '',
+            ...(fields
+              ? { ciphertext: fields.ciphertext, iv: fields.iv, key_version: fields.keyVersion }
+              : {}),
+            type: typeof payload.type === 'string' ? payload.type : 'text',
+            pilgrimage: typeof payload.pilgrimage === 'string' ? payload.pilgrimage : '',
+            group: typeof payload.group === 'string' ? payload.group : '',
+            ...(typeof payload.reply_to === 'string' && payload.reply_to
+              ? { reply_to: payload.reply_to }
+              : {}),
+            ...(Array.isArray(payload.mentions) ? { mentions: payload.mentions } : {}),
+            author_name: '',
+          },
+          { headers },
+        )
+      let saved: unknown
+      try {
+        saved = await post(cipher)
+      } catch (error) {
+        if (!cipher || !messageReencrypt.run || !isRecord(error) || error.status !== 400) throw error
+        // #800: klucz pokoju mógł się zmienić, gdy wiadomość czekała. Ten sam klucz idempotencji
+        // pilnuje, żeby nowy szyfrogram nie utworzył drugiej wiadomości.
+        const fresh = await messageReencrypt.run(room, cipher, write.idempotencyKey)
+        if (useSessionStore().userId !== userId) return waitsForOwner()
+        if (!fresh.ok) return fresh
+        if (!fresh.data) throw error
+        saved = await post(fresh.data)
+      }
       // Powtórzony klucz też oddaje id: czat dowiaduje się, pod którym wierszem jest wiadomość (#763).
       if (isRecord(saved) && typeof saved.id === 'string') {
         for (const listener of messageListeners) listener(write.idempotencyKey, saved.id)
