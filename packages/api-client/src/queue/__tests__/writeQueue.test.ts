@@ -338,6 +338,25 @@ describe('writeQueue', () => {
     expect(await queue.pendingCount()).toBe(0)
   })
 
+  it('#762: wpis odrzucony w trakcie wysyłki nie wychodzi i nie wraca do kolejki', async () => {
+    const sent: string[] = []
+    const ids: string[] = []
+    const queue = createWriteQueue(async (write) => {
+      sent.push(write.id)
+      // Użytkownik zmienia zdanie, gdy pierwszy wpis jest w drodze.
+      for (const id of ids) await queue.discard(id)
+      return networkFailure()
+    }, createMemoryStorage())
+    ids.push(await queue.enqueue({ kind: 'chat.message.send', payload: { n: 1 } }))
+    ids.push(await queue.enqueue({ kind: 'chat.message.send', payload: { n: 2 } }))
+
+    const report = await queue.flush()
+
+    expect(sent).toHaveLength(1)
+    expect(report.remaining).toBe(0)
+    expect(await queue.list()).toEqual([])
+  })
+
   it('magazyn w pamięci jest oznaczony jako ulotny', () => {
     const queue = createWriteQueue(senderReturning(ok(null)), createMemoryStorage())
 

@@ -218,6 +218,10 @@ const isExpired = (write: QueuedWrite, nowMs: number): boolean => {
   return !Number.isFinite(createdAt) || nowMs - createdAt > WRITE_QUEUE_MAX_AGE_MS
 }
 
+/** #762: głosy jednej ankiety idą po kolei - oddanie B przed cofnięciem A serwer by odrzucił. */
+const pollOf = ({ kind, payload }: QueuedWrite): unknown =>
+  kind === 'chat.poll.vote' ? (payload as { poll?: unknown } | null)?.poll : undefined
+
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : 'Nie udało się wysłać zapisu.'
 
@@ -300,13 +304,27 @@ export const createWriteQueue = (
 
     let sent = 0
     const failed: FlushFailure[] = []
+    const waitingPolls = new Set<unknown>()
+    /** Wpis odrzucony w trakcie przebiegu (`discard`) nie wychodzi i nie wraca do kolejki. */
+    const isKept = async ({ id }: QueuedWrite): Promise<boolean> =>
+      (await storage.getAll()).some((entry) => entry.id === id)
+    const keep = async (write: QueuedWrite): Promise<void> => {
+      if (write.state === 'queued') waitingPolls.add(pollOf(write))
+      if (await isKept(write)) await storage.put(write)
+    }
 
     for (const write of all) {
+      const poll = pollOf(write)
       if (write.state === 'failed') {
         failed.push({ id: write.id, reason: write.lastError ?? 'Zapis odrzucony.' })
         continue
       }
-      if (write.nextAttemptAt && Date.parse(write.nextAttemptAt) > nowMs) continue
+      if (poll && waitingPolls.has(poll)) continue
+      if (write.nextAttemptAt && Date.parse(write.nextAttemptAt) > nowMs) {
+        waitingPolls.add(poll)
+        continue
+      }
+      if (!(await isKept(write))) continue
 
       let result: Result<unknown>
       try {
@@ -330,7 +348,7 @@ export const createWriteQueue = (
           : error.message
       if (isOfflineError(error.kind)) {
         // Offline nie zużywa limitu prób i nie oznacza wpisu jako `failed`.
-        await storage.put({
+        await keep({
           ...write,
           lastError: reason,
           state: 'queued',
@@ -340,7 +358,7 @@ export const createWriteQueue = (
       }
       if (error.kind === 'unauthorized') {
         // Wpis czeka na ponowne logowanie; 401 nie kasuje kolejki (A-04).
-        await storage.put({
+        await keep({
           ...write,
           lastError: reason,
           state: 'queued',
@@ -358,7 +376,7 @@ export const createWriteQueue = (
         state: rejected ? 'failed' : 'queued',
         nextAttemptAt: rejected ? null : new Date(nowMs + retryDelay(attempts)).toISOString(),
       }
-      await storage.put(next)
+      await keep(next)
       if (rejected) failed.push({ id: write.id, reason })
     }
 

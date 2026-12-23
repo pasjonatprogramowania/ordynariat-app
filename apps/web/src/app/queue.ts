@@ -23,9 +23,25 @@ const esc = (value: string): string => value.replace(/\\/g, '\\\\').replace(/"/g
  * Wiersz zapisany przez pierwszą próbę, której odpowiedź zginęła: ponowienie nie może
  * trafić w unikalny indeks ani w blokadę drugiego głosu. Błąd sprawdzenia zostaje błędem
  * zapisu (sieć -> ponowialny), a wpis kolejki czeka na następną próbę.
+ * Cofnięcie potrzebuje wszystkich własnych wierszy (stare duplikaty), reszta tylko jednego.
  */
-const findExisting = (client: typeof sessionClient, collection: string, filter: string) =>
-  client.list<{ id: string }>(collection, { query: { filter, perPage: '1' } })
+const findExisting = (client: typeof sessionClient, collection: string, filter: string, perPage = '1') =>
+  client.list<{ id: string }>(collection, { query: { filter, perPage } })
+
+/** Cofnięcie kasuje własne wiersze; 404 znaczy, że wiersza już nie ma - to sukces. */
+const removeRows = async (
+  client: typeof sessionClient,
+  collection: string,
+  rows: { id: string }[],
+): Promise<void> => {
+  for (const row of rows) {
+    try {
+      await client.remove(collection, row.id)
+    } catch (error) {
+      if (!isRecord(error) || error.status !== 404) throw error
+    }
+  }
+}
 
 export const sendQueuedWrite = async (write: QueuedWrite): Promise<Result<unknown>> => {
   const { userId } = useSessionStore()
@@ -84,13 +100,19 @@ export const sendQueuedWrite = async (write: QueuedWrite): Promise<Result<unknow
       ) {
         return invalid('Nieprawidłowe dane reakcji w kolejce.')
       }
+      const undo = write.payload.undo === true
       // Pierwsza próba online mogła zapisać reakcję, ale nie zdążyć z odpowiedzią —
       // wtedy ponowienie nie może trafić w unikalny indeks (message, user, emoji).
       const existing = await findExisting(
         client,
         'chat_reactions',
         `message = "${esc(write.payload.message)}" && user = "${esc(userId ?? '')}" && emoji = "${esc(write.payload.emoji)}"`,
+        undo ? '500' : '1',
       )
+      if (undo) {
+        await removeRows(client, 'chat_reactions', existing.items)
+        return ok(undefined)
+      }
       if (existing.items.length > 0) return ok({ deduplicated: true })
       return ok(
         await client.create(
@@ -109,6 +131,7 @@ export const sendQueuedWrite = async (write: QueuedWrite): Promise<Result<unknow
       ) {
         return invalid('Nieprawidłowe dane głosu w kolejce.')
       }
+      const undo = write.payload.undo === true
       // Głos mógł już zostać policzony, a odpowiedź zginąć. W ankiecie jednokrotnego wyboru
       // drugi POST dostaje 400 („Możesz oddać tylko jeden głos.”) przed sprawdzeniem klucza -
       // kolejność hooków w PocketBase nie jest stała - więc istniejący głos kończy zapis.
@@ -116,7 +139,12 @@ export const sendQueuedWrite = async (write: QueuedWrite): Promise<Result<unknow
         client,
         'chat_poll_votes',
         `poll = "${esc(write.payload.poll)}" && user = "${esc(userId ?? '')}" && option_id = "${esc(write.payload.optionId)}"`,
+        undo ? '500' : '1',
       )
+      if (undo) {
+        await removeRows(client, 'chat_poll_votes', existing.items)
+        return ok(undefined)
+      }
       if (existing.items.length > 0) return ok({ deduplicated: true })
       return ok(
         await client.create(
