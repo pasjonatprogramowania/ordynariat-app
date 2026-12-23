@@ -6,6 +6,7 @@ interface TestMessage {
   author?: string
   body?: string
   ciphertext?: string
+  type?: string
 }
 
 const msg = (id: string, extra: Partial<TestMessage> = {}): TestMessage => ({ id, ...extra })
@@ -38,6 +39,12 @@ describe('samePendingCopy', () => {
     const local = msg('tmp_1', { author: 'u1', body: 'zwykła' })
     expect(samePendingCopy(local, msg('s1', { author: 'u1', body: 'zwykła' }))).toBe(true)
     expect(samePendingCopy(local, msg('s2', { author: 'u2', body: 'zwykła' }))).toBe(false)
+  })
+
+  it('tekst jeszcze bez szyfrogramu nie znika przez własną ankietę o tej samej treści (#763)', () => {
+    const local = msg('tmp_1', { author: 'u1', body: 'Kto jedzie?', type: 'text' })
+    const poll = msg('s1', { author: 'u1', body: 'Kto jedzie?', type: 'poll' })
+    expect(samePendingCopy(local, poll)).toBe(false)
   })
 
   it('inny autor nie potwierdza kopii, nawet przy tym samym szyfrogramie', () => {

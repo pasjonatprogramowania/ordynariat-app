@@ -554,6 +554,28 @@ impl<S: Sink + Send + 'static> ParallelPipeline<S> {
         }
     }
 
+    /// Wkłada tekst ukończonej wypowiedzi rozpoznawania strumieniowego do etapu
+    /// tłumaczenia: ta sama droga co wynik STT (filtr transkryptu, reguła epoki
+    /// pauzy, kontekst, kroki i liczniki). `epoch` to epoka pierwszego Interim
+    /// wypowiedzi (bez Interim: epoka finału), więc tekst sprzed pauzy odpada.
+    ///
+    /// Czas STT jest zerowy: tekst przyszedł już rozpoznany.
+    pub fn push_transcript(&mut self, text: &str, epoch: u64) {
+        self.ensure_started();
+        let Some(workers) = &self.workers else {
+            return;
+        };
+        let started = workers.shared.clock.now();
+        forward_transcript(
+            &workers.mt,
+            &workers.shared,
+            text,
+            Duration::ZERO,
+            started,
+            epoch,
+        );
+    }
+
     /// Koniec wejścia: kolejki opróżniają się; wątek wyjścia z pacerem tyka dalej
     /// ciszę keep-alive aż do [`Self::stop`].
     pub fn finish_input(&mut self) {
@@ -745,6 +767,38 @@ fn push_context(context: &mut Vec<String>, sentence: String) {
     context.push(sentence);
 }
 
+/// Wspólna droga tekstu wypowiedzi do etapu tłumaczenia: filtr transkryptu,
+/// reguła epoki pauzy, kolejka MT i liczniki. Korzystają z niej STT i strumień.
+fn forward_transcript(
+    mt: &SharedQueue<SttOutput>,
+    shared: &Shared,
+    text: &str,
+    stt_time: Duration,
+    started: Duration,
+    epoch: u64,
+) {
+    let text = text.trim().to_owned();
+    // Śpiew, organy i cisza: transkrypt bez treści nie idzie do MT/TTS.
+    if text.is_empty() || !is_meaningful_transcript(&text) {
+        let _ = shared.steps.send(Step::Silent);
+        return;
+    }
+    let pause_now = shared.pause.observe();
+    if pause_now.paused || epoch != pause_now.epoch {
+        let _ = shared.steps.send(Step::Paused);
+        return;
+    }
+    let evicted = mt.push(SttOutput {
+        text,
+        stt_time,
+        started,
+        epoch,
+    });
+    if evicted.is_some() {
+        SharedStats::bump(&shared.stats.dropped);
+    }
+}
+
 /// Wątek STT: segment → tekst (albo krok wyjściowy), potem kolejka MT.
 ///
 /// Gdy jest tłumacz mowy, jedno wywołanie daje tekst źródłowy i docelowy:
@@ -845,32 +899,21 @@ fn stt_worker(
         }
         let stt_end = shared.clock.now();
         let text = match result {
-            Ok(text) => text.trim().to_owned(),
+            Ok(text) => text,
             Err(error) => {
                 SharedStats::bump(&shared.stats.failed);
                 let _ = shared.steps.send(Step::Skipped(error));
                 continue;
             }
         };
-        // Śpiew, organy i cisza: transkrypt bez treści nie idzie do MT/TTS.
-        if text.is_empty() || !is_meaningful_transcript(&text) {
-            let _ = shared.steps.send(Step::Silent);
-            continue;
-        }
-        let pause_now = shared.pause.observe();
-        if pause_now.paused || pause.epoch != pause_now.epoch {
-            let _ = shared.steps.send(Step::Paused);
-            continue;
-        }
-        let evicted = mt.push(SttOutput {
-            text,
-            stt_time: stt_end - stt_start,
+        forward_transcript(
+            &mt,
+            &shared,
+            &text,
+            stt_end - stt_start,
             started,
-            epoch: pause.epoch,
-        });
-        if evicted.is_some() {
-            SharedStats::bump(&shared.stats.dropped);
-        }
+            pause.epoch,
+        );
     }
     mt.close();
 }
