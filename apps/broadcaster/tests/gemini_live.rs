@@ -2023,3 +2023,37 @@ fn discard_pending_forgets_buffered_and_unconfirmed_audio() {
         "stare audio nie wraca po zerwaniu"
     );
 }
+
+/// Zapomnienie dźwięku jest w kolejności z dźwiękiem, także gdy wątek roboczy jeszcze go nie
+/// odebrał (np. stoi w zablokowanym zapisie do gniazda).
+/// Mutacja: osobna flaga przepuszcza porcje, które czekały w kanale.
+#[test]
+fn discard_forgets_exactly_the_audio_pushed_before_it() {
+    for _ in 0..10 {
+        let (sent_tx, sent_rx) = mpsc::channel::<Vec<i16>>();
+        let addr = serve(move |_, stream| {
+            let Some(mut ws) = accept_ws(stream, None, discard()) else {
+                return;
+            };
+            let _ = next_json(&mut ws);
+            let _ = ws.send(setup_complete());
+            while let Some(message) = next_json(&mut ws) {
+                if let Some(samples) = audio_samples(&message) {
+                    let _ = sent_tx.send(samples);
+                }
+            }
+        });
+        let mut stt = GeminiLiveStt::with_config(local_config(addr));
+        stt.push(&ramp(0, 3200));
+        stt.discard_pending();
+        stt.push(&ramp(3200, 1600));
+        let mut received = Vec::new();
+        while received.len() < 1600 {
+            received.extend(sent_rx.recv_timeout(WAIT).expect("dźwięk po zapomnieniu"));
+        }
+        assert!(
+            received == expected(3200, 1600),
+            "wysłano dźwięk sprzed zapomnienia"
+        );
+    }
+}

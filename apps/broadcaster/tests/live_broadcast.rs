@@ -4,7 +4,7 @@
 //! Wyjście to prawdziwy `TunnelServer` na `127.0.0.1` z atrapą enkodera; testy
 //! synchronizują się kanałami i terminami, bez `sleep` jako dowodu.
 
-use broadcaster::chunking::SAMPLE_RATE;
+use broadcaster::chunking::{FRAME_SAMPLES, SAMPLE_RATE, Vad};
 use broadcaster::gemini_live::{StreamingStt, TranscriptEvent};
 use broadcaster::live::{LiveBroadcast, LiveMode, PcmSource, StreamingFactory};
 use broadcaster::mp3_sidecar::{EncoderKind, Mp3SidecarConfig, SidecarMp3Encoder};
@@ -47,6 +47,14 @@ fn wait_for<T>(what: &str, mut probe: impl FnMut() -> Option<T>) -> T {
         assert!(Instant::now() < deadline, "nie doczekano: {what}");
         thread::park_timeout(POLL);
     }
+}
+
+/// Czas od początku mowy do pierwszego tekstu: usługa potrzebuje co najmniej ok. 0,8 s.
+fn time_of_first_text() {
+    let speaking = Instant::now();
+    wait_until("pierwszy tekst nowej mowy", || {
+        speaking.elapsed() >= Duration::from_millis(800)
+    });
 }
 
 fn tone(rms: f32, samples: usize) -> Vec<f32> {
@@ -1880,6 +1888,7 @@ fn pause_between_interim_and_final_drops_the_text() {
     // Bez Interim epoka finału jest bieżąca, ale pauza trwa: też odpada.
     deliver_and_settle(&kit, &reads, TranscriptEvent::Final("Będąc".into()));
     live.set_paused(false);
+    time_of_first_text();
     deliver_and_settle(&kit, &reads, TranscriptEvent::Final("Amen".into()));
     wait_until("tekst po pauzie", || {
         live.snapshot().last_text.as_deref() == Some("Amen")
@@ -2301,4 +2310,136 @@ fn stop_calls_streaming_stop_and_returns_within_a_second() {
         began.elapsed()
     );
     assert!(stopped.load(Ordering::SeqCst), "streaming.stop wołane");
+}
+
+/// Tłumacz zapisujący teksty: dowód, co doszło do tłumaczenia.
+struct RecordingTranslator(Arc<Mutex<Vec<String>>>);
+
+impl Translator for RecordingTranslator {
+    fn translate(&mut self, text: &str, _from: &str, _to: &str) -> Result<String, EngineError> {
+        self.0.lock().unwrap().push(text.to_owned());
+        Ok("Zdrowaś Mario".into())
+    }
+}
+
+/// Tekst, który przyszedł w pauzie albo tuż po krótkiej pauzie, pochodzi z mowy sprzed niej.
+/// Mutacja: epoka z chwili nadejścia tekstu puszcza „sprzed pauzy" do tłumaczenia.
+#[test]
+fn text_arriving_in_or_right_after_a_short_pause_is_withdrawn() {
+    for interim_in_pause in [true, false] {
+        let mut kit = StreamingKit::new();
+        let slot = BroadcastSlot::new();
+        let texts = Arc::new(Mutex::new(Vec::new()));
+        let live = LiveBroadcast::start(
+            &slot,
+            || Ok(Box::new(SilentSource) as Box<dyn PcmSource>),
+            LiveMode::Machine {
+                engines: engines_with(FakeStt, RecordingTranslator(Arc::clone(&texts)), FakeTts),
+                languages: languages(),
+                streaming: kit.take(),
+            },
+            MemorySink::default(),
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicBool::new(false)),
+        )
+        .expect("start transmisji");
+        // Pętla już działa, zanim przyjdzie pauza.
+        kit.deliver(TranscriptEvent::Connected);
+        live.set_paused(true);
+        wait_until("pauza zauważona", || {
+            kit.discarded.load(Ordering::SeqCst) == 1
+        });
+        if interim_in_pause {
+            kit.deliver(TranscriptEvent::Interim("sprzed".into()));
+        }
+        live.set_paused(false);
+        kit.deliver(TranscriptEvent::Final("sprzed pauzy".into()));
+        time_of_first_text();
+        kit.deliver(TranscriptEvent::Interim("po".into()));
+        kit.deliver(TranscriptEvent::Final("po pauzie".into()));
+        wait_until("tłumaczenie", || !texts.lock().unwrap().is_empty());
+        live.stop();
+        assert_eq!(
+            *texts.lock().unwrap(),
+            ["po pauzie"],
+            "tekst częściowy w pauzie: {interim_in_pause}"
+        );
+    }
+}
+
+/// Mowa zaraz po wznowieniu nie dostaje początku sprzed pauzy (bufor przed segmentem).
+/// Mutacja: samo `flush` zostawia ogon przerwanego segmentu.
+#[test]
+fn speech_right_after_a_pause_starts_clean() {
+    let mut clean = Vad::default();
+    let after = speech(3);
+    let expected: usize = after
+        .as_chunks::<FRAME_SAMPLES>()
+        .0
+        .iter()
+        .flat_map(|frame| clean.push_frame(frame))
+        .map(|segment| segment.len())
+        .sum();
+    let mut kit = StreamingKit::new();
+    let slot = BroadcastSlot::new();
+    let first = tone(0.08, SAMPLE_RATE as usize);
+    let (live, gate, lengths) = start_gated(&slot, &mut kit, first.clone());
+    wait_until("mowa sprzed pauzy w strumieniu", || {
+        kit.pushed.load(Ordering::SeqCst) >= first.len()
+    });
+    kit.deliver(TranscriptEvent::Unavailable(EngineError::Timeout));
+    live.set_paused(true);
+    wait_until("pauza zauważona", || {
+        kit.discarded.load(Ordering::SeqCst) == 2
+    });
+    live.set_paused(false);
+    gate.send(after).expect("mowa po pauzie");
+    wait_until("segment w STT", || !lengths.lock().unwrap().is_empty());
+    assert_eq!(lengths.lock().unwrap()[0], expected);
+    live.stop();
+}
+
+/// Wyjście, które czeka w `send` do zwolnienia przez test.
+struct StuckSink {
+    entered: mpsc::Sender<()>,
+    release: mpsc::Receiver<()>,
+}
+
+impl Sink for StuckSink {
+    fn send(&mut self, _pcm: &[f32]) -> Result<(), SinkError> {
+        let _ = self.entered.send(());
+        let _ = self.release.recv();
+        Ok(())
+    }
+}
+
+/// Stop zamyka płatną sesję od razu, choć wyjście wisi w wysyłce.
+/// Mutacja: najpierw `pipeline.stop()` czeka na wyjście, a sesja zostaje otwarta.
+#[test]
+fn stop_closes_the_session_before_a_stuck_output() {
+    let mut kit = StreamingKit::new();
+    let slot = BroadcastSlot::new();
+    let (entered_tx, entered) = mpsc::channel();
+    let (release, release_rx) = mpsc::channel();
+    let live = LiveBroadcast::start(
+        &slot,
+        || Ok(Box::new(SilentSource) as Box<dyn PcmSource>),
+        LiveMode::Machine {
+            engines: engines_with(FakeStt, FakeTranslator, FakeTts),
+            languages: languages(),
+            streaming: kit.take(),
+        },
+        StuckSink {
+            entered: entered_tx,
+            release: release_rx,
+        },
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji");
+    entered.recv_timeout(DEADLINE).expect("wyjście w wysyłce");
+    live.request_stop();
+    wait_until("sesja zamknięta", || kit.stopped.load(Ordering::SeqCst));
+    drop(release);
+    live.stop();
 }

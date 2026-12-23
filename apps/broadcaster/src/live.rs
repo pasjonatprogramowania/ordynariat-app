@@ -53,6 +53,9 @@ const KEPT_LIMIT_SAMPLES: usize = 20 * SAMPLE_RATE as usize;
 /// Po tylu próbkach ciszy wysłanej w pauzie usługa zamknęła wypowiedź sprzed pauzy (3 s;
 /// tekst końcowy przychodzi ok. 1,2 s po końcu mowy).
 const PAUSE_ENDS_UTTERANCE_SAMPLES: usize = 3 * SAMPLE_RATE as usize;
+/// Tekst, który przyszedł tak szybko po wznowieniu, pochodzi z mowy sprzed pauzy: nowa mowa
+/// daje pierwszy tekst najwcześniej po ok. 0,8 s.
+const RESUME_TEXT_GUARD: Duration = Duration::from_millis(500);
 /// Ostrzeżenie po przejściu na rozpoznawanie fragmentami.
 const STREAMING_UNAVAILABLE_WARNING: &str =
     "Rozpoznawanie na żywo niedostępne. Działa rozpoznawanie fragmentami.";
@@ -850,6 +853,8 @@ fn spawn_machine_capture(
         let mut utterance_epoch: Option<u64> = None;
         let mut last_epoch = pause.epoch();
         let mut quiet_in_pause = 0usize;
+        let mut was_paused = false;
+        let mut stale_text_until: Option<Instant> = None;
         let mut vad = Vad::default();
         let mut pending: Vec<f32> = Vec::new();
         let mut last_input = Instant::now();
@@ -882,11 +887,13 @@ fn spawn_machine_capture(
                 // czekający w kliencie, żeby nie wróciły po wznowieniu.
                 last_epoch = epoch;
                 quiet_in_pause = 0;
+                // Pauza krótsza niż jeden obrót pętli też jest pauzą.
+                was_paused = true;
                 kept.clear();
                 kept_samples = 0;
                 evicted = 0;
                 pending.clear();
-                let _ = vad.flush();
+                vad.reset_segment();
                 if let Some(client) = streaming.as_mut() {
                     client.discard_pending();
                 }
@@ -901,6 +908,10 @@ fn spawn_machine_capture(
             } else {
                 pending.extend_from_slice(&samples);
             }
+            if was_paused && !paused && quiet_in_pause < PAUSE_ENDS_UTTERANCE_SAMPLES {
+                stale_text_until = Some(Instant::now() + RESUME_TEXT_GUARD);
+            }
+            was_paused = paused;
             if let Some(client) = streaming.as_mut()
                 && !fallback
             {
@@ -932,6 +943,9 @@ fn spawn_machine_capture(
                 }
             }
             if let Some(client) = streaming.as_mut() {
+                // W pauzie do usługi płynie cisza, więc tekst z tej chwili to mowa sprzed pauzy.
+                let stale = paused || stale_text_until.is_some_and(|until| Instant::now() < until);
+                let epoch = if stale { epoch.wrapping_sub(1) } else { epoch };
                 for event in client.poll() {
                     match event {
                         TranscriptEvent::Interim(_) => {
@@ -989,10 +1003,11 @@ fn spawn_machine_capture(
             }
         }
         // Stop: bez opróżniania VAD i kolejki; potok zamyka wątki szybko.
-        pipeline.stop();
+        // Najpierw płatna sesja: zablokowane wyjście może trzymać potok dłużej.
         if let Some(mut client) = streaming.take() {
             client.stop();
         }
+        pipeline.stop();
     })
 }
 

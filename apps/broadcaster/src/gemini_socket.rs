@@ -28,6 +28,13 @@ use crate::pipeline::EngineError;
 pub(crate) const PRODUCTION_ENDPOINT: &str = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
 /// Nagłówek z kluczem API; nigdy w adresie.
 pub(crate) const KEY_HEADER: &str = "x-goog-api-key";
+/// Wejście wątku roboczego. Jeden kanał trzyma kolejność: `Discard` dotyczy dokładnie dźwięku
+/// oddanego przed nim, także gdy wątek stoi w zapisie do gniazda.
+pub(crate) enum Input {
+    Audio(Vec<f32>),
+    Discard,
+}
+
 /// Co ile sprawdzamy flagę zatrzymania i gniazdo.
 pub(crate) const TICK: Duration = Duration::from_millis(5);
 const STEP: Duration = Duration::from_millis(2);

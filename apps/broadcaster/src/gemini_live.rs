@@ -8,7 +8,7 @@
 
 use std::collections::VecDeque;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -19,7 +19,7 @@ use tungstenite::protocol::Message;
 
 use crate::chunking::SAMPLE_RATE;
 use crate::gemini_socket::{
-    self, CONNECTION_LOST, CloseRule, Failure, Frame, PRODUCTION_ENDPOINT, Shared, TICK,
+    self, CONNECTION_LOST, CloseRule, Failure, Frame, Input, PRODUCTION_ENDPOINT, Shared, TICK,
     WRITE_TIMEOUT, Ws, clear_deadline, connect, io_failure, ping_message, read_frame,
     stream_end_message, temporary, time_left,
 };
@@ -124,12 +124,10 @@ impl GeminiLiveConfig {
 /// Klient Gemini Live: wątek roboczy prowadzi sesje, a `push`/`poll` nie blokują.
 #[derive(Debug)]
 pub struct GeminiLiveStt {
-    audio: Option<Sender<Vec<f32>>>,
+    audio: Option<Sender<Input>>,
     events: Receiver<TranscriptEvent>,
     dropped: Arc<AtomicU64>,
     shared: Arc<Shared>,
-    /// Żądanie zapomnienia zbuforowanego i niepotwierdzonego dźwięku.
-    discard: Arc<AtomicBool>,
     worker: Option<(JoinHandle<()>, Receiver<()>)>,
 }
 
@@ -146,13 +144,11 @@ impl GeminiLiveStt {
         let (done_tx, done_rx) = mpsc::channel();
         let dropped = Arc::new(AtomicU64::new(0));
         let shared = Arc::new(Shared::default());
-        let discard = Arc::new(AtomicBool::new(false));
         let worker = Worker::new(
             Arc::new(config),
             Arc::clone(&shared),
             events_tx,
             Arc::clone(&dropped),
-            Arc::clone(&discard),
         );
         let handle = thread::spawn(move || {
             worker.run(audio_rx);
@@ -163,7 +159,6 @@ impl GeminiLiveStt {
             events: events_rx,
             dropped,
             shared,
-            discard,
             worker: Some((handle, done_rx)),
         }
     }
@@ -180,7 +175,7 @@ impl StreamingStt for GeminiLiveStt {
             return;
         }
         if let Some(audio) = &self.audio {
-            let _ = audio.send(pcm.to_vec());
+            let _ = audio.send(Input::Audio(pcm.to_vec()));
         }
     }
 
@@ -203,7 +198,9 @@ impl StreamingStt for GeminiLiveStt {
     }
 
     fn discard_pending(&mut self) {
-        self.discard.store(true, Ordering::SeqCst);
+        if let Some(audio) = &self.audio {
+            let _ = audio.send(Input::Discard);
+        }
     }
 }
 
@@ -299,8 +296,6 @@ struct Worker {
     outage: Option<Outage>,
     last_audio: Instant,
     terminal: bool,
-    /// Żądanie zapomnienia dźwięku (kolejka i niepotwierdzone porcje).
-    discard: Arc<AtomicBool>,
 }
 
 impl Worker {
@@ -309,7 +304,6 @@ impl Worker {
         shared: Arc<Shared>,
         events: Sender<TranscriptEvent>,
         dropped: Arc<AtomicU64>,
-        discard: Arc<AtomicBool>,
     ) -> Self {
         let now = Instant::now();
         let buffer = config.knobs.buffer_limit.as_micros() * u128::from(SAMPLE_RATE) / 1_000_000;
@@ -343,18 +337,16 @@ impl Worker {
             }),
             last_audio: now,
             terminal: false,
-            discard,
         }
     }
 
-    fn run(mut self, audio: Receiver<Vec<f32>>) {
+    fn run(mut self, audio: Receiver<Input>) {
         while !self.terminal && !self.shared.is_stopping() {
-            self.apply_discard();
             match audio.recv_timeout(TICK) {
-                Ok(pcm) => {
-                    self.accept_audio(pcm);
+                Ok(input) => {
+                    self.accept(input);
                     while let Ok(more) = audio.try_recv() {
-                        self.accept_audio(more);
+                        self.accept(more);
                     }
                 }
                 Err(RecvTimeoutError::Timeout) => {}
@@ -365,6 +357,13 @@ impl Worker {
             self.poll_connector();
             self.run_timers();
             self.send_ready(Instant::now());
+        }
+    }
+
+    fn accept(&mut self, input: Input) {
+        match input {
+            Input::Audio(pcm) => self.accept_audio(pcm),
+            Input::Discard => self.discard(),
         }
     }
 
@@ -392,10 +391,7 @@ impl Worker {
 
     /// Wykonuje żądanie zapomnienia dźwięku: czyści kolejkę i niepotwierdzone porcje
     /// żywej sesji, licząc je jako odrzucone, żeby reconnect ich nie powtórzył.
-    fn apply_discard(&mut self) {
-        if !self.discard.swap(false, Ordering::SeqCst) {
-            return;
-        }
+    fn discard(&mut self) {
         let queued = std::mem::take(&mut self.queue);
         self.count_dropped(queued.len());
         let unconfirmed = self
