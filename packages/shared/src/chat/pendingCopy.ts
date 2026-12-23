@@ -9,18 +9,20 @@ export interface PendingCopyMessage {
   author?: string
   body?: string
   ciphertext?: string
+  type?: string
 }
 
 /**
  * Ta sama wiadomość czekająca lokalnie co wiersz serwera: ten sam autor i szyfrogram.
  * Gdy choć jedna strona ma szyfrogram, pasuje wyłącznie równy szyfrogram - jawna treść
  * nie potwierdza zaszyfrowanej kopii (stary wiersz sprzed szyfrowania). Dopiero gdy
- * obie strony są jawne, liczy się niepusta treść.
+ * obie strony są jawne, liczy się niepusta treść. Tekst wychodzi tylko zaszyfrowany,
+ * więc bez szyfrogramu (klucz pokoju się pobiera) nie ma go jeszcze na serwerze.
  */
 export const samePendingCopy = (local: PendingCopyMessage, server: PendingCopyMessage): boolean => {
   if (!local.author || local.author !== server.author) return false
   if (server.ciphertext || local.ciphertext) return local.ciphertext === server.ciphertext
-  return !!server.body && local.body === server.body
+  return local.type !== 'text' && !!server.body && local.body === server.body
 }
 
 /**
