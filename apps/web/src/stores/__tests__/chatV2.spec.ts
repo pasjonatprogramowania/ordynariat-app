@@ -6,6 +6,8 @@ import { useGroupFeaturesStore } from '../groupFeatures'
 
 const mocks = vi.hoisted(() => ({
   logout: vi.fn(),
+  /** #755: wymuszone szyfrogramy kolejnych wywołań `encrypt` - prawdziwe szyfrowanie nigdy się nie powtarza. */
+  cipherQueue: [] as string[],
   /** #715: reakcje po wiadomości - test liczy żądania dociągu. */
   reactionsListByMessage: vi.fn(async (_id: string) => ({ ok: true, data: [] })),
   /** #715: dociąg sprawdzeń obecności - test liczy żądania. */
@@ -225,7 +227,7 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
     prepareRoom = (room: string) => mocks.prepareRoom(room)
     encrypt = async (_room: string, text: string, files: unknown[] = []) => {
       encryptedFiles.push(files)
-      return { ciphertext: `enc:${text}`, iv: 'iv', keyVersion: 1 }
+      return { ciphertext: mocks.cipherQueue.shift() ?? `enc:${text}`, iv: 'iv', keyVersion: 1 }
     }
     decrypt = async (_room: string, m: { ciphertext?: string; body?: string }) =>
       m.ciphertext === 'nokey' ? '' : m.ciphertext ? m.ciphertext.replace(/^enc:/, '') : (m.body ?? '')
@@ -871,7 +873,7 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
 })
 
 /** Strona odpowiedzi serwera: elementy podajemy rosnąco, API zwraca malejąco. */
-const serverPage = (itemsAsc: unknown[], totalPages = 1) => ({
+const serverPage = <T>(itemsAsc: T[], totalPages = 1) => ({
   ok: true,
   data: { page: 1, perPage: 30, totalItems: itemsAsc.length, totalPages, items: [...itemsAsc].reverse() },
 })
@@ -2009,5 +2011,206 @@ describe('useChatStore: dociąg po ponownym połączeniu (#715)', () => {
 
     expect(ids(store)).toHaveLength(100)
     s.mockRestore()
+  })
+})
+
+/** #755: zaszyfrowany wiersz serwera (szyfrogram `enc:` + treść, jak w atrapie E2EE); autor domyślnie z sesji. */
+const encryptedRow = (id: string, created: string, text: string, author = 'u1') => ({
+  id,
+  room: 'r-g1',
+  author,
+  authorName: author === 'u1' ? 'Jan K.' : 'Anna N.',
+  body: '',
+  ciphertext: `enc:${text}`,
+  iv: 'iv',
+  keyVersion: 1,
+  type: 'text',
+  attachments: [],
+  linkUrls: [],
+  pilgrimage: 'pg1',
+  group: 'g1',
+  dmParticipants: [],
+  mentions: [],
+  created,
+})
+
+describe('useChatStore: kopia offline potwierdzona przez serwer (#755)', () => {
+  const at = (minute: number) => `2026-08-15T10:${String(minute).padStart(2, '0')}:00Z`
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    mocks.pilgrimageState.id = 'pg1'
+    mocks.currentRoute.value = { name: 'chat-room', params: { roomId: 'r-g1' } }
+    mocks.cipherQueue.length = 0
+    localStorage.removeItem('ordynariat:web:group-features:v1')
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: true })
+  })
+
+  const setOnline = (online: boolean) =>
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: online })
+
+  /** Wysyłka offline: kopia trafia do kolejki, a serwer o niej jeszcze nie wie. */
+  const sendOffline = async (store: ReturnType<typeof useChatStore>, text: string) => {
+    setOnline(false)
+    await store.sendText('r-g1', text)
+    setOnline(true)
+  }
+
+  /** Dociąg najnowszej strony tak, jak serwer zwraca ją w chwili wywołania. */
+  const fetchPage = async (
+    store: ReturnType<typeof useChatStore>,
+    rows: ReturnType<typeof encryptedRow>[],
+    totalPages = 1,
+  ) => {
+    mocks.messagesList.mockResolvedValueOnce(serverPage(rows, totalPages))
+    await store.loadMessages('r-g1')
+  }
+
+  /** Stary wiersz serwera sprzed szyfrowania: ta sama treść jawna, bez szyfrogramu. */
+  const plaintextRow = (id: string, created: string, body: string, extra: Record<string, unknown> = {}) => ({
+    ...encryptedRow(id, created, body),
+    body,
+    ciphertext: '',
+    ...extra,
+  })
+
+  const listOf = (store: ReturnType<typeof useChatStore>) => store.messagesByRoom['r-g1'] ?? []
+
+  it('(a) wiadomość wysłana offline i potwierdzona po utracie odpowiedzi jest widoczna raz', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [])
+    await sendOffline(store, 'Jeden')
+    await fetchPage(store, [encryptedRow('s1', at(1), 'Jeden')])
+    expect(listOf(store).map((m) => m.id)).toEqual(['s1'])
+  })
+
+  it('(b) dwie wysyłki tej samej treści, potwierdzona jedna: jeden wiersz serwera i jedna kopia w kolejce', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [])
+    await sendOffline(store, 'Hej')
+    await sendOffline(store, 'Hej')
+    await fetchPage(store, [encryptedRow('s1', at(1), 'Hej')])
+    const list = listOf(store)
+    expect(list).toHaveLength(2)
+    expect(list[0]?.id).toBe('s1')
+    expect(list[1]?._state).toBe('queued')
+  })
+
+  it('(c) kopia nieznana serwerowi zostaje w kolejce i nie jest dublowana', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [])
+    await sendOffline(store, 'Nieznana')
+    await fetchPage(store, [encryptedRow('s1', at(1), 'Inna')])
+    const list = listOf(store)
+    expect(list.map((m) => m.body)).toEqual(['Inna', 'Nieznana'])
+    expect(list[1]?._state).toBe('queued')
+    expect(mocks.enqueue).toHaveBeenCalledTimes(1)
+  })
+
+  it('(d) szyfrogram bez odczytanej treści (brak klucza) potwierdza kopię po szyfrogramie', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [])
+    await sendOffline(store, 'Raz')
+    await fetchPage(store, [{ ...encryptedRow('s1', at(1), 'Raz'), keyVersion: 0 }])
+    const list = listOf(store)
+    expect(list.map((m) => m.id)).toEqual(['s1'])
+    expect(list[0]?.body).toBe('')
+  })
+
+  it('(e) cudza wiadomość o tej samej treści nie zużywa mojej kopii', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [])
+    await sendOffline(store, 'Hej')
+    await fetchPage(store, [encryptedRow('s2', at(1), 'Hej', 'u2')])
+    const list = listOf(store)
+    expect(list).toHaveLength(2)
+    expect(list[0]?.id).toBe('s2')
+    expect(list[1]).toMatchObject({ author: 'u1', _state: 'queued' })
+  })
+
+  it('(f) wiersz już znany na liście nie zużywa kopii, która czeka na własne potwierdzenie', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [encryptedRow('s1', at(1), 'Hej')])
+    await sendOffline(store, 'Hej')
+    await fetchPage(store, [encryptedRow('s1', at(1), 'Hej')])
+    const list = listOf(store)
+    expect(list).toHaveLength(2)
+    expect(list[0]?.id).toBe('s1')
+    expect(list[1]?._state).toBe('queued')
+  })
+
+  it('(g) kopia w kolejce zostaje przy starym jawnym wierszu o tej samej treści', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [])
+    await sendOffline(store, 'Amen')
+    await fetchPage(store, [plaintextRow('old', at(1), 'Amen')])
+    const list = listOf(store)
+    expect(list.map((m) => m.id)).toEqual(['old', expect.stringMatching(/^tmp_/)])
+    expect(list[1]?._state).toBe('queued')
+  })
+
+  it('(h) nieudana kopia zostaje przy starym jawnym wierszu o tej samej treści', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [])
+    mocks.enqueue.mockRejectedValueOnce(new Error('idb') as never)
+    await sendOffline(store, 'Amen')
+    await fetchPage(store, [plaintextRow('old', at(1), 'Amen')])
+    const list = listOf(store)
+    expect(list.map((m) => m.id)).toEqual(['old', expect.stringMatching(/^tmp_/)])
+    expect(list[1]?._state).toBe('failed')
+  })
+
+  it('(i) kopia w kolejce zostaje przy własnej ankiecie o tym samym pytaniu', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [])
+    await sendOffline(store, 'Kto jedzie?')
+    await fetchPage(store, [plaintextRow('poll', at(1), 'Kto jedzie?', { type: 'poll', poll: 'p1' })])
+    const list = listOf(store)
+    expect(list.map((m) => m.id)).toEqual(['poll', expect.stringMatching(/^tmp_/)])
+    expect(list[1]?._state).toBe('queued')
+  })
+
+  it('(j) strona dociera w trakcie POST, potem POST się udaje: wiadomość raz jako wysłana, stary wiersz zostaje', async () => {
+    const store = useChatStore()
+    await store.loadRooms()
+    let release!: (v: unknown) => void
+    mocks.sendText.mockImplementationOnce((() => new Promise((r) => (release = r))) as never)
+    const sending = store.sendText('r-g1', 'Amen')
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'))
+    await fetchPage(store, [plaintextRow('old', at(1), 'Amen')])
+    release({ ok: true, data: encryptedRow('new', at(2), 'Amen') })
+    await sending
+    expect(listOf(store).map((m) => m.id)).toEqual(['old', 'new'])
+  })
+
+  it('(k) starsza strona z potwierdzonym wierszem zużywa kopię, potem pełne przeładowanie jej nie wskrzesza', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [])
+    await sendOffline(store, 'Raz')
+    await fetchPage(store, [encryptedRow('n1', at(2), 'nowsza')], 2)
+    mocks.messagesList.mockResolvedValueOnce(serverPage([encryptedRow('s1', at(1), 'Raz')]) as never)
+    await store.loadOlderMessages('r-g1')
+    const afterOlder = listOf(store).map((m) => m.id)
+    await fetchPage(store, [encryptedRow('s1', at(1), 'Raz'), encryptedRow('n1', at(2), 'nowsza')])
+    expect({ afterOlder, afterReload: listOf(store).map((m) => m.id) }).toEqual({
+      afterOlder: ['s1', 'n1'],
+      afterReload: ['s1', 'n1'],
+    })
+  })
+
+  // Prawdziwe szyfrowanie nie powtarza szyfrogramu dla tej samej treści - atrapa domyślnie tak robi,
+  // więc ten test wymusza różne szyfrogramy: potwierdzenie trafia w kopię po szyfrogramie, nie po treści.
+  it('(l) ta sama treść, różne szyfrogramy: potwierdzony wiersz zużywa tylko pasującą kopię', async () => {
+    const store = useChatStore()
+    await fetchPage(store, [])
+    mocks.cipherQueue.push('enc:Hej-1', 'enc:Hej-2')
+    await sendOffline(store, 'Hej')
+    await sendOffline(store, 'Hej')
+    await fetchPage(store, [{ ...encryptedRow('s1', at(1), 'Hej'), ciphertext: 'enc:Hej-2' }])
+    const list = listOf(store)
+    expect(list.map((m) => m.id)).toEqual(['s1', expect.stringMatching(/^tmp_/)])
+    expect(list[1]?.ciphertext).toBe('enc:Hej-1')
+    expect(list[1]?._state).toBe('queued')
   })
 })
