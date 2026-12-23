@@ -2,7 +2,7 @@
 # Lustro modeli (ADR-0082): dociąga z Hugging Face pliki z manifest.txt, których
 # brak w katalogu danych. Pliki już obecne są pomijane (wczytane z dysku).
 # Pobieranie do <plik>.part i zmiana nazwy po sukcesie — Caddy nie serwuje .part,
-# więc przeglądarka nigdy nie dostanie połowy pliku. Wznowienie przez `wget -c`.
+# więc aplikacja nadawcy nigdy nie dostanie połowy pliku. Wznowienie przez `wget -c`.
 # Wiersz manifestu: <repo> <plik> [rewizja]; rewizja inna niż main trafia do <repo>@<rewizja>/.
 # Użycie: sync.sh [manifest] [katalog danych]
 set -u

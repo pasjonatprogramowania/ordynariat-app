@@ -87,7 +87,7 @@ Wartości są **dosłownym** tekstem z `expected-schema.json`. `null` oznacza re
 4. `access_logs` ma kształt z migracji (`user`, `pilgrimage`, `action`, `record_count`), a nie z opisu `E3-12` (`actor`, `occurred_at`, `ip_hash`, `user_agent`). Rozbieżność jest znana i opisana w `R-11`; nie zmieniamy modelu po cichu.
 5. `push_subscriptions` nie mają gałęzi `ADMIN`; to celowe — endpoint push jest danymi właściciela, a nie operacyjnymi danymi pielgrzymki.
 6. Administrator nie zmienia `email` ani `verified` żadnego konta (nawet własnego) — tożsamość logowania OTP należy wyłącznie do superadministratora. Egzekwuje to hook `users-guard.pb.js` (`ADR-0030`).
-7. Flagi funkcji grupy (`groups.disabled_features`, ADR-0093) nie są częścią reguł z tabeli: pielgrzymowi i opiekunowi grupy z wyłączoną funkcją kolekcje `chat_*`, `recordings`, `recording_categories`, `recording_sources`, `drive_links`, `pilgrimage_documents` (REST, pliki, `expand`, realtime) oraz trasę `/api/ordynariat/chat/*` odmawia `403` hook `groupFeatures.pb.js` ([ADR-0095](../adr/0095-egzekwowanie-flag-funkcji-grupy-w-api.md)).
+7. Flagi funkcji grupy (`groups.disabled_features`, ADR-0093) nie są częścią reguł z tabeli: pielgrzymowi i opiekunowi grupy z wyłączoną funkcją kolekcje `chat_*`, `recordings`, `recording_categories`, `recording_sources`, `drive_links`, `pilgrimage_documents` (REST, pliki, `expand`, realtime) oraz trasy `/api/ordynariat/chat/*` i `/api/ordynariat/live-mass/ticket` odmawia `403` hook `groupFeatures.pb.js` ([ADR-0095](../adr/0095-egzekwowanie-flag-funkcji-grupy-w-api.md)).
 
 ---
 

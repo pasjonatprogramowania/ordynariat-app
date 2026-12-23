@@ -70,7 +70,6 @@ ENV VITE_VAPID_PUBLIC_KEY=${VITE_VAPID_PUBLIC_KEY}
 ARG VITE_PB_TOKEN_HEADER=
 ENV VITE_PB_TOKEN_HEADER=${VITE_PB_TOKEN_HEADER}
 
-
 RUN npm run build -w @ordynariat/web
 
 # --- etap serwowania ------------------------------------------------------
