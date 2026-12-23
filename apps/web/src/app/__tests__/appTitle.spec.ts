@@ -81,7 +81,12 @@ describe('App.vue: panele nad czatem', () => {
       const notices = document.querySelector('.floating-notices #chat-notices')!
       const close = document.createElement('button')
       close.onclick = () => close.remove()
-      notices.append(close)
+      const text = document.createElement('p')
+      notices.append(text, close)
+      // Dotknięcie samego tekstu niczego nie zamyka, więc fokus zostaje bez zmian.
+      text.click()
+      await flushPromises()
+      expect(document.activeElement).toBe(document.body)
       close.focus()
       close.click()
       await flushPromises()

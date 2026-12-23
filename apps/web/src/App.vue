@@ -39,7 +39,7 @@ const inChat = computed(() => route.name === 'chat' || route.name === 'chat-room
 const keepFocus = async (event: MouseEvent): Promise<void> => {
   const stack = event.currentTarget as HTMLElement
   await nextTick()
-  if (document.activeElement !== document.body) return
+  if ((event.target as Node).isConnected || document.activeElement !== document.body) return
   const next = stack.querySelector('button') ?? document.getElementById('main-content')
   next?.focus({ preventScroll: true })
 }

@@ -18,6 +18,8 @@ const fake = vi.hoisted(() => ({
   keyVersion: 1,
   /** Wstrzymuje pobranie klucza pokoju. */
   keyGate: null as Promise<void> | null,
+  /** Wstrzymuje pobranie pokoju spoza listy. */
+  roomGate: null as Promise<void> | null,
   posts: 0,
   next: 0,
   disk: new Map<string, Row[]>(),
@@ -96,10 +98,11 @@ vi.mock('@/stores/session', async () => {
         totalPages: 1,
       }
     },
-    view: async (collection: string, id: string) =>
-      collection === 'chat_messages'
-        ? fake.rows.find((r) => r.id === id)
-        : { id, pilgrimage: 'pg1', group: 'g1', room_type: 'group', name: 'Grupa' },
+    view: async (collection: string, id: string) => {
+      if (collection === 'chat_messages') return fake.rows.find((r) => r.id === id)
+      await fake.roomGate
+      return { id, pilgrimage: 'pg1', group: 'g1', room_type: 'group', name: 'Grupa' }
+    },
     create: async (_c: string, data: Row, opts: { headers: Record<string, string> }) => {
       fake.posts += 1
       const reply = fake.replies.shift()
@@ -177,6 +180,7 @@ beforeEach(async () => {
     userId: 'u1',
     keyVersion: 1,
     keyGate: null,
+    roomGate: null,
     diskGate: null,
     pageFails: false,
   })
@@ -362,6 +366,19 @@ describe('wysłanie wiadomości przy słabym zasięgu (#763)', () => {
       expect(fake.posts).toBe(0)
       expect(store.messagesByRoom).toEqual({})
       expect(await writeQueue.list()).toEqual([])
+    })
+
+    it('pokój pobrany po zmianie konta nie trafia na listę następnej osoby', async () => {
+      const store = useChatStore()
+      let open = (): void => undefined
+      fake.roomGate = new Promise<void>((resolve) => (open = resolve))
+      const sending = store.sendText('r1', 'Jestem')
+      await idle()
+      switchAccount(store)
+      open()
+      await sending
+      expect(store.rooms).toEqual([])
+      expect(fake.posts).toBe(0)
     })
 
     it('„Ponów": nic nie wychodzi, a wpis czeka na swoją osobę', async () => {

@@ -422,6 +422,7 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   const ensureRoom = async (roomId: string): Promise<ChatRoom | null> => {
+    const owner = session.userId
     const existing = rooms.value.find((r) => r.id === roomId)
     if (existing) return existing
     if (!rooms.value.length && activePilgrimageId.value) {
@@ -434,6 +435,7 @@ export const useChatStore = defineStore('chat', () => {
     }
     if (typeof roomsRepo.get === 'function') {
       const res = await roomsRepo.get(roomId)
+      if (session.userId !== owner) return null
       if (res.ok && res.data) {
         if (!rooms.value.some((r) => r.id === res.data!.id)) {
           rooms.value.push(res.data)
