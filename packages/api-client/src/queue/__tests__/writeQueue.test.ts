@@ -77,6 +77,17 @@ describe('writeQueue', () => {
     }
   })
 
+  it('bez podanego klucza zakłada własny, a dwa wpisy dostają różne klucze', async () => {
+    const queue = createWriteQueue(senderReturning(ok(null)), createMemoryStorage())
+
+    await queue.enqueue({ kind: 'registration.submit', payload: {} })
+    await queue.enqueue({ kind: 'registration.submit', payload: {} })
+
+    const [first, second] = await queue.list()
+    expect(first?.idempotencyKey).toBeTruthy()
+    expect(first?.idempotencyKey).not.toBe(second?.idempotencyKey)
+  })
+
   it('po pięciu nieudanych próbach błędu serwera oznacza operację jako failed i nie usuwa jej', async () => {
     vi.useFakeTimers()
     try {
