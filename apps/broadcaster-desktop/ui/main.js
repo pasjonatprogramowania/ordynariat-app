@@ -8,6 +8,7 @@ import {
 } from './broadcast-status.js'
 import {
   GEMINI_VOICES,
+  SPEECH_COST,
   formFromSettings,
   needsReorder,
   needsWorkersAccount,
@@ -113,6 +114,7 @@ const updateDialogText = document.querySelector('#update-dialog-text')
 const updateDialogInstall = document.querySelector('#update-dialog-install')
 const updateDialogCancel = document.querySelector('#update-dialog-cancel')
 const distributionDialog = document.querySelector('#distribution-dialog')
+const distributionDialogTitle = document.querySelector('#distribution-dialog-title')
 const distributionDialogText = document.querySelector('#distribution-dialog-text')
 const distributionDialogConfirm = document.querySelector('#distribution-dialog-confirm')
 const distributionDialogCancel = document.querySelector('#distribution-dialog-cancel')
@@ -312,6 +314,11 @@ async function settingsSaved() {
   return (await pendingSave) || saveSettings()
 }
 
+/** Czy start uruchomi płatne tłumaczenie mowa na mowę. */
+function startsSpeechMode() {
+  return currentTranslation() === 'machine_online' && onlineValues().preset === 'speech_to_speech'
+}
+
 /** Tryb lokalny: silniki muszą działać przed transmisją (działające zostają bez zmian). */
 async function startBroadcast(mode) {
   // Zapis mógł zostać odrzucony (np. błędny identyfikator konta): nie startuj
@@ -378,7 +385,7 @@ function applyPreview(preview) {
 
   previewSource.textContent = preview.source_text || '—'
   previewTranslated.textContent = preview.translated_text || '—'
-  previewLatency.textContent = `${preview.latency_ms} ms`
+  previewLatency.textContent = preview.latency_ms > 0 ? `${preview.latency_ms} ms` : '—'
 
   const ratio = Number.isFinite(preview.level_ratio) ? preview.level_ratio : 0
   const percent = Math.round(Math.min(1, Math.max(0, ratio)) * 100)
@@ -936,24 +943,40 @@ updateDialog.addEventListener('close', () => {
   if (!updateInstalling) installUpdate.focus()
 })
 
-// Okno zamiast natywnego potwierdzenia (webview macOS go nie obsługuje). Wynik daje tylko „Zmień tryb”;
+// Okno zamiast natywnego potwierdzenia (webview macOS go nie obsługuje). Zgodę daje tylko jego główny przycisk;
 // Escape, „Anuluj” i każde inne zamknięcie to false. returnValue zerujemy przed otwarciem,
 // bo przeglądarka zostawia wartość z poprzedniego zamknięcia.
-function askDistributionSwitch(pause) {
+function askConfirmation({ title, text, confirm }) {
   return new Promise((resolve) => {
     resolveDistributionChoice = resolve
-    distributionDialogText.textContent = `Zmiana trybu zatrzyma transmisję na ${pause} i uruchomi ją ponownie. Kontynuować?`
+    distributionDialogTitle.textContent = title
+    distributionDialogText.textContent = text
+    distributionDialogConfirm.textContent = confirm
     distributionDialog.returnValue = ''
     try {
       distributionDialog.showModal()
     } catch {
-      // Webview bez obsługi okna (stary macOS): bez pytania nie ma zmiany.
+      // Webview bez obsługi okna (stary macOS): bez pytania nie ma zmiany ani płatnego startu.
       resolveDistributionChoice = null
       setStatus('Nie udało się otworzyć okna potwierdzenia. Tryb bez zmian.')
       resolve(false)
     }
   })
 }
+
+const askDistributionSwitch = (pause) =>
+  askConfirmation({
+    title: 'Zmienić tryb w trakcie transmisji?',
+    text: `Zmiana trybu zatrzyma transmisję na ${pause} i uruchomi ją ponownie. ${startsSpeechMode() ? `${SPEECH_COST} ` : ''}Kontynuować?`,
+    confirm: 'Zmień tryb',
+  })
+
+const askSpeechCost = () =>
+  askConfirmation({
+    title: 'Uruchomić tłumaczenie mowa na mowę?',
+    text: SPEECH_COST,
+    confirm: 'Uruchom',
+  })
 
 distributionDialogConfirm.addEventListener('click', () => distributionDialog.close('confirm'))
 distributionDialogCancel.addEventListener('click', () => distributionDialog.close('cancel'))
@@ -1274,6 +1297,7 @@ toggleBroadcast.addEventListener('click', async () => {
   if (distributionSwitchTo !== null) return
   // Przycisk w „Łączeniu…” anuluje start (stop_broadcast), w pozostałych stanach startuje.
   const action = toggleBroadcast.dataset.action === 'stop' ? 'stop' : 'start'
+  if (action === 'start' && startsSpeechMode() && !(await askSpeechCost())) return
   invalidateStatusPoll()
   // Numer akcji: późna odpowiedź startu sprzed Anuluj (albo drugiego startu) jest odrzucana.
   const seq = statusPollSeq
