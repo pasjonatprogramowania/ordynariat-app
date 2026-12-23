@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Instaluje pakiety apt z twardym limitem czasu i ponawianiem (#749).
 # Bardzo wolne lustro Ubuntu potrafi zawiesić apt na wiele minut, dlatego każda
-# próba jest ubijana przez timeout, a nieudane próby są powtarzane.
+# próba jest ubijana przez timeout, a nieudane próby są powtarzane. Połączenie bez
+# danych kończy już Acquire::http::Timeout (15 s); limit próby jest dłuższy, bo wolne
+# pobieranie ma dojść do końca, a pobrane pakiety zostają dla następnej próby (#788).
 #
 # Użycie: apt-install.sh PAKIET...
-# Zmienne: APT_ATTEMPT_SECONDS - limit jednej próby w sekundach (domyślnie 100).
+# Zmienne: APT_ATTEMPT_SECONDS - limit jednej próby w sekundach (domyślnie 200).
 set -euo pipefail
 
 readonly MAX_ATTEMPTS=3
-readonly ATTEMPT_SECONDS="${APT_ATTEMPT_SECONDS:-100}"
+readonly ATTEMPT_SECONDS="${APT_ATTEMPT_SECONDS:-200}"
 # Limit naprawy dpkg - jedyne polecenie poza run_apt, które mogłoby się zawiesić.
 readonly REPAIR_TIMEOUT_SECONDS=15
 

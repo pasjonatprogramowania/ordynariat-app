@@ -250,6 +250,9 @@ test('ci.yml: krok apt-install.sh po checkout, z timeoutem w budżecie i poniże
     ids.includes('integration-shards'),
     'shardy integracyjne mają instalować pakiety przez apt-install.sh',
   )
+  // #788: ffmpeg z zależnościami to 68 MB, a lustro oddawało 150 kB/s. Pobrane pakiety
+  // przechodzą między próbami, więc wszystkie trzy razem muszą na to wystarczyć.
+  assert.ok(3 * attempt >= 68_000 / 150, `3 próby po ${attempt} s nie wystarczą na wolne pobieranie`)
   // Najgorszy przypadek: 3 próby (update + install) i 2 naprawy dpkg, każda z zapasem na SIGKILL.
   const worstCase = 3 * (attempt + KILL_GRACE_SECONDS) + 2 * (repair + KILL_GRACE_SECONDS)
   for (const [id, job] of jobs) {
