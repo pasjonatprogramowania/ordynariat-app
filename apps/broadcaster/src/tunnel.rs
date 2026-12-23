@@ -156,6 +156,11 @@ fn handle_client(
     clients: &Mutex<Vec<ClientHandle>>,
     max_listeners: usize,
 ) {
+    // Gniazdo przyjęte przez nasłuch nieblokujący dziedziczy ten tryb (Windows):
+    // pierwszy odczyt wróciłby od razu i połączenie zostałoby zamknięte.
+    if stream.set_nonblocking(false).is_err() {
+        return;
+    }
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
     let Some(request) = read_request_line(&mut stream) else {
         return;
