@@ -75,9 +75,8 @@ z magazynu systemu):
   z panelu jest już base64, przekazywany bez zmian), odpowiedź JSON z
   `audioContent` (base64, WAV `LINEAR16` 16 kHz).
 - **Workers AI MT** — oficjalne REST Cloudflare
-  (`/client/v4/accounts/{account_id}/ai/run/@cf/meta/m2m100-1.2b`), bo
-  `infra/cloudflare/ai-proxy` nie ma endpointu tłumaczenia (tylko `/chat`,
-  `/transcribe`, `/ocr`).
+  (`/client/v4/accounts/{account_id}/ai/run/@cf/meta/m2m100-1.2b`), bez
+  pośrednictwa naszego serwera.
 - **OpenRouter MT** — `POST /chat/completions`, domyślnie
   `https://openrouter.ai/api/v1` i `google/gemini-2.5-flash-lite` (prompt systemowy
   z kontekstem liturgii mszy, wynik bez białych znaków na brzegach).

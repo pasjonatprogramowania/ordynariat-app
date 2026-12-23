@@ -32,12 +32,14 @@ test.describe('nagłówki bezpieczeństwa (R-06)', () => {
     })
   }
 
-  test('CSP: script-src bez unsafe-inline i bez JS unsafe-eval', async () => {
+  test('CSP: script-src bez unsafe-inline, unsafe-eval i WebAssembly (ADR-0125)', async () => {
     const { headers } = await headersOf('/')
     const csp = headers.get('content-security-policy') ?? ''
     const scriptSrc = csp.split(';').find((part) => part.trim().startsWith('script-src')) ?? ''
     expect(scriptSrc).not.toContain('unsafe-inline')
-    expect(csp).not.toMatch(/(?<!wasm-)unsafe-eval/i)
+    expect(csp).not.toMatch(/unsafe-eval/i)
+    expect(csp).toMatch(/worker-src 'self'(;|$)/)
+    expect(headers.get('permissions-policy')).toContain('microphone=()')
   })
 
   test('CSP: kafelki mapy dozwolone, inne originy nie', async () => {
