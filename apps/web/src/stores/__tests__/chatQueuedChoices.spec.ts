@@ -17,6 +17,8 @@ const server = vi.hoisted(() => ({
   next: 0,
   /** Operacja, której pierwsze wywołanie kończy się błędem o tym statusie (0 = brak sieci). */
   failOnce: null as { op: string; status: number } | null,
+  /** Wstrzymuje zapis głosu na serwerze, żeby test zrobił coś w trakcie przebiegu kolejki. */
+  hold: null as Promise<void> | null,
 }))
 
 vi.mock('@/router', () => ({ router: { currentRoute: { value: {} } } }))
@@ -58,6 +60,7 @@ vi.mock('@/stores/session', async () => {
     }),
     create: async (c: string, data: Record<string, unknown>) => {
       gate('create')
+      await server.hold
       const taken = c === 'chat_poll_votes' && server.rows.some((r) => r.c === c && r.user === server.user)
       if (taken) throw new ApiError('Możesz oddać tylko jeden głos.', 400)
       const row = { ...data, c, id: `id${(server.next += 1)}`, user: server.user }
@@ -127,6 +130,7 @@ describe('głos i reakcja przy słabym zasięgu (#762)', () => {
     server.user = 'u1'
     server.rows = []
     server.failOnce = null
+    server.hold = null
     network(true)
     await writeQueue.clear()
   })
@@ -237,6 +241,44 @@ describe('głos i reakcja przy słabym zasięgu (#762)', () => {
     await vote('o2')
     expect(saved()).toEqual(['u1:o2'])
     expect(await queued()).toEqual([])
+  })
+
+  it('bez zasięgu najpierw nowy głos, potem cofnięcie starego: na serwerze zostaje nowy', async () => {
+    await vote('o1')
+    network(false)
+    await vote('o2')
+    await vote('o1')
+    expect(shown()).toEqual(['u1:o2'])
+    network(true)
+    await flush()
+    expect(saved()).toEqual(['u1:o2'])
+    expect(await queued()).toEqual([])
+  })
+
+  it('głos z siecią czeka na zaległe cofnięcie innej opcji tej ankiety', async () => {
+    await vote('o1')
+    server.failOnce = { op: 'remove', status: 0 }
+    await vote('o1')
+    await vote('o2')
+    expect(shown()).toEqual(['u1:o2'])
+    await flush()
+    expect(saved()).toEqual(['u1:o2'])
+    expect(await queued()).toEqual([])
+  })
+
+  it('cofnięcie w trakcie wysyłania głosu wychodzi samo, bez kolejnego zdarzenia', async () => {
+    network(false)
+    await vote('o1')
+    network(true)
+    let release = (): void => undefined
+    server.hold = new Promise<void>((resolve) => (release = resolve))
+    const running = flush()
+    await nextMs()
+    await vote('o1')
+    release()
+    await running
+    await vi.waitUntil(async () => (await queued()).length === 0)
+    expect(saved()).toEqual([])
   })
 
   it('błąd serwera przy kasowaniu zostawia cofnięcie w kolejce', async () => {

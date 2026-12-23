@@ -222,6 +222,24 @@ const isExpired = (write: QueuedWrite, nowMs: number): boolean => {
 const pollOf = ({ kind, payload }: QueuedWrite): unknown =>
   kind === 'chat.poll.vote' ? (payload as { poll?: unknown } | null)?.poll : undefined
 
+const isUndo = ({ payload }: QueuedWrite): boolean => (payload as { undo?: unknown } | null)?.undo === true
+
+/**
+ * Kolejność wysyłania: od najstarszego, ale w jednej ankiecie najpierw cofnięcia. Przy jednym
+ * wyborze serwer odrzuca drugi głos, więc „B, potem cofnij A" musi wyjść jako „cofnij A, B".
+ */
+const inSendOrder = (writes: QueuedWrite[]): QueuedWrite[] => {
+  const byTime = [...writes].sort((left, right) => left.createdAt.localeCompare(right.createdAt))
+  const pollQueues = new Map<unknown, QueuedWrite[]>()
+  for (const write of byTime) {
+    const poll = pollOf(write)
+    if (poll) pollQueues.set(poll, [...(pollQueues.get(poll) ?? []), write])
+  }
+  for (const queue of pollQueues.values())
+    queue.sort((left, right) => Number(isUndo(right)) - Number(isUndo(left)))
+  return byTime.map((write) => pollQueues.get(pollOf(write))?.shift() ?? write)
+}
+
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : 'Nie udało się wysłać zapisu.'
 
@@ -238,6 +256,8 @@ export const createWriteQueue = (
   /** Jedna automatyczna próba po backoffie - budzi kolejkę, gdy `online` wyprzedzi sieć. */
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let retryOwner: string | undefined
+  /** Prośba o wysłanie, która przyszła w trakcie przebiegu. */
+  let rerun: { ownerId: string | undefined } | null = null
 
   const clearRetryTimer = (): void => {
     if (retryTimer === null) return
@@ -298,10 +318,11 @@ export const createWriteQueue = (
 
   const runFlush = async (ownerId?: string, allowRetry = true): Promise<FlushReport> => {
     const nowMs = now()
-    const all = (await purgeExpired(nowMs)).filter((write) =>
-      ownerId === undefined ? true : write.ownerId === ownerId,
+    const all = inSendOrder(
+      (await purgeExpired(nowMs)).filter((write) =>
+        ownerId === undefined ? true : write.ownerId === ownerId,
+      ),
     )
-    all.sort((left, right) => left.createdAt.localeCompare(right.createdAt))
 
     let sent = 0
     const failed: FlushFailure[] = []
@@ -418,10 +439,25 @@ export const createWriteQueue = (
   }
 
   const startFlush = (ownerId: string | undefined, allowRetry: boolean): Promise<FlushReport> => {
-    if (inFlight) return inFlight
+    if (inFlight) {
+      // Trwający przebieg wczytał już listę: wpis dodany w międzyczasie zabierze następny.
+      rerun = { ownerId: !rerun || rerun.ownerId === ownerId ? ownerId : undefined }
+      return inFlight
+    }
     clearRetryTimer()
-    const promise = runFlush(ownerId, allowRetry).finally(() => {
-      if (inFlight === promise) inFlight = null
+    const passes = async (): Promise<FlushReport> => {
+      let report = await runFlush(ownerId, allowRetry)
+      while (rerun) {
+        const next = rerun
+        rerun = null
+        const later = await runFlush(next.ownerId, allowRetry)
+        report = { ...later, sent: report.sent + later.sent }
+      }
+      return report
+    }
+    const promise = passes().finally(() => {
+      inFlight = null
+      rerun = null
     })
     inFlight = promise
     return promise
