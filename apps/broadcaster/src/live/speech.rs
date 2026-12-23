@@ -126,7 +126,8 @@ pub(super) fn spawn_capture(
                     TranslateEvent::OutputText(text) => append_preview(&mut spoken, &text),
                     TranslateEvent::Connected => state.clear_streaming_warning(),
                     TranslateEvent::Unavailable(error) => {
-                        state.set_streaming_warning(format!("{UNAVAILABLE_WARNING} Powód: {error}"));
+                        state
+                            .set_streaming_warning(format!("{UNAVAILABLE_WARNING} Powód: {error}"));
                     }
                     TranslateEvent::FormatError(error) => state.set_engine_error(error.to_string()),
                     // Klient już nie ponawia, a transmisja trwa: ciszę kończy decyzja nadawcy.

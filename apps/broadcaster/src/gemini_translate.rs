@@ -20,8 +20,8 @@ use tungstenite::Message;
 
 use crate::chunking::SAMPLE_RATE;
 use crate::gemini_socket::{
-    self, CloseRule, Failure, Frame, Input, Shared, TICK, WRITE_TIMEOUT, Ws, backoff, clear_deadline,
-    connect, io_failure, ping_message, read_frame, stream_end_message,
+    self, CloseRule, Failure, Frame, Input, Shared, TICK, WRITE_TIMEOUT, Ws, backoff,
+    clear_deadline, connect, io_failure, ping_message, read_frame, stream_end_message,
 };
 use crate::google_adapters::{base64_decode, base64_encode, linear16_le};
 use crate::online_adapters::ApiKey;

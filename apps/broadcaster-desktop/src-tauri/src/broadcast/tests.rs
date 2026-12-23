@@ -2224,3 +2224,34 @@ fn a_custom_choice_of_services_keeps_the_recognition_of_whole_utterances() {
         request.lines().next().unwrap_or_default()
     );
 }
+
+#[test]
+fn speech_to_speech_opens_one_live_session_and_a_refused_key_ends_in_a_warning_not_another_mode() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let controller = start_online(OnlinePreset::SpeechToSpeech, &listener);
+
+    let request = first_request(&listener);
+    let path = request.lines().next().unwrap_or_default();
+    assert!(path.starts_with("GET /live"), "{path}");
+    assert!(!path.contains(GEMINI_TEST_KEY), "klucz w adresie");
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let status = loop {
+        let status = controller.status();
+        if status.warning.is_some() || Instant::now() > deadline {
+            break status;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let warning = status.warning.clone().expect("ostrzeżenie o kluczu");
+    assert!(warning.contains("Gemini"), "{warning}");
+    assert_eq!(status.state, "live", "słuchacze słyszą ciszę, a nie koniec");
+    assert!(!format!("{status:?}").contains(GEMINI_TEST_KEY));
+    // Dłużej niż najdłuższy odstęp pierwszego ponowienia i niż najkrótsza wypowiedź.
+    std::thread::sleep(Duration::from_secs(3));
+    listener.set_nonblocking(true).expect("nasłuch");
+    assert!(
+        listener.accept().is_err(),
+        "ponowienie z odrzuconym kluczem albo przejście na inny tryb"
+    );
+}
