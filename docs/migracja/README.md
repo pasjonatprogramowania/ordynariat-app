@@ -288,40 +288,22 @@ w historii gita — dlatego nie wymaga przepisania historii.
 
 | Fakt | Wartość |
 | --- | --- |
-| Plik | `legacy/stitch_cyfrowy_przewodnik_pielgrzyma.zip` |
+| Plik | `legacy/stitch_cyfrowy_przewodnik_pielgrzyma.zip` (usunięty z bieżącego stanu repo 2026-12-23) |
 | Rozmiar | **6 988 606 B** (~6,66 MiB / 6,99 MB) |
 | Data pliku | 2026-09-10 |
 | Zawartość w repo | rozpakowana do `docs/reference/stitch-mockups/` — **13 katalogów**, w tym 12 z `code.html`, 11 z `screen.png` i `ecclesiastical_order/DESIGN.md` |
 | Duplikat | `docs/reference/stitch-mockups/design.md` jest identyczny bajtowo z `docs/reference/design-ordynariat-portal.md` (SHA-256 `31036c8075e371cf…`, recon 02) |
 | Weryfikacja przeniesienia | 12/12 plików `code.html` ma **identyczny SHA-256** jak przed przeniesieniem do `docs/reference/` (recon 02, tabela ścieżek) |
 
-**Wniosek: ZIP jest redundantny.** Każdy plik, który zawiera, istnieje w repozytorium
-w wersji zweryfikowanej sumą kontrolną. Trzymanie 6,7 MiB binarium w repo zwiększa czas
-klonowania i rozmiar kopii dla każdej osoby i każdego agenta — bez żadnej wartości.
+**Wniosek: ZIP był redundantny.** Porównanie bajt po bajcie z 2026-12-23: wszystkie 25 plików
+makiet z archiwum jest w `docs/reference/stitch-mockups/`. Pozostałe 7 plików
+(`image.png_1`–`image.png_7`) to zrzuty ekranu obcej aplikacji (HarcApp), a nie makiety —
+celowo nie zostały przeniesione.
 
-### 9.2 Propozycja (osobne zadanie, **nie** w PR-ach migracyjnych)
+### 9.2 Usunięcie z bieżącego stanu — wykonane 2026-12-23
 
-**Krok 1 — potwierdź zawartość (tylko odczyt):**
-
-```bash
-tar -tf "legacy/stitch_cyfrowy_przewodnik_pielgrzyma.zip" > /tmp/zip-lista.txt
-wc -l /tmp/zip-lista.txt
-```
-
-```powershell
-tar -tf "legacy/stitch_cyfrowy_przewodnik_pielgrzyma.zip" | Out-File -Encoding utf8 "$env:TEMP\zip-lista.txt"
-(Get-Content "$env:TEMP\zip-lista.txt").Count
-```
-
-**Krok 2 — usuń plik z bieżącego stanu repo (osobny commit, osobny PR):**
-
-```bash
-git rm "legacy/stitch_cyfrowy_przewodnik_pielgrzyma.zip"
-git commit -m "chore(repo): drop redundant stitch mockups archive"
-```
-
-To polecenie usuwa plik z **bieżącego** stanu. **Nie zmniejsza rozmiaru historii** —
-6,7 MiB pozostaje w historii gita na zawsze, dopóki historia nie zostanie przepisana.
+Plik usunięto osobnym PR-em. **Nie zmniejsza to rozmiaru historii** — 6,7 MiB pozostaje
+w historii gita, dopóki historia nie zostanie przepisana.
 
 ### 9.3 Przepisanie historii — opcja, nie obowiązek
 
@@ -341,11 +323,8 @@ git filter-repo --path "legacy/stitch_cyfrowy_przewodnik_pielgrzyma.zip" --inver
 - Zalecany moment: **etap 8**, razem z usunięciem `legacy/` — jedno przepisanie historii
   na wszystkie niepotrzebne binaria, zamiast dwóch.
 
-**Rekomendacja:** krok 1 + krok 2 (usunięcie z bieżącego stanu) w osobnym zadaniu po
-zakończeniu migracji; przepisanie historii traktować jako opcję do decyzji człowieka,
-nie jako warunek zakończenia migracji. Uzasadnienie: `AGENTS.md` § 4.3 zakazuje
-commitowania plików binarnych > 1 MB bez zgody — ZIP jest w historii **od początku**,
-więc jego usunięcie z HEAD realizuje ten zakaz na przyszłość.
+**Rekomendacja:** przepisanie historii traktować jako opcję do decyzji człowieka, nie jako
+warunek zakończenia migracji.
 
 ---
 
