@@ -930,6 +930,7 @@ impl BroadcastController {
         }
         session.cancel = None;
         session.state = BroadcastState::Error(message.clone());
+        self.translation_paused.store(false, Ordering::SeqCst);
         message
     }
 
@@ -1048,6 +1049,14 @@ impl BroadcastController {
             *slot = None;
         }
         running
+    }
+
+    /// Wyjście z trybu lokalnego w oknie. Trwająca transmisja nadal używa silników, więc
+    /// obejrzenie innego trybu ich nie zatrzymuje.
+    pub(crate) fn leave_local_mode(&self) {
+        if !self.is_broadcasting() {
+            self.stop_local_engines();
+        }
     }
 
     /// Zatrzymuje silniki lokalne; brak silników nie jest błędem.
@@ -1372,6 +1381,9 @@ impl BroadcastController {
             .error
             .unwrap_or_else(|| "Transmisja zakończyła się nieoczekiwanie.".to_string());
         session.state = BroadcastState::Error(message);
+        // Okno zdejmuje pauzę przy każdym końcu transmisji. Zostawiona tutaj dałaby po
+        // ponowieniu „Na żywo” z ciszą i bez śladu w oknie.
+        self.translation_paused.store(false, Ordering::SeqCst);
         self.close_in_background(session);
     }
 

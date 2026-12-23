@@ -645,6 +645,61 @@ fn translation_pause_applies_to_the_live_output_and_is_remembered_before_start()
 }
 
 #[test]
+fn a_broadcast_that_ends_by_itself_clears_the_translation_pause() {
+    let controller = controller_with(Backends {
+        source: Arc::new(|_device: Option<String>| {
+            Ok(Box::new(DyingSource { reads: 0 }) as Box<dyn PcmSource>)
+        }),
+        ..Fixture::default().backends()
+    });
+    controller.set_translation_paused(true);
+    controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    wait_until("błąd po odłączeniu mikrofonu", || {
+        controller.status().state == "error"
+    });
+    assert!(
+        !controller.translation_paused(),
+        "ponowienie nie może nadawać ciszy, gdy okno nie pokazuje pauzy"
+    );
+}
+
+#[test]
+fn a_failed_start_clears_the_translation_pause() {
+    let fixture = Fixture::default();
+    fixture.fail_source.store(true, Ordering::SeqCst);
+    let controller = controller_with(fixture.backends());
+    controller.set_translation_paused(true);
+    controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect_err("start bez mikrofonu");
+    assert!(!controller.translation_paused());
+}
+
+#[test]
+fn looking_at_another_mode_does_not_stop_the_engines_of_a_live_broadcast() {
+    use broadcaster::local_adapters::WaitPolicy;
+    let controller = controller();
+    let engines = LocalEngines::launch(
+        Vec::new(),
+        WaitPolicy::default(),
+        &AtomicBool::new(false),
+        &mut |_, _, _| Ok(()),
+    )
+    .expect("silniki");
+    install_engine(&controller, engines);
+    controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    controller.leave_local_mode();
+    assert!(controller.local_engines_running(), "transmisja trwa");
+    controller.stop();
+    controller.leave_local_mode();
+    assert!(!controller.local_engines_running(), "po transmisji");
+}
+
+#[test]
 fn pausing_a_running_broadcast_takes_effect_at_once() {
     let loud = Arc::new(AtomicBool::new(false));
     let silent = Arc::new(AtomicBool::new(false));

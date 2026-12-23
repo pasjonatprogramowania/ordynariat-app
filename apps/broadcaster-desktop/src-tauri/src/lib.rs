@@ -935,7 +935,7 @@ async fn start_local_engines(
 
 #[tauri::command]
 fn stop_local_engines(controller: tauri::State<BroadcastController>) {
-    controller.stop_local_engines();
+    controller.leave_local_mode();
 }
 
 #[tauri::command]
@@ -1084,8 +1084,14 @@ pub fn run() {
                 window.state::<BroadcastController>().shutdown();
             }
         })
-        .run(tauri::generate_context!())
-        .expect("nie można uruchomić aplikacji");
+        .build(tauri::generate_context!())
+        .expect("nie można uruchomić aplikacji")
+        .run(|app, event| {
+            // macOS: „Zakończ” z menu (Cmd+Q) nie zamyka okna, tylko od razu kończy program.
+            if let tauri::RunEvent::Exit = event {
+                app.state::<BroadcastController>().shutdown();
+            }
+        });
 }
 
 #[cfg(test)]
