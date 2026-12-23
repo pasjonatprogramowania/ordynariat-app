@@ -56,6 +56,7 @@ bezpośrednio, własnym kluczem z magazynu systemu.
 | --- | --- |
 | Usunięcie usługi `models` i samo R2 | R2 nie jest jeszcze założone (#466), a nadawca straciłby własne lustro |
 | Usunięcie kolekcji w tym samym PR co kod | Nieodwracalna utrata danych bez zgody właściciela |
+| Odczekanie kilku wydań przed usunięciem kolekcji (`apps/api/migrations/README.md`, zasada 2) | Po wycofaniu obrazu starszy kod czyta ustawienia z obsługą błędu i działa bez nich; nie działa tylko zapis nieużywanej karty w panelu |
 | Pozostawienie pośrednika „na przyszłość” | Nieużywane wejście do serwera, które może generować koszt |
 
 ## Powiązane

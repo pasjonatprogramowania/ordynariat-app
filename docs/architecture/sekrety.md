@@ -369,6 +369,8 @@ Jeśli `PB_WORKER_PASSWORD` było wcześniej hasłem superusera, **zrotuj też
 
 Serwer nie używa już tych sekretów. Jeśli były ustawione, unieważnij token w panelu Cloudflare
 (My Profile -> API Tokens -> Revoke) i usuń obie zmienne z `.env` na serwerze.
+Unieważnij też token zapisany dawniej w panelu organizatora, najlepiej przed wdrożeniem migracji
+`1751011200_drop_ai_provider_settings.js`: usuwa ona z bazy także maskę, po której można go rozpoznać.
 Token do wgrywania modeli na R2 trzyma się tylko w środowisku użytkownika ([operacje.md](operacje.md) § 15).
 
 ## 5. Rejestr rotacji
