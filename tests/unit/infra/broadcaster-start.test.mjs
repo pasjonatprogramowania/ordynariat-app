@@ -113,6 +113,7 @@ async function createApp({
   saves = [],
   statusError = null,
   startError = null,
+  startPending = false,
   validateError = null,
   checkError = null,
   switchError = null,
@@ -162,6 +163,7 @@ async function createApp({
   const invocations = []
   const pendingSaves = []
   const pendingEngines = []
+  const pendingStarts = []
   const statusAnswers = []
   const pendingStatuses = []
   let saveIndex = 0
@@ -206,6 +208,11 @@ async function createApp({
         // więc błąd startu zostawia w kontrolerze wybrany tryb.
         controllerMode = args.mode
         if (startError) throw startError
+        if (startPending) {
+          // Wolny start: stan „łączenie” jest widoczny od razu, a odpowiedź przychodzi później.
+          controllerState = 'connecting'
+          return new Promise((resolve, reject) => pendingStarts.push({ resolve, reject }))
+        }
         controllerState = 'live'
         return { state: 'live', mode: controllerMode }
       case 'stop_broadcast':
@@ -314,6 +321,11 @@ async function createApp({
     resolveSave: () => pendingSaves.shift()?.resolve(),
     rejectSave: (error) => pendingSaves.shift()?.reject(error),
     resolveEngines: () => pendingEngines.shift()?.(),
+    /** Odpowiedź wolnego startu: udana (domyślnie „na żywo”) albo odrzucona. */
+    resolveStart: (status = { state: 'live', mode: controllerMode }) =>
+      pendingStarts.shift()?.resolve(status),
+    rejectStart: (error) => pendingStarts.shift()?.reject(error),
+    buttonText: () => get('#toggle-broadcast').textContent,
     dialogOpen: () => get('#distribution-dialog').open,
     dialogText: () => get('#distribution-dialog-text').textContent,
     confirmDialog: () => clickButton(get('#distribution-dialog-confirm'), '„Zmień tryb”'),
@@ -856,4 +868,132 @@ test('okno potwierdzenia zmiany trybu jest w index.html jak okno aktualizacji', 
     /<button id="distribution-dialog-cancel" type="button" class="secondary">Anuluj<\/button>/,
   )
   assert.doesNotMatch(dialog, /class="hint"/, 'tekst okna poniżej 16 px')
+})
+
+// Wolny start (#661): `start_broadcast` w Rust wraca dopiero po całym starcie, więc okno
+// pokazuje „Łączenie…” z odpytania, a ten sam przycisk („Anuluj”) przerywa start.
+// Późna odpowiedź starego startu nie może udawać błędu ani nadpisać nowszego stanu.
+
+test('wolny start: odpytanie pokazuje „Łączenie…” i „Anuluj”, Anuluj przerywa start bez błędu', async () => {
+  const app = await createApp({ translation: 'voice', startPending: true })
+  const starting = app.click()
+  await settle()
+  assert.equal(app.timerCount(), 1, 'brak krótkiego odpytania w trakcie startu')
+  app.fireTimer()
+  await settle()
+  assert.equal(app.state(), 'connecting')
+  assert.equal(app.buttonText(), 'Anuluj')
+  assert.equal(app.toggleDisabled(), false, '„Anuluj” zablokowany')
+  await app.click()
+  assert.ok(app.calls.includes('stop_broadcast'), '„Anuluj” nie zatrzymał startu')
+  assert.equal(app.state(), 'stopped')
+  assert.equal(app.toggleDisabled(), false)
+  app.rejectStart('Start transmisji został przerwany.')
+  await starting
+  assert.equal(app.status(), '', 'błąd przerwanego startu pokazany jak błąd startu')
+  assert.equal(app.state(), 'stopped')
+  assert.equal(app.toggleDisabled(), false)
+})
+
+test('późna odpowiedź startu po Anuluj nie nadpisuje „Zatrzymane”', async () => {
+  const app = await createApp({ translation: 'voice', startPending: true })
+  const starting = app.click()
+  await settle()
+  app.fireTimer()
+  await settle()
+  assert.equal(app.buttonText(), 'Anuluj', 'brak „Anuluj” w trakcie startu')
+  await app.click()
+  assert.equal(app.state(), 'stopped')
+  app.resolveStart({ state: 'live', mode: 'server' })
+  await starting
+  assert.equal(app.state(), 'stopped', 'późna odpowiedź startu wróciła „Na żywo”')
+  assert.equal(app.toggleDisabled(), false)
+})
+
+test('drugi start zaraz po Anuluj działa, a późna odpowiedź pierwszego nic nie psuje', async () => {
+  const app = await createApp({ translation: 'voice', startPending: true })
+  const first = app.click()
+  await settle()
+  app.fireTimer()
+  await settle()
+  assert.equal(app.buttonText(), 'Anuluj', 'brak „Anuluj” w trakcie startu')
+  await app.click()
+  const second = app.click()
+  await settle()
+  app.rejectStart('Start transmisji został przerwany.')
+  await first
+  assert.equal(app.status(), '', 'błąd starego startu pokazany')
+  assert.equal(app.state(), 'stopped', 'stary start przestawił stan')
+  app.fireTimer()
+  await settle()
+  assert.equal(app.state(), 'connecting')
+  app.resolveStart({ state: 'live', mode: 'server' })
+  await second
+  assert.equal(app.state(), 'live')
+  assert.equal(app.toggleDisabled(), false)
+})
+
+test('późna odpowiedź odpytania sprzed kliknięcia Start nie nadpisuje stanu', async () => {
+  const app = await createApp({ translation: 'voice' })
+  app.queueStatus('pending')
+  app.fireTimer()
+  await settle()
+  const starting = app.click()
+  await settle()
+  app.resolveStatus({ state: 'error', error: 'Stary błąd.', mode: 'server' })
+  await settle()
+  assert.equal(app.state(), 'live', 'stara odpowiedź ustawiła stan')
+  assert.equal(app.status(), '', 'stara odpowiedź pokazała błąd')
+  await starting
+  assert.equal(app.state(), 'live')
+})
+
+test('zmiana trybu w trakcie wolnego startu: przycisk zostaje zablokowany, stan pokazuje „Łączenie…”', async () => {
+  const app = await createApp({ translation: 'voice', live: true, startPending: true })
+  const changing = requestLiveSwitch(app, 'tunnel')
+  await settle()
+  app.confirmDialog()
+  await settle()
+  assert.equal(app.toggleDisabled(), true, 'przycisk włączony przed startem nowej transmisji')
+  app.fireTimer()
+  await settle()
+  assert.equal(app.state(), 'connecting')
+  assert.equal(app.buttonText(), 'Anuluj')
+  assert.equal(app.toggleDisabled(), true, 'przycisk włączony w trakcie zmiany trybu')
+  app.resolveStart({ state: 'live', mode: 'tunnel' })
+  await changing
+  assert.equal(app.state(), 'live')
+  assert.equal(app.toggleDisabled(), false)
+})
+
+test('odpytanie przy otwartym oknie zmiany trybu: potwierdzenie zapisuje i startuje nowy tryb', async () => {
+  const app = await createApp({ translation: 'voice', live: true })
+  const changing = requestLiveSwitch(app, 'tunnel')
+  await settle()
+  assert.equal(app.dialogOpen(), true)
+  app.fireTimer()
+  await settle()
+  assert.equal(app.choice.distribution, 'server', 'odpytanie w oknie przestawiło radio')
+  app.confirmDialog()
+  await changing
+  const last = (command) => app.invocations.filter((call) => call.command === command).at(-1)
+  assert.equal(last('validate_settings').args.settings.distribution, 'tunnel')
+  assert.equal(last('check_start').args.mode, 'tunnel')
+  assert.equal(last('switch_distribution').args.mode, 'tunnel')
+  assert.equal(last('save_settings').args.settings.distribution, 'tunnel')
+  assert.equal(last('start_broadcast').args.mode, 'tunnel')
+  assert.equal(app.saved(), 'tunnel', 'na dysku został stary tryb')
+})
+
+test('Anuluj po odpytaniu w oknie zostawia tryb aktywnej transmisji', async () => {
+  const app = await createApp({ translation: 'voice', live: true, mode: 'tunnel' })
+  assert.equal(app.choice.distribution, 'tunnel')
+  const changing = requestLiveSwitch(app, 'server')
+  await settle()
+  app.fireTimer()
+  await settle()
+  app.cancelDialog()
+  await changing
+  assert.equal(app.choice.distribution, 'tunnel', 'anulowanie nie wróciło do trybu transmisji')
+  assert.equal(app.saved(), 'server', 'anulowanie coś zapisało')
 })

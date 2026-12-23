@@ -1,4 +1,9 @@
-import { BROADCAST_POLL_MS, describeBroadcastState, isBroadcastActive } from './broadcast-status.js'
+import {
+  BROADCAST_BUSY_POLL_MS,
+  BROADCAST_POLL_MS,
+  describeBroadcastState,
+  isBroadcastActive,
+} from './broadcast-status.js'
 import {
   GEMINI_VOICES,
   formFromSettings,
@@ -312,6 +317,9 @@ async function startBroadcast(mode) {
     if (!(await settingsSaved())) return null
     setStatus('Silniki lokalne uruchomione.')
   }
+  // Start w Rust wraca dopiero po całym starcie (nawet kilkadziesiąt sekund): krótkie
+  // odpytanie pokaże „Łączenie…” i „Anuluj”, zanim przyjdzie odpowiedź.
+  scheduleStatusPoll(BROADCAST_BUSY_POLL_MS)
   return invoke('start_broadcast', { mode, cloudflaredBin: null })
 }
 
@@ -400,6 +408,8 @@ function applyStatus(broadcast) {
   broadcastState.className = `badge badge-${view.tone}`
   toggleBroadcast.textContent = view.buttonLabel
   toggleBroadcast.dataset.action = view.buttonAction
+  // Podczas łączenia ten sam przycisk anuluje start; zmiana trybu trzyma go zablokowanego.
+  if (view.isBusy && distributionSwitchTo === null) toggleBroadcast.disabled = false
   toggleBroadcast.setAttribute('aria-busy', String(view.isBusy))
   renderBroadcastMessage(broadcastWarning, view.tone === 'warning' ? view.message : '')
   renderBroadcastMessage(broadcastError, view.tone === 'error' ? view.message : '')
@@ -577,7 +587,8 @@ async function pollBroadcastStatus() {
     return
   }
   statusPollInFlight = true
-  const seq = ++statusPollSeq
+  // Numer akcji użytkownika: odpowiedź starsza niż kliknięcie jest odrzucana.
+  const seq = statusPollSeq
   try {
     const result = await invoke('get_status')
     if (seq !== statusPollSeq) return
@@ -915,6 +926,8 @@ async function switchDistributionLive(next) {
     try {
       // Unieważnij trwające odpytanie: jego stara odpowiedź nie nadpisze stanu po zmianie.
       invalidateStatusPoll()
+      // Odpytanie mogło w międzyczasie przestawić radio na tryb aktywny: wybór operatora wraca.
+      if (chosen) chosen.checked = true
       // Okno mogło być otwarte długo: transmisja mogła się w tym czasie zakończyć.
       const current = await invoke('get_status')
       if (!isBroadcastActive(current)) {
@@ -1122,11 +1135,14 @@ toggleBroadcast.addEventListener('click', async () => {
   // Przycisk w „Łączeniu…” anuluje start (stop_broadcast), w pozostałych stanach startuje.
   const action = toggleBroadcast.dataset.action === 'stop' ? 'stop' : 'start'
   invalidateStatusPoll()
+  // Numer akcji: późna odpowiedź startu sprzed Anuluj (albo drugiego startu) jest odrzucana.
+  const seq = statusPollSeq
   toggleBroadcast.disabled = true
   setStatus('') // stary błąd nie może wisieć przy działającej transmisji
   try {
     const result =
       action === 'stop' ? await invoke('stop_broadcast') : await startBroadcast(currentDistribution())
+    if (seq !== statusPollSeq) return
     if (!result) {
       await loadBroadcastStatus()
       return
@@ -1134,6 +1150,7 @@ toggleBroadcast.addEventListener('click', async () => {
     applyStatusAndPoll(result)
     await refreshPreview()
   } catch (error) {
+    if (seq !== statusPollSeq) return
     setStatus(String(error))
     await loadBroadcastStatus()
   } finally {

@@ -644,8 +644,8 @@ fn get_preview(controller: tauri::State<BroadcastController>) -> BroadcastPrevie
     controller.preview()
 }
 
-/// Startuje transmisję. Wolne kroki (urządzenie, silniki, tunel) idą w wątku roboczym,
-/// więc okno dostaje `Connecting` od razu i nie czeka na sprzęt.
+/// Startuje transmisję. Wolne kroki (urządzenie, silniki, tunel) idą w wątku roboczym;
+/// ta komenda wraca dopiero po starcie, a okno dowiaduje się o `Connecting` z `get_status`.
 ///
 /// `cloudflared_bin` to ścieżka podana przez okno; `null` znaczy szukanie programu.
 #[tauri::command]
