@@ -100,8 +100,8 @@ $env:PB_URL='http://localhost:18090'; $env:E2E_BASE_URL='http://localhost:18080'
 | `ci` / `test` | `npm run test:coverage && npm run test:unit && npm run content:validate` (ffmpeg) | exit 0, pokrycie nad progiem 70% |
 | `ci` / `quality` | `node scripts/check-migrations.mjs && node scripts/check-logs.mjs && node scripts/dump-rules.mjs --check && node scripts/check-secrets.mjs && node scripts/check-seeds.mjs && node scripts/check-audit-exceptions.mjs && node scripts/check-incident-register.mjs && node scripts/check-migration-compat.mjs` (`PB_BIN`) | exit 0; wymaga braku `.env` w korzeniu (`check-secrets`) |
 | `ci` / `build` | `npm run build && npm run check:pwa && node scripts/check-bundle-size.mjs apps/web/dist` | exit 0, initial JS w budżecie |
-| `ci` / `android-build` `[LEGACY]` | `$env:VITE_PB_URL='http://10.0.2.2:8080'; $env:VITE_DEMO_ACCOUNTS='true'; node scripts/check-ports.mjs && npm run mobile:artifact && node scripts/check-mobile-artifact.mjs src-cordova/www` | exit 0 (porty deweloperskie wolne) |
-| `ci` / `docker` | `COMPOSE build` | exit 0 |
+| `ci` / `android-build` `[LEGACY]` | `$env:VITE_PB_URL='http://10.0.2.2:8080'; $env:VITE_DEMO_ACCOUNTS='true'; node scripts/check-ports.mjs && npm run mobile:artifact && node scripts/check-mobile-artifact.mjs src-cordova/www` | exit 0 (porty deweloperskie wolne; osobna powłoka, bo zmienne zostają) |
+| `ci` / `docker` | [stos E2E](#stos-e2e-izolowany): `COMPOSE build` | exit 0 |
 | `ci` / `integration-shards` | `npm run test:integration && node --test tests/integration/backup.test.mjs tests/integration/backup-encryption.test.mjs tests/integration/monitoring.test.mjs` (`PB_BIN`) | exit 0 |
 | `ci` / `integration` | — (podsumowanie shardów) | — |
 | `ci` / `e2e-shards` | [stos E2E](#stos-e2e-izolowany): `COMPOSE up -d --build`, `node apps/api/seed/seed.mjs`, konto admina jak w kroku joba, `npx playwright test --project=chromium`, wiersz `e2e`, potem `npx playwright test --project=pixel-7 tests/e2e/mobile.spec.ts tests/e2e/smoke.spec.ts`; na koniec `COMPOSE down -v` | `passed`, bez `failed` |
