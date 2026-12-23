@@ -151,7 +151,10 @@ export class ChatMessagesRepository {
         payload,
         idempotencyOptions(input.idempotencyKey),
       )
-      const res = toChatMessage(raw)
+      // Na powtórzony klucz serwer oddaje samo id zapisanego wcześniej wiersza (hook idempotencji).
+      const { id, room } = (raw ?? {}) as { id?: string; room?: string }
+      const row = id && !room ? await this.client.view<unknown>(COLLECTIONS.chatMessages, id) : raw
+      const res = toChatMessage(row)
       return res.ok ? res : fail(res.error)
     } catch (e) {
       return fail(toAppError(e))

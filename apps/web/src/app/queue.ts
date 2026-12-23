@@ -75,32 +75,35 @@ export const sendQueuedWrite = async (write: QueuedWrite): Promise<Result<unknow
       if (!isRecord(write.payload) || typeof write.payload.room !== 'string') {
         return invalid('Nieprawidłowe dane wiadomości w kolejce.')
       }
-      return ok(
-        await client.create(
-          'chat_messages',
-          {
-            room: write.payload.room,
-            body: typeof write.payload.body === 'string' ? write.payload.body : '',
-            // ADR-0060: w kolejce jest już szyfrogram, nie tekst.
-            ...(typeof write.payload.ciphertext === 'string' && write.payload.ciphertext
-              ? {
-                  ciphertext: write.payload.ciphertext,
-                  iv: typeof write.payload.iv === 'string' ? write.payload.iv : '',
-                  key_version: typeof write.payload.key_version === 'number' ? write.payload.key_version : 0,
-                }
-              : {}),
-            type: typeof write.payload.type === 'string' ? write.payload.type : 'text',
-            pilgrimage: typeof write.payload.pilgrimage === 'string' ? write.payload.pilgrimage : '',
-            group: typeof write.payload.group === 'string' ? write.payload.group : '',
-            ...(typeof write.payload.reply_to === 'string' && write.payload.reply_to
-              ? { reply_to: write.payload.reply_to }
-              : {}),
-            ...(Array.isArray(write.payload.mentions) ? { mentions: write.payload.mentions } : {}),
-            author_name: '',
-          },
-          { headers },
-        ),
+      const saved = await client.create(
+        'chat_messages',
+        {
+          room: write.payload.room,
+          body: typeof write.payload.body === 'string' ? write.payload.body : '',
+          // ADR-0060: w kolejce jest już szyfrogram, nie tekst.
+          ...(typeof write.payload.ciphertext === 'string' && write.payload.ciphertext
+            ? {
+                ciphertext: write.payload.ciphertext,
+                iv: typeof write.payload.iv === 'string' ? write.payload.iv : '',
+                key_version: typeof write.payload.key_version === 'number' ? write.payload.key_version : 0,
+              }
+            : {}),
+          type: typeof write.payload.type === 'string' ? write.payload.type : 'text',
+          pilgrimage: typeof write.payload.pilgrimage === 'string' ? write.payload.pilgrimage : '',
+          group: typeof write.payload.group === 'string' ? write.payload.group : '',
+          ...(typeof write.payload.reply_to === 'string' && write.payload.reply_to
+            ? { reply_to: write.payload.reply_to }
+            : {}),
+          ...(Array.isArray(write.payload.mentions) ? { mentions: write.payload.mentions } : {}),
+          author_name: '',
+        },
+        { headers },
       )
+      // Powtórzony klucz też oddaje id: czat dowiaduje się, pod którym wierszem jest wiadomość (#763).
+      if (isRecord(saved) && typeof saved.id === 'string') {
+        for (const listener of messageListeners) listener(write.idempotencyKey, saved.id)
+      }
+      return ok(saved)
     }
 
     if (write.kind === 'chat.reaction.toggle') {
@@ -240,6 +243,14 @@ export const sendQueuedWrite = async (write: QueuedWrite): Promise<Result<unknow
 }
 
 export const writeQueue = createWriteQueue(sendQueuedWrite)
+
+type MessageSentListener = (idempotencyKey: string, messageId: string) => void
+const messageListeners = new Set<MessageSentListener>()
+
+/** Zgłasza id wiersza, pod którym serwer ma wiadomość wysłaną z kolejki. */
+export const onQueuedMessageSent = (listener: MessageSentListener): void => {
+  messageListeners.add(listener)
+}
 
 /**
  * Bramka startu (A-04): kolejka nie może wysłać zapisu przed
