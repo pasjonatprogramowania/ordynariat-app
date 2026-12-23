@@ -97,6 +97,7 @@ test('kolejka: zaległa wiadomość jednej osoby nie wychodzi z konta drugiej na
   await expect(page.getByTestId('plan-title')).toBeVisible({ timeout: 15_000 })
   await page.evaluate(() => window.dispatchEvent(new Event('online')))
   await expect(banner).toBeHidden()
+  await expect(page.locator('.q-skeleton')).toHaveCount(0)
   await shot('2-druga-osoba')
   expect(sent, 'nic nie wychodzi z konta drugiej osoby').toEqual([])
   expect(await queuedIds(page), 'wiadomość czeka na swoją autorkę').toEqual([ENTRY_ID])
