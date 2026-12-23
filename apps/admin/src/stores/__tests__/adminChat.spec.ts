@@ -1632,4 +1632,395 @@ describe('useAdminChatStore: dociąg po ponownym połączeniu (#715)', () => {
     await second
     expect(store.loadingRooms).toBe(false)
   })
+
+  describe('przeładowanie pokoju w trakcie zmian (#770)', () => {
+    const fail = () => ({
+      ok: false as const,
+      error: { kind: 'timeout', message: 'timeout', retryable: true },
+    })
+    /** Następne żądanie strony czeka, aż test je zwolni - w trakcie może przyjść realtime. */
+    const holdNextPage = () => {
+      let release!: (v: unknown) => void
+      const held = new Promise((resolve) => (release = resolve))
+      mocks.messagesList.mockImplementationOnce((() => held) as never)
+      return { release }
+    }
+
+    it('wiadomość odebrana w trakcie pobierania zostaje', async () => {
+      // Mutacja: bez `keepCurrent` pobrana strona zastępuje listę i wiadomość live znika.
+      const s = await spySubscribe()
+      const store = useAdminChatStore()
+      mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+      await store.loadMessages('r-g1')
+      store.ensureRealtime()
+      const held = holdNextPage()
+      const loading = store.loadMessages('r-g1')
+      await settle()
+      await liveCreate(9)
+      held.release(page(range(1, 3)))
+      await loading
+
+      expect(ids(store)).toEqual(['s1', 's2', 's3', 's9'])
+      s.mockRestore()
+    })
+
+    it('własna wiadomość potwierdzona w trakcie pobierania zostaje', async () => {
+      // Mutacja: bez `noteRealtimeChange` po udanym POST strona gubi potwierdzoną wiadomość.
+      const store = useAdminChatStore()
+      await store.loadRooms()
+      mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+      await store.loadMessages('r-g1')
+      mocks.sendText.mockResolvedValueOnce({ ok: true, data: row('s9', T(9), 'moja') })
+      const held = holdNextPage()
+      const loading = store.loadMessages('r-g1')
+      await settle()
+      await store.sendText('r-g1', 'moja')
+      held.release(page(range(1, 3)))
+      await loading
+
+      expect(ids(store)).toContain('s9')
+    })
+
+    it('wiersz usunięty na serwerze znika przy przeładowaniu', async () => {
+      // Mutacja: `keepCurrent` zawsze prawdziwe (zastąpienie bez filtra) zostawia usunięty wiersz.
+      const store = useAdminChatStore()
+      mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+      await store.loadMessages('r-g1')
+      mocks.messagesList.mockImplementation(serverOf(range(1, 2)))
+      await store.loadMessages('r-g1')
+
+      expect(ids(store)).toEqual(['s1', 's2'])
+    })
+
+    it('dwa wczytania: starsza odpowiedź nie nadpisze nowszej', async () => {
+      // Mutacja: bez numeru żądania i `applied` starsza odpowiedź cofa listę do [s1].
+      const store = useAdminChatStore()
+      mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+      await store.loadMessages('r-g1')
+      const first = holdNextPage()
+      const a = store.loadMessages('r-g1')
+      await settle()
+      const second = holdNextPage()
+      const b = store.loadMessages('r-g1')
+      await settle()
+      second.release(page(range(1, 2)))
+      await b
+      first.release(page(range(1, 1)))
+      await a
+
+      expect(ids(store)).toEqual(['s1', 's2'])
+      expect(store.loadingMessages['r-g1']).toBe(false)
+    })
+
+    it('starsze wczytanie kończy się pierwsze, nowsze nie udaje się: strona starszego zostaje', async () => {
+      // Mutacja: porównanie z `requested` zamiast `applied` odrzuca dobrą starszą stronę.
+      const store = useAdminChatStore()
+      mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+      await store.loadMessages('r-g1')
+      const first = holdNextPage()
+      const a = store.loadMessages('r-g1')
+      await settle()
+      const second = holdNextPage()
+      const b = store.loadMessages('r-g1')
+      await settle()
+      first.release(page(range(1, 1)))
+      await a
+      second.release(fail())
+      await b
+
+      expect(ids(store)).toEqual(['s1'])
+    })
+
+    it('zatrzymanie realtime w trakcie pobierania: odpowiedź nie trafia do stanu', async () => {
+      // Mutacja: bez sprawdzenia `epoch` po odpowiedzi stara strona wraca po wylogowaniu.
+      const store = useAdminChatStore()
+      mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+      await store.loadMessages('r-g1')
+      const held = holdNextPage()
+      const loading = store.loadMessages('r-g1')
+      await settle()
+      store.stopRealtime()
+      held.release(page(range(1, 2)))
+      await loading
+
+      expect(ids(store)).toEqual(['s1', 's2', 's3'])
+    })
+
+    it('wskaźnik wczytywania trzyma się do końca ostatniego otwartego żądania', async () => {
+      // Mutacja: zdejmowanie wskaźnika w każdym żądaniu (bez licznika `open`) kończy je za wcześnie.
+      const store = useAdminChatStore()
+      mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+      await store.loadMessages('r-g1')
+      const first = holdNextPage()
+      const a = store.loadMessages('r-g1')
+      await settle()
+      const second = holdNextPage()
+      const b = store.loadMessages('r-g1')
+      await settle()
+      second.release(fail())
+      await b
+      expect(store.loadingMessages['r-g1']).toBe(true)
+      first.release(page(range(1, 1)))
+      await a
+
+      expect([ids(store), store.loadingMessages['r-g1']]).toEqual([['s1'], false])
+    })
+
+    it('wiersz live bez odczytanej treści ustępuje czytelnej wersji ze strony', async () => {
+      // Mutacja: bez reguły „nieodszyfrowany live ustępuje stronie” wiersz zostaje z pustą treścią.
+      const s = await spySubscribe()
+      const store = useAdminChatStore()
+      mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+      await store.loadMessages('r-g1')
+      store.ensureRealtime()
+      const held = holdNextPage()
+      const loading = store.loadMessages('r-g1')
+      await settle()
+      await handlers.chat_messages?.({
+        action: 'create',
+        record: {
+          id: 's9',
+          room: 'r-g1',
+          author: 'u2',
+          author_name: 'Anna N.',
+          body: '',
+          ciphertext: 'nokey',
+          iv: 'iv',
+          key_version: 2,
+          type: 'text',
+          pilgrimage: 'pg1',
+          group: 'g1',
+          dm_participants: [],
+          created: T(9).replace('T', ' '),
+        },
+      })
+      held.release(page([...range(1, 3), row('s9', T(9), 'tajne')]))
+      await loading
+
+      expect(store.messagesByRoom['r-g1']?.find((m) => m.id === 's9')?.body).toBe('tajne')
+      s.mockRestore()
+    })
+
+    it('dociąg zastosowany, spóźniona odpowiedź starszego wczytania nie cofa dociągniętych wierszy', async () => {
+      // Mutacja: dociąg bez numeru z sekwencji wczytań nie unieważnia spóźnionej starszej strony.
+      const s = await spySubscribe()
+      const store = useAdminChatStore()
+      mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+      await store.loadMessages('r-g1')
+      store.ensureRealtime()
+      const held = holdNextPage()
+      const loading = store.loadMessages('r-g1')
+      await settle()
+      mocks.messagesList.mockImplementation(serverOf(range(1, 5)))
+      reconnect()
+      await settle()
+      await settle()
+      await settle()
+      const mid = ids(store)
+      held.release(page(range(1, 1)))
+      await loading
+
+      expect([mid, ids(store)]).toEqual([
+        ['s1', 's2', 's3', 's4', 's5'],
+        ['s1', 's2', 's3', 's4', 's5'],
+      ])
+      s.mockRestore()
+    })
+
+    it('nowsze wczytanie wyprzedza dociąg: lista z wczytania zostaje, piny i reakcje się odświeżają', async () => {
+      // Mutacja: bez `superseded` dociąg nadpisuje listę zastosowaną przez nowsze wczytanie.
+      const s = await spySubscribe()
+      const store = useAdminChatStore()
+      mocks.messagesList.mockImplementation(serverOf(range(1, 3)))
+      await store.loadMessages('r-g1')
+      store.ensureRealtime()
+      const held = holdNextPage()
+      reconnect()
+      await settle()
+      await settle()
+      mocks.pinsList.mockClear()
+      mocks.reactionsList.mockClear()
+      mocks.messagesList.mockImplementation(serverOf(range(20, 22)))
+      await store.loadMessages('r-g1')
+      held.release(page(range(10, 12)))
+      await settle()
+      await settle()
+
+      expect(ids(store)).toEqual(['s20', 's21', 's22'])
+      expect(mocks.pinsList).toHaveBeenCalledWith('r-g1')
+      expect(mocks.reactionsList).toHaveBeenCalledWith('s12')
+      s.mockRestore()
+    })
+
+    const fileRow = (id: string, n: number) => ({
+      ...row(id, T(n), ''),
+      type: 'file',
+      ciphertext: 'file:' + id,
+      iv: 'iv',
+      keyVersion: 1,
+    })
+    const bodies = (s: ReturnType<typeof useAdminChatStore>) =>
+      (s.messagesByRoom['r-g1'] ?? []).map(
+        (m) => m.id + ':' + (m.deletedAt ? 'DEL' : m.encryptedFiles?.length ? 'FILE' : m.body),
+      )
+    const r = (n: number) => row(`s${n}`, T(n))
+    const open = async (rows: ReturnType<typeof row>[], rt = true) => {
+      await spySubscribe()
+      const store = useAdminChatStore()
+      await store.loadRooms()
+      mocks.messagesList.mockResolvedValueOnce(page(rows) as never)
+      await store.loadMessages('r-g1')
+      if (rt) store.ensureRealtime()
+      return store
+    }
+    const s3 = async () => {
+      await settle()
+      await settle()
+      await settle()
+    }
+    const live = (action: string, n: number, x: object = {}) =>
+      handlers.chat_messages?.({
+        action,
+        record: {
+          id: `s${n}`,
+          room: 'r-g1',
+          author: 'u2',
+          author_name: 'A',
+          body: 'live',
+          type: 'text',
+          pilgrimage: 'pg1',
+          group: 'g1',
+          dm_participants: [],
+          created: T(n),
+          ...x,
+        },
+      })
+    const defer = () => {
+      let go!: (v?: unknown) => void
+      const p = new Promise((q) => (go = q))
+      return { p, go }
+    }
+
+    it('usunięcie z realtime w trakcie pobierania nie wraca ze stroną', async () => {
+      const store = await open([r(1), r(2)])
+      const h = holdNextPage()
+      const l = store.loadMessages('r-g1')
+      await settle()
+      await handlers.chat_messages?.({ action: 'delete', record: { id: 's2', room: 'r-g1' } })
+      h.release(page([r(1), r(2)]))
+      await l
+      expect(ids(store)).toEqual(['s1'])
+    })
+
+    it('zmiana wiersza starszego niż strona nie robi dziury w historii', async () => {
+      const store = await open([r(100)])
+      const h = holdNextPage()
+      const l = store.loadMessages('r-g1')
+      await settle()
+      await live('update', 5)
+      h.release(page([r(99), r(100)], 4))
+      await l
+      expect(ids(store)).toEqual(['s99', 's100'])
+    })
+
+    it('własne usunięcie w trakcie dociągu, który zastępuje listę, zostaje nagrobkiem', async () => {
+      const store = await open([r(1), r(40), r(41)])
+      const h = Array.from({ length: 5 }, () => holdNextPage())
+      reconnect()
+      await s3()
+      await store.deleteMessage('s40')
+      for (const [i, x] of h.entries()) {
+        x.release(page([r(39 - i), r(40), r(42)], 9))
+        await s3()
+      }
+      expect(bodies(store).find((b: string) => b.startsWith('s40'))).toBe('s40:DEL')
+    })
+
+    it('wysłany plik zostaje, gdy w tym czasie wraca strona', async () => {
+      const store = await open([r(1)])
+      const h = holdNextPage()
+      const l = store.loadMessages('r-g1')
+      await settle()
+      mocks.sendWithFiles.mockResolvedValueOnce({ ok: true, data: fileRow('s9', 9) } as never)
+      await store.sendFiles('r-g1', [new File(['a'], 'a.pdf')], 'file')
+      h.release(page([r(1)]))
+      await l
+      expect(ids(store)).toEqual(['s1', 's9'])
+    })
+
+    it('utworzona ankieta zostaje, gdy w tym czasie wraca strona', async () => {
+      const store = await open([r(1)])
+      const h = holdNextPage()
+      const l = store.loadMessages('r-g1')
+      await settle()
+      mocks.pollsCreate.mockResolvedValueOnce({ ok: true, data: { id: 'p1' } })
+      mocks.sendPollMessage.mockResolvedValueOnce({ ok: true, data: { ...r(9), type: 'poll', poll: 'p1' } })
+      await store.createPoll('r-g1', 'q', ['a', 'b'])
+      h.release(page([r(1)]))
+      await l
+      expect(ids(store)).toEqual(['s1', 's9'])
+    })
+
+    it('numer żądania powstaje przy wysłaniu, nie przed czekaniem na klucz', async () => {
+      const store = await open([r(1)])
+      const k = defer()
+      mocks.prepareRoom.mockImplementationOnce((async () => {
+        await k.p
+        return { state: 'ready', version: 1 }
+      }) as never)
+      const l = store.loadMessages('r-g1')
+      await settle()
+      mocks.messagesList.mockResolvedValueOnce(page([r(1), r(2)]) as never)
+      reconnect()
+      await s3()
+      mocks.messagesList.mockResolvedValueOnce(page([r(1), r(2), r(3)]) as never)
+      k.go()
+      await l
+      expect(ids(store)).toEqual(['s1', 's2', 's3'])
+    })
+
+    it('nieudane wczytanie nie zabiera dociągowi zmian z realtime', async () => {
+      const store = await open([r(1), r(2), r(3)])
+      const cu = holdNextPage()
+      reconnect()
+      await s3()
+      mocks.messagesList.mockResolvedValueOnce(fail() as never)
+      await store.loadMessages('r-g1')
+      await live('update', 2)
+      cu.release(page([r(1), r(2), r(3)]))
+      await s3()
+      expect(bodies(store)).toEqual(['s1:s1', 's2:live', 's3:s3'])
+    })
+
+    it('strona poprzedniej pielgrzymki jest odrzucana, a kolejne wczytanie działa', async () => {
+      const store = await open([r(1)])
+      const h = holdNextPage()
+      const l = store.loadMessages('r-g1')
+      await settle()
+      mocks.activeId = 'pg2'
+      await store.loadRooms()
+      h.release(page([r(1), r(2)]))
+      await l
+      const mid = [ids(store), store.loadingMessages['r-g1']]
+      mocks.activeId = 'pg1'
+      await store.loadRooms()
+      mocks.messagesList.mockResolvedValueOnce(page([r(1), r(2)]) as never)
+      await store.loadMessages('r-g1')
+      expect([mid, ids(store)]).toEqual([
+        [[], false],
+        ['s1', 's2'],
+      ])
+    })
+
+    it('zmiana wiersza z listy wygrywa ze starszą stroną', async () => {
+      const store = await open([r(1), r(2)])
+      const h = holdNextPage()
+      const l = store.loadMessages('r-g1')
+      await settle()
+      await live('update', 2)
+      h.release(page([r(1), r(2)]))
+      await l
+      expect(bodies(store)).toEqual(['s1:s1', 's2:live'])
+    })
+  })
 })

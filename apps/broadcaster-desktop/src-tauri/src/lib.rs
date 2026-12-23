@@ -4,7 +4,7 @@
 //! potok transmisji jest w bibliotece `apps/broadcaster`.
 
 use broadcast::{BroadcastController, BroadcastPreview, BroadcastStatus, PREVIEW_INTERVAL};
-use broadcaster::capture::{AudioDeviceKind, list_input_devices};
+use broadcaster::capture::{AudioDeviceKind, CaptureError, InputDeviceInfo, list_input_devices};
 use broadcaster::local_adapters::{
     EngineModels, EnginePaths, GpuStatus, LocalEngines, hide_console,
 };
@@ -587,10 +587,15 @@ async fn install_update(
     updater::install(&app, controller.inner()).await
 }
 
-#[tauri::command]
-fn list_audio_devices() -> Vec<AudioDeviceDto> {
-    list_input_devices()
-        .unwrap_or_default()
+/// Zamienia wynik odczytu urządzeń na listę dla okna.
+///
+/// Błąd odczytu zostaje błędem: pusta lista zamiast niego kasowałaby w oknie dobrą listę.
+fn audio_devices_dto(
+    devices: Result<Vec<InputDeviceInfo>, CaptureError>,
+) -> Result<Vec<AudioDeviceDto>, String> {
+    let devices =
+        devices.map_err(|error| format!("Nie udało się odczytać listy urządzeń audio: {error}"))?;
+    Ok(devices
         .into_iter()
         .map(|device| AudioDeviceDto {
             id: device.id,
@@ -603,7 +608,12 @@ fn list_audio_devices() -> Vec<AudioDeviceDto> {
             .to_string(),
             is_default: device.is_default,
         })
-        .collect()
+        .collect())
+}
+
+#[tauri::command]
+fn list_audio_devices() -> Result<Vec<AudioDeviceDto>, String> {
+    audio_devices_dto(list_input_devices())
 }
 
 #[tauri::command]
@@ -1875,6 +1885,31 @@ mod tests {
         let status = controller.audio_test_status();
         assert!(!status.active);
         assert!(status.error.is_some());
+    }
+
+    /// Odczyt listy urządzeń: błąd sprzętu nie może udawać pustej listy (okno skasowałoby dobrą).
+    #[test]
+    fn audio_device_read_error_is_not_an_empty_list() {
+        let error = CaptureError::StreamFailed("brak gospodarza audio".to_string());
+        let message = audio_devices_dto(Err(error)).unwrap_err();
+        assert!(message.contains("Nie udało się odczytać listy urządzeń audio"));
+
+        assert_eq!(audio_devices_dto(Ok(Vec::new())).unwrap(), Vec::new());
+        let devices = vec![InputDeviceInfo {
+            id: "usb-1".to_string(),
+            name: "Karta USB".to_string(),
+            kind: AudioDeviceKind::Usb,
+            is_default: true,
+        }];
+        assert_eq!(
+            audio_devices_dto(Ok(devices)).unwrap(),
+            vec![AudioDeviceDto {
+                id: "usb-1".to_string(),
+                name: "Karta USB".to_string(),
+                kind: "usb".to_string(),
+                is_default: true,
+            }]
+        );
     }
 
     #[test]
