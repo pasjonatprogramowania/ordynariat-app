@@ -30,7 +30,7 @@ Zmienne:
 | `BENCH_SCORES` | oceny człowieka 1–5 (CSV lub JSON); domyślnie `scores.csv` w tym katalogu, jeśli istnieje                            |
 | `REPORT_PATH`  | ścieżka raportu markdown do aktualizacji (domyślnie raport w docs)                                                   |
 
-Pobrane modele GGUF na maszynie właściciela: `C:/Users/pawel/Desktop/Strona ordynariat/infra/models/data/<repo>/<plik>`
+Pobrane modele GGUF: `infra/models/data/<repo>/<plik>` w katalogu repozytorium
 (np. `cstr/nemotron-3.5-asr-streaming-0.6b-GGUF/nemotron-3.5-asr-streaming-0.6b-q8_0.gguf`) —
 skopiuj lub podlinkuj do `BENCH_MODELS` pod nazwami wyżej. Nie commituj modeli ani nagrań.
 
