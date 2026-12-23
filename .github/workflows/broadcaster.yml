@@ -1,5 +1,5 @@
 # Aplikacja nadawcy transmisji mszy w Rust (ADR-0105, issue #583, część G).
-# Uruchamia się tylko przy zmianach w apps/broadcaster (i w tym pliku) oraz ręcznie.
+# Uruchamia się tylko przy zmianach w aplikacji, w tym pliku i w skrypcie instalacji pakietów oraz ręcznie.
 # Testy bez sieci i bez modeli (atrapy silników, lokalny serwer testowy).
 # Nie jest wymaganym checkiem, dopóki aplikacja nie trafi na master (decyzja właściciela).
 name: Broadcaster
@@ -10,12 +10,14 @@ on:
       - 'apps/broadcaster/**'
       - 'apps/broadcaster-desktop/**'
       - '.github/workflows/broadcaster.yml'
+      - 'scripts/ci/apt-install.sh'
   push:
     branches: [master]
     paths:
       - 'apps/broadcaster/**'
       - 'apps/broadcaster-desktop/**'
       - '.github/workflows/broadcaster.yml'
+      - 'scripts/ci/apt-install.sh'
   workflow_dispatch:
 
 permissions:
