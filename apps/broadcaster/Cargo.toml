@@ -20,6 +20,8 @@ cpal = "0.15"
 unicode-normalization = "0.1"
 # ADR-0115: TLS źródła Icecasta (native-tls już w Cargo.lock przez ureq 3.6).
 native-tls = "0.2"
+# ADR-0123: klient WebSocket Gemini Live, synchroniczny (MIT/Apache-2.0), TLS przez native-tls.
+tungstenite = { version = "0.30", default-features = false, features = ["handshake", "native-tls"] }
 keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 
 [target.'cfg(windows)'.dependencies]

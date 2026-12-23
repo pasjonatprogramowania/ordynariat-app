@@ -1,0 +1,2123 @@
+//! Testy transmisji na fałszywych zależnościach: bez mikrofonu, ffmpeg, cloudflared
+//! i sieci poza `127.0.0.1`.
+
+use super::*;
+use broadcaster::live::PcmSource;
+use broadcaster::pipeline::{EngineError, Stt, Translator, Tts};
+use broadcaster::server_sink::MemorySecretStore;
+use broadcaster::sink::SinkError;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::AtomicUsize;
+use std::sync::mpsc::{Receiver, Sender, channel};
+
+/// Próbkowanie fałszywego wejścia (jak w bibliotece).
+const SAMPLE_RATE: u32 = 16_000;
+
+/// Sygnał sinusoidalny o podanym RMS (bez ciszy: VAD nie kończy segmentu).
+fn tone(rms: f32, samples: usize) -> Vec<f32> {
+    let amplitude = rms * std::f32::consts::SQRT_2;
+    (0..samples)
+        .map(|i| (i as f32 / 7.0).sin() * amplitude)
+        .collect()
+}
+
+/// Jedna wypowiedź: 1 s mowy i 0,7 s ciszy (VAD emituje jeden segment).
+fn utterance() -> Vec<f32> {
+    let mut samples = tone(0.08, SAMPLE_RATE as usize);
+    samples.extend(tone(0.001, (0.7 * SAMPLE_RATE as f32) as usize));
+    samples
+}
+
+/// Ciągły ton w tempie czasu rzeczywistego (co 100 ms porcja 1600 próbek).
+#[derive(Default)]
+struct PacedTone {
+    last: Option<Instant>,
+}
+
+impl PcmSource for PacedTone {
+    fn read(&mut self, max: usize) -> Vec<f32> {
+        if self
+            .last
+            .is_some_and(|last| last.elapsed() < Duration::from_millis(100))
+        {
+            return Vec::new();
+        }
+        self.last = Some(Instant::now());
+        tone(0.3, max.min(1600))
+    }
+
+    fn error(&self) -> Option<String> {
+        None
+    }
+}
+
+/// Skrypt próbek podawany porcjami, potem pustka.
+struct ScriptedSource {
+    data: Vec<f32>,
+    position: usize,
+}
+
+impl PcmSource for ScriptedSource {
+    fn read(&mut self, max: usize) -> Vec<f32> {
+        let end = (self.position + max.min(1600)).min(self.data.len());
+        let samples = self.data[self.position..end].to_vec();
+        self.position = end;
+        samples
+    }
+
+    fn error(&self) -> Option<String> {
+        None
+    }
+}
+
+/// Urządzenie, które po kilku porcjach zgłasza odłączenie.
+struct DyingSource {
+    reads: usize,
+}
+
+impl PcmSource for DyingSource {
+    fn read(&mut self, _max: usize) -> Vec<f32> {
+        if self.reads < 3 {
+            self.reads += 1;
+            return tone(0.3, 1600);
+        }
+        Vec::new()
+    }
+
+    fn error(&self) -> Option<String> {
+        (self.reads >= 3).then(|| "Urządzenie audio zostało odłączone.".to_string())
+    }
+}
+
+/// Silnik STT zwracający stałą wypowiedź.
+struct FakeStt;
+
+impl Stt for FakeStt {
+    fn transcribe(&mut self, _pcm: &[f32], _lang: &str) -> Result<String, EngineError> {
+        Ok("Ave Maria".into())
+    }
+}
+
+/// Silnik tłumaczenia zwracający stałe zdanie.
+struct FakeTranslator;
+
+impl Translator for FakeTranslator {
+    fn translate(&mut self, _text: &str, _from: &str, _to: &str) -> Result<String, EngineError> {
+        Ok("Zdrowaś Mario".into())
+    }
+}
+
+/// Silnik syntezy zwracający krótki ton.
+struct FakeTts;
+
+impl Tts for FakeTts {
+    fn synthesize(&mut self, _text: &str, _lang: &str) -> Result<Vec<f32>, EngineError> {
+        Ok(tone(0.2, 1600))
+    }
+}
+
+/// Silniki zastępcze: rozpoznają i tłumaczą stałe zdania bez sieci i procesów.
+fn fake_engines() -> Engines {
+    Engines {
+        mode: Mode::Local,
+        stt: Box::new(FakeStt),
+        translator: Box::new(FakeTranslator),
+        tts: Box::new(FakeTts),
+    }
+}
+
+/// Enkoder zwracający bajty z długością porcji (widoczne w strumieniu).
+struct FakeEncoder;
+
+impl Mp3Encoder for FakeEncoder {
+    fn encode(&mut self, pcm: &[f32]) -> Result<Vec<u8>, SinkError> {
+        Ok(format!("mp3:{};", pcm.len()).into_bytes())
+    }
+}
+
+/// Enkoder, który nie udaje się, dopóki licznik `failures` nie spadnie do zera.
+/// Pierwsza udana porcja czeka (z limitem) na znak testu, gdy `warning_seen` jest podane:
+/// inaczej sukces mógł zdjąć ostrzeżenie, zanim test je odczytał.
+struct FailingEncoder {
+    failures: Arc<AtomicUsize>,
+    warning_seen: Option<Arc<Mutex<Receiver<()>>>>,
+    waited: bool,
+}
+
+impl Mp3Encoder for FailingEncoder {
+    fn encode(&mut self, pcm: &[f32]) -> Result<Vec<u8>, SinkError> {
+        let remaining = self.failures.load(Ordering::SeqCst);
+        let failed = remaining > 0;
+        if failed {
+            self.failures.store(remaining - 1, Ordering::SeqCst);
+            return Err(SinkError::Io(
+                "test: wyjście chwilowo niedostępne".to_string(),
+            ));
+        }
+        if let Some(seen) = &self.warning_seen
+            && !self.waited
+        {
+            self.waited = true;
+            let _ = lock(seen).recv_timeout(Duration::from_secs(10));
+        }
+        FakeEncoder.encode(pcm)
+    }
+}
+
+/// Enkoder zapamiętujący, czy przyszła cisza (pauza) albo głos.
+struct SilenceProbe {
+    loud: Arc<AtomicBool>,
+    silent: Arc<AtomicBool>,
+}
+
+impl Mp3Encoder for SilenceProbe {
+    fn encode(&mut self, pcm: &[f32]) -> Result<Vec<u8>, SinkError> {
+        if pcm.iter().all(|sample| *sample == 0.0) {
+            self.silent.store(true, Ordering::SeqCst);
+        } else {
+            self.loud.store(true, Ordering::SeqCst);
+        }
+        FakeEncoder.encode(pcm)
+    }
+}
+
+/// Enkoder, który blokuje się przy pierwszym kodowaniu, aż kanał `release` zostanie
+/// zamknięty albo dostanie wiadomość.
+struct BlockingEncoder {
+    release: Arc<Mutex<Receiver<()>>>,
+    entered: Arc<Mutex<Sender<()>>>,
+}
+
+impl Mp3Encoder for BlockingEncoder {
+    fn encode(&mut self, pcm: &[f32]) -> Result<Vec<u8>, SinkError> {
+        let _ = lock(&self.entered).send(());
+        let _ = lock(&self.release).recv();
+        FakeEncoder.encode(pcm)
+    }
+}
+
+/// Proces tunelu zastępczy: publiczny adres to lokalny adres serwera strumienia.
+struct LocalTunnel {
+    url: String,
+    dropped: Arc<AtomicUsize>,
+    running: Arc<AtomicBool>,
+}
+
+impl TunnelProcess for LocalTunnel {
+    fn public_url(&self) -> &str {
+        &self.url
+    }
+
+    fn is_running(&mut self) -> bool {
+        self.running.load(Ordering::SeqCst)
+    }
+}
+
+impl Drop for LocalTunnel {
+    fn drop(&mut self) {
+        self.dropped.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// Zestaw zależności zastępczych z licznikami i przełącznikami awarii.
+pub(crate) struct Fixture {
+    tunnels_started: Arc<AtomicUsize>,
+    tunnels_dropped: Arc<AtomicUsize>,
+    /// Czy fałszywy proces tunelu udaje działający.
+    tunnel_running: Arc<AtomicBool>,
+    engines_built: Arc<AtomicUsize>,
+    fail_source: Arc<AtomicBool>,
+    fail_encoder: Arc<AtomicBool>,
+    fail_tunnel: Arc<AtomicBool>,
+}
+
+impl Default for Fixture {
+    fn default() -> Self {
+        Self {
+            tunnels_started: Arc::default(),
+            tunnels_dropped: Arc::default(),
+            tunnel_running: Arc::new(AtomicBool::new(true)),
+            engines_built: Arc::default(),
+            fail_source: Arc::default(),
+            fail_encoder: Arc::default(),
+            fail_tunnel: Arc::default(),
+        }
+    }
+}
+
+impl Fixture {
+    /// Zależności transmisji oparte na tym zestawie.
+    pub(crate) fn backends(&self) -> Backends {
+        let fail_source = Arc::clone(&self.fail_source);
+        let fail_encoder = Arc::clone(&self.fail_encoder);
+        let fail_tunnel = Arc::clone(&self.fail_tunnel);
+        let started = Arc::clone(&self.tunnels_started);
+        let dropped = Arc::clone(&self.tunnels_dropped);
+        let running = Arc::clone(&self.tunnel_running);
+        let built = Arc::clone(&self.engines_built);
+        Backends {
+            devices: Arc::new(Vec::<InputDeviceInfo>::new),
+            source: Arc::new(move |_device: Option<String>| {
+                if fail_source.load(Ordering::SeqCst) {
+                    return Err("test: wejście niedostępne".to_string());
+                }
+                Ok(Box::new(PacedTone::default()) as Box<dyn PcmSource>)
+            }),
+            encoder: Arc::new(move || {
+                if fail_encoder.load(Ordering::SeqCst) {
+                    return Err("test: enkoder niedostępny".to_string());
+                }
+                Ok(Box::new(FakeEncoder) as Box<dyn Mp3Encoder + Send>)
+            }),
+            tunnel: Arc::new(
+                move |_explicit: Option<&Path>, local_url: &str, _cancel: &AtomicBool| {
+                    if fail_tunnel.load(Ordering::SeqCst) {
+                        return Err("test: tunel niedostępny".to_string());
+                    }
+                    started.fetch_add(1, Ordering::SeqCst);
+                    Ok(Box::new(LocalTunnel {
+                        url: local_url.to_string(),
+                        dropped: Arc::clone(&dropped),
+                        running: Arc::clone(&running),
+                    }) as Box<dyn TunnelProcess>)
+                },
+            ),
+            engines: Some(Arc::new(move || {
+                built.fetch_add(1, Ordering::SeqCst);
+                Ok(fake_engines())
+            })),
+            source_open_timeout: SOURCE_OPEN_TIMEOUT,
+        }
+    }
+}
+
+/// Kontroler z magazynem w pamięci i fałszywymi zależnościami.
+pub(crate) fn controller() -> BroadcastController {
+    controller_with(Fixture::default().backends())
+}
+
+/// Kontroler z podanymi zależnościami.
+pub(crate) fn controller_with(backends: Backends) -> BroadcastController {
+    BroadcastController::with_backends(Box::new(MemorySecretStore::default()), false, backends)
+}
+
+/// Ustawienia transmisji głosu tłumacza przez tunel.
+pub(crate) fn tunnel_voice_settings() -> Settings {
+    Settings {
+        translation: TranslationMode::Voice,
+        distribution: Distribution::Tunnel,
+        ..Settings::default()
+    }
+}
+
+/// Ustawienia transmisji głosu tłumacza na serwer nadawczy pod podanym adresem.
+fn server_voice_settings(url: &str) -> Settings {
+    Settings {
+        translation: TranslationMode::Voice,
+        distribution: Distribution::Server,
+        server_url: Some(url.to_string()),
+        ..Settings::default()
+    }
+}
+
+/// Fałszywy serwer nadawczy na `127.0.0.1`: przyjmuje jedno połączenie i zbiera bajty.
+fn fake_ingest() -> (String, Arc<Mutex<Vec<u8>>>) {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).expect("port testowy");
+    let url = format!("http://{}", listener.local_addr().expect("adres"));
+    let received = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&received);
+    std::thread::spawn(move || {
+        let Ok((mut stream, _)) = listener.accept() else {
+            return;
+        };
+        let mut head = Vec::new();
+        let mut byte = [0u8; 1];
+        while !head.ends_with(b"\r\n\r\n") {
+            match stream.read(&mut byte) {
+                Ok(1) => head.push(byte[0]),
+                _ => return,
+            }
+        }
+        let _ = stream.write_all(b"HTTP/1.0 200 OK\r\n\r\n");
+        let mut buffer = [0u8; 4096];
+        loop {
+            match stream.read(&mut buffer) {
+                Ok(0) | Err(_) => return,
+                Ok(read) => lock(&sink).extend_from_slice(&buffer[..read]),
+            }
+        }
+    });
+    (url, received)
+}
+
+/// Czyta strumień z adresu `http://…` aż pojawi się `needle` (albo upłynie limit).
+fn read_stream(url: &str, needle: &[u8]) -> Vec<u8> {
+    let rest = url.strip_prefix("http://").expect("adres http");
+    let (authority, path) = rest.split_once('/').expect("ścieżka strumienia");
+    let mut stream = TcpStream::connect(authority).expect("połączenie z tunelem");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("limit odczytu");
+    write!(stream, "GET /{path} HTTP/1.0\r\nHost: {authority}\r\n\r\n").expect("żądanie");
+    let mut received = Vec::new();
+    let mut buffer = [0u8; 1024];
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline && !contains(&received, needle) {
+        match stream.read(&mut buffer) {
+            Ok(0) | Err(_) => break,
+            Ok(read) => received.extend_from_slice(&buffer[..read]),
+        }
+    }
+    received
+}
+
+/// Czy `needle` występuje w `haystack`.
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
+}
+
+/// Czeka (z limitem) na warunek; asercja to dowód, pauza tylko daje czas na postęp.
+pub(crate) fn wait_until(what: &str, mut condition: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !condition() {
+        assert!(Instant::now() < deadline, "minął limit: {what}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn voice_broadcast_in_server_mode_delivers_audio_bytes_to_the_ingest() {
+    let (ingest, received) = fake_ingest();
+    let controller = controller();
+    controller
+        .set_secret(BROADCASTER_TOKEN, "token-testowy")
+        .expect("token");
+
+    let status = controller
+        .start(Distribution::Server, None, &server_voice_settings(&ingest))
+        .expect("start");
+    assert_eq!(status.state, "live");
+    wait_until("bajty audio w serwerze nadawczym", || {
+        contains(&lock(&received), b"mp3:")
+    });
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn tunnel_mode_serves_the_audio_at_the_public_stream_url() {
+    let controller = controller();
+    let status = controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    let url = status.tunnel_url.expect("adres strumienia");
+    assert!(url.ends_with("/stream.mp3"), "{url}");
+
+    let bytes = read_stream(&url, b"mp3:");
+    assert!(
+        contains(&bytes, b"mp3:"),
+        "słuchacz nic nie dostał: {bytes:?}"
+    );
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn a_failed_start_frees_everything_and_the_next_start_works() {
+    let fixture = Fixture::default();
+    let controller = controller_with(fixture.backends());
+    let steps = [
+        ("wejście", Arc::clone(&fixture.fail_source)),
+        ("enkoder", Arc::clone(&fixture.fail_encoder)),
+        ("tunel", Arc::clone(&fixture.fail_tunnel)),
+    ];
+    for (step, switch) in steps {
+        switch.store(true, Ordering::SeqCst);
+        let error = controller
+            .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+            .unwrap_err();
+        assert!(error.contains("test:"), "{step}: {error}");
+        let status = controller.status();
+        assert_eq!(status.state, "error", "{step}");
+        assert_eq!(status.error.as_deref(), Some(error.as_str()), "{step}");
+        assert_eq!(status.tunnel_url, None, "{step}");
+        assert!(!controller.is_live(), "{step}: gniazdo zajęte po błędzie");
+        assert_eq!(
+            fixture.tunnels_started.load(Ordering::SeqCst),
+            fixture.tunnels_dropped.load(Ordering::SeqCst),
+            "{step}: proces tunelu nie został zwolniony"
+        );
+        switch.store(false, Ordering::SeqCst);
+    }
+
+    let started = controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start po usunięciu usterki");
+    assert_eq!(started.state, "live");
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn machine_local_refuses_to_start_when_its_engines_do_not_run() {
+    let controller = controller_with(Backends {
+        engines: None,
+        ..Fixture::default().backends()
+    });
+    let settings = Settings {
+        translation: TranslationMode::MachineLocal,
+        distribution: Distribution::Tunnel,
+        ..Settings::default()
+    };
+    let error = controller
+        .start(Distribution::Tunnel, None, &settings)
+        .unwrap_err();
+    assert!(error.contains("Uruchom silniki lokalne"), "{error}");
+    assert_eq!(controller.status().state, "error");
+    assert!(!controller.is_live());
+}
+
+#[test]
+fn stop_returns_at_once_while_the_sink_is_blocked() {
+    let (entered_tx, entered_rx) = channel::<()>();
+    let (release_tx, release_rx) = channel::<()>();
+    let entered = Arc::new(Mutex::new(entered_tx));
+    let release = Arc::new(Mutex::new(release_rx));
+    let controller = controller_with(Backends {
+        encoder: Arc::new(move || {
+            Ok(Box::new(BlockingEncoder {
+                release: Arc::clone(&release),
+                entered: Arc::clone(&entered),
+            }) as Box<dyn Mp3Encoder + Send>)
+        }),
+        ..Fixture::default().backends()
+    });
+    controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    entered_rx
+        .recv_timeout(Duration::from_secs(10))
+        .expect("wyjście weszło w kodowanie");
+
+    let began = Instant::now();
+    let status = controller.stop();
+    let elapsed = began.elapsed();
+    assert_eq!(status.state, "stopped");
+    assert!(
+        elapsed < Duration::from_millis(200),
+        "stop trwał {elapsed:?}, a powinien wrócić od razu"
+    );
+    // Zamknięcie wyjścia (zamknięty kanał odblokowuje kodowanie) kończy zamykanie w tle.
+    drop(release_tx);
+    wait_until("zamknięcie w tle", || !controller.is_live());
+}
+
+#[test]
+fn stop_during_connecting_cancels_the_start() {
+    let (entered_tx, entered_rx) = channel::<()>();
+    let (release_tx, release_rx) = channel::<()>();
+    let entered = Arc::new(Mutex::new(entered_tx));
+    let release = Arc::new(Mutex::new(release_rx));
+    let fixture = Fixture::default();
+    let base = fixture.backends();
+    let controller = Arc::new(controller_with(Backends {
+        tunnel: Arc::new(
+            move |explicit: Option<&Path>, local_url: &str, cancel: &AtomicBool| {
+                let _ = lock(&entered).send(());
+                let _ = lock(&release).recv();
+                (base.tunnel)(explicit, local_url, cancel)
+            },
+        ),
+        ..fixture.backends()
+    }));
+    let starter = {
+        let controller = Arc::clone(&controller);
+        std::thread::spawn(move || {
+            controller.start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        })
+    };
+    entered_rx
+        .recv_timeout(Duration::from_secs(10))
+        .expect("start doszedł do tunelu");
+    assert_eq!(controller.status().state, "connecting");
+
+    let stopped = controller.stop();
+    assert_eq!(stopped.state, "stopped");
+    drop(release_tx);
+
+    let result = starter.join().expect("wątek startu");
+    assert!(result.is_err(), "start po zatrzymaniu nie może się udać");
+    assert_eq!(controller.status().state, "stopped");
+    wait_until("zwolnione gniazdo", || !controller.is_live());
+    assert_eq!(
+        fixture.tunnels_started.load(Ordering::SeqCst),
+        fixture.tunnels_dropped.load(Ordering::SeqCst),
+        "proces tunelu z przerwanego startu został na żywo"
+    );
+}
+
+#[test]
+fn preview_shows_the_input_level() {
+    let controller = controller();
+    controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    wait_until("poziom wejścia", || controller.preview().level_ratio > 0.0);
+    let preview = controller.preview();
+    assert_eq!(preview.mode, TranslationMode::Voice);
+    assert!(preview.rms_dbfs.is_some());
+    controller.stop();
+}
+
+#[test]
+fn preview_shows_the_texts_of_the_engines() {
+    let script = utterance();
+    let controller = controller_with(Backends {
+        source: Arc::new(move |_device: Option<String>| {
+            Ok(Box::new(ScriptedSource {
+                data: script.clone(),
+                position: 0,
+            }) as Box<dyn PcmSource>)
+        }),
+        ..Fixture::default().backends()
+    });
+    controller
+        .set_secret("gemini_api_key", "klucz-testowy")
+        .expect("klucz");
+    let settings = Settings {
+        translation: TranslationMode::MachineOnline,
+        distribution: Distribution::Tunnel,
+        ..Settings::default()
+    };
+    controller
+        .start(Distribution::Tunnel, None, &settings)
+        .expect("start");
+    wait_until("tekst z silnika", || {
+        controller.preview().source_text == "Ave Maria"
+    });
+    let preview = controller.preview();
+    assert_eq!(preview.translated_text, "Zdrowaś Mario");
+    assert_eq!(preview.mode, TranslationMode::MachineOnline);
+    controller.stop();
+}
+
+#[test]
+fn translation_pause_applies_to_the_live_output_and_is_remembered_before_start() {
+    let loud = Arc::new(AtomicBool::new(false));
+    let silent = Arc::new(AtomicBool::new(false));
+    let controller = controller_with(Backends {
+        encoder: {
+            let (loud, silent) = (Arc::clone(&loud), Arc::clone(&silent));
+            Arc::new(move || {
+                Ok(Box::new(SilenceProbe {
+                    loud: Arc::clone(&loud),
+                    silent: Arc::clone(&silent),
+                }) as Box<dyn Mp3Encoder + Send>)
+            })
+        },
+        ..Fixture::default().backends()
+    });
+
+    controller.set_translation_paused(true);
+    assert!(controller.translation_paused(), "pauza przed startem");
+    controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    wait_until("cisza po starcie w pauzie", || {
+        silent.load(Ordering::SeqCst)
+    });
+    assert!(!loud.load(Ordering::SeqCst), "w pauzie nie może wejść głos");
+    assert!(
+        controller.translation_paused(),
+        "pauza zostaje do zatrzymania"
+    );
+    controller.stop();
+    assert!(
+        !controller.translation_paused(),
+        "zatrzymanie zdejmuje pauzę"
+    );
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn pausing_a_running_broadcast_takes_effect_at_once() {
+    let loud = Arc::new(AtomicBool::new(false));
+    let silent = Arc::new(AtomicBool::new(false));
+    let controller = controller_with(Backends {
+        encoder: {
+            let (loud, silent) = (Arc::clone(&loud), Arc::clone(&silent));
+            Arc::new(move || {
+                Ok(Box::new(SilenceProbe {
+                    loud: Arc::clone(&loud),
+                    silent: Arc::clone(&silent),
+                }) as Box<dyn Mp3Encoder + Send>)
+            })
+        },
+        ..Fixture::default().backends()
+    });
+    controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    wait_until("głos przed pauzą", || loud.load(Ordering::SeqCst));
+    assert!(!silent.load(Ordering::SeqCst), "przed pauzą nie ma ciszy");
+
+    controller.set_translation_paused(true);
+    assert!(controller.translation_paused());
+    wait_until("cisza po pauzie", || silent.load(Ordering::SeqCst));
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn warning_shows_while_the_output_fails_and_disappears_after_recovery() {
+    let failures = Arc::new(AtomicUsize::new(3));
+    let (warning_tx, warning_rx) = channel::<()>();
+    let warning_seen = Arc::new(Mutex::new(warning_rx));
+    let controller = controller_with(Backends {
+        encoder: {
+            let failures = Arc::clone(&failures);
+            let warning_seen = Arc::clone(&warning_seen);
+            Arc::new(move || {
+                Ok(Box::new(FailingEncoder {
+                    failures: Arc::clone(&failures),
+                    warning_seen: Some(Arc::clone(&warning_seen)),
+                    waited: false,
+                }) as Box<dyn Mp3Encoder + Send>)
+            })
+        },
+        ..Fixture::default().backends()
+    });
+    let status = controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    assert_eq!(status.warning, None);
+
+    wait_until("ostrzeżenie o wyjściu", || {
+        controller.status().warning.is_some()
+    });
+    let during = controller.status();
+    assert_eq!(
+        during.state, "live",
+        "ostrzeżenie nie zatrzymuje transmisji"
+    );
+    assert!(
+        during
+            .warning
+            .as_deref()
+            .is_some_and(|text| text.contains("test")),
+        "{during:?}"
+    );
+
+    // Ostrzeżenie odczytane: pierwsza udana porcja może teraz zdjąć ostrzeżenie.
+    warning_tx.send(()).expect("potwierdzenie ostrzeżenia");
+    drop(warning_tx); // kolejne odczyty w enkoderze nie czekają już nigdy
+    wait_until("ostrzeżenie znika po odzyskaniu", || {
+        controller.status().warning.is_none()
+    });
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn a_source_that_ends_without_stop_becomes_an_error_and_frees_the_slot() {
+    let controller = controller_with(Backends {
+        source: Arc::new(|_device: Option<String>| {
+            Ok(Box::new(DyingSource { reads: 0 }) as Box<dyn PcmSource>)
+        }),
+        ..Fixture::default().backends()
+    });
+    controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+
+    wait_until("stan błędu po zakończeniu wejścia", || {
+        controller.status().state == "error"
+    });
+    let status = controller.status();
+    assert!(
+        status
+            .error
+            .as_deref()
+            .is_some_and(|text| text.contains("odłączone")),
+        "{status:?}"
+    );
+    assert_eq!(status.tunnel_url, None);
+    wait_until("zwolnione gniazdo", || !controller.is_live());
+}
+
+#[test]
+fn distribution_switch_during_a_broadcast_replaces_the_output_and_keeps_the_engines() {
+    let fixture = Fixture::default();
+    let controller = controller_with(Backends {
+        source: Arc::new(|_device: Option<String>| {
+            Ok(Box::new(ScriptedSource {
+                data: utterance(),
+                position: 0,
+            }) as Box<dyn PcmSource>)
+        }),
+        ..fixture.backends()
+    });
+    controller
+        .set_secret("gemini_api_key", "klucz-testowy")
+        .expect("klucz");
+    let (ingest, _received) = fake_ingest();
+    let settings = Settings {
+        translation: TranslationMode::MachineOnline,
+        distribution: Distribution::Server,
+        server_url: Some(ingest),
+        ..Settings::default()
+    };
+    controller
+        .set_secret(BROADCASTER_TOKEN, "token-testowy")
+        .expect("token");
+    controller
+        .start(Distribution::Server, None, &settings)
+        .expect("start");
+    wait_until("tekst z silnika", || {
+        controller.preview().translated_text == "Zdrowaś Mario"
+    });
+
+    let switched = controller
+        .switch_distribution(Distribution::Tunnel, &settings)
+        .expect("zmiana trybu w trakcie transmisji");
+    assert_eq!(switched.mode, Distribution::Tunnel);
+    assert_eq!(switched.state, "live");
+    assert!(switched.tunnel_url.is_some(), "{switched:?}");
+    assert_eq!(
+        fixture.engines_built.load(Ordering::SeqCst),
+        1,
+        "silniki nie mogą być budowane od nowa przy zmianie wyjścia"
+    );
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn switching_distribution_without_a_broadcast_only_remembers_the_mode() {
+    let controller = controller();
+    let status = controller
+        .switch_distribution(Distribution::Tunnel, &tunnel_voice_settings())
+        .expect("zmiana bez transmisji");
+    assert_eq!(status.mode, Distribution::Tunnel);
+    assert_eq!(status.state, "stopped");
+    assert_eq!(status.tunnel_url, None);
+}
+
+#[test]
+fn no_secret_reaches_status_preview_errors_or_debug_text() {
+    let token = "tajny-token-661";
+    let gemini = "tajny-klucz-gemini-661";
+    let (ingest, _received) = fake_ingest();
+    let controller = controller();
+    controller
+        .set_secret(BROADCASTER_TOKEN, token)
+        .expect("token");
+    controller
+        .set_secret("gemini_api_key", gemini)
+        .expect("klucz");
+
+    let status = controller
+        .start(Distribution::Server, None, &server_voice_settings(&ingest))
+        .expect("start");
+    wait_until("pierwsza porcja audio", || {
+        controller.preview().sent > 0 || controller.preview().failed > 0
+    });
+    let texts = [
+        serde_json::to_string(&status).expect("json"),
+        format!("{status:?}"),
+        serde_json::to_string(&controller.status()).expect("json"),
+        format!("{:?}", controller.preview()),
+        format!("{:?}", controller.status()),
+        format!("{:?}", controller.secret_store_info()),
+    ];
+    for text in texts {
+        assert!(!text.contains(token), "token w tekście: {text}");
+        assert!(!text.contains(gemini), "klucz w tekście: {text}");
+    }
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn a_dead_local_engine_is_named_in_the_warning() {
+    use broadcaster::local_adapters::{EngineCommand, WaitPolicy};
+    let controller = controller();
+    let (binary, args) = if cfg!(windows) {
+        ("cmd", vec!["/C", "exit", "0"])
+    } else {
+        ("/bin/sh", vec!["-c", "exit 0"])
+    };
+    let engines = LocalEngines::launch(
+        vec![EngineCommand {
+            name: "mt",
+            binary: binary.into(),
+            args: args.into_iter().map(String::from).collect(),
+            port: 41_019,
+        }],
+        WaitPolicy::default(),
+        &AtomicBool::new(false),
+        &mut |process, _, _| {
+            while process.is_running() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Ok(())
+        },
+    )
+    .expect("silnik testowy");
+    let cancel = controller.engine_start_cancel();
+    controller
+        .install_local_engines(engines, &cancel)
+        .expect("zapisanie silnika");
+
+    let warning = controller
+        .dead_local_engine_warning()
+        .expect("ostrzeżenie o martwym silniku");
+    assert!(warning.contains("tłumaczenia"), "{warning}");
+}
+
+#[test]
+fn level_to_ratio_maps_silence_and_loud_levels_to_the_meter() {
+    assert_eq!(level_to_ratio(f32::NEG_INFINITY), 0.0);
+    assert_eq!(level_to_ratio(f32::NAN), 0.0);
+    assert_eq!(level_to_ratio(0.0), 1.0);
+    assert!((level_to_ratio(-30.0) - 0.5).abs() < 1e-6);
+}
+
+/// Silnik testowy: proces systemowy żyjący `seconds` sekund na podanym porcie.
+fn test_engine(port: u16, seconds: u32) -> LocalEngines {
+    use broadcaster::local_adapters::{EngineCommand, WaitPolicy};
+    let (binary, args) = if cfg!(windows) {
+        (
+            "cmd",
+            vec![
+                "/C".to_string(),
+                format!("ping -n {} 127.0.0.1 >NUL", seconds + 1),
+            ],
+        )
+    } else {
+        ("sh", vec!["-c".to_string(), format!("sleep {seconds}")])
+    };
+    LocalEngines::launch(
+        vec![EngineCommand {
+            name: "mt",
+            binary: binary.into(),
+            args,
+            port,
+        }],
+        WaitPolicy::default(),
+        &AtomicBool::new(false),
+        &mut |_, _, _| Ok(()),
+    )
+    .expect("silnik testowy")
+}
+
+/// Instaluje silniki testowe w kontrolerze.
+fn install_engine(controller: &BroadcastController, engines: LocalEngines) {
+    let cancel = controller.engine_start_cancel();
+    controller
+        .install_local_engines(engines, &cancel)
+        .expect("zapisanie silnika");
+}
+
+#[test]
+fn a_dead_tunnel_is_reported_in_the_status_warning_and_the_broadcast_stays_live() {
+    let fixture = Fixture::default();
+    let controller = controller_with(fixture.backends());
+    let started = controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    assert_eq!(started.warning, None);
+
+    fixture.tunnel_running.store(false, Ordering::SeqCst);
+    let status = controller.status();
+    assert_eq!(
+        status.state, "live",
+        "martwy tunel nie zatrzymuje transmisji"
+    );
+    assert_eq!(status.warning.as_deref(), Some(TUNNEL_DEAD));
+
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn accept_failure_warns_but_the_broadcast_stays_live_and_chunks_are_not_failures() {
+    let script = utterance();
+    let controller = controller_with(Backends {
+        source: Arc::new(move |_device: Option<String>| {
+            Ok(Box::new(ScriptedSource {
+                data: script.clone(),
+                position: 0,
+            }) as Box<dyn PcmSource>)
+        }),
+        ..Fixture::default().backends()
+    });
+    let started = controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    assert_eq!(started.warning, None);
+    let server = {
+        let session = lock(&controller.session);
+        Arc::clone(
+            &session
+                .output
+                .as_ref()
+                .and_then(|output| output.tunnel.as_ref())
+                .expect("tunel")
+                .server,
+        )
+    };
+
+    // Trwała awaria accept: nowi słuchacze nie dołączą, ale transmisja trwa.
+    server.force_accept_failing_for_test(true);
+    wait_until("ostrzeżenie o słuchaczach", || {
+        controller.status().warning.is_some()
+    });
+    let status = controller.status();
+    assert_eq!(
+        status.state, "live",
+        "ostrzeżenie nie zatrzymuje transmisji"
+    );
+    assert_eq!(status.warning.as_deref(), Some(TUNNEL_ACCEPT_FAILING));
+
+    // Dostarczone porcje liczą się jako wysłane, nie jako błędy.
+    wait_until("dostarczone porcje", || controller.preview().sent > 0);
+    assert_eq!(
+        controller.preview().failed,
+        0,
+        "dostarczona porcja nie jest błędem"
+    );
+
+    // Odzyskanie: ostrzeżenie znika, transmisja dalej trwa.
+    server.force_accept_failing_for_test(false);
+    wait_until("ostrzeżenie znika", || {
+        controller.status().warning.is_none()
+    });
+    assert_eq!(controller.status().state, "live");
+
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn an_output_error_wins_over_a_stale_accept_failure() {
+    let controller = controller_with(Backends {
+        encoder: Arc::new(|| {
+            Ok(Box::new(FailingEncoder {
+                failures: Arc::new(AtomicUsize::new(usize::MAX)),
+                warning_seen: None,
+                waited: false,
+            }) as Box<dyn Mp3Encoder + Send>)
+        }),
+        ..Fixture::default().backends()
+    });
+    controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    let server = {
+        let session = lock(&controller.session);
+        Arc::clone(
+            &session
+                .output
+                .as_ref()
+                .and_then(|output| output.tunnel.as_ref())
+                .expect("tunel")
+                .server,
+        )
+    };
+
+    // Flaga accept bez nowego nasłuchu może być nieświeża: nie może zasłonić
+    // błędu wyjścia, który widać w bieżącej migawce.
+    server.force_accept_failing_for_test(true);
+    wait_until("błąd wyjścia", || controller.preview().failed > 0);
+
+    let status = controller.status();
+    assert_eq!(status.state, "live");
+    assert!(
+        status
+            .warning
+            .as_deref()
+            .is_some_and(|warning| warning.contains("test")),
+        "błąd wyjścia jest ważniejszy od nieświeżej awarii accept: {status:?}"
+    );
+
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn switching_the_distribution_installs_the_new_output_and_frees_the_old_tunnel() {
+    let fixture = Fixture::default();
+    let controller = controller_with(fixture.backends());
+    controller
+        .set_secret(BROADCASTER_TOKEN, "token-testowy")
+        .expect("token");
+    let started = controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    assert!(started.tunnel_url.is_some());
+    assert_eq!(fixture.tunnels_started.load(Ordering::SeqCst), 1);
+
+    let (ingest, received) = fake_ingest();
+    let switched = controller
+        .switch_distribution(Distribution::Server, &server_voice_settings(&ingest))
+        .expect("zmiana trybu w trakcie transmisji");
+    assert_eq!(switched.mode, Distribution::Server);
+    assert_eq!(switched.state, "live");
+    assert_eq!(switched.tunnel_url, None);
+
+    // Nowe wyjście naprawdę nadaje, a stary tunel został zwolniony.
+    wait_until("audio w nowym wyjściu", || {
+        contains(&lock(&received), b"mp3:")
+    });
+    wait_until("stary tunel zwolniony", || {
+        fixture.tunnels_dropped.load(Ordering::SeqCst) == 1
+    });
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn switching_to_the_same_mode_while_live_changes_nothing() {
+    let fixture = Fixture::default();
+    let controller = controller_with(fixture.backends());
+    let started = controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+
+    let switched = controller
+        .switch_distribution(Distribution::Tunnel, &tunnel_voice_settings())
+        .expect("ten sam tryb");
+    assert_eq!(switched.state, "live");
+    assert_eq!(switched.tunnel_url, started.tunnel_url);
+    assert_eq!(
+        fixture.tunnels_started.load(Ordering::SeqCst),
+        1,
+        "drugi tunel nie może powstać"
+    );
+    assert_eq!(fixture.tunnels_dropped.load(Ordering::SeqCst), 0);
+
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn switching_without_required_settings_leaves_the_working_output() {
+    let fixture = Fixture::default();
+    let controller = controller_with(fixture.backends());
+    let started = controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    let (ingest, _received) = fake_ingest();
+
+    // Brak tokenu nadawcy.
+    let error = controller
+        .switch_distribution(Distribution::Server, &server_voice_settings(&ingest))
+        .unwrap_err();
+    assert!(error.contains("token nadawcy"), "{error}");
+
+    // Brak adresu serwera (token już jest).
+    controller
+        .set_secret(BROADCASTER_TOKEN, "token-testowy")
+        .expect("token");
+    let no_address = Settings {
+        server_url: None,
+        ..server_voice_settings(&ingest)
+    };
+    let error = controller
+        .switch_distribution(Distribution::Server, &no_address)
+        .unwrap_err();
+    assert!(error.contains("adres serwera"), "{error}");
+
+    let status = controller.status();
+    assert_eq!(status.state, "live");
+    assert_eq!(status.mode, Distribution::Tunnel);
+    assert_eq!(status.tunnel_url, started.tunnel_url);
+    assert_eq!(
+        fixture.tunnels_dropped.load(Ordering::SeqCst),
+        0,
+        "działający tunel nie może zginąć przy nieudanej zmianie"
+    );
+
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn stop_does_not_block_settings_while_the_teardown_runs() {
+    let (entered_tx, entered_rx) = channel::<()>();
+    let (release_tx, release_rx) = channel::<()>();
+    let entered = Arc::new(Mutex::new(entered_tx));
+    let release = Arc::new(Mutex::new(release_rx));
+    let controller = controller_with(Backends {
+        encoder: Arc::new(move || {
+            Ok(Box::new(BlockingEncoder {
+                release: Arc::clone(&release),
+                entered: Arc::clone(&entered),
+            }) as Box<dyn Mp3Encoder + Send>)
+        }),
+        ..Fixture::default().backends()
+    });
+    controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    entered_rx
+        .recv_timeout(Duration::from_secs(10))
+        .expect("wyjście weszło w kodowanie");
+
+    controller.stop();
+    assert!(controller.is_live(), "zamknięcie jeszcze trwa");
+    assert!(
+        !controller.is_broadcasting(),
+        "po Stop ustawienia nie są już zablokowane"
+    );
+
+    drop(release_tx);
+    wait_until("zamknięcie w tle", || !controller.is_live());
+}
+
+#[test]
+fn stop_sets_the_retire_flag_of_the_output() {
+    let controller = controller();
+    controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    let (ingest, _received) = fake_ingest();
+    controller
+        .set_secret(BROADCASTER_TOKEN, "token-testowy")
+        .expect("token");
+    // Po zmianie trybu wyjście ma własną flagę, niezależną od flagi anulowania startu.
+    controller
+        .switch_distribution(Distribution::Server, &server_voice_settings(&ingest))
+        .expect("zmiana trybu");
+    let retire = {
+        let session = lock(&controller.session);
+        Arc::clone(&session.output.as_ref().expect("wyjście").retire)
+    };
+    assert!(!retire.load(Ordering::SeqCst));
+
+    controller.stop();
+    assert!(
+        retire.load(Ordering::SeqCst),
+        "Stop musi wyłączyć bieżące wyjście"
+    );
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn stop_interrupts_the_server_reconnect_backoff() {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).expect("port testowy");
+    let url = format!("http://{}", listener.local_addr().expect("adres"));
+    let broken = Arc::new(Mutex::new(None::<Instant>));
+    {
+        let broken = Arc::clone(&broken);
+        std::thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let mut head = Vec::new();
+            let mut byte = [0u8; 1];
+            while !head.ends_with(b"\r\n\r\n") {
+                match stream.read(&mut byte) {
+                    Ok(1) => head.push(byte[0]),
+                    _ => return,
+                }
+            }
+            let _ = stream.write_all(b"HTTP/1.0 200 OK\r\n\r\n");
+            // Najpierw zamykamy nasłuch: ponowne łączenie nie może zawisnąć na kolejce.
+            drop(listener);
+            let _ = stream.read(&mut [0u8; 64]);
+            *lock(&broken) = Some(Instant::now());
+            drop(stream);
+        });
+    }
+    let controller = controller();
+    controller
+        .set_secret(BROADCASTER_TOKEN, "token-testowy")
+        .expect("token");
+    controller
+        .start(Distribution::Server, None, &server_voice_settings(&url))
+        .expect("start");
+    wait_until("zerwane połączenie", || lock(&broken).is_some());
+    // Bez anulowania backoff rośnie już do kilku sekund.
+    std::thread::sleep(Duration::from_millis(2_500));
+
+    let began = Instant::now();
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+    let elapsed = began.elapsed();
+    assert!(
+        elapsed < Duration::from_secs(2),
+        "Stop czekał na backoff {elapsed:?}"
+    );
+}
+
+#[test]
+fn switching_distribution_while_connecting_is_refused() {
+    let (entered_tx, entered_rx) = channel::<()>();
+    let (release_tx, release_rx) = channel::<()>();
+    let entered = Arc::new(Mutex::new(entered_tx));
+    let release = Arc::new(Mutex::new(release_rx));
+    let fixture = Fixture::default();
+    let base = fixture.backends();
+    let controller = Arc::new(controller_with(Backends {
+        tunnel: Arc::new(
+            move |explicit: Option<&Path>, local_url: &str, cancel: &AtomicBool| {
+                let _ = lock(&entered).send(());
+                let _ = lock(&release).recv();
+                (base.tunnel)(explicit, local_url, cancel)
+            },
+        ),
+        ..fixture.backends()
+    }));
+    let starter = {
+        let controller = Arc::clone(&controller);
+        std::thread::spawn(move || {
+            controller.start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        })
+    };
+    entered_rx
+        .recv_timeout(Duration::from_secs(10))
+        .expect("start doszedł do tunelu");
+    assert_eq!(controller.status().state, "connecting");
+
+    let error = controller
+        .switch_distribution(
+            Distribution::Server,
+            &server_voice_settings("http://127.0.0.1:9"),
+        )
+        .unwrap_err();
+    assert!(error.contains("uruchamia"), "{error}");
+
+    controller.stop();
+    drop(release_tx);
+    assert!(starter.join().expect("wątek startu").is_err());
+    wait_until("zwolnione gniazdo", || !controller.is_live());
+}
+
+#[test]
+fn stop_then_start_does_not_wait_for_the_old_start() {
+    let (entered_tx, entered_rx) = channel::<()>();
+    let entered = Mutex::new(entered_tx);
+    let first = Arc::new(AtomicBool::new(false));
+    let controller = Arc::new(controller_with(Backends {
+        tunnel: {
+            let first = Arc::clone(&first);
+            Arc::new(
+                move |_explicit: Option<&Path>, local_url: &str, cancel: &AtomicBool| {
+                    if !first.swap(true, Ordering::SeqCst) {
+                        let _ = lock(&entered).send(());
+                        let deadline = Instant::now() + Duration::from_secs(20);
+                        while !cancel.load(Ordering::SeqCst) && Instant::now() < deadline {
+                            std::thread::sleep(Duration::from_millis(20));
+                        }
+                        return Err("test: start tunelu przerwany".to_string());
+                    }
+                    Ok(Box::new(LocalTunnel {
+                        url: local_url.to_string(),
+                        dropped: Arc::default(),
+                        running: Arc::new(AtomicBool::new(true)),
+                    }) as Box<dyn TunnelProcess>)
+                },
+            )
+        },
+        ..Fixture::default().backends()
+    }));
+    let starter = {
+        let controller = Arc::clone(&controller);
+        std::thread::spawn(move || {
+            controller.start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        })
+    };
+    entered_rx
+        .recv_timeout(Duration::from_secs(10))
+        .expect("start doszedł do tunelu");
+    controller.stop();
+
+    let began = Instant::now();
+    let status = controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start po Stop");
+    assert_eq!(status.state, "live");
+    assert!(
+        began.elapsed() < Duration::from_secs(5),
+        "start czekał na stary start {:?}",
+        began.elapsed()
+    );
+
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+    assert!(
+        starter.join().expect("wątek startu").is_err(),
+        "stary start miał zostać przerwany"
+    );
+}
+
+#[test]
+fn a_living_engine_with_a_closed_port_is_not_a_warning() {
+    let controller = controller();
+    install_engine(&controller, test_engine(41_026, 60));
+    let settings = Settings {
+        translation: TranslationMode::MachineLocal,
+        distribution: Distribution::Tunnel,
+        ..Settings::default()
+    };
+    controller
+        .start(Distribution::Tunnel, None, &settings)
+        .expect("start");
+    let status = controller.status();
+    assert_eq!(status.warning, None, "{status:?}");
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn a_dead_local_engine_is_reported_in_the_status_warning() {
+    let controller = controller();
+    install_engine(&controller, test_engine(41_027, 2));
+    let settings = Settings {
+        translation: TranslationMode::MachineLocal,
+        distribution: Distribution::Tunnel,
+        ..Settings::default()
+    };
+    controller
+        .start(Distribution::Tunnel, None, &settings)
+        .expect("start");
+    wait_until("silnik zakończony", || {
+        lock(&controller.local_engines)
+            .as_mut()
+            .is_some_and(|engines| !engines.all_running())
+    });
+
+    let status = controller.status();
+    assert_eq!(status.state, "live");
+    assert!(
+        status
+            .warning
+            .as_deref()
+            .is_some_and(|warning| warning.contains("tłumaczenia")),
+        "{status:?}"
+    );
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn stop_is_fast_while_status_polls_a_dead_engine() {
+    let controller = Arc::new(controller());
+    install_engine(&controller, test_engine(41_028, 2));
+    let settings = Settings {
+        translation: TranslationMode::MachineLocal,
+        distribution: Distribution::Tunnel,
+        ..Settings::default()
+    };
+    controller
+        .start(Distribution::Tunnel, None, &settings)
+        .expect("start");
+    wait_until("silnik zakończony", || {
+        lock(&controller.local_engines)
+            .as_mut()
+            .is_some_and(|engines| !engines.all_running())
+    });
+
+    let run = Arc::new(AtomicBool::new(true));
+    let poller = {
+        let controller = Arc::clone(&controller);
+        let run = Arc::clone(&run);
+        std::thread::spawn(move || {
+            while run.load(Ordering::SeqCst) {
+                let _ = controller.status();
+            }
+        })
+    };
+    std::thread::sleep(Duration::from_millis(20));
+
+    let began = Instant::now();
+    controller.stop();
+    let elapsed = began.elapsed();
+    run.store(false, Ordering::SeqCst);
+    poller.join().expect("wątek odpytywania");
+    assert!(
+        elapsed < Duration::from_millis(200),
+        "Stop trwał {elapsed:?} podczas odpytywania stanu"
+    );
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn stop_releases_the_local_engines() {
+    let controller = controller();
+    install_engine(&controller, test_engine(41_030, 60));
+    let settings = Settings {
+        translation: TranslationMode::MachineLocal,
+        distribution: Distribution::Tunnel,
+        ..Settings::default()
+    };
+    controller
+        .start(Distribution::Tunnel, None, &settings)
+        .expect("start");
+    controller.stop();
+    assert!(
+        !controller.local_engines_running(),
+        "Stop ma zwolnić silniki lokalne"
+    );
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn stop_cancels_a_running_engine_start() {
+    let controller = controller();
+    let cancel = controller.engine_start_cancel();
+    let waiter = std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !cancel.load(Ordering::SeqCst) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        cancel.load(Ordering::SeqCst)
+    });
+    controller.stop();
+    assert!(
+        waiter.join().expect("wątek startu silników"),
+        "Stop nie anulował startu silników"
+    );
+}
+
+#[test]
+fn shutdown_stops_the_local_engines() {
+    let controller = controller();
+    install_engine(&controller, test_engine(41_031, 60));
+    controller.shutdown();
+    assert!(
+        !controller.local_engines_running(),
+        "zamknięcie aplikacji ma zatrzymać silniki"
+    );
+}
+
+#[test]
+fn shutdown_waits_for_the_teardown_of_a_stopped_broadcast() {
+    let (entered_tx, entered_rx) = channel::<()>();
+    let (release_tx, release_rx) = channel::<()>();
+    let entered = Arc::new(Mutex::new(entered_tx));
+    let release = Arc::new(Mutex::new(release_rx));
+    let controller = controller_with(Backends {
+        encoder: Arc::new(move || {
+            Ok(Box::new(BlockingEncoder {
+                release: Arc::clone(&release),
+                entered: Arc::clone(&entered),
+            }) as Box<dyn Mp3Encoder + Send>)
+        }),
+        ..Fixture::default().backends()
+    });
+    controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    entered_rx
+        .recv_timeout(Duration::from_secs(10))
+        .expect("wyjście weszło w kodowanie");
+    controller.stop();
+    assert!(controller.is_live(), "zamknięcie jeszcze trwa");
+
+    let releaser = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        drop(release_tx);
+    });
+    controller.shutdown();
+    assert!(
+        !controller.is_live(),
+        "shutdown musi doczekać zamknięcia transmisji"
+    );
+    releaser.join().expect("wątek zwalniający");
+}
+
+#[test]
+fn a_microphone_that_does_not_open_in_time_ends_in_error_and_the_next_start_works() {
+    let slow = Arc::new(AtomicBool::new(true));
+    let slow_in = Arc::clone(&slow);
+    let controller = controller_with(Backends {
+        source: Arc::new(move |_device: Option<String>| {
+            if slow_in.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_secs(13));
+                return Err("spóźnione otwarcie".to_string());
+            }
+            Ok(Box::new(PacedTone::default()) as Box<dyn PcmSource>)
+        }),
+        source_open_timeout: Duration::from_millis(100),
+        ..Fixture::default().backends()
+    });
+
+    let error = controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .unwrap_err();
+    assert_eq!(error, "Mikrofon nie odpowiada. Wybierz inne wejście audio.");
+    let status = controller.status();
+    assert_eq!(status.state, "error", "{status:?}");
+    assert_eq!(status.error.as_deref(), Some(error.as_str()));
+
+    slow.store(false, Ordering::SeqCst);
+    let second = controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start po limicie otwarcia mikrofonu");
+    assert_eq!(second.state, "live");
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+/// Tłumacz zawodzący trzy razy, potem działający.
+struct RwFlaky(Arc<AtomicUsize>);
+
+impl Translator for RwFlaky {
+    fn translate(&mut self, _text: &str, _from: &str, _to: &str) -> Result<String, EngineError> {
+        if self.0.fetch_add(1, Ordering::SeqCst) < 3 {
+            return Err(EngineError::Failed("test".into()));
+        }
+        Ok("Zdrowaś Mario".into())
+    }
+}
+
+#[test]
+fn a_dead_tunnel_warning_wins_over_a_recovered_engine_error() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let fixture = Fixture::default();
+    let controller = controller_with(Backends {
+        source: Arc::new(|_device: Option<String>| {
+            let mut data = Vec::new();
+            for _ in 0..12 {
+                data.extend(utterance());
+            }
+            Ok(Box::new(ScriptedSource { data, position: 0 }) as Box<dyn PcmSource>)
+        }),
+        engines: Some({
+            let calls = Arc::clone(&calls);
+            Arc::new(move || {
+                Ok(Engines {
+                    mode: Mode::Local,
+                    stt: Box::new(FakeStt),
+                    translator: Box::new(RwFlaky(Arc::clone(&calls))),
+                    tts: Box::new(FakeTts),
+                })
+            })
+        }),
+        ..fixture.backends()
+    });
+    controller
+        .set_secret("gemini_api_key", "klucz-testowy")
+        .expect("klucz");
+    let settings = Settings {
+        translation: TranslationMode::MachineOnline,
+        distribution: Distribution::Tunnel,
+        ..Settings::default()
+    };
+    controller
+        .start(Distribution::Tunnel, None, &settings)
+        .expect("start");
+    wait_until("udana wypowiedź po błędach silnika", || {
+        controller.preview().translated_text == "Zdrowaś Mario" && calls.load(Ordering::SeqCst) >= 5
+    });
+
+    fixture.tunnel_running.store(false, Ordering::SeqCst);
+    let warning = controller.status().warning;
+    assert_eq!(warning.as_deref(), Some(TUNNEL_DEAD));
+}
+
+/// Wejście, które nic nie podaje (mikrofon milczy).
+struct RwMute;
+
+impl PcmSource for RwMute {
+    fn read(&mut self, _max: usize) -> Vec<f32> {
+        Vec::new()
+    }
+
+    fn error(&self) -> Option<String> {
+        None
+    }
+}
+
+#[test]
+fn a_dead_tunnel_warning_wins_over_a_silent_microphone_warning() {
+    let fixture = Fixture::default();
+    let controller = controller_with(Backends {
+        source: Arc::new(|_device: Option<String>| Ok(Box::new(RwMute) as Box<dyn PcmSource>)),
+        ..fixture.backends()
+    });
+    controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    wait_until("ostrzeżenie o milczącym wejściu", || {
+        controller.status().warning.is_some()
+    });
+
+    fixture.tunnel_running.store(false, Ordering::SeqCst);
+    let warning = controller.status().warning;
+    assert_eq!(warning.as_deref(), Some(TUNNEL_DEAD));
+    controller.stop();
+}
+
+#[test]
+fn a_dead_local_engine_warning_wins_over_an_output_error() {
+    let controller = controller_with(Backends {
+        encoder: Arc::new(|| {
+            Ok(Box::new(FailingEncoder {
+                failures: Arc::new(AtomicUsize::new(usize::MAX)),
+                warning_seen: None,
+                waited: false,
+            }) as Box<dyn Mp3Encoder + Send>)
+        }),
+        ..Fixture::default().backends()
+    });
+    install_engine(&controller, test_engine(41_029, 2));
+    let settings = Settings {
+        translation: TranslationMode::MachineLocal,
+        distribution: Distribution::Tunnel,
+        ..Settings::default()
+    };
+    controller
+        .start(Distribution::Tunnel, None, &settings)
+        .expect("start");
+    wait_until("martwy silnik i błąd wyjścia", || {
+        let engine_dead = lock(&controller.local_engines)
+            .as_mut()
+            .is_some_and(|engines| !engines.all_running());
+        engine_dead && controller.preview().failed > 0
+    });
+
+    let status = controller.status();
+    assert_eq!(status.state, "live");
+    assert!(
+        status
+            .warning
+            .as_deref()
+            .is_some_and(|warning| warning.contains("tłumaczenia")),
+        "martwy silnik jest ważniejszy od błędu wyjścia: {status:?}"
+    );
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+/// Enkoder blokujący pierwszą porcję; po zwolnieniu notuje, czy przyszła mowa.
+struct PauseProbeEncoder {
+    calls: Arc<AtomicUsize>,
+    entered: Arc<Mutex<Sender<()>>>,
+    release: Arc<Mutex<Receiver<()>>>,
+    released: Arc<AtomicBool>,
+    loud_after_release: Arc<AtomicBool>,
+}
+
+impl Mp3Encoder for PauseProbeEncoder {
+    fn encode(&mut self, pcm: &[f32]) -> Result<Vec<u8>, SinkError> {
+        let call = self.calls.fetch_add(1, Ordering::SeqCst);
+        if call == 0 {
+            let _ = lock(&self.entered).send(());
+            let _ = lock(&self.release).recv();
+            self.released.store(true, Ordering::SeqCst);
+        } else if self.released.load(Ordering::SeqCst) && pcm.iter().any(|sample| *sample != 0.0) {
+            self.loud_after_release.store(true, Ordering::SeqCst);
+        }
+        FakeEncoder.encode(pcm)
+    }
+}
+
+/// Źródło tonu o skończonej długości; po wyczerpaniu czeka, aż test zwolni `hold`.
+struct HeldToneSource {
+    data: Vec<f32>,
+    position: usize,
+    reads: Arc<AtomicUsize>,
+    hold: Arc<AtomicBool>,
+}
+
+impl PcmSource for HeldToneSource {
+    fn read(&mut self, max: usize) -> Vec<f32> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        let end = (self.position + max.min(1600)).min(self.data.len());
+        let samples = self.data[self.position..end].to_vec();
+        self.position = end;
+        if samples.is_empty() {
+            while self.hold.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        samples
+    }
+
+    fn error(&self) -> Option<String> {
+        None
+    }
+}
+
+/// Zwalnia `hold` także przy panice testu, żeby zamknięcie transmisji nie zawisło.
+struct HoldGuard(Arc<AtomicBool>);
+
+impl Drop for HoldGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn pausing_and_resuming_while_the_encoder_is_blocked_discards_the_old_speech() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let reads = Arc::new(AtomicUsize::new(0));
+    let hold = Arc::new(AtomicBool::new(true));
+    let _hold_guard = HoldGuard(Arc::clone(&hold));
+    let released = Arc::new(AtomicBool::new(false));
+    let loud_after_release = Arc::new(AtomicBool::new(false));
+    let (entered_tx, entered_rx) = channel::<()>();
+    let (release_tx, release_rx) = channel::<()>();
+    let entered = Arc::new(Mutex::new(entered_tx));
+    let release = Arc::new(Mutex::new(release_rx));
+    let controller = controller_with(Backends {
+        source: {
+            let reads = Arc::clone(&reads);
+            let hold = Arc::clone(&hold);
+            Arc::new(move |_device: Option<String>| {
+                Ok(Box::new(HeldToneSource {
+                    data: tone(0.3, 6 * 1600),
+                    position: 0,
+                    reads: Arc::clone(&reads),
+                    hold: Arc::clone(&hold),
+                }) as Box<dyn PcmSource>)
+            })
+        },
+        encoder: {
+            let calls = Arc::clone(&calls);
+            let released = Arc::clone(&released);
+            let loud_after_release = Arc::clone(&loud_after_release);
+            let entered = Arc::clone(&entered);
+            let release = Arc::clone(&release);
+            Arc::new(move || {
+                Ok(Box::new(PauseProbeEncoder {
+                    calls: Arc::clone(&calls),
+                    entered: Arc::clone(&entered),
+                    release: Arc::clone(&release),
+                    released: Arc::clone(&released),
+                    loud_after_release: Arc::clone(&loud_after_release),
+                }) as Box<dyn Mp3Encoder + Send>)
+            })
+        },
+        ..Fixture::default().backends()
+    });
+    controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    entered_rx
+        .recv_timeout(Duration::from_secs(10))
+        .expect("pierwsza porcja w enkoderze");
+    wait_until("trzy porcje wejścia w kolejce", || {
+        reads.load(Ordering::SeqCst) >= 7
+    });
+
+    controller.set_translation_paused(true);
+    controller.set_translation_paused(false);
+    release_tx.send(()).expect("zwolnienie enkodera");
+    wait_until("kolejne porcje wyjścia", || {
+        calls.load(Ordering::SeqCst) >= 3
+    });
+    assert!(
+        !loud_after_release.load(Ordering::SeqCst),
+        "mowa sprzed pauzy nie może być wysłana po wznowieniu"
+    );
+
+    hold.store(false, Ordering::SeqCst);
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+/// Znacznik procesu silnika unikalny w systemie: marker testu i PID procesu testowego.
+///
+/// Stała szerokość (marker, kropka i dziesięć cyfr PID) sprawia, że znacznik
+/// jednego procesu nie jest prefiksem ani sufiksem innego. `Start-Sleep -Seconds`
+/// w PowerShell 5.1 przyjmuje Int32: ułamek jest akceptowany, ale zaokrąglany,
+/// a znacznik służy tylko do odnalezienia procesu w systemie; `sleep` na Unixie
+/// przyjmuje ułamek bez zaokrąglania.
+fn unique_marker(marker: &str) -> String {
+    format!("{marker}.{:010}", std::process::id())
+}
+
+/// Silnik testowy: długo żyjący proces systemowy, rozpoznawalny po wierszu poleceń.
+///
+/// W odróżnieniu od [`test_engine`] proces jest uruchamiany wprost (bez `cmd`/`sh`),
+/// więc zabicie uchwytu naprawdę kończy proces i test może to sprawdzić w systemie.
+fn long_lived_engine(marker: &str) -> LocalEngines {
+    use broadcaster::local_adapters::{EngineCommand, WaitPolicy};
+    let marker = unique_marker(marker);
+    let (binary, args): (&str, Vec<String>) = if cfg!(windows) {
+        (
+            "powershell",
+            vec![
+                "-NoProfile".into(),
+                "-Command".into(),
+                format!("Start-Sleep -Seconds {marker}"),
+            ],
+        )
+    } else {
+        ("sleep", vec![marker])
+    };
+    LocalEngines::launch(
+        vec![EngineCommand {
+            name: "mt",
+            binary: binary.into(),
+            args,
+            port: 41_055,
+        }],
+        WaitPolicy::default(),
+        &AtomicBool::new(false),
+        &mut |_, _, _| Ok(()),
+    )
+    .expect("silnik testowy")
+}
+
+/// Ile procesów silnika testowego o danym znaczniku nadal żyje (pyta system, nie gniazdo).
+fn engine_alive(marker: &str) -> usize {
+    let marker = unique_marker(marker);
+    #[cfg(windows)]
+    {
+        // Bez $PID: własne zapytanie ma w wierszu poleceń ten sam filtr.
+        let script = format!(
+            "@(Get-CimInstance Win32_Process -Filter \"Name='POWERSHELL.EXE'\" | \
+             Where-Object {{ $_.ProcessId -ne $PID -and \
+             $_.CommandLine -like '*-Seconds {marker}*' }}).Count"
+        );
+        let out = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", &script])
+            .output()
+            .expect("powershell");
+        String::from_utf8_lossy(&out.stdout)
+            .trim()
+            .parse()
+            .expect("liczba procesów silnika")
+    }
+    #[cfg(not(windows))]
+    {
+        let out = std::process::Command::new("ps")
+            .args(["-axo", "args"])
+            .output()
+            .expect("ps");
+        let needle = format!("sleep {marker}");
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter(|line| line.trim_end().ends_with(&needle))
+            .count()
+    }
+}
+
+/// Starter tunelu: trwa `secs`, chyba że flaga anulowania przerwie go wcześniej.
+fn slow_tunnel_starter(
+    fixture: &Fixture,
+    secs: u64,
+    entered: Arc<AtomicBool>,
+    cancelled: Arc<AtomicBool>,
+) -> Backends {
+    let base = fixture.backends();
+    Backends {
+        tunnel: Arc::new(
+            move |explicit: Option<&Path>, url: &str, cancel: &AtomicBool| {
+                entered.store(true, Ordering::SeqCst);
+                let end = Instant::now() + Duration::from_secs(secs);
+                while Instant::now() < end {
+                    if cancel.load(Ordering::SeqCst) {
+                        // Chwila między anulowaniem a jego zgłoszeniem: shutdown musi
+                        // doczekać końca wątku, a nie tylko samej flagi anulowania.
+                        std::thread::sleep(Duration::from_millis(100));
+                        cancelled.store(true, Ordering::SeqCst);
+                        return Err("anulowano".to_string());
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                (base.tunnel)(explicit, url, cancel)
+            },
+        ),
+        ..fixture.backends()
+    }
+}
+
+#[test]
+fn shutdown_during_a_switch_cancels_the_pending_tunnel_start() {
+    let fixture = Fixture::default();
+    let entered = Arc::new(AtomicBool::new(false));
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let controller = Arc::new(controller_with(slow_tunnel_starter(
+        &fixture,
+        8,
+        Arc::clone(&entered),
+        Arc::clone(&cancelled),
+    )));
+    controller
+        .set_secret(BROADCASTER_TOKEN, "token-testowy")
+        .expect("token");
+    let (ingest, _received) = fake_ingest();
+    controller
+        .start(Distribution::Server, None, &server_voice_settings(&ingest))
+        .expect("start");
+    let switcher = {
+        let controller = Arc::clone(&controller);
+        std::thread::spawn(move || {
+            controller
+                .switch_distribution(Distribution::Tunnel, &tunnel_voice_settings())
+                .map(|status| status.state)
+        })
+    };
+    wait_until("zmiana trybu weszła w start tunelu", || {
+        entered.load(Ordering::SeqCst)
+    });
+    controller.shutdown();
+    // `shutdown` czeka na token zamknięcia, zwalniany dopiero po powrocie startera,
+    // więc flaga ustawiona przed zwolnieniem tokenu to odczyt bez wyścigu.
+    let waited = cancelled.load(Ordering::SeqCst);
+    let result = switcher.join().expect("wątek zmiany trybu");
+    assert!(
+        cancelled.load(Ordering::SeqCst),
+        "start tunelu nie dostał anulowania"
+    );
+    assert_eq!(
+        fixture.tunnels_started.load(Ordering::SeqCst),
+        0,
+        "proces tunelu wystartował po zamknięciu"
+    );
+    assert!(waited, "shutdown nie doczekał zmiany trybu: {result:?}");
+}
+
+#[test]
+fn shutdown_stops_the_engines_and_the_tunnel_before_joining_a_blocked_output() {
+    let (entered_tx, entered_rx) = channel::<()>();
+    let (release_tx, release_rx) = channel::<()>();
+    let entered = Arc::new(Mutex::new(entered_tx));
+    let release = Arc::new(Mutex::new(release_rx));
+    let fixture = Fixture::default();
+    let controller = controller_with(Backends {
+        encoder: Arc::new(move || {
+            Ok(Box::new(BlockingEncoder {
+                release: Arc::clone(&release),
+                entered: Arc::clone(&entered),
+            }) as Box<dyn Mp3Encoder + Send>)
+        }),
+        ..fixture.backends()
+    });
+    install_engine(&controller, long_lived_engine("97"));
+    let settings = Settings {
+        translation: TranslationMode::MachineLocal,
+        distribution: Distribution::Tunnel,
+        ..Settings::default()
+    };
+    controller
+        .start(Distribution::Tunnel, None, &settings)
+        .expect("start");
+    entered_rx
+        .recv_timeout(Duration::from_secs(10))
+        .expect("wyjście weszło w kodowanie");
+
+    let began = Instant::now();
+    controller.shutdown();
+    let elapsed = began.elapsed();
+    let engines = engine_alive("97");
+    let tunnels = fixture.tunnels_started.load(Ordering::SeqCst)
+        - fixture.tunnels_dropped.load(Ordering::SeqCst);
+    drop(release_tx);
+    wait_until("koniec zamknięcia", || !controller.is_live());
+    assert_eq!(
+        (engines, tunnels),
+        (0, 0),
+        "po {elapsed:?}: żywe silniki={engines}, żywe tunele={tunnels}"
+    );
+}
+
+#[test]
+fn shutdown_kills_the_engines_while_the_server_send_is_blocked() {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).expect("port testowy");
+    let url = format!("http://{}", listener.local_addr().expect("adres"));
+    // Serwer przyjmuje połączenie i nigdy nie odpowiada: wysyłka blokuje się do SERVER_TIMEOUT.
+    let accepted = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&accepted);
+    std::thread::spawn(move || {
+        let mut kept = Vec::new();
+        while let Ok((stream, _)) = listener.accept() {
+            counter.fetch_add(1, Ordering::SeqCst);
+            kept.push(stream);
+        }
+    });
+    let controller = controller();
+    controller
+        .set_secret(BROADCASTER_TOKEN, "token-testowy")
+        .expect("token");
+    install_engine(&controller, long_lived_engine("98"));
+    let settings = Settings {
+        translation: TranslationMode::MachineLocal,
+        ..server_voice_settings(&url)
+    };
+    controller
+        .start(Distribution::Server, None, &settings)
+        .expect("start");
+    wait_until("serwer przyjął połączenie", || {
+        accepted.load(Ordering::SeqCst) > 0
+    });
+
+    let began = Instant::now();
+    controller.shutdown();
+    let elapsed = began.elapsed();
+    let engines = engine_alive("98");
+    assert_eq!(
+        engines, 0,
+        "po {elapsed:?} silnik nadal żyje, a shutdown już wrócił"
+    );
+}
+
+#[test]
+fn switching_away_from_a_reconnecting_server_unblocks_the_new_output_at_once() {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).expect("port testowy");
+    let url = format!("http://{}", listener.local_addr().expect("adres"));
+    let broken = Arc::new(Mutex::new(None::<Instant>));
+    {
+        let broken = Arc::clone(&broken);
+        std::thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let mut head = Vec::new();
+            let mut byte = [0u8; 1];
+            while !head.ends_with(b"\r\n\r\n") {
+                match stream.read(&mut byte) {
+                    Ok(1) => head.push(byte[0]),
+                    _ => return,
+                }
+            }
+            let _ = stream.write_all(b"HTTP/1.0 200 OK\r\n\r\n");
+            // Najpierw zamykamy nasłuch: ponowne łączenie nie może zawisnąć na kolejce,
+            // a kolejne próby zawodzą od razu i backoff rośnie w jednej wysyłce.
+            drop(listener);
+            let _ = stream.read(&mut [0u8; 64]);
+            *lock(&broken) = Some(Instant::now());
+            drop(stream);
+        });
+    }
+    let fixture = Fixture::default();
+    let controller = controller_with(fixture.backends());
+    controller
+        .set_secret(BROADCASTER_TOKEN, "token-testowy")
+        .expect("token");
+    controller
+        .start(Distribution::Server, None, &server_voice_settings(&url))
+        .expect("start");
+    wait_until("zerwane połączenie", || lock(&broken).is_some());
+    // Po 2,5 s backoff to już kilka sekund: bez zdjęcia starego wyjścia nowe
+    // wyjście czeka na koniec jego wysyłki.
+    std::thread::sleep(Duration::from_millis(2_500));
+
+    let switched = controller
+        .switch_distribution(Distribution::Tunnel, &tunnel_voice_settings())
+        .expect("zmiana trybu w trakcie transmisji");
+    let tunnel = switched.tunnel_url.expect("adres tunelu");
+    let began = Instant::now();
+    let bytes = read_stream(&tunnel, b"mp3:");
+    let elapsed = began.elapsed();
+    assert!(
+        contains(&bytes, b"mp3:"),
+        "nowe wyjście nie dostało dźwięku: {bytes:?}"
+    );
+    assert!(
+        elapsed < Duration::from_secs(2),
+        "nowe wyjście czekało na stare {elapsed:?}"
+    );
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
