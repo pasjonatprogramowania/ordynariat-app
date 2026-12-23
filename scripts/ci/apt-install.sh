@@ -79,9 +79,9 @@ try_install() {
 skip_slow_mirror() {
   grep -q 'azure\.' "$MIRRORS_FILE" 2>/dev/null || return 0
   # Bez lustra zapasowego zostaje to, które jest.
-  grep -v 'azure\.' "$MIRRORS_FILE" | grep -q '://' || return 0
+  grep -v 'azure\.' "$MIRRORS_FILE" | grep -Eq '^[[:space:]]*[a-z+]+://' || return 0
+  "${SUDO[@]}" sed -i '/azure\./d' "$MIRRORS_FILE" || return 0
   echo "Następna próba omija lustro Azure." >&2
-  "${SUDO[@]}" sed -i '/azure\./d' "$MIRRORS_FILE" || true
 }
 
 for (( attempt = 1; attempt <= MAX_ATTEMPTS; attempt++ )); do

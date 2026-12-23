@@ -111,6 +111,8 @@ function createFakes(t, extraEnv = {}) {
       FAKE_APT_FAIL_TIMES: '0',
       FAKE_TIMEOUT_HANG_TIMES: '0',
       FAKE_INSTALLED: '',
+      // Bez tego nieudana próba sięgałaby po prawdziwą listę luster maszyny.
+      APT_MIRRORS_FILE: posix(join(dir, 'brak-listy-luster.txt')),
       ...extraEnv,
     },
   }
@@ -216,6 +218,7 @@ test('udana pierwsza próba i brak lustra zapasowego: lista luster bez zmian', (
   for (const [failTimes, content] of [
     ['0', AZURE_MIRROR + BACKUP_MIRROR],
     ['1', AZURE_MIRROR],
+    ['1', `# opis: https://example.com\n${AZURE_MIRROR}`],
   ]) {
     const { env, log } = createFakes(t, { FAKE_APT_FAIL_TIMES: failTimes })
     const mirrors = `${log}.mirrors`
