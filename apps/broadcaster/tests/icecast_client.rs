@@ -14,6 +14,9 @@ use std::time::Duration;
 
 const TOKEN: &str = "source.test-token";
 
+/// Portu 1 system nie przydziela testom, więc nikt na nim nie odpowie.
+const DEAD_ADDRESS: &str = "127.0.0.1:1";
+
 /// Nagłówki i treść odebrane przez atrapę.
 type Received = (Vec<String>, Vec<u8>);
 
@@ -123,9 +126,6 @@ fn wrong_token_is_rejected() {
 
 #[test]
 fn unreachable_server_is_io_error() {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap().to_string();
-    drop(listener);
-    let result = IcecastClient::connect(&target(&addr, TOKEN), Duration::from_millis(500));
+    let result = IcecastClient::connect(&target(DEAD_ADDRESS, TOKEN), Duration::from_millis(500));
     assert!(matches!(result, Err(SinkError::Io(_))));
 }
