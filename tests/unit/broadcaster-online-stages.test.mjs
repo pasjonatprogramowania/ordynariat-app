@@ -205,3 +205,17 @@ test('brakujące pola dostają wartości domyślne', () => {
     workers_ai_account_id: '',
   })
 })
+
+test('mowa na mowę: jeden klucz i głos Gemini, bez wyboru etapów', () => {
+  const values = { ...BASE, preset: 'speech_to_speech', stt: 'soniox', mt: 'workers_ai', tts: 'inworld' }
+  assert.equal(formFromSettings(values).preset, 'speech_to_speech')
+  assert.equal(settingsFromForm(values).preset, 'speech_to_speech')
+  assert.equal(showsCustomStages(values.preset), false)
+  assert.deepEqual(visibleKeyFields(values), ['gemini_api_key'])
+  assert.deepEqual(visibleVoiceFields(values), ['gemini'])
+  assert.equal(needsWorkersAccount(values), false)
+})
+
+test('nieznany zestaw wraca do Gemini, a nie do droższego trybu', () => {
+  assert.equal(formFromSettings({ preset: 'nieznany' }).preset, 'gemini')
+})

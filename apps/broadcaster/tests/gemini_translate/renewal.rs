@@ -595,3 +595,67 @@ fn format_error_during_a_drain_is_reported_once() {
     }
     assert_eq!(format_error_count(&events), 1, "{events:?}");
 }
+
+/// Pauza tuż po odnowieniu sesji: dźwięk nowej sesji czekający na koniec starej i spóźniony
+/// dźwięk starej znikają, bo powstały z mowy sprzed pauzy.
+/// Mutacje: `discard` bez czyszczenia `held` albo bez kończenia `draining`.
+#[test]
+fn discard_withdraws_audio_that_waits_for_a_session_switch() {
+    let (ready_tx, ready_rx) = mpsc::channel::<()>();
+    let (heard_tx, heard_rx) = mpsc::channel::<()>();
+    let (resume_tx, resume_rx) = mpsc::channel::<()>();
+    let resume = Mutex::new(resume_rx);
+    let (old_tx, old_rx) = mpsc::channel::<()>();
+    let old = Mutex::new(old_rx);
+    let addr = serve(move |index, stream| {
+        let Some(mut ws) = accept_ws(stream, None, discard()) else {
+            return;
+        };
+        let _ = next_json(&mut ws);
+        let _ = ws.send(setup_complete());
+        if index == 0 {
+            while let Some(message) = next_json(&mut ws) {
+                if input_samples(&message).is_some() {
+                    let _ = ws.send(go_away_message());
+                }
+                if is_stream_end(&message) {
+                    break;
+                }
+            }
+            let _ = old.lock().unwrap().recv();
+            let _ = ws.send(audio_message(&[1; 4]));
+            while next_json(&mut ws).is_some() {}
+            return;
+        }
+        let _ = ws.send(audio_message(&[2; 4]));
+        // Pong wraca dopiero, gdy klient odebrał dźwięk wysłany przed Pingiem.
+        let _ = ws.send(Message::Ping(b"odebrane".to_vec().into()));
+        while !matches!(ws.read(), Ok(Message::Pong(data)) if data.as_ref() == b"odebrane") {}
+        let _ = ready_tx.send(());
+        while let Some(message) = next_json(&mut ws) {
+            if input_samples(&message).is_some() {
+                break;
+            }
+        }
+        let _ = heard_tx.send(());
+        let _ = resume.lock().unwrap().recv();
+        let _ = ws.send(audio_message(&[3; 4]));
+        while next_json(&mut ws).is_some() {}
+    });
+    let mut translator = GeminiLiveTranslator::with_config(local_config(addr));
+    translator.push(&ramp(0, 1600));
+    ready_rx.recv_timeout(WAIT).expect("dźwięk nowej sesji");
+    let mut events = translator.poll();
+    assert!(audios(&events).is_empty(), "dźwięk czeka na starą sesję");
+    translator.discard_pending();
+    // Dźwięk po wycofaniu na serwerze oznacza, że klient wykonał już wycofanie.
+    translator.push(&ramp(1600, 1600));
+    heard_rx.recv_timeout(WAIT).expect("dźwięk po wycofaniu");
+    old_tx.send(()).expect("dźwięk starej sesji");
+    resume_tx.send(()).expect("dźwięk po pauzie");
+    let new = expected_output(&[3; 4]);
+    assert!(collect_until(&mut translator, &mut events, |events| {
+        audios(events).contains(&new)
+    }));
+    assert_eq!(audios(&events), [new]);
+}
