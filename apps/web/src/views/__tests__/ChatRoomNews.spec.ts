@@ -108,7 +108,8 @@ const mountView = () =>
   mount(ChatRoomView, {
     global: {
       plugins: [Quasar, i18n],
-      stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+      // Komunikat o kluczach trafia do panelu nad czatem w `App.vue`, którego tu nie ma.
+      stubs: { teleport: true, QPage: { template: '<div class="q-page"><slot /></div>' } },
     },
   })
 

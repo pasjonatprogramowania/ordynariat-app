@@ -102,6 +102,8 @@ const mocks = vi.hoisted(() => ({
   ),
   queueList: vi.fn(async () => mocks.queueEntries),
   flush: vi.fn(async () => undefined),
+  queueSubscribe: vi.fn((_listener: (count: number) => void) => () => undefined),
+  queueDiscard: vi.fn(async (_id: string) => undefined),
   mgList: vi.fn(async (_room: string) => ({
     ok: true as boolean,
     data: [{ id: 'g1', room: 'r-g1', tag: 'autokar-1', members: ['u2'] }],
@@ -373,7 +375,14 @@ vi.mock('@ordynariat/api-client', async (importOriginal) => {
 })
 
 vi.mock('@/app/queue', () => ({
-  writeQueue: { enqueue: mocks.enqueue, flush: mocks.flush, list: mocks.queueList },
+  writeQueue: {
+    enqueue: mocks.enqueue,
+    flush: mocks.flush,
+    list: mocks.queueList,
+    subscribe: mocks.queueSubscribe,
+    discard: mocks.queueDiscard,
+  },
+  onQueuedMessageSent: vi.fn(),
 }))
 
 vi.mock('@/features/chat/cache', () => ({
@@ -669,7 +678,7 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
       }
     })
     const res = await store.sendText('r-g1', 'Raz')
-    expect(res.ok).toBe(true)
+    expect(res?.ok).toBe(true)
     expect(midway.filter((id) => id.startsWith('tmp_'))).toEqual([])
     expect(midway.filter((id) => id === 'm2')).toHaveLength(1)
     const list = store.messagesByRoom['r-g1'] ?? []
@@ -687,7 +696,7 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
 
     const textRes = await store.sendText('r-g1', 'Wiadomość po F5')
     expect(mocks.roomGet).toHaveBeenCalledWith('r-g1')
-    expect(textRes.ok).toBe(true)
+    expect(textRes?.ok).toBe(true)
     expect(mocks.sendText).toHaveBeenCalledWith(
       expect.objectContaining({
         room: 'r-g1',
@@ -849,7 +858,7 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
     await store.loadMessages('r-g1')
     const res = await store.sendText('r-g1', 'Nie dojdzie')
 
-    expect(res.ok).toBe(false)
+    expect(res?.ok).toBe(false)
     const local = (store.messagesByRoom['r-g1'] ?? []).filter((m) => m._tempId)
     expect(local).toHaveLength(1)
     expect(local[0]?._state).toBe('failed')
@@ -871,7 +880,7 @@ describe('useChatStore v2 (piny, prefs, katalog DM, wzmianki, replyTo)', () => {
     await store.loadMessages('r-g1')
     const res = await store.sendText('r-g1', 'Nie dojdzie')
 
-    expect(res.ok).toBe(false)
+    expect(res?.ok).toBe(false)
     expect(useGroupFeaturesStore().disabled).not.toContain('chat')
     expect(localStorage.getItem('ordynariat:web:group-features:v1')).toBeNull()
   })
@@ -2366,12 +2375,12 @@ describe('useChatStore: jeden klucz idempotencji na wiadomość (#756)', () => {
     await store.loadRooms()
 
     const refused = await store.sendText('r-g1', 'Raz')
-    expect(refused.ok).toBe(false)
+    expect(refused?.ok).toBe(false)
     expect(mocks.enqueue).not.toHaveBeenCalled()
     const refusedKey = lastSentKey()
 
     const retried = await store.sendText('r-g1', 'Raz')
-    expect(retried.ok).toBe(true)
+    expect(retried?.ok).toBe(true)
     expect(lastSentKey()).not.toBe(refusedKey)
   })
 
