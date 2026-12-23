@@ -25,6 +25,8 @@ const status = document.querySelector('#status')
 const version = document.querySelector('#version')
 const toggleTheme = document.querySelector('#toggle-theme')
 const audioDevice = document.querySelector('#audio-device')
+const refreshAudioDevices = document.querySelector('#refresh-audio-devices')
+const audioDevicesStatus = document.querySelector('#audio-devices-status')
 const serverToken = document.querySelector('#server-token')
 const saveToken = document.querySelector('#save-token')
 const clearToken = document.querySelector('#clear-token')
@@ -140,6 +142,8 @@ let distributionSwitchTo = null
 let resolveDistributionChoice = null
 let currentSettings = null
 let audioDevices = []
+// Trwa odczyt listy na żądanie: drugie kliknięcie nie powtarza odczytu.
+let readingAudioDevices = false
 // Urządzenie wybrane ręcznie w tej sesji: dopiero ono trafia do zapisu zamiast wartości z dysku.
 let pickedDeviceId = null
 let audioTestTimer = null
@@ -540,6 +544,35 @@ async function loadAudioDevices() {
     audioDevices = await invoke('list_audio_devices')
   } catch {
     audioDevices = []
+  }
+}
+
+/**
+ * Czyta listę urządzeń na żądanie (mikrofon podłączony po starcie).
+ * Błąd zostawia poprzednią listę i wybór; nic nie jest zapisywane na dysk.
+ */
+async function refreshAudioDeviceList() {
+  if (!invoke || readingAudioDevices) return
+  readingAudioDevices = true
+  refreshAudioDevices.setAttribute('aria-disabled', 'true')
+  audioDevicesStatus.textContent = 'Odczytuję listę urządzeń…'
+  try {
+    const devices = await invoke('list_audio_devices')
+    // Zmiana urządzenia mogła trwać w czasie odczytu: po niej lista pokaże
+    // najnowszy wybór użytkownika, a nie starszy stan z dysku.
+    let queue
+    do {
+      queue = audioSwitchQueue
+      await queue
+    } while (queue !== audioSwitchQueue)
+    audioDevices = devices
+    renderAudioDevices()
+    audioDevicesStatus.textContent = `Znaleziono urządzeń: ${audioDevices.length}.`
+  } catch {
+    audioDevicesStatus.textContent = 'Nie udało się odczytać listy urządzeń. Spróbuj ponownie.'
+  } finally {
+    readingAudioDevices = false
+    refreshAudioDevices.removeAttribute('aria-disabled')
   }
 }
 
@@ -1100,6 +1133,8 @@ audioDevice.addEventListener('change', () => {
   audioSwitchQueue = audioSwitchQueue.then(() => switchAudioDevice(device.id, seq))
   return audioSwitchQueue
 })
+
+refreshAudioDevices.addEventListener('click', () => refreshAudioDeviceList())
 
 /** Odmowa startu dla pokazanego wyboru (ta sama treść co `pick_input_device` w Rust). */
 function audioStartRefusal(choice) {
