@@ -308,3 +308,20 @@ test('liczniki podglądu mają polskie etykiety, a usunięte elementy nie wracaj
   assert.equal(MAIN_JS.includes('stat-queued'), false)
   assert.equal(INDEX_HTML.includes('w budowie (#583)'), false)
 })
+
+// Komunikat odmowy startu mówi „Odśwież listę urządzeń.”, więc przycisk musi istnieć,
+// być zwykłym przyciskiem (bez nazwy pola = bez zapisu ustawień) i mieć status pod listą.
+test('lista urządzeń: przycisk odświeżania i status pod listą, bez nazwy pola', () => {
+  const button = /<button\b[^>]*id="refresh-audio-devices"[^>]*>/.exec(INDEX_HTML)?.[0] ?? ''
+  assert.match(button, /\btype="button"/)
+  assert.match(button, /\bclass="secondary"/)
+  assert.doesNotMatch(button, /\bname=/, 'przycisk byłby polem formularza')
+  assert.match(INDEX_HTML, /id="refresh-audio-devices"[\s\S]*?Odśwież listę urządzeń/)
+  const statusLine = /<span\b[^>]*id="audio-devices-status"[^>]*>/.exec(INDEX_HTML)?.[0] ?? ''
+  assert.match(statusLine, /\brole="status"/)
+  assert.match(statusLine, /\bclass="hint"/)
+  const select = INDEX_HTML.indexOf('id="audio-device"')
+  const refresh = INDEX_HTML.indexOf('id="refresh-audio-devices"')
+  const audioTest = INDEX_HTML.indexOf('class="audio-test"')
+  assert.ok(select < refresh && refresh < audioTest, 'przycisk nie jest pod listą urządzeń')
+})

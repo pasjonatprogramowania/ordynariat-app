@@ -125,9 +125,11 @@ function fakeElement(overrides = {}) {
     value: '',
     textContent: '',
     handlers: {},
+    attributes: {},
     classList: { toggle() {}, add() {}, remove() {} },
     addEventListener: (name, handler) => (element.handlers[name] = handler),
-    setAttribute() {},
+    setAttribute: (name, value) => (element.attributes[name] = String(value)),
+    removeAttribute: (name) => delete element.attributes[name],
     closest: () => fakeElement(),
     querySelector: () => null,
     querySelectorAll: () => [],
@@ -160,6 +162,7 @@ async function createApp({
   savedDevice = null,
   savedSource = 'microphone',
   audioDevices = [],
+  deviceReads = [],
   switches = [],
   update = null,
   enginesError = null,
@@ -228,10 +231,12 @@ async function createApp({
   const pendingEngines = []
   const pendingStarts = []
   const pendingSwitches = []
+  const pendingDeviceReads = []
   const statusAnswers = []
   const pendingStatuses = []
   let saveIndex = 0
   let switchIndex = 0
+  let deviceReadIndex = 0
   const invoke = async (command, args) => {
     invocations.push({ command, args })
     switch (command) {
@@ -293,8 +298,17 @@ async function createApp({
         if (switchError) throw switchError
         controllerMode = args.mode
         return { state: controllerState, mode: controllerMode }
-      case 'list_audio_devices':
+      case 'list_audio_devices': {
+        // Kolejka odpowiedzi: test steruje tym, czy lista zmieniła się w czasie odczytu.
+        const answer = deviceReads[deviceReadIndex++]
+        if (answer === 'error') throw 'Nie udało się odczytać urządzeń'
+        if (answer === 'pending') {
+          return new Promise((resolve) =>
+            pendingDeviceReads.push(() => resolve(audioDevices.map((device) => ({ ...device })))),
+          )
+        }
         return audioDevices.map((device) => ({ ...device }))
+      }
       case 'start_audio_test':
         return {
           active: true,
@@ -495,6 +509,15 @@ async function createApp({
       const option = get('#audio-device').options[index]
       return option && { value: option.value, text: option.textContent, disabled: option.disabled === true }
     },
+    /** Klik „Odśwież listę urządzeń”; zwraca obietnicę odczytu. */
+    refreshClick: () => clickButton(get('#refresh-audio-devices'), '„Odśwież listę urządzeń”'),
+    /** aria-disabled przycisku odświeżania (null = brak atrybutu). */
+    refreshAriaDisabled: () => get('#refresh-audio-devices').attributes['aria-disabled'] ?? null,
+    /** Czy fokus wrócił na przycisk odświeżania. */
+    refreshFocused: () => activeElement === get('#refresh-audio-devices'),
+    audioStatus: () => get('#audio-devices-status').textContent,
+    /** Rozstrzyga pierwszy czekający odczyt listy: bieżąca lista urządzeń. */
+    resolveDeviceRead: () => pendingDeviceReads.shift()?.(),
     /** Klik „Test mikrofonu”: odmowa albo wysłanie wybranego urządzenia. */
     audioTestClick: () => clickButton(get('#start-audio-test'), '„Test mikrofonu”'),
     audioTestStatus: () => get('#audio-test-status').textContent,
@@ -1560,6 +1583,149 @@ test('spóźniony zapis pierwszej zmiany nie przestawia listy na jej urządzenie
   await first
   await second
   assert.equal(app.audioDeviceValue(), 'jack-1')
+})
+
+// Odświeżanie listy urządzeń (#772): lista była czytana tylko przy starcie, więc mikrofon
+// podłączony później pojawiał się dopiero po restarcie. Odświeżenie czyta listę ponownie
+// i stosuje tę samą regułę co start (audioChoice), bez zapisu na dysk i bez zmiany źródła.
+// Mutacje, które muszą psuć te testy: brak przypisania nowej listy, brak renderAudioDevices(),
+// zapis ustawień po odczycie, brak oczekiwania na kolejkę zmian, brak blokady podwójnego kliknięcia.
+
+test('odświeżenie listy: odłączone zapisane urządzenie daje zastępstwo, powrót znów je wybiera, bez zapisu', async () => {
+  const devices = DEVICES.map((device) => ({ ...device }))
+  const app = await createApp({ audioDevices: devices, savedDevice: 'usb-1', savedSource: 'usb' })
+  assert.equal(app.audioDeviceValue(), 'usb-1')
+  const mark = app.mark()
+  devices.splice(
+    devices.findIndex((device) => device.id === 'usb-1'),
+    1,
+  )
+  await app.refreshClick()
+  assert.equal(app.audioStatus(), 'Znaleziono urządzeń: 2.')
+  assert.deepEqual(app.audioOptionAt(0), {
+    value: '',
+    text: 'Zapisane urządzenie jest odłączone. Wybierz inne.',
+    disabled: true,
+  })
+  assert.equal(app.audioDeviceValue(), '', 'lista pokazała urządzenie, którego nie ma')
+  devices.push({ id: 'usb-1', name: 'Karta USB', kind: 'usb', is_default: false })
+  await app.refreshClick()
+  assert.equal(app.audioDeviceValue(), 'usb-1', 'powrót urządzenia nie wybrał go znowu')
+  assert.equal(app.audioSource(), 'usb', 'odświeżenie zmieniło źródło')
+  assert.deepEqual(app.commandsSince(mark), ['list_audio_devices', 'list_audio_devices'])
+})
+
+test('błąd odczytu listy: poprzednia lista i wybór zostają, fokus się nie przenosi', async () => {
+  const app = await createApp({
+    audioDevices: DEVICES,
+    savedDevice: 'mic-1',
+    deviceReads: ['ok', 'error'],
+  })
+  const before = app.audioOptions()
+  app.focusElsewhere()
+  await app.refreshClick()
+  assert.equal(app.audioStatus(), 'Nie udało się odczytać listy urządzeń. Spróbuj ponownie.')
+  assert.deepEqual(app.audioOptions(), before, 'błąd wyczyścił listę')
+  assert.equal(app.audioDeviceValue(), 'mic-1')
+  assert.equal(app.refreshAriaDisabled(), null, 'przycisk został w stanie odczytu')
+  assert.equal(app.refreshFocused(), false, 'fokus przeniesiony na przycisk')
+})
+
+test('wybór urządzenia w trakcie odczytu listy wygrywa: odświeżenie czeka na zmianę i nie cofa jej', async () => {
+  const app = await createApp({
+    audioDevices: DEVICES,
+    savedDevice: 'mic-1',
+    savedSource: 'microphone',
+    deviceReads: ['ok', 'pending'],
+    switches: ['pending'],
+  })
+  const refreshing = app.refreshClick()
+  await settle()
+  const picking = app.selectAudioDevice('usb-1')
+  await settle()
+  app.resolveDeviceRead()
+  await settle()
+  assert.equal(app.audioDeviceValue(), 'usb-1', 'odświeżenie cofnęło nowszy wybór')
+  app.resolveSwitch('ok')
+  await picking
+  await refreshing
+  assert.equal(app.audioDeviceValue(), 'usb-1')
+  assert.deepEqual(app.savedAudio(), { device: 'usb-1', source: 'usb' })
+})
+
+test('dwa szybkie kliknięcia odświeżenia to jeden odczyt listy', async () => {
+  const app = await createApp({ audioDevices: DEVICES, deviceReads: ['ok', 'pending'] })
+  const first = app.refreshClick()
+  const second = app.refreshClick()
+  await settle()
+  const reads = () => app.calls.filter((name) => name === 'list_audio_devices').length
+  assert.equal(reads(), 2, 'drugie kliknięcie powtórzyło odczyt') // start + pierwsze kliknięcie
+  assert.equal(app.refreshAriaDisabled(), 'true')
+  assert.equal(app.audioStatus(), 'Odczytuję listę urządzeń…')
+  app.resolveDeviceRead()
+  await first
+  await second
+  assert.equal(reads(), 2)
+  assert.equal(app.refreshAriaDisabled(), null)
+})
+
+test('dwa wybory w trakcie odczytu: odświeżenie czeka na ostatnią zmianę kolejki', async () => {
+  const app = await createApp({
+    audioDevices: DEVICES,
+    savedDevice: 'mic-1',
+    savedSource: 'microphone',
+    deviceReads: ['ok', 'pending'],
+    switches: ['pending', 'pending'],
+  })
+  let refreshed = false
+  const refreshing = app.refreshClick().then(() => {
+    refreshed = true
+  })
+  await settle()
+  const first = app.selectAudioDevice('usb-1')
+  await settle()
+  app.resolveDeviceRead()
+  await settle()
+  const second = app.selectAudioDevice('jack-1')
+  await settle()
+  app.resolveSwitch('ok')
+  await settle()
+  assert.equal(refreshed, false, 'odświeżenie nie czekało na drugą zmianę')
+  app.resolveSwitch('ok')
+  await first
+  await second
+  await refreshing
+  assert.equal(app.audioDeviceValue(), 'jack-1')
+  assert.deepEqual(app.savedAudio(), { device: 'jack-1', source: 'jack' })
+})
+
+test('odświeżenie w trakcie zapisu źródła: radio zostaje na wyborze użytkownika', async () => {
+  const app = await createApp({
+    audioDevices: DEVICES,
+    savedSource: 'microphone',
+    deviceReads: ['ok', 'pending'],
+    saves: ['pending'],
+  })
+  app.choice.audio_source = 'usb'
+  const saving = app.change('audio_source')
+  await settle()
+  const refreshing = app.refreshClick()
+  await settle()
+  app.resolveDeviceRead()
+  await settle()
+  assert.equal(app.audioSource(), 'usb', 'odświeżenie cofnęło radio do zapisanego źródła')
+  app.resolveSave()
+  await saving
+  await refreshing
+})
+
+test('odświeżenie w trakcie transmisji i testu mikrofonu tylko czyta listę', async () => {
+  const app = await createApp({ live: true, audioDevices: DEVICES })
+  await app.audioTestClick()
+  const mark = app.mark()
+  await app.refreshClick()
+  assert.deepEqual(app.commandsSince(mark), ['list_audio_devices'])
+  assert.equal(app.state(), 'live', 'odświeżenie zmieniło stan transmisji')
 })
 
 // Instalacja aktualizacji (#760): restart aplikacji przerywa transmisję, więc blokada obejmuje
