@@ -18,6 +18,9 @@ use std::time::{Duration, Instant};
 
 const TOKEN: &str = "sekret-tajny-token-xyz";
 
+/// Portu 1 system nie przydziela testom, więc nikt na nim nie odpowie.
+const DEAD_ADDRESS: &str = "127.0.0.1:1";
+
 /// Atrapa usypiacza: zapisuje opóźnienia zamiast czekać.
 #[derive(Clone, Default)]
 struct RecordingSleeper(Arc<Mutex<Vec<Duration>>>);
@@ -141,12 +144,9 @@ fn happy_path_streams_encoded_bytes_and_becomes_live() {
 
 #[test]
 fn first_connection_failure_is_reported_without_waiting() {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap().to_string();
-    drop(listener);
     let sleeper = RecordingSleeper::default();
     let mut sink = ServerSink::new(
-        config(&addr, 8),
+        config(DEAD_ADDRESS, 8),
         SecretString::new(TOKEN),
         FixedEncoder(b"x"),
     )
