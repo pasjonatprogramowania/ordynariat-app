@@ -69,6 +69,8 @@ export const useChatE2ee = (
   opts: {
     onRoomReady?: (room: string) => void
     requestStoragePersistence?: () => Promise<boolean>
+    /** Zalogowana osoba: kod odzyskiwania widzi tylko ta, dla której powstał. */
+    getOwner?: () => string | null | undefined
   } = {},
 ) => {
   const identity = ref<E2eeIdentityState | 'unknown'>('unknown')
@@ -89,15 +91,22 @@ export const useChatE2ee = (
   })
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
   let initPromise: Promise<void> | null = null
+  // Każdy `reset` podnosi numer. Wynik pracy zaczętej wcześniej dotyczy starego silnika,
+  // więc nie może ustawić stanu nowego (#808).
+  let generation = 0
+  const owner = () => opts.getOwner?.() ?? null
+  let secretsOwner = owner()
 
   /** Odświeża stan kopii z silnika; błąd sieci zostawia poprzedni stan i nie rzuca. */
   const refreshBackupStatus = async (): Promise<E2eeBackupStatus> => {
+    const started = generation
     try {
-      backupStatus.value = (await getEngine()?.getBackupStatus?.()) ?? {
+      const status = (await getEngine()?.getBackupStatus?.()) ?? {
         hasBackup: false,
         autoRecoveryEnabled: false,
         hasPasskey: false,
       }
+      if (started === generation) backupStatus.value = status
     } catch {
       // Brak sieci / starszy silnik: zostaje ostatni znany stan.
     }
@@ -109,7 +118,9 @@ export const useChatE2ee = (
    * kopii (`autoRecoverySealed`) wymuszony modal „zapisz kod na kartce" byłby zbędną
    * przeszkodą w pierwszym wejściu do czatu.
    */
-  const applySetupResult = (res: E2eeSetupResult): void => {
+  const applySetupResult = (res: E2eeSetupResult, createdFor: string | null): void => {
+    if (createdFor !== owner()) return
+    secretsOwner = createdFor
     if (res.autoRecoverySealed === true) {
       autoProtectedNotice.value = true
       return
@@ -131,8 +142,13 @@ export const useChatE2ee = (
 
   const ensureIdentity = async (engine: E2eeEngine): Promise<void> => {
     if (identity.value === 'ready') return
-    initPromise ??= (async () => {
-      identity.value = await engine.init()
+    if (initPromise) return initPromise
+    const started = generation
+    const createdFor = owner()
+    const promise = (async () => {
+      const state = await engine.init()
+      if (started !== generation) return
+      identity.value = state
       if (identity.value === 'ready') {
         if (storagePersisted.value === null) void ensureStoragePersistence()
         void refreshBackupStatus()
@@ -140,22 +156,27 @@ export const useChatE2ee = (
       if (identity.value === 'needs_setup') {
         // Pierwsze użycie: klucze powstają automatycznie. Kod pokazujemy tylko, gdy nie ma
         // automatycznego odzysku - inaczej wystarczy dyskretna informacja.
-        applySetupResult(await engine.setup())
+        // Kod pokazujemy także po zmianie pielgrzymki w trakcie: drugi raz nie powstanie.
+        applySetupResult(await engine.setup(), createdFor)
+        if (started !== generation) return
         identity.value = 'ready'
         void ensureStoragePersistence()
         void refreshBackupStatus()
       }
     })().finally(() => {
-      initPromise = null
+      if (initPromise === promise) initPromise = null
     })
-    await initPromise
+    initPromise = promise
+    await promise
   }
 
   const ensureRoom = async (room: string, attempt = 0): Promise<boolean> => {
     const engine = getEngine()
     if (!engine) return false
+    const started = generation
     try {
       await ensureIdentity(engine)
+      if (started !== generation) return false
       if (identity.value !== 'ready') {
         // Pokój czeka na odblokowanie: zapamiętany stan sprawia, że po wpisaniu kodu
         // `onRoomReady` przeładuje i odszyfruje wiadomości wczytane wcześniej jako zablokowane.
@@ -166,6 +187,7 @@ export const useChatE2ee = (
         return false
       }
       const res = await engine.prepareRoom(room)
+      if (started !== generation) return false
       const was = roomState.value[room]
       roomState.value = { ...roomState.value, [room]: res.state }
       if (res.state === 'ready') {
@@ -188,13 +210,14 @@ export const useChatE2ee = (
   }
 
   const run = async (fn: () => Promise<void>, failMessage: (e: unknown) => string): Promise<boolean> => {
+    const started = generation
     busy.value = true
     error.value = ''
     try {
       await fn()
       return true
     } catch (e) {
-      error.value = failMessage(e)
+      if (started === generation) error.value = failMessage(e)
       return false
     } finally {
       busy.value = false
@@ -205,7 +228,9 @@ export const useChatE2ee = (
   const disableAutoRecovery = (): Promise<boolean> =>
     run(
       async () => {
+        const started = generation
         await getEngine()?.disableAutoRecovery?.()
+        if (started !== generation) return
         backupStatus.value = { ...backupStatus.value, autoRecoveryEnabled: false }
       },
       () => 'Nie udało się wyłączyć automatycznego odzysku. Spróbuj ponownie.',
@@ -223,7 +248,9 @@ export const useChatE2ee = (
   const recover = (code: string): Promise<boolean> =>
     run(
       async () => {
+        const started = generation
         await getEngine()!.recover(code)
+        if (started !== generation) return
         identity.value = 'ready'
         recoveryRequest.value = null
         void ensureStoragePersistence()
@@ -235,7 +262,10 @@ export const useChatE2ee = (
   const resetIdentity = (): Promise<boolean> =>
     run(
       async () => {
-        applySetupResult(await getEngine()!.resetIdentity())
+        const started = generation
+        const createdFor = owner()
+        applySetupResult(await getEngine()!.resetIdentity(), createdFor)
+        if (started !== generation) return
         identity.value = 'ready'
         recoveryRequest.value = null
         roomState.value = {}
@@ -267,11 +297,17 @@ export const useChatE2ee = (
   }
 
   const reset = (): void => {
+    generation++
+    initPromise = null
     for (const t of timers.values()) clearTimeout(t)
     timers.clear()
     identity.value = 'unknown'
     // Kod zostaje: mógł powstać poza widokiem z dialogiem i czeka na pierwsze pokazanie.
-    // Czyści go tylko ackRecoveryCode (nigdy nie jest zapisywany w storage).
+    // Czyści go ackRecoveryCode albo zmiana osoby (nigdy nie jest zapisywany w storage).
+    if (secretsOwner !== owner()) {
+      recoveryCode.value = null
+      autoProtectedNotice.value = false
+    }
     recoveryRequest.value = null
     roomState.value = {}
     error.value = ''
