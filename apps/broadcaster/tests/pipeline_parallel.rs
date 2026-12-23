@@ -9,7 +9,7 @@
 use broadcaster::chunking::{SAMPLE_RATE, Vad};
 use broadcaster::clock::ManualClock;
 use broadcaster::pacer::Pacer;
-use broadcaster::parallel::ParallelPipeline;
+use broadcaster::parallel::{ParallelPipeline, PauseControl};
 use broadcaster::pipeline::{
     EngineError, Engines, Languages, Mode, Pipeline, SpeechTranslation, SpeechTranslator, Step,
     Stt, Translator, Tts,
@@ -406,11 +406,12 @@ fn engine_error_on_one_sentence_does_not_stop_the_next() {
 }
 
 #[test]
-fn stop_waits_for_blocked_engine_and_releases_the_slot() {
+fn stop_returns_while_engine_is_blocked_and_late_result_is_discarded() {
     let slot = broadcaster::session::BroadcastSlot::new();
     let (started_tx, started_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel();
-    let (seen_tx, _seen_rx) = mpsc::channel();
+    let (seen_tx, seen_rx) = mpsc::channel();
+    let (frames_tx, frames_rx) = mpsc::channel();
     let mut p = ParallelPipeline::start(
         &slot,
         engines(
@@ -423,7 +424,7 @@ fn stop_waits_for_blocked_engine_and_releases_the_slot() {
             PassTranslator,
             SmallTts,
         ),
-        MemorySink::default(),
+        ChannelSink(frames_tx),
         languages(),
         4,
     )
@@ -438,15 +439,21 @@ fn stop_waits_for_blocked_engine_and_releases_the_slot() {
         let stats = p.stop();
         let _ = done_tx.send(stats);
     });
-    // Dolna granica 2 s: poniżej tego progu test byłby zależny od obciążenia maszyny.
-    assert!(
-        done_rx.recv_timeout(Duration::from_secs(2)).is_err(),
-        "stop nie może wrócić, gdy silnik jest zablokowany"
-    );
-    release_tx.send(()).expect("zwolnienie silnika");
-    done_rx.recv_timeout(DEADLINE).expect("stop po zwolnieniu");
+    // Górna granica 2 s: stop nie może czekać na zablokowane wywołanie silnika.
+    done_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("stop musi wrócić w 2 s mimo zablokowanego silnika");
     stopper.join().expect("wątek stop");
     assert!(!slot.is_live(), "gniazdo zwolnione");
+
+    release_tx.send(()).expect("zwolnienie silnika");
+    seen_rx
+        .recv_timeout(DEADLINE)
+        .expect("silnik wrócił po zwolnieniu");
+    assert!(
+        frames_rx.try_recv().is_err(),
+        "wynik spóźnionego silnika nie trafia do wyjścia"
+    );
 
     // Brak wycieku gniazda: nowy potok startuje na tym samym slocie.
     ParallelPipeline::start(
@@ -1378,4 +1385,80 @@ fn sequential_pipeline_passes_context_and_clears_it_on_pause() {
         Vec::<String>::new(),
         "kontekst wyczyszczony przez pauzę"
     );
+}
+
+/// TTS: amplituda zależy od numeru wypowiedzi (1 → 0.5, pozostałe → 0.25).
+struct TaggedTts;
+
+impl Tts for TaggedTts {
+    fn synthesize(&mut self, text: &str, _lang: &str) -> Result<Vec<f32>, EngineError> {
+        let amplitude = if text == "1" { 0.5 } else { 0.25 };
+        Ok(vec![amplitude; SAMPLE_RATE as usize * 2])
+    }
+}
+
+#[test]
+fn pause_switched_on_and_off_while_sink_blocked_discards_old_speech() {
+    let pause = Arc::new(PauseControl::new());
+    let (frames_tx, frames_rx) = mpsc::channel();
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let mut p = ParallelPipeline::new(
+        engines(TagStt, PassTranslator, TaggedTts),
+        RecordingBlockingSink {
+            frames: frames_tx,
+            entered: entered_tx,
+            release: release_rx,
+            blocked: false,
+        },
+        languages(),
+        4,
+    )
+    .with_pause_control(Arc::clone(&pause))
+    .with_pacer(Pacer::new(SAMPLE_RATE, 10))
+    .with_tick_interval(Duration::from_millis(1));
+    p.push_segment(&segment(1.0));
+    // Pierwsza porcja starej mowy wyszła przed blokadą; następna wisi w wysyłce.
+    let first = frames_rx.recv_timeout(DEADLINE).expect("pierwsza porcja");
+    assert!(first.iter().any(|sample| *sample != 0.0), "to mowa");
+    entered_rx
+        .recv_timeout(DEADLINE)
+        .expect("wyjście zablokowane w wysyłce");
+
+    // Pauza włączona i wyłączona, zanim zablokowana wysyłka wróci.
+    pause.set(true);
+    pause.set(false);
+    release_tx.send(()).expect("zwolnienie wyjścia");
+
+    // Po odblokowaniu bufor pacera ze starą mową musi zostać odrzucony.
+    let frame = loop {
+        let frame = frames_rx.recv_timeout(DEADLINE).expect("porcja po pauzie");
+        if frame.iter().all(|sample| *sample == 0.0) {
+            break frame;
+        }
+        assert!(
+            frame.iter().all(|sample| (*sample - 0.5).abs() > 1e-6),
+            "stara mowa zagrana po pauzie"
+        );
+    };
+    assert!(
+        frame.iter().all(|sample| *sample == 0.0),
+        "cisza keep-alive"
+    );
+
+    // Nowa mowa po wznowieniu musi dotrzeć.
+    p.push_segment(&segment(2.0));
+    let deadline = Instant::now() + DEADLINE;
+    loop {
+        assert!(Instant::now() < deadline, "nowa mowa nie dotarła");
+        let frame = frames_rx.recv_timeout(DEADLINE).expect("porcja");
+        if frame.iter().any(|sample| (*sample - 0.25).abs() < 1e-6) {
+            break;
+        }
+        assert!(
+            frame.iter().all(|sample| (*sample - 0.5).abs() > 1e-6),
+            "stara mowa nie może wrócić"
+        );
+    }
+    p.stop();
 }
