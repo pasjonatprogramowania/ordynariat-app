@@ -195,6 +195,33 @@ fn silent_connection_is_detected_by_missing_pong_and_unconfirmed_audio_is_counte
     let _ = release_tx.send(());
 }
 
+/// Usługa przyjmuje połączenie i milknie: zegar przerwy ma biec przez kolejne sesje.
+#[test]
+fn a_service_that_never_answers_a_ping_is_reported_unavailable() {
+    let addr = serve(move |_, stream| {
+        let Some(mut ws) = accept_ws(stream, None, discard()) else {
+            return;
+        };
+        let _ = next_json(&mut ws);
+        let _ = ws.send(setup_complete());
+        std::thread::sleep(WAIT);
+    });
+    let mut config = local_config(addr);
+    config.knobs.connect_timeout = Duration::from_millis(300);
+    config.knobs.pong_timeout = Duration::from_millis(400);
+    config.knobs.ping_every = Duration::from_millis(50);
+    config.knobs.retry_min = Duration::from_millis(50);
+    config.knobs.retry_max = Duration::from_millis(100);
+    let mut translator = GeminiLiveTranslator::with_config(config);
+    assert!(
+        until(|| translator
+            .poll()
+            .iter()
+            .any(|event| matches!(event, TranslateEvent::Unavailable(_)))),
+        "brak ostrzeżenia o milczącej usłudze"
+    );
+}
+
 /// Pong w drenażu potwierdza porcje starej sesji: nie są liczone jako odrzucone.
 #[test]
 fn a_pong_in_the_draining_session_confirms_its_portions() {
