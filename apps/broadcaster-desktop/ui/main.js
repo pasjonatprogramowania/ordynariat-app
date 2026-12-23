@@ -1,4 +1,10 @@
 import {
+  BROADCAST_BUSY_POLL_MS,
+  BROADCAST_POLL_MS,
+  describeBroadcastState,
+  isBroadcastActive,
+} from './broadcast-status.js'
+import {
   GEMINI_VOICES,
   formFromSettings,
   needsReorder,
@@ -22,6 +28,8 @@ const saveToken = document.querySelector('#save-token')
 const clearToken = document.querySelector('#clear-token')
 const tokenStatus = document.querySelector('#token-status')
 const broadcastState = document.querySelector('#broadcast-state')
+const broadcastWarning = document.querySelector('#broadcast-warning')
+const broadcastError = document.querySelector('#broadcast-error')
 const toggleBroadcast = document.querySelector('#toggle-broadcast')
 const tunnelBox = document.querySelector('#tunnel-box')
 const tunnelUrl = document.querySelector('#tunnel-url')
@@ -47,7 +55,6 @@ const voiceLevelText = document.querySelector('#voice-level-text')
 const statSent = document.querySelector('#stat-sent')
 const statDropped = document.querySelector('#stat-dropped')
 const statFailed = document.querySelector('#stat-failed')
-const statQueued = document.querySelector('#stat-queued')
 const audioTestStart = document.querySelector('#start-audio-test')
 const audioTestStop = document.querySelector('#stop-audio-test')
 const audioTestStatus = document.querySelector('#audio-test-status')
@@ -121,14 +128,10 @@ const DEVICE_GROUPS = [
   { kind: 'jack', label: 'Jack' },
 ]
 const AUDIO_TEST_POLL_MS = 250
-const STATE_LABELS = {
-  stopped: 'Zatrzymane',
-  connecting: 'Łączenie…',
-  live: 'Na żywo',
-  error: 'Błąd',
-}
 
 let previousDistribution = 'server'
+// Tryb ostatnio zapisany na dysku: po nieudanej zmianie trybu radio wraca do niego.
+let savedDistribution = 'server'
 // Tryb, na który trwa zmiana w transmisji (okno pyta albo sekwencja biegnie); null = nic nie trwa.
 let distributionSwitchTo = null
 // Rozstrzygnięcie otwartego okna zmiany trybu: true tylko po „Zmień tryb”.
@@ -143,6 +146,12 @@ let updateInstalling = false
 let updateCheckDisabled = false
 // Ostatni zapis formularza: start transmisji czeka na niego (patrz startBroadcast).
 let pendingSave = Promise.resolve(true)
+// Odpytywanie stanu: jedna prośba naraz, a starsza odpowiedź nie nadpisuje nowszej.
+let statusPollTimer = null
+let statusPollSeq = 0
+let statusPollInFlight = false
+// Ostatni klucz danych, od których zależy kod parowania (bez zbędnych odświeżeń).
+let lastPairingKey = ''
 
 function setStatus(text) {
   status.textContent = text
@@ -308,6 +317,9 @@ async function startBroadcast(mode) {
     if (!(await settingsSaved())) return null
     setStatus('Silniki lokalne uruchomione.')
   }
+  // Start w Rust wraca dopiero po całym starcie (nawet kilkadziesiąt sekund): krótkie
+  // odpytanie pokaże „Łączenie…” i „Anuluj”, zanim przyjdzie odpowiedź.
+  scheduleStatusPoll(BROADCAST_BUSY_POLL_MS)
   return invoke('start_broadcast', { mode, cloudflaredBin: null })
 }
 
@@ -369,7 +381,6 @@ function applyPreview(preview) {
   statSent.textContent = String(preview.sent)
   statDropped.textContent = String(preview.dropped)
   statFailed.textContent = String(preview.failed)
-  statQueued.textContent = String(preview.queued)
   statDropped.parentElement.classList.toggle('warn', preview.dropped > 0)
 }
 
@@ -382,33 +393,58 @@ async function refreshPreview() {
   }
 }
 
-function applyStatus(result) {
-  broadcastState.textContent = STATE_LABELS[result.state] ?? result.state
-  broadcastState.dataset.state = result.state
-  broadcastState.className = `badge badge-${result.state}`
-  toggleBroadcast.textContent = result.state === 'live' ? 'Zatrzymaj transmisję' : 'Rozpocznij transmisję'
+// Komunikat ostrzeżenia/błędu nie jest ogłaszany ponownie, gdy odpytanie przyniosło ten sam tekst.
+function renderBroadcastMessage(element, text) {
+  if (element.textContent !== text) element.textContent = text
+  element.hidden = !text
+}
 
-  const modeInput = form.querySelector(`input[name="distribution"][value="${result.mode}"]`)
-  if (modeInput) modeInput.checked = true
-  previousDistribution = result.mode
+/** Pokazuje status transmisji; zwraca opis (etykieta, ton, komunikat, akcja przycisku). */
+function applyStatus(broadcast) {
+  const view = describeBroadcastState(broadcast)
+  const state = broadcast?.state ?? ''
+  broadcastState.textContent = view.label
+  broadcastState.dataset.state = state
+  broadcastState.className = `badge badge-${view.tone}`
+  toggleBroadcast.textContent = view.buttonLabel
+  toggleBroadcast.dataset.action = view.buttonAction
+  // Podczas łączenia ten sam przycisk anuluje start; zmiana trybu trzyma go zablokowanego.
+  if (view.isBusy && distributionSwitchTo === null) toggleBroadcast.disabled = false
+  toggleBroadcast.setAttribute('aria-busy', String(view.isBusy))
+  renderBroadcastMessage(broadcastWarning, view.tone === 'warning' ? view.message : '')
+  renderBroadcastMessage(broadcastError, view.tone === 'error' ? view.message : '')
 
-  if (result.tunnel_url) {
+  // Bez transmisji o radiu decyduje zapisany formularz: kontroler trzyma tryb ostatniej
+  // sesji (domyślnie serwer), więc jego odpytanie nie może nadpisywać wyboru operatora.
+  if (isBroadcastActive(broadcast)) {
+    const modeInput = form.querySelector(`input[name="distribution"][value="${broadcast?.mode}"]`)
+    if (modeInput) modeInput.checked = true
+    if (broadcast?.mode) previousDistribution = broadcast.mode
+  }
+
+  if (broadcast?.tunnel_url) {
     tunnelBox.hidden = false
-    tunnelUrl.value = result.tunnel_url
+    tunnelUrl.value = broadcast.tunnel_url
   } else {
     tunnelBox.hidden = true
     tunnelUrl.value = ''
   }
 
-  if (result.error) setStatus(result.error)
-  if (result.state !== 'live' && translationPaused) {
+  if (state !== 'live' && translationPaused) {
     // Zatrzymanie transmisji zdejmuje pauzę także w kontrolerze (Rust).
     translationPaused = false
     renderTranslationPause()
   }
   syncTranslationPause()
-  refreshPairing()
   syncUpdateControls()
+  // Tryb parowania to tryb widoczny w oknie: przy transmisji z jej statusu (radio już go
+  // pokazuje), bez transmisji z formularza.
+  const pairingKey = `${state}|${currentDistribution()}|${broadcast?.tunnel_url}`
+  if (pairingKey !== lastPairingKey) {
+    lastPairingKey = pairingKey
+    refreshPairing()
+  }
+  return view
 }
 
 /** Ustawienia z formularza (dokładnie pola `Settings` w Rust). */
@@ -432,6 +468,7 @@ function saveSettings() {
   pendingSave = (async () => {
     try {
       await invoke('save_settings', { settings })
+      savedDistribution = settings.distribution
       setStatus('Zapisano.')
       return true
     } catch (error) {
@@ -480,6 +517,7 @@ async function loadSettings() {
     appUrl.value = currentSettings.app_url ?? ''
     serverUrl.value = currentSettings.server_url ?? ''
     previousDistribution = currentDistribution()
+    savedDistribution = currentDistribution()
     syncOnlineSections()
     syncTranslationSections()
     setStatus('Ustawienia zapisane na tym komputerze.')
@@ -523,10 +561,57 @@ function renderAudioDevices() {
   if (selected && audioDevices.some((device) => device.id === selected)) audioDevice.value = selected
 }
 
+function stopStatusPoll() {
+  if (statusPollTimer !== null) clearTimeout(statusPollTimer)
+  statusPollTimer = null
+}
+
+/** Unieważnia odpowiedzi odpytywania sprzed akcji użytkownika (starsza nie nadpisze nowszej). */
+function invalidateStatusPoll() {
+  statusPollSeq += 1
+  stopStatusPoll()
+}
+
+function scheduleStatusPoll(delay) {
+  stopStatusPoll()
+  if (!invoke) return
+  statusPollTimer = setTimeout(pollBroadcastStatus, delay)
+}
+
+async function pollBroadcastStatus() {
+  statusPollTimer = null
+  if (!invoke) return
+  if (statusPollInFlight) {
+    // Poprzednia odpowiedź jeszcze idzie: bez drugiej prośby, wracamy później.
+    scheduleStatusPoll(BROADCAST_POLL_MS)
+    return
+  }
+  statusPollInFlight = true
+  // Numer akcji użytkownika: odpowiedź starsza niż kliknięcie jest odrzucana.
+  const seq = statusPollSeq
+  try {
+    const result = await invoke('get_status')
+    if (seq !== statusPollSeq) return
+    scheduleStatusPoll(applyStatus(result).nextPollMs)
+  } catch {
+    scheduleStatusPoll(BROADCAST_POLL_MS)
+  } finally {
+    statusPollInFlight = false
+  }
+}
+
+/** Pokazuje status i planuje następne odpytanie według jego stanu (łączenie: krótko). */
+function applyStatusAndPoll(broadcast) {
+  invalidateStatusPoll()
+  const view = applyStatus(broadcast)
+  scheduleStatusPoll(view.nextPollMs)
+  return view
+}
+
 async function loadBroadcastStatus() {
   if (!invoke) return
   try {
-    applyStatus(await invoke('get_status'))
+    applyStatusAndPoll(await invoke('get_status'))
   } catch (error) {
     setStatus(String(error))
   }
@@ -810,6 +895,17 @@ function distributionInput(mode) {
   return form.querySelector(`input[name="distribution"][value="${mode}"]`)
 }
 
+/**
+ * Po nieudanej zmianie trybu radio wraca do trybu naprawdę zapisanego na dysku,
+ * żeby okno i ustawienia mówiły to samo. Działającą transmisję zostawia statusowi.
+ */
+function restoreSavedDistribution() {
+  if (isBroadcastActive({ state: broadcastState.dataset.state })) return
+  const input = distributionInput(savedDistribution)
+  if (input) input.checked = true
+  previousDistribution = savedDistribution
+}
+
 /** Zmiana trybu w transmisji: okno, potem to samo co dotąd (sprawdzenie, zatrzymanie, zmiana, zapis, start). */
 async function switchDistributionLive(next) {
   distributionSwitchTo = next
@@ -828,11 +924,15 @@ async function switchDistributionLive(next) {
     const chosen = distributionInput(next)
     chosen?.focus()
     try {
+      // Unieważnij trwające odpytanie: jego stara odpowiedź nie nadpisze stanu po zmianie.
+      invalidateStatusPoll()
+      // Odpytanie mogło w międzyczasie przestawić radio na tryb aktywny: wybór operatora wraca.
+      if (chosen) chosen.checked = true
       // Okno mogło być otwarte długo: transmisja mogła się w tym czasie zakończyć.
       const current = await invoke('get_status')
-      if (current.state !== 'live') {
+      if (!isBroadcastActive(current)) {
         // Nic nie startujemy, zapisujemy tylko wybór (jak poza transmisją).
-        applyStatus({ ...current, mode: next })
+        applyStatusAndPoll({ ...current, mode: next })
         await saveSettings()
         return
       }
@@ -840,20 +940,26 @@ async function switchDistributionLive(next) {
       const settings = formSettings()
       await invoke('validate_settings', { settings })
       await invoke('check_start', { settings, mode: next })
-      applyStatus(await invoke('stop_broadcast'))
-      applyStatus(await invoke('switch_distribution', { mode: next }))
+      // stop_broadcast ustawia stan Stopped przed powrotem; zamknięcie w tle czeka sam start_broadcast.
+      applyStatusAndPoll(await invoke('stop_broadcast'))
+      applyStatusAndPoll(await invoke('switch_distribution', { mode: next }))
       await saveSettings()
       const started = await startBroadcast(next)
       if (started) {
-        applyStatus(started)
+        applyStatusAndPoll(started)
         await refreshPreview()
       } else {
         // Start się nie uruchomił (np. zapis odrzucony po zatrzymaniu): stan z kontrolera.
-        applyStatus(await invoke('get_status'))
+        await loadBroadcastStatus()
+        restoreSavedDistribution()
       }
     } catch (error) {
       setStatus(String(error))
-      applyStatus(await invoke('get_status'))
+      // Nieudana zmiana wraca do trybu, który naprawdę działa: działająca transmisja ma go
+      // w statusie, a zatrzymana w zapisanych ustawieniach. Odczyt stanu może się nie udać
+      // (brak odpowiedzi): błąd wraca do wołającego, a finally i tak zwalnia przycisk.
+      applyStatusAndPoll(await invoke('get_status'))
+      restoreSavedDistribution()
     }
     const active = distributionInput(currentDistribution())
     if (active !== chosen && document.activeElement === chosen) active?.focus()
@@ -873,7 +979,7 @@ form.addEventListener('change', async (event) => {
     return
   }
 
-  if (event.target.name === 'distribution' && broadcastState.dataset.state === 'live') {
+  if (event.target.name === 'distribution' && isBroadcastActive({ state: broadcastState.dataset.state })) {
     await switchDistributionLive(currentDistribution())
     return
   }
@@ -1026,20 +1132,30 @@ toggleBroadcast.addEventListener('click', async () => {
   if (!invoke) return
   // Zmiana trybu w toku (okno albo sekwencja): Start/Stop nie wchodzi między jej kroki.
   if (distributionSwitchTo !== null) return
+  // Przycisk w „Łączeniu…” anuluje start (stop_broadcast), w pozostałych stanach startuje.
+  const action = toggleBroadcast.dataset.action === 'stop' ? 'stop' : 'start'
+  invalidateStatusPoll()
+  // Numer akcji: późna odpowiedź startu sprzed Anuluj (albo drugiego startu) jest odrzucana.
+  const seq = statusPollSeq
   toggleBroadcast.disabled = true
   setStatus('') // stary błąd nie może wisieć przy działającej transmisji
   try {
     const result =
-      broadcastState.dataset.state === 'live'
-        ? await invoke('stop_broadcast')
-        : await startBroadcast(currentDistribution())
-    if (!result) return
-    applyStatus(result)
+      action === 'stop' ? await invoke('stop_broadcast') : await startBroadcast(currentDistribution())
+    if (seq !== statusPollSeq) return
+    if (!result) {
+      await loadBroadcastStatus()
+      return
+    }
+    applyStatusAndPoll(result)
     await refreshPreview()
   } catch (error) {
+    if (seq !== statusPollSeq) return
     setStatus(String(error))
+    await loadBroadcastStatus()
   } finally {
-    toggleBroadcast.disabled = false
+    // Zmiana trybu mogła przejąć przycisk w trakcie: nie włączaj go przed jej końcem.
+    toggleBroadcast.disabled = distributionSwitchTo !== null
   }
 })
 

@@ -313,6 +313,12 @@ button:focus-visible {
   color: var(--accent);
 }
 
+/* Ostrzeżenie przy działającej transmisji: stan zostaje „Na żywo”, ton tylko ostrzega. */
+.badge-warning {
+  border: 1px solid var(--accent);
+  color: var(--accent);
+}
+
 .tunnel {
   display: grid;
   gap: 10px;
