@@ -13,8 +13,6 @@ Okno Tauri 2 do ustawiania transmisji tłumaczenia mszy (ADR-0109, część E za
 - instalatory dla Windows, Linux i macOS budowane po każdym merge do `master` (workflow `broadcaster-desktop-release.yml`, macOS bez podpisu),
 - bramka GPU i start/stop silników lokalnych (ADR-0116): wybór „Maszynowe — lokalne modele” sprawdza kartę graficzną (`require_gpu`) i uruchamia `whisper-server`, `llama-server` i `tts-server`; brak GPU pokazuje polski komunikat przy liście modeli, a wyjście z trybu zatrzymuje procesy. „Rozpocznij transmisję” w tym trybie najpierw podnosi silniki, jeśli nie działają (np. po ponownym otwarciu aplikacji).
 
-Potok (przechwytywanie dźwięku, silniki, strumień) jest w budowie — kolejne issues części E.
-
 ## Usługi chmurowe (tryb online)
 
 W sekcji „Usługi chmurowe” wybierasz zestaw:
@@ -25,7 +23,7 @@ W sekcji „Usługi chmurowe” wybierasz zestaw:
 
 Język mszy i język tłumaczenia wybierasz zawsze. Głos wybiera się osobno dla każdej syntezy mowy i widać tylko pole wybranej usługi: Gemini ma listę gotowych głosów („Domyślny” albo nazwa), Google Cloud przyjmuje nazwę z prefiksem języka (np. `pl-PL-Wavenet-A`; puste pole = domyślny głos polski, inny język tłumaczenia wymaga nazwy głosu), a Inworld wymaga nazwy głosu (najwyżej 128 znaków). Pole głosu odrzuca wklejony klucz API, a adres serwera albo aplikacji równy zapisanemu kluczowi lub tokenowi blokuje zapis w każdym trybie. Zapis nie blokuje się na nieużywanych polach: zła wartość ukrytego głosu albo identyfikatora konta jest usuwana, a nieużywany głos równy zapisanemu kluczowi znika po cichu. Start transmisji czeka na trwający zapis i nie rusza, gdy zapis został odrzucony. Zmiana trybu na żywo sprawdza to samo co start, zanim zatrzyma transmisję; odmowa zostawia transmisję bez zmian.
 
-Klucze API są zapisywane w systemowym magazynie kluczy (Keychain / Credential Manager / Secret Service), nie w `settings.json`. Prawdziwa ścieżka audio transmisji online pojawi się w #661.
+Klucze API są zapisywane w systemowym magazynie kluczy (Keychain / Credential Manager / Secret Service), nie w `settings.json`.
 
 ## Aktualizacje
 

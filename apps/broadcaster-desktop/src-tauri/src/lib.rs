@@ -935,7 +935,7 @@ async fn start_local_engines(
 
 #[tauri::command]
 fn stop_local_engines(controller: tauri::State<BroadcastController>) {
-    controller.stop_local_engines();
+    controller.leave_local_mode();
 }
 
 #[tauri::command]
@@ -1084,8 +1084,14 @@ pub fn run() {
                 window.state::<BroadcastController>().shutdown();
             }
         })
-        .run(tauri::generate_context!())
-        .expect("nie można uruchomić aplikacji");
+        .build(tauri::generate_context!())
+        .expect("nie można uruchomić aplikacji")
+        .run(|app, event| {
+            // macOS: „Zakończ” z menu (Cmd+Q) nie zamyka okna, tylko od razu kończy program.
+            if let tauri::RunEvent::Exit = event {
+                app.state::<BroadcastController>().shutdown();
+            }
+        });
 }
 
 #[cfg(test)]
@@ -2030,6 +2036,13 @@ mod tests {
     #[test]
     fn translation_pause_flag_is_shared_and_reset_on_stop() {
         let controller = crate::broadcast::tests::controller();
+        let settings = crate::broadcast::tests::tunnel_voice_settings();
+        controller
+            .start(Distribution::Tunnel, None, &settings)
+            .expect("start");
+        crate::broadcast::tests::wait_until("transmisja trwa", || {
+            controller.status().state == "live"
+        });
         assert!(!controller.translation_paused());
         let flag = controller.translation_pause_flag();
         controller.set_translation_paused(true);
@@ -2037,6 +2050,7 @@ mod tests {
         assert!(controller.translation_paused());
         controller.stop();
         assert!(!controller.translation_paused());
+        crate::broadcast::tests::wait_until("zamknięcie transmisji", || !controller.is_live());
     }
 
     #[test]
