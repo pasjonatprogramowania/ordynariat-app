@@ -17,9 +17,17 @@ import {
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const MANIFEST_PATH = join(ROOT, 'apps', 'broadcaster-desktop', 'sidecars-manifest.json')
+const WORKFLOW_PATH = join(ROOT, '.github', 'workflows', 'broadcaster-desktop-release.yml')
 const TARGET = 'x86_64-unknown-linux-gnu'
+const SUPPORTED_TARGETS = [
+  'x86_64-pc-windows-msvc',
+  'x86_64-unknown-linux-gnu',
+  'aarch64-apple-darwin',
+  'x86_64-apple-darwin',
+]
 
 const readManifest = () => JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'))
+const readWorkflow = () => readFileSync(WORKFLOW_PATH, 'utf8')
 const sha256 = (buffer) => createHash('sha256').update(buffer).digest('hex')
 
 test('validateManifest akceptuje prawdziwy manifest sidecarów', () => {
@@ -143,4 +151,113 @@ test('fetchSidecars: niezgodny SHA-256 rzuca i nie tworzy pliku docelowego', asy
 
   await assert.rejects(() => fetchSidecars({ manifest, target: TARGET, outDir }), /SHA-256/)
   assert.equal(existsSync(join(outDir, sidecarFileName('tool', TARGET))), false)
+})
+
+test('sidecars-manifest: kompletność targetów dla cloudflared i ffmpeg', () => {
+  const manifest = readManifest()
+  for (const target of SUPPORTED_TARGETS) {
+    assert.ok(manifest.sidecars.cloudflared?.targets?.[target], `brak cloudflared dla targetu ${target}`)
+    assert.ok(manifest.sidecars.ffmpeg?.targets?.[target], `brak ffmpeg dla targetu ${target}`)
+  }
+})
+
+test('workflow wydania: spójność z manifestem i brak obchodzenia ffmpeg na macOS', () => {
+  const manifest = readManifest()
+  const workflow = readWorkflow()
+  const matrixTargets = [...workflow.matchAll(/target:\s*([a-z0-9_-]+)/g)].map((m) => m[1])
+  assert.ok(matrixTargets.length > 0, 'Workflow powinien definiować targety w matrycy')
+
+  for (const target of matrixTargets) {
+    assert.ok(
+      manifest.sidecars.cloudflared?.targets?.[target],
+      `Workflow wymaga targetu ${target}, ale brak cloudflared w manifeście`,
+    )
+    assert.ok(
+      manifest.sidecars.ffmpeg?.targets?.[target],
+      `Workflow wymaga targetu ${target}, ale brak ffmpeg w manifeście`,
+    )
+  }
+
+  // macOS nie powinien używać tauri.release.local.conf.json ani pomijać ffmpeg
+  assert.ok(
+    !workflow.includes('tauri.release.local.conf.json'),
+    'Workflow wydania nie powinien używać tauri.release.local.conf.json',
+  )
+  assert.match(
+    workflow,
+    /name:\s*macos[\s\S]*?tauri_config:\s*src-tauri\/tauri\.release\.conf\.json/,
+    'macOS powinien używać tauri.release.conf.json',
+  )
+})
+
+test('validateManifest: walidacja opcjonalnych pól per-target (version, license, source)', () => {
+  const base = {
+    sidecars: {
+      tool: {
+        version: '1.0.0',
+        license: 'MIT',
+        targets: {
+          [TARGET]: {
+            url: 'https://example.org/tool',
+            sha256: 'a'.repeat(64),
+            format: 'raw',
+            binary: 'tool',
+            version: '2.0.0',
+            license: 'GPL-3.0-or-later',
+            source: 'https://example.org/source',
+          },
+        },
+      },
+    },
+  }
+  assert.equal(validateManifest(base), true)
+
+  const emptyVersion = JSON.parse(JSON.stringify(base))
+  emptyVersion.sidecars.tool.targets[TARGET].version = '  '
+  assert.throws(() => validateManifest(emptyVersion), /version/)
+
+  const emptyLicense = JSON.parse(JSON.stringify(base))
+  emptyLicense.sidecars.tool.targets[TARGET].license = ''
+  assert.throws(() => validateManifest(emptyLicense), /license/)
+
+  const badSource = JSON.parse(JSON.stringify(base))
+  badSource.sidecars.tool.targets[TARGET].source = 'ftp://example.org'
+  assert.throws(() => validateManifest(badSource), /https/)
+})
+
+test('fetchSidecars: placed zwraca wersję per-target, gdy podana w wpisie', async (t) => {
+  const payload = Buffer.from('payload-custom-version')
+  const server = createServer((request, response) => {
+    response.writeHead(200)
+    response.end(payload)
+  })
+  await new Promise((resolvePromise) => server.listen(0, '127.0.0.1', resolvePromise))
+  const { port } = server.address()
+  const outDir = mkdtempSync(join(tmpdir(), 'sidecar-out-version-'))
+  t.after(() => {
+    server.close()
+    rmSync(outDir, { recursive: true, force: true })
+  })
+
+  const manifest = {
+    sidecars: {
+      tool: {
+        version: '1.0.0',
+        license: 'MIT',
+        targets: {
+          [TARGET]: {
+            url: `http://127.0.0.1:${port}/tool`,
+            sha256: sha256(payload),
+            format: 'raw',
+            binary: 'tool',
+            version: '9.1',
+          },
+        },
+      },
+    },
+  }
+
+  const placed = await fetchSidecars({ manifest, target: TARGET, outDir })
+  assert.equal(placed.length, 1)
+  assert.equal(placed[0].version, '9.1')
 })
