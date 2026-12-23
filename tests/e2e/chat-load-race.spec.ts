@@ -41,6 +41,62 @@ const seedSession = async (page: Page, auth: Auth, pilgrimageId: string, mode: '
 const waitForPins = (page: Page) =>
   page.waitForResponse((res) => res.url().includes('/api/collections/chat_pins/records'))
 
+/**
+ * Pokój tylko na ten przebieg (nowa grupa). Wspólne pokoje demo dostałyby klucz z tej przeglądarki,
+ * a następne scenariusze na tym samym koncie czekałyby na niego bez końca.
+ */
+const createIsolatedRoom = async (request: APIRequestContext, auth: Auth, pilgrimageId: string) => {
+  const admin = await resolveAuth(request, 'admin')
+  if (!admin) throw new Error('brak konta demo organizatora')
+  const headers = { Authorization: admin.token }
+  const created = await request.post('/api/collections/groups/records', {
+    headers,
+    data: {
+      pilgrimage: pilgrimageId,
+      name: `Grupa wyścigu ${Date.now().toString(36)}`,
+      color: '#2E7D32',
+      sort_order: 99,
+    },
+  })
+  expect(created.ok(), 'nowa grupa').toBe(true)
+  const group = (await created.json()) as { id: string }
+  // Organizator widzi każdy pokój swojej pielgrzymki; pielgrzyma trzeba przenieść do grupy.
+  const list = async <T>(collection: string, filter: string): Promise<T[]> => {
+    const res = await request.get(
+      `/api/collections/${collection}/records?filter=${encodeURIComponent(filter)}`,
+      { headers },
+    )
+    return ((await res.json()) as { items: T[] }).items
+  }
+  const [participant] = await list<{ id: string; group: string }>(
+    'participants',
+    `user = "${auth.record.id}" && pilgrimage = "${pilgrimageId}"`,
+  )
+  const moveTo = async (groupId: string): Promise<void> => {
+    if (!participant) return
+    const res = await request.patch(`/api/collections/participants/records/${participant.id}`, {
+      headers,
+      data: { group: groupId },
+    })
+    expect(res.ok(), 'zmiana grupy uczestnika').toBe(true)
+  }
+  await moveTo(group.id)
+  let roomId = ''
+  await expect
+    .poll(
+      async () => (roomId = (await list<{ id: string }>('chat_rooms', `group = "${group.id}"`))[0]?.id ?? ''),
+      { message: 'pokój czatu nowej grupy' },
+    )
+    .not.toBe('')
+  return {
+    roomId,
+    cleanup: async () => {
+      await moveTo(participant?.group ?? '')
+      await request.delete(`/api/collections/groups/records/${group.id}`, { headers })
+    },
+  }
+}
+
 type ScenarioArgs = { page: Page; request: APIRequestContext; testInfo: TestInfo }
 
 /**
@@ -54,11 +110,26 @@ const raceScenario = async ({ page, request, testInfo }: ScenarioArgs, kind: 'us
   if (!auth) return
   const pilgrimageId = await findPilgrimageId(request, 'pielgrzymka-demo-2026')
   if (kind === 'admin') await assignStaffToPilgrimage(request, auth, pilgrimageId)
+  const { roomId, cleanup } = await createIsolatedRoom(request, auth, pilgrimageId)
+  try {
+    await playRace({ page, testInfo }, auth, pilgrimageId, roomId, kind)
+  } finally {
+    await cleanup()
+  }
+}
+
+const playRace = async (
+  { page, testInfo }: Omit<ScenarioArgs, 'request'>,
+  auth: Auth,
+  pilgrimageId: string,
+  roomId: string,
+  kind: 'user' | 'admin',
+): Promise<void> => {
   await page.setViewportSize(kind === 'user' ? { width: 390, height: 844 } : { width: 1280, height: 800 })
   await seedSession(page, auth, pilgrimageId, kind === 'user' ? 'web' : 'admin')
   await page.goto(kind === 'user' ? '/chat' : '/admin/komunikacja')
 
-  const roomRow = page.locator('[data-testid^="chat-room-"]').filter({ hasText: 'Grupa' }).first()
+  const roomRow = page.getByTestId(`chat-room-${roomId}`)
   await expect(roomRow).toBeVisible({ timeout: 15_000 })
   const firstLoad = waitForPins(page)
   await roomRow.click()
@@ -67,7 +138,6 @@ const raceScenario = async ({ page, request, testInfo }: ScenarioArgs, kind: 'us
   await firstLoad
   // Klucz pokoju musi być gotowy, zanim zatrzymamy odpowiedzi serwera; inaczej wysyłka jest odrzucona.
   await expect(page.getByTestId('chat-e2ee-note')).toContainText('Szyfrowane end-to-end', { timeout: 30_000 })
-  const roomId = new URL(page.url()).pathname.split('/').filter(Boolean).pop() ?? ''
   await page.getByTestId('chat-back-btn').click()
 
   const messagesUrl = '/api/collections/chat_messages/records'
@@ -87,7 +157,7 @@ const raceScenario = async ({ page, request, testInfo }: ScenarioArgs, kind: 'us
     },
   )
   const secondLoad = waitForPins(page)
-  await page.getByTestId(`chat-room-${roomId}`).click()
+  await roomRow.click()
   await heldOnce
   await expect(page.getByTestId('chat-e2ee-note')).toContainText('Szyfrowane end-to-end', { timeout: 30_000 })
 
