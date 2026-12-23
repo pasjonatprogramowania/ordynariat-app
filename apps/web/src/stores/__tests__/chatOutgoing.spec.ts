@@ -16,6 +16,11 @@ const fake = vi.hoisted(() => ({
   userId: 'u1' as string | null,
   /** Wersja klucza pokoju: inną serwer odrzuca (rotacja po zmianie składu grupy). */
   keyVersion: 1,
+  /** Telefon dostał już bieżący klucz pokoju; stary klucz przepadł. */
+  hasRoomKey: true,
+  /** Dlaczego nie ma klucza: czeka na kogoś z pokoju, brak dostępu albo błąd bez stanu. */
+  noKeyState: 'waiting' as string | undefined,
+  lostOldKey: false,
   /** Wstrzymuje pobranie klucza pokoju. */
   keyGate: null as Promise<void> | null,
   /** Wstrzymuje pobranie pokoju spoza listy. */
@@ -52,19 +57,38 @@ vi.mock('@ordynariat/ui/composables/useChatE2ee', async () => {
   return {
     useChatE2ee: () =>
       new Proxy(
-        { error: ref(null), ensureRoom: async () => void (await fake.keyGate), reset: () => undefined },
+        {
+          error: ref(null),
+          roomState: {
+            get value() {
+              return { r1: fake.hasRoomKey ? 'ready' : fake.noKeyState }
+            },
+          },
+          ensureRoom: async () => {
+            await fake.keyGate
+            return fake.hasRoomKey
+          },
+          reset: () => undefined,
+        },
         { get: (target, key) => Reflect.get(target, key) ?? ref(null) },
       ),
   }
 })
 vi.mock('@ordynariat/api-client', async (original) => {
   const actual = await original<typeof import('@ordynariat/api-client')>()
+  const { ChatCryptoError } = await import('@ordynariat/shared')
   return {
     ...actual,
     ChatE2ee: class {
       async encrypt(_room: string, body: string) {
         if (fake.locked) throw new Error('brak klucza')
         return { ciphertext: `c:${body}:${(fake.next += 1)}`, iv: 'iv', keyVersion: fake.keyVersion }
+      }
+      async decryptContent(_room: string, m: { ciphertext: string; author: string }) {
+        if (fake.lostOldKey) throw new ChatCryptoError('no_key', 'Brak klucza do tej wiadomości.')
+        // Autor wchodzi do podpisu szyfrogramu: cudzej wiadomości nie da się tak odczytać.
+        if (m.author !== 'u1') throw new ChatCryptoError('decrypt_failed', 'Inny autor.')
+        return { text: m.ciphertext.split(':')[1]!, files: [] }
       }
       async decrypt(m: { ciphertext?: string }) {
         return String(m.ciphertext).split(':')[1]
@@ -179,6 +203,9 @@ beforeEach(async () => {
     locked: false,
     userId: 'u1',
     keyVersion: 1,
+    hasRoomKey: true,
+    noKeyState: 'waiting',
+    lostOldKey: false,
     keyGate: null,
     roomGate: null,
     diskGate: null,
@@ -279,6 +306,8 @@ describe('wysłanie wiadomości przy słabym zasięgu (#763)', () => {
     network(false)
     await store.sendText('r1', 'Jestem')
     fake.keyVersion = 2
+    // Kolejka nie odczyta starego szyfrogramu (#800), ale pokój ma jeszcze tekst w pamięci.
+    fake.lostOldKey = true
     network(true)
     await writeQueue.flush('u1')
     await idle()
@@ -469,5 +498,107 @@ describe('historia na telefonie i zdarzenia na żywo (#771)', () => {
     expect(store.messagesByRoom).toEqual({})
     // Zatrzymanie czatu w trakcie czytania pamięci nie zastępuje historii pustą listą.
     expect(onDisk()).toEqual(['a', 'b'])
+  })
+})
+
+describe('„Ponów" w banerze po zmianie klucza pokoju (#800)', () => {
+  /** Wiadomość z kolejki po ponownym uruchomieniu aplikacji: w pokoju nie ma już jej kopii. */
+  const queuedBeforeRotation = async () => {
+    network(false)
+    await useChatStore().sendText('r1', 'Jestem')
+    fake.keyVersion = 2
+    setActivePinia(createPinia())
+    useChatStore()
+    network(true)
+    return (await writeQueue.list())[0]!
+  }
+
+  it('szyfruje aktualnym kluczem i zapisuje jedną wiadomość', async () => {
+    const entry = await queuedBeforeRotation()
+    await writeQueue.flush('u1')
+    expect(fake.rows).toMatchObject([{ body: '', key_version: 2 }])
+    expect(String(fake.rows[0]!.ciphertext)).toContain('Jestem')
+    expect(fake.keys.has(entry.idempotencyKey)).toBe(true)
+    expect(await writeQueue.list()).toEqual([])
+  })
+
+  it('zginęła odpowiedź na nowy szyfrogram: następna próba nie tworzy drugiej wiadomości', async () => {
+    const entry = await queuedBeforeRotation()
+    fake.replies = [400, 'lost']
+    await writeQueue.flush('u1')
+    await writeQueue.retry(entry.id)
+    await writeQueue.flush('u1')
+    expect(fake.rows).toHaveLength(1)
+    expect(await writeQueue.list()).toEqual([])
+  })
+
+  it('telefon nie ma jeszcze nowego klucza: wpis czeka, z powodem i bez jawnego tekstu', async () => {
+    await queuedBeforeRotation()
+    fake.hasRoomKey = false
+    await writeQueue.flush('u1')
+    const [entry] = await writeQueue.list()
+    expect(entry).toMatchObject({ state: 'queued', attempts: 1, payload: { body: '', key_version: 1 } })
+    expect(entry!.lastError).toContain('nowego klucza')
+    fake.hasRoomKey = true
+    await writeQueue.retry(entry!.id)
+    await writeQueue.flush('u1')
+    expect(fake.rows).toHaveLength(1)
+  })
+
+  it('stary klucz przepadł: wpis zostaje z powodem, nic nie wychodzi', async () => {
+    await queuedBeforeRotation()
+    fake.lostOldKey = true
+    await writeQueue.flush('u1')
+    const [entry] = await writeQueue.list()
+    expect(entry).toMatchObject({ state: 'failed' })
+    expect(entry!.lastError).toContain('odczytać')
+    expect(fake.rows).toEqual([])
+  })
+
+  it('zmiana konta w trakcie: nic nie wychodzi z konta następnej osoby', async () => {
+    await queuedBeforeRotation()
+    let open = (): void => undefined
+    fake.keyGate = new Promise<void>((resolve) => (open = resolve))
+    const flushing = writeQueue.flush('u1')
+    await idle()
+    fake.userId = 'u2'
+    open()
+    await flushing
+    expect(fake.posts).toBe(1)
+    expect(await writeQueue.list()).toMatchObject([{ state: 'queued', attempts: 0 }])
+  })
+
+  it.each([
+    ['osoba nie jest już w pokoju', 'no_access'],
+    ['serwer nie podał stanu klucza', undefined],
+  ])('%s: zostaje powód z serwera, wpis nie czeka na klucz', async (_name, state) => {
+    await queuedBeforeRotation()
+    fake.hasRoomKey = false
+    fake.noKeyState = state
+    fake.replies = [400]
+    await writeQueue.flush('u1')
+    expect(await writeQueue.list()).toMatchObject([{ state: 'failed', lastError: 'Odmowa' }])
+  })
+
+  it('bez ponownego uruchomienia: zdarzenie na żywo zastępuje kopię, choć zginęła odpowiedź', async () => {
+    network(false)
+    const store = useChatStore()
+    store.ensureRealtime()
+    await store.sendText('r1', 'Jestem')
+    fake.keyVersion = 2
+    network(true)
+    fake.replies = [400, 'lost']
+    await writeQueue.flush('u1')
+    await live('create', fake.rows[0]!)
+    expect(states()).toEqual(['Jestem:sent'])
+  })
+
+  it('odmowa z innego powodu przy aktualnym kluczu zostaje odmową', async () => {
+    await queuedBeforeRotation()
+    fake.keyVersion = 1
+    fake.replies = [400]
+    await writeQueue.flush('u1')
+    expect(fake.posts).toBe(1)
+    expect(await writeQueue.list()).toMatchObject([{ state: 'failed', lastError: 'Odmowa' }])
   })
 })
