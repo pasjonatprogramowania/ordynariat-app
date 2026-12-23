@@ -34,6 +34,8 @@ updates:
           - patch
         exclude-patterns:
           - pocketbase
+          # Zmienia przeglądarkę w E2E: osobny PR pokaże, czy to ona psuje test odtwarzania (#787).
+          - '@playwright/test'
       npm-eslint:
         patterns:
           - eslint
