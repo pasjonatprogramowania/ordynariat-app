@@ -83,7 +83,8 @@ const props = withDefaults(
   defineProps<{
     room?: ChatRoom | null
     roomId: string
-    messages: ChatMessage[]
+    /** `_state` mają tylko wiadomości z tego telefonu, których serwer jeszcze nie potwierdził (#763). */
+    messages: Array<ChatMessage & { _state?: 'sending' | 'sent' | 'queued' | 'failed' }>
     reactionsByMessage: Record<string, ChatReaction[]>
     polls: Record<string, ChatPoll>
     votesByPoll: Record<string, ChatPollVote[]>
@@ -163,6 +164,8 @@ const emit = defineEmits<{
       mentions: string[]
     },
   ): void
+  /** „Ponów" przy wiadomości, której nie udało się wysłać (#763). */
+  (e: 'retryMessage', messageId: string): void
   (e: 'toggleReaction', messageId: string, emoji: string): void
   (e: 'votePoll', pollId: string, optionId: string): void
   (e: 'createPoll', payload: { question: string; options: string[]; multi: boolean }): void
@@ -760,6 +763,19 @@ const measureNearBottom = (): void => {
   if (!el) return
   nearBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX
 }
+
+/** Baner nad czatem albo klawiatura zmniejsza listę: kto był na jej dole, dalej widzi ostatnią wiadomość. */
+watch(scrollContainer, (el, _previous, onCleanup) => {
+  if (!el || typeof ResizeObserver === 'undefined') return
+  let height = el.clientHeight
+  const observer = new ResizeObserver(() => {
+    const wasNearBottom = el.scrollHeight - el.scrollTop - height <= NEAR_BOTTOM_PX
+    height = el.clientHeight
+    if (wasNearBottom) el.scrollTop = el.scrollHeight
+  })
+  observer.observe(el)
+  onCleanup(() => observer.disconnect())
+})
 
 /**
  * Przewijanie tylko tam, gdzie czytelnik tego oczekuje: zmiana pokoju, pierwsze wczytanie,
@@ -1600,7 +1616,38 @@ const toggleSystemDetails = (id: string) => {
                     >
                       Sprzed szyfrowania
                     </span>
-                    <span class="chat-msg-time">{{ formatChatTime(m.created) }}</span>
+                    <span
+                      v-if="m._state === 'sending' || m._state === 'queued'"
+                      class="chat-msg-time"
+                      data-testid="chat-msg-state"
+                    >
+                      <QIcon
+                        :name="m._state === 'queued' ? 'mdi-clock-outline' : 'mdi-send-clock-outline'"
+                        size="14px"
+                        aria-hidden="true"
+                      />
+                      {{
+                        m._state === 'queued'
+                          ? t('chat.state.queued', 'Czeka na zasięg – wyśle się sama')
+                          : t('chat.state.sending', 'Wysyłanie…')
+                      }}
+                    </span>
+                    <span v-else-if="m._state !== 'failed'" class="chat-msg-time">
+                      {{ formatChatTime(m.created) }}
+                    </span>
+                  </div>
+                  <div v-if="m._state === 'failed'" class="chat-msg-failed" data-testid="chat-msg-state">
+                    <QIcon name="mdi-alert-circle-outline" size="18px" aria-hidden="true" />
+                    <span>{{ t('chat.state.failed', 'Nie wysłano') }}</span>
+                    <QBtn
+                      v-if="m.type === 'text'"
+                      flat
+                      no-caps
+                      class="chat-msg-retry"
+                      :label="t('chat.state.retry', 'Ponów')"
+                      data-testid="chat-msg-retry"
+                      @click.stop="emit('retryMessage', m.id)"
+                    />
                   </div>
 
                   <div v-if="groupedReactions(m.id).length" class="chat-reactions-overlay">
