@@ -5,7 +5,8 @@
 //!   przepełnieniu odpada najstarsza), a osobny wątek gra je [`VoicePipeline`];
 //!   gdy wejście milczy, płynie cisza keep-alive tej samej długości;
 //! - tryb maszynowy: ramki 1024 próbki → VAD → [`ParallelPipeline`], którego
-//!   pacer wypuszcza ciszę keep-alive niezależnie od silników.
+//!   pacer wypuszcza ciszę keep-alive niezależnie od silników;
+//! - tryb mowa na mowę: zobacz [`speech`].
 //!
 //! Migawka ([`LiveSnapshot`]) trzyma tylko ostatni tekst i tłumaczenie w pamięci;
 //! nie są logowane ani pokazywane w `Debug`.
@@ -13,6 +14,7 @@
 use crate::capture::CpalCapture;
 use crate::chunking::{FRAME_SAMPLES, Vad};
 use crate::gemini_live::{StreamingStt, TranscriptEvent};
+use crate::gemini_translate::LiveTranslator;
 use crate::pacer::Pacer;
 use crate::parallel::{ParallelPipeline, PauseControl};
 use crate::pipeline::{Engines, Languages, Step};
@@ -26,6 +28,8 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+
+mod speech;
 
 /// Maksymalna porcja czytana ze źródła w jednym odczycie (200 ms).
 const READ_SAMPLES: usize = 3200;
@@ -85,6 +89,9 @@ impl PcmSource for CpalCapture {
 /// płatną sesję bez nadawania.
 pub type StreamingFactory = Box<dyn FnOnce() -> Box<dyn StreamingStt> + Send>;
 
+/// Tworzy klienta tłumaczenia mowa na mowę; po otwarciu mikrofonu, jak [`StreamingFactory`].
+pub type TranslatorFactory = Box<dyn FnOnce() -> Box<dyn LiveTranslator> + Send>;
+
 /// Tryb transmisji na żywo.
 pub enum LiveMode {
     /// Żywy głos tłumacza: mikrofon wprost do wyjścia.
@@ -98,6 +105,8 @@ pub enum LiveMode {
         /// Strumieniowe rozpoznawanie mowy; `None` = tylko segmenty z VAD.
         streaming: Option<StreamingFactory>,
     },
+    /// Tłumaczenie mowa na mowę jednym modelem (ADR-0124).
+    Speech(TranslatorFactory),
 }
 
 /// Migawka stanu transmisji dla okna aplikacji.
@@ -568,6 +577,25 @@ impl LiveBroadcast {
                 ));
                 wait_ready(&ready_rx, &mut handles, &state, open_timeout)?;
             }
+            LiveMode::Speech(create) => {
+                state.expect_threads(2);
+                let speaker = speech::new_speaker();
+                handles.push(speech::spawn_capture(
+                    source,
+                    ready_tx,
+                    Arc::clone(&state),
+                    Arc::clone(&pause),
+                    create,
+                    Arc::clone(&speaker),
+                ));
+                wait_ready(&ready_rx, &mut handles, &state, open_timeout)?;
+                handles.push(speech::spawn_output(
+                    Arc::clone(&state),
+                    Arc::clone(&pause),
+                    speaker,
+                    sink,
+                ));
+            }
         }
         Ok(Self {
             state,
@@ -677,6 +705,37 @@ fn wait_ready(
     }
 }
 
+/// Miernik wejścia: poziom próbek i ostrzeżenie, gdy mikrofon milczy.
+struct InputWatch {
+    last_input: Instant,
+    silent: bool,
+}
+
+impl InputWatch {
+    fn new() -> Self {
+        Self {
+            last_input: Instant::now(),
+            silent: false,
+        }
+    }
+
+    fn observe(&mut self, samples: &[f32], state: &LiveState) {
+        if !samples.is_empty() {
+            state.set_level(samples);
+            self.last_input = Instant::now();
+            if self.silent {
+                self.silent = false;
+                state.clear_input_warning();
+            }
+        } else if !self.silent && self.last_input.elapsed() >= INPUT_SILENCE_LIMIT {
+            // Mikrofon milczy: poziom zerujemy, żeby miernik nie kłamał.
+            self.silent = true;
+            state.set_level(&[]);
+            state.set_input_warning(INPUT_SILENCE_WARNING);
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn spawn_voice_capture(
     source: impl FnOnce() -> Result<Box<dyn PcmSource>, String> + Send + 'static,
@@ -705,8 +764,7 @@ fn spawn_voice_capture(
             Duration::from_millis((chunk_samples as u64 * 1000) / u64::from(SAMPLE_RATE));
         let mut pending: Vec<f32> = Vec::with_capacity(chunk_samples);
         let mut last_emit = Instant::now();
-        let mut last_input = Instant::now();
-        let mut input_silent = false;
+        let mut watch = InputWatch::new();
         while !state.stop.load(Ordering::SeqCst) {
             let samples = source.read(READ_SAMPLES);
             if let Some(error) = source.error() {
@@ -714,20 +772,8 @@ fn spawn_voice_capture(
                 state.request_stop();
                 break;
             }
-            if !samples.is_empty() {
-                state.set_level(&samples);
-                pending.extend_from_slice(&samples);
-                last_input = Instant::now();
-                if input_silent {
-                    input_silent = false;
-                    state.clear_input_warning();
-                }
-            } else if !input_silent && last_input.elapsed() >= INPUT_SILENCE_LIMIT {
-                // Mikrofon milczy: poziom zerujemy, żeby miernik nie kłamał.
-                input_silent = true;
-                state.set_level(&[]);
-                state.set_input_warning(INPUT_SILENCE_WARNING);
-            }
+            watch.observe(&samples, &state);
+            pending.extend_from_slice(&samples);
             let epoch = pause.epoch();
             let paused = pause.is_paused();
             while pending.len() >= chunk_samples {
@@ -739,7 +785,7 @@ fn spawn_voice_capture(
             // potrzebuje tyle samo czasu na porcję, więc spóźnionej porcji nie
             // wolno dopełniać ciszą w środku słowa. Resztkę po prawdziwej ciszy
             // dopełniamy raz.
-            if last_input.elapsed() >= keepalive && last_emit.elapsed() >= keepalive {
+            if watch.last_input.elapsed() >= keepalive && last_emit.elapsed() >= keepalive {
                 let chunk = if pending.is_empty() {
                     vec![0.0; chunk_samples]
                 } else {
@@ -852,8 +898,7 @@ fn spawn_machine_capture(
         let mut quiet_in_pause = 0usize;
         let mut vad = Vad::default();
         let mut pending: Vec<f32> = Vec::new();
-        let mut last_input = Instant::now();
-        let mut input_silent = false;
+        let mut watch = InputWatch::new();
         while !state.stop.load(Ordering::SeqCst) {
             let samples = source.read(READ_SAMPLES);
             if let Some(error) = source.error() {
@@ -862,19 +907,7 @@ fn spawn_machine_capture(
                 state.request_stop();
                 break;
             }
-            if !samples.is_empty() {
-                state.set_level(&samples);
-                last_input = Instant::now();
-                if input_silent {
-                    input_silent = false;
-                    state.clear_input_warning();
-                }
-            } else if !input_silent && last_input.elapsed() >= INPUT_SILENCE_LIMIT {
-                // Mikrofon milczy: poziom zerujemy, żeby miernik nie kłamał.
-                input_silent = true;
-                state.set_level(&[]);
-                state.set_input_warning(INPUT_SILENCE_WARNING);
-            }
+            watch.observe(&samples, &state);
             let epoch = pause.epoch();
             let paused = pause.is_paused();
             if epoch != last_epoch {
