@@ -3,6 +3,7 @@
 //!
 //! Token nadawcy nigdy nie trafia do `Debug`/`Display` ani do komunikatów błędów.
 
+use crate::clock::{Clock, SystemClock};
 use crate::sink::{IcecastClient, IcecastTarget, Sink, SinkError, StreamMode};
 use crate::tunnel::Mp3Encoder;
 use std::collections::HashMap;
@@ -243,6 +244,16 @@ pub fn backoff_delay(attempt: u32) -> Duration {
     Duration::from_secs(seconds)
 }
 
+/// Odstęp po zwróconym błędzie: 4 s, 8 s, 16 s, 30 s, 30 s…
+///
+/// Pierwsza próba po błędzie czeka dłużej niż ponowienie zerwanego strumienia
+/// (issue #759): porcja audio wraca co 100–200 ms, a użytkownik i serwer mają
+/// czas usunąć przyczynę, zanim nastąpi kolejne TLS i `PUT`.
+pub fn gap_delay(attempt: u32) -> Duration {
+    let seconds = 4u64.checked_shl(attempt.min(6)).unwrap_or(30).min(30);
+    Duration::from_secs(seconds)
+}
+
 /// Parametry wyjścia [`ServerSink`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerSinkConfig {
@@ -271,6 +282,15 @@ pub struct ServerSink<E: Mp3Encoder> {
     was_live: bool,
     reconnect_count: usize,
     sleeper: Box<dyn Sleeper>,
+    /// Zegar odstępu między próbami połączenia (wstrzykiwany w testach).
+    clock: Box<dyn Clock>,
+    /// Najwcześniejszy termin kolejnej próby po zwróconym błędzie i ten błąd.
+    ///
+    /// Wątek wyjścia woła `send` co 100–200 ms; bez odstępu każde wywołanie
+    /// powtarzałoby TLS i `PUT` (issue #759).
+    next_attempt: Option<(Duration, SinkError)>,
+    /// Numer kolejnej próby dla backoffu odstępu (rośnie do porażki, zeruje sukces).
+    gap_attempts: u32,
     /// Flaga stopu transmisji: przerywa backoff i blokuje kolejne łączenie.
     cancel: Option<Arc<AtomicBool>>,
 }
@@ -298,6 +318,9 @@ impl<E: Mp3Encoder> ServerSink<E> {
             was_live: false,
             reconnect_count: 0,
             sleeper: Box::new(ThreadSleeper),
+            clock: Box::new(SystemClock::new()),
+            next_attempt: None,
+            gap_attempts: 0,
             cancel: None,
         }
     }
@@ -305,6 +328,12 @@ impl<E: Mp3Encoder> ServerSink<E> {
     /// Podmienia usypiacz między próbami połączenia (testy bez prawdziwego czekania).
     pub fn with_sleeper(mut self, sleeper: impl Sleeper + 'static) -> Self {
         self.sleeper = Box::new(sleeper);
+        self
+    }
+
+    /// Podmienia zegar odstępu między próbami (testy bez prawdziwego czekania).
+    pub fn with_clock(mut self, clock: impl Clock + 'static) -> Self {
+        self.clock = Box::new(clock);
         self
     }
 
@@ -337,10 +366,32 @@ impl<E: Mp3Encoder> ServerSink<E> {
     pub fn disconnect(&mut self) {
         self.client = None;
         self.was_live = false;
+        self.next_attempt = None;
+        self.gap_attempts = 0;
         self.state = ServerState::Stopped;
     }
 
-    /// Jedno próba połączenia; aktualizuje stan i zapisuje klienta przy sukcesie.
+    /// Błąd odstępu, jeśli kolejna próba jest jeszcze wstrzymana; inaczej `None`.
+    ///
+    /// Zwraca ostatni błąd bez ruszania sieci: stan (np. `Rejected`) zostaje
+    /// widoczny, dopóki nie uda się połączyć.
+    fn gap_error(&mut self) -> Option<SinkError> {
+        let (deadline, error) = self.next_attempt.as_ref()?;
+        if self.clock.now() < *deadline {
+            return Some(error.clone());
+        }
+        self.next_attempt = None;
+        None
+    }
+
+    /// Odkłada kolejną próbę po zwróconym błędzie (odstęp 4 s, 8 s… maks. 30 s).
+    fn defer_attempt(&mut self, error: &SinkError) {
+        let delay = gap_delay(self.gap_attempts);
+        self.gap_attempts = self.gap_attempts.saturating_add(1);
+        self.next_attempt = Some((self.clock.now() + delay, error.clone()));
+    }
+
+    /// Jedna próba połączenia; aktualizuje stan i zapisuje klienta przy sukcesie.
     fn connect_once(&mut self) -> Result<(), SinkError> {
         self.state = ServerState::Connecting;
         let target = IcecastTarget {
@@ -354,6 +405,8 @@ impl<E: Mp3Encoder> ServerSink<E> {
             Ok(client) => {
                 self.client = Some(client);
                 self.was_live = true;
+                self.next_attempt = None;
+                self.gap_attempts = 0;
                 self.state = ServerState::Live;
                 Ok(())
             }
@@ -412,6 +465,11 @@ impl<E: Mp3Encoder> Sink for ServerSink<E> {
                 return Err(error);
             }
             if self.client.is_none() {
+                // Odstęp po zwróconym błędzie: to samo `send` wraca co 100–200 ms,
+                // więc bez niego każde wywołanie powtarzałoby TLS i `PUT`.
+                if let Some(error) = self.gap_error() {
+                    return Err(error);
+                }
                 // Zły token (401) kończy się od razu, tak samo każdy błąd pierwszego
                 // połączenia (adres, certyfikat, odmowa): użytkownik ma go zobaczyć. Po zerwaniu trwającej transmisji Icecast trzyma stare źródło
                 // jeszcze ok. 10 s (403), a proxy może oddać 502 — wtedy ponawiamy.
@@ -423,6 +481,7 @@ impl<E: Mp3Encoder> Sink for ServerSink<E> {
                             || retries >= self.config.max_reconnects
                         {
                             self.state = map_sink_error(&error);
+                            self.defer_attempt(&error);
                             return Err(error);
                         }
                         self.retry_later(&mut retries)?;
@@ -462,6 +521,23 @@ mod tests {
             .map(|attempt| backoff_delay(attempt).as_secs())
             .collect();
         assert_eq!(delays, vec![1, 2, 4, 8, 16, 30, 30, 30]);
+    }
+
+    #[test]
+    fn gap_starts_at_four_seconds_and_caps_at_30() {
+        let delays: Vec<u64> = (0..6).map(|attempt| gap_delay(attempt).as_secs()).collect();
+        assert_eq!(delays, vec![4, 8, 16, 30, 30, 30]);
+    }
+
+    #[test]
+    fn gap_delay_stays_between_four_and_thirty_seconds_for_every_attempt() {
+        for attempt in 0..=200 {
+            let delay = gap_delay(attempt);
+            assert!(
+                (Duration::from_secs(4)..=Duration::from_secs(30)).contains(&delay),
+                "próba {attempt}: {delay:?}"
+            );
+        }
     }
 
     #[test]
@@ -545,6 +621,64 @@ mod tests {
             "anulowanie bez czekania"
         );
         assert!(matches!(sink.state(), ServerState::Error(_)));
+    }
+
+    #[test]
+    fn successful_connection_clears_the_gap() {
+        use crate::clock::ManualClock;
+        use crate::sink::StreamMode;
+        use std::io::{BufRead, BufReader, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("port lokalny");
+        let addr = listener.local_addr().expect("adres").to_string();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("połączenie");
+            let mut reader = BufReader::new(stream.try_clone().expect("klon"));
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+                    break;
+                }
+            }
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\n\r\n")
+                .expect("odpowiedź");
+        });
+
+        struct NoEncoder;
+
+        impl Mp3Encoder for NoEncoder {
+            fn encode(&mut self, _pcm: &[f32]) -> Result<Vec<u8>, SinkError> {
+                Ok(Vec::new())
+            }
+        }
+
+        let clock = Arc::new(ManualClock::new());
+        let mut sink = ServerSink::new(
+            ServerSinkConfig {
+                addr,
+                path: "/live/msza.mp3".into(),
+                content_type: "audio/mpeg".into(),
+                mode: StreamMode::Voice,
+                timeout: Duration::from_secs(2),
+                max_reconnects: 0,
+            },
+            SecretString::new("t"),
+            NoEncoder,
+        )
+        .with_clock(Arc::clone(&clock));
+
+        // Odstęp po wcześniejszych porażkach byłby już 2 s.
+        sink.next_attempt = Some((Duration::from_secs(2), SinkError::Rejected(401)));
+        sink.gap_attempts = 2;
+        sink.connect_once().expect("połączenie");
+        assert!(
+            sink.next_attempt.is_none(),
+            "udane połączenie kasuje odstęp"
+        );
+        assert_eq!(sink.gap_attempts, 0, "backoff odstępu startuje od nowa");
+        server.join().expect("wątek serwera");
     }
 
     #[test]

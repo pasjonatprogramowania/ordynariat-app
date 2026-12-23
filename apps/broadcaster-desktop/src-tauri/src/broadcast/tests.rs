@@ -944,6 +944,111 @@ fn a_dead_tunnel_is_reported_in_the_status_warning_and_the_broadcast_stays_live(
 }
 
 #[test]
+fn accept_failure_warns_but_the_broadcast_stays_live_and_chunks_are_not_failures() {
+    let script = utterance();
+    let controller = controller_with(Backends {
+        source: Arc::new(move |_device: Option<String>| {
+            Ok(Box::new(ScriptedSource {
+                data: script.clone(),
+                position: 0,
+            }) as Box<dyn PcmSource>)
+        }),
+        ..Fixture::default().backends()
+    });
+    let started = controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    assert_eq!(started.warning, None);
+    let server = {
+        let session = lock(&controller.session);
+        Arc::clone(
+            &session
+                .output
+                .as_ref()
+                .and_then(|output| output.tunnel.as_ref())
+                .expect("tunel")
+                .server,
+        )
+    };
+
+    // Trwała awaria accept: nowi słuchacze nie dołączą, ale transmisja trwa.
+    server.force_accept_failing_for_test(true);
+    wait_until("ostrzeżenie o słuchaczach", || {
+        controller.status().warning.is_some()
+    });
+    let status = controller.status();
+    assert_eq!(
+        status.state, "live",
+        "ostrzeżenie nie zatrzymuje transmisji"
+    );
+    assert_eq!(status.warning.as_deref(), Some(TUNNEL_ACCEPT_FAILING));
+
+    // Dostarczone porcje liczą się jako wysłane, nie jako błędy.
+    wait_until("dostarczone porcje", || controller.preview().sent > 0);
+    assert_eq!(
+        controller.preview().failed,
+        0,
+        "dostarczona porcja nie jest błędem"
+    );
+
+    // Odzyskanie: ostrzeżenie znika, transmisja dalej trwa.
+    server.force_accept_failing_for_test(false);
+    wait_until("ostrzeżenie znika", || {
+        controller.status().warning.is_none()
+    });
+    assert_eq!(controller.status().state, "live");
+
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn an_output_error_wins_over_a_stale_accept_failure() {
+    let controller = controller_with(Backends {
+        encoder: Arc::new(|| {
+            Ok(Box::new(FailingEncoder {
+                failures: Arc::new(AtomicUsize::new(usize::MAX)),
+                warning_seen: None,
+                waited: false,
+            }) as Box<dyn Mp3Encoder + Send>)
+        }),
+        ..Fixture::default().backends()
+    });
+    controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    let server = {
+        let session = lock(&controller.session);
+        Arc::clone(
+            &session
+                .output
+                .as_ref()
+                .and_then(|output| output.tunnel.as_ref())
+                .expect("tunel")
+                .server,
+        )
+    };
+
+    // Flaga accept bez nowego nasłuchu może być nieświeża: nie może zasłonić
+    // błędu wyjścia, który widać w bieżącej migawce.
+    server.force_accept_failing_for_test(true);
+    wait_until("błąd wyjścia", || controller.preview().failed > 0);
+
+    let status = controller.status();
+    assert_eq!(status.state, "live");
+    assert!(
+        status
+            .warning
+            .as_deref()
+            .is_some_and(|warning| warning.contains("test")),
+        "błąd wyjścia jest ważniejszy od nieświeżej awarii accept: {status:?}"
+    );
+
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
 fn switching_the_distribution_installs_the_new_output_and_frees_the_old_tunnel() {
     let fixture = Fixture::default();
     let controller = controller_with(fixture.backends());
@@ -1719,12 +1824,24 @@ fn pausing_and_resuming_while_the_encoder_is_blocked_discards_the_old_speech() {
     wait_until("zamknięcie transmisji", || !controller.is_live());
 }
 
+/// Znacznik procesu silnika unikalny w systemie: marker testu i PID procesu testowego.
+///
+/// Stała szerokość (marker, kropka i dziesięć cyfr PID) sprawia, że znacznik
+/// jednego procesu nie jest prefiksem ani sufiksem innego. `Start-Sleep -Seconds`
+/// w PowerShell 5.1 przyjmuje Int32: ułamek jest akceptowany, ale zaokrąglany,
+/// a znacznik służy tylko do odnalezienia procesu w systemie; `sleep` na Unixie
+/// przyjmuje ułamek bez zaokrąglania.
+fn unique_marker(marker: &str) -> String {
+    format!("{marker}.{:010}", std::process::id())
+}
+
 /// Silnik testowy: długo żyjący proces systemowy, rozpoznawalny po wierszu poleceń.
 ///
 /// W odróżnieniu od [`test_engine`] proces jest uruchamiany wprost (bez `cmd`/`sh`),
 /// więc zabicie uchwytu naprawdę kończy proces i test może to sprawdzić w systemie.
 fn long_lived_engine(marker: &str) -> LocalEngines {
     use broadcaster::local_adapters::{EngineCommand, WaitPolicy};
+    let marker = unique_marker(marker);
     let (binary, args): (&str, Vec<String>) = if cfg!(windows) {
         (
             "powershell",
@@ -1735,7 +1852,7 @@ fn long_lived_engine(marker: &str) -> LocalEngines {
             ],
         )
     } else {
-        ("sleep", vec![marker.into()])
+        ("sleep", vec![marker])
     };
     LocalEngines::launch(
         vec![EngineCommand {
@@ -1753,6 +1870,7 @@ fn long_lived_engine(marker: &str) -> LocalEngines {
 
 /// Ile procesów silnika testowego o danym znaczniku nadal żyje (pyta system, nie gniazdo).
 fn engine_alive(marker: &str) -> usize {
+    let marker = unique_marker(marker);
     #[cfg(windows)]
     {
         // Bez $PID: własne zapytanie ma w wierszu poleceń ten sam filtr.

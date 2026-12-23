@@ -2,6 +2,7 @@
 //! strumień bajtów, odrzucenie tokenu, zajęty punkt montowania, ponowne łączenie
 //! po zerwaniu i brak wycieku tokenu w `Debug`/`Display`.
 
+use broadcaster::clock::ManualClock;
 use broadcaster::server_sink::{
     MemorySecretStore, SecretError, SecretStore, SecretString, ServerSink, ServerSinkConfig,
     ServerState, Sleeper, map_sink_error,
@@ -186,6 +187,60 @@ fn network_failures_after_live_stream_retry_with_exponential_backoff() {
         sleeper.0.lock().unwrap().as_slice(),
         [1, 2, 4, 8, 16, 30, 30].map(Duration::from_secs)
     );
+}
+
+/// Po zwróconym błędzie pierwszej próby kolejne `send` nie hammeruje serwera:
+/// pierwszy odstęp to 4 s i rośnie (4, 8 s…), a zegar jest wstrzykiwany (bez czekania).
+#[test]
+fn first_attempt_gap_limits_retries_until_the_clock_advances() {
+    let (addr, accepted) = fake_server(|mut stream| {
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        read_headers(&mut reader);
+        stream
+            .write_all(b"HTTP/1.1 401 Unauthorized\r\n\r\n")
+            .unwrap();
+    });
+    let clock = Arc::new(ManualClock::new());
+    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut sink = ServerSink::new(
+        config(&addr, 2),
+        SecretString::new(TOKEN),
+        FixedEncoder(b"x"),
+    )
+    .with_clock(Arc::clone(&clock))
+    .with_cancel(Arc::clone(&cancel));
+
+    // Pierwsza próba: błąd wraca od razu i otwiera odstęp.
+    assert_eq!(sink.send(&[0.1]), Err(SinkError::Rejected(401)));
+    assert_eq!(sink.state(), &ServerState::Rejected);
+    wait_accepted(&accepted, 1);
+
+    // W odstępie: ten sam błąd bez nowej próby sieciowej.
+    assert_eq!(sink.send(&[0.2]), Err(SinkError::Rejected(401)));
+    assert_eq!(accepted.load(Ordering::Acquire), 1, "próba w odstępie");
+
+    // Po 4 s (pierwszy odstęp) wolno spróbować znowu; następny odstęp to 8 s.
+    clock.advance(Duration::from_secs(4));
+    assert_eq!(sink.send(&[0.3]), Err(SinkError::Rejected(401)));
+    wait_accepted(&accepted, 2);
+    assert_eq!(sink.send(&[0.4]), Err(SinkError::Rejected(401)));
+    assert_eq!(accepted.load(Ordering::Acquire), 2, "próba przed 8 s");
+    clock.advance(Duration::from_secs(4));
+    assert_eq!(sink.send(&[0.5]), Err(SinkError::Rejected(401)));
+    assert_eq!(
+        accepted.load(Ordering::Acquire),
+        2,
+        "8 s jeszcze nie minęły"
+    );
+    clock.advance(Duration::from_secs(4));
+    assert_eq!(sink.send(&[0.6]), Err(SinkError::Rejected(401)));
+    wait_accepted(&accepted, 3);
+
+    // Stop w odstępie kończy się od razu, bez kolejnej próby.
+    cancel.store(true, Ordering::SeqCst);
+    let error = sink.send(&[0.7]).unwrap_err();
+    assert!(matches!(error, SinkError::Io(_)), "{error:?}");
+    assert_eq!(accepted.load(Ordering::Acquire), 3, "próba po stopie");
 }
 
 #[test]
