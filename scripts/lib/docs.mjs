@@ -12,13 +12,11 @@ export const DEFAULT_SKIP_DIRS = [
   '.worktree',
   '.worktrees',
   '.claude/worktrees',
-  'node_modules',
   'dist',
   'coverage',
   'legacy',
   'docs/recon',
   'docs/superpowers',
-  'src-cordova/node_modules',
   'src-cordova/www',
   'src-cordova/platforms',
   'src-cordova/plugins',
@@ -33,6 +31,8 @@ export function walkMarkdown(dir = ROOT, { skipDirs = DEFAULT_SKIP_DIRS } = {}) 
       const abs = join(current, entry.name)
       const rel = relative(ROOT, abs).replaceAll('\\', '/')
       if (entry.isDirectory()) {
+        // Workspaces mają własne node_modules, gdy wersje paczek się różnią (#787).
+        if (entry.name === 'node_modules') continue
         if (skipDirs.some((skip) => rel === skip || rel.startsWith(`${skip}/`))) continue
         walk(abs)
       } else if (entry.isFile() && entry.name.endsWith('.md')) {
