@@ -156,23 +156,23 @@ impl GeminiTranslateConfig {
     }
 }
 
-/// Kod BCP-47 dla języka docelowego z jawnej tabeli; nieznany kod to czytelny błąd.
-/// Warianty regionalne są takie, jakie wymienia usługa Gemini (jak w `google_adapters`).
+/// Kod języka docelowego (`targetLanguageCode`) z jawnej tabeli; nieznany kod to czytelny błąd.
+/// Kody wymienia dokumentacja Gemini Live Translate; są inne niż w `google_adapters`.
 fn language_code(lang: &str) -> Result<String, EngineError> {
     let lang = lang.trim();
     let code = match lang.to_ascii_lowercase().as_str() {
-        "en" | "en-us" => "en-US",
-        "de" | "de-de" => "de-DE",
-        "uk" | "uk-ua" => "uk-UA",
-        "it" | "it-it" => "it-IT",
-        "es" | "es-419" => "es-419",
-        "es-us" => "es-US",
-        "fr" | "fr-fr" => "fr-FR",
+        "en" | "en-us" => "en",
+        "de" | "de-de" => "de",
+        "uk" | "uk-ua" => "uk",
+        "it" | "it-it" => "it",
+        "es" | "es-419" | "es-es" | "es-us" => "es",
+        "fr" | "fr-fr" => "fr",
+        "pl" | "pl-pl" => "pl",
         "pt" | "pt-br" => "pt-BR",
-        "pl" | "pl-pl" => "pl-PL",
+        "pt-pt" => "pt-PT",
         _ => {
             return Err(EngineError::Failed(format!(
-                "Nieobsługiwany język tłumaczenia: {lang}. Dostępne: en, de, uk, it, es, fr, pt, pl, es-419, es-US, pt-BR."
+                "Nieobsługiwany język tłumaczenia: {lang}. Dostępne: en, de, uk, it, es, fr, pl, pt-BR, pt-PT."
             )));
         }
     };
@@ -1134,8 +1134,11 @@ fn setup_message(config: &GeminiTranslateConfig) -> Value {
         "model": MODEL,
         "generationConfig": {
             "responseModalities": ["AUDIO"],
+            "translationConfig": {
+                "targetLanguageCode": config.language_code,
+                "echoTargetLanguage": false
+            },
             "speechConfig": {
-                "languageCode": config.language_code,
                 "voiceConfig": {
                     "prebuiltVoiceConfig": {"voiceName": config.voice}
                 }
