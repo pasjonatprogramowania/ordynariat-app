@@ -23,7 +23,8 @@ Przyjmujemy usunięcie wszystkiego, czego nie używa ani aplikacja pielgrzyma, a
 2. **Panel i pakiety:** znika karta ustawień dostawcy, repozytorium `cloudflareAi` i schematy w `packages/shared`.
 3. **Worker brzegowy** `infra/cloudflare/ai-proxy` znika z repozytorium.
 4. **Aplikacja pielgrzyma:** znika zmienna `VITE_MODEL_MIRROR_URL`, a CSP nie dopuszcza już adresów, z których
-   aplikacja pobierała modele.
+   aplikacja pobierała modele, ani wątków z `blob:`. Serwer nie pozwala też stronie na mikrofon, bo słucha go tylko
+   aplikacja nadawcy.
 5. **Usługa `models` zostaje**, bo może być lustrem modeli aplikacji nadawcy (`BROADCASTER_MODEL_MIRROR_URL`, ADR-0106). Jej manifest zawiera
    tylko cztery pliki nadawcy. R2 pozostaje drugim możliwym adresem lustra.
 6. **Dane w bazie zostają nietknięte.** Kolekcja `ai_provider_settings` jest niedostępna przez API i nic jej nie czyta.

@@ -48,7 +48,7 @@ export const buildCsp = (rawApiUrl) => {
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "worker-src 'self' blob:",
+    "worker-src 'self'",
   ].join('; ')
 }
 

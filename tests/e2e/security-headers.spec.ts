@@ -38,6 +38,8 @@ test.describe('nagłówki bezpieczeństwa (R-06)', () => {
     const scriptSrc = csp.split(';').find((part) => part.trim().startsWith('script-src')) ?? ''
     expect(scriptSrc).not.toContain('unsafe-inline')
     expect(csp).not.toMatch(/unsafe-eval/i)
+    expect(csp).toMatch(/worker-src 'self'(;|$)/)
+    expect(headers.get('permissions-policy')).toContain('microphone=()')
   })
 
   test('CSP: kafelki mapy dozwolone, inne originy nie', async () => {
