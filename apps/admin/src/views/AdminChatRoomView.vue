@@ -237,16 +237,20 @@ const handleDeleteMentionGroup = async (groupId: string): Promise<void> => {
   if (res && !res.ok) Notify.create({ type: 'negative', message: 'Nie udało się usunąć grupy.' })
 }
 
+const panel = ref<InstanceType<typeof ChatRoomPanel> | null>(null)
+
 const handleSendText = async (payload: { body: string; replyTo?: string; mentions: string[] }) => {
   if (sending.value) return
   sending.value = true
   sendError.value = ''
+  const room = roomId.value
   try {
-    const res = await chat.sendText(roomId.value, payload.body, {
+    const res = await chat.sendText(room, payload.body, {
       replyTo: payload.replyTo,
       mentions: payload.mentions,
     })
-    if (res && !res.ok) {
+    if (res && !res.ok && roomId.value === room) {
+      panel.value?.restoreDraft(payload)
       sendError.value = res.error?.message || 'Nie udało się wysłać wiadomości.'
     }
   } finally {
@@ -278,7 +282,9 @@ const handleSendFiles = async (payload: {
 }
 
 const handleCreatePoll = async (payload: { question: string; options: string[]; multi: boolean }) => {
-  await chat.createPoll?.(roomId.value, payload.question, payload.options, payload.multi)
+  sendError.value = ''
+  const res = await chat.createPoll?.(roomId.value, payload.question, payload.options, payload.multi)
+  if (res && !res.ok) sendError.value = res.error?.message || 'Nie udało się dodać ankiety.'
 }
 
 const handleCreatePin = async (payload: {
@@ -383,6 +389,7 @@ const handleQrUnlocked = async (payload: { pairingId: string; wrappedPayload: st
       </template>
     </QBanner>
     <ChatRoomPanel
+      ref="panel"
       :room="room"
       :room-id="roomId"
       :messages="messages"

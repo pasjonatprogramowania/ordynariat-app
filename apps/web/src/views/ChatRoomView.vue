@@ -328,7 +328,15 @@ const handleSendFiles = async (payload: {
 }
 
 const handleCreatePoll = async (payload: { question: string; options: string[]; multi: boolean }) => {
-  await chat.createPoll?.(roomId.value, payload.question, payload.options, payload.multi)
+  sendError.value = ''
+  const res = await withOwnChatOffNotice(
+    async () => await chat.createPoll?.(roomId.value, payload.question, payload.options, payload.multi),
+  )
+  // Ankieta w kolejce wyjdzie sama i pokazuje ją pasek kolejki.
+  if (!res || res.ok || ('queued' in res && res.queued)) return
+  const chatOff = chatOffSendMessage(res.error)
+  if (chatOff) notifyLater({ type: 'warning', message: chatOff })
+  else sendError.value = res.error?.message || 'Nie udało się dodać ankiety.'
 }
 
 const handleCreatePin = async (payload: {

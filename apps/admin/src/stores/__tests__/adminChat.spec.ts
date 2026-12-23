@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   /** #715: opcje każdego klienta realtime, żeby test mógł zasymulować utratę i powrót połączenia. */
   realtimeOptions: [] as {
     onReconnected?: () => void
+    onFirstSubscribed?: () => void
     onStatusChange?: (connected: boolean) => void
   }[],
   /** Trasa, z której store czyta otwarty pokój. */
@@ -321,6 +322,65 @@ describe('useAdminChatStore', () => {
     expect(store.messagesByRoom['r1']?.[0]).toMatchObject({ body: '', attachments: [] })
     expect(store.messagesByRoom['r1']?.[0]?.deletedAt).toBeTruthy()
     expect(store.messagesByRoom['r1']?.[0]?.ciphertext).toBeUndefined()
+  })
+
+  describe('odpowiedź serwera nie dochodzi na czas (#809)', () => {
+    const slow = { ok: false, error: { kind: 'network', message: 'Brak połączenia', retryable: true } }
+    const sent = { ok: true, data: { id: 'm-new', room: 'r-g1', created: '2026-08-15T10:00:00Z' } }
+    const keys = (): unknown[] => mocks.sendText.mock.calls.map(([input]) => input.idempotencyKey)
+    const ciphers = (): unknown[] => mocks.sendText.mock.calls.map(([input]) => input.cipher)
+
+    beforeEach(() => mocks.sendText.mockReset())
+
+    it('ponawia raz z tym samym kluczem i szyfrogramem', async () => {
+      mocks.sendText.mockResolvedValueOnce(slow).mockResolvedValueOnce(sent)
+      const store = useAdminChatStore()
+      await store.loadRooms()
+      expect((await store.sendText('r-g1', 'Zbiórka o 8')).ok).toBe(true)
+      expect(keys()).toHaveLength(2)
+      expect(keys()[0]).toBeTruthy()
+      expect(new Set(keys()).size).toBe(1)
+      expect(new Set(ciphers()).size).toBe(1)
+    })
+
+    it('ta sama treść wysłana jeszcze raz ma ten sam klucz, a następna wiadomość nowy', async () => {
+      mocks.sendText.mockResolvedValueOnce(slow).mockResolvedValueOnce(slow).mockResolvedValue(sent)
+      const store = useAdminChatStore()
+      await store.loadRooms()
+      expect((await store.sendText('r-g1', 'Zbiórka o 8')).ok).toBe(false)
+      expect((await store.sendText('r-g1', 'Zbiórka o 8')).ok).toBe(true)
+      expect(new Set(keys()).size).toBe(1)
+      await store.sendText('r-g1', 'Zbiórka o 8')
+      expect(new Set(keys()).size).toBe(2)
+    })
+
+    it('ankieta i jej wiadomość mają jeden klucz, także po ponowieniu', async () => {
+      mocks.pollsCreate.mockClear()
+      mocks.sendPollMessage.mockClear()
+      mocks.pollsCreate.mockResolvedValueOnce(slow).mockResolvedValueOnce({ ok: true, data: { id: 'p1' } })
+      mocks.sendPollMessage.mockResolvedValueOnce(sent)
+      const store = useAdminChatStore()
+      await store.loadRooms()
+      await store.createPoll('r-g1', 'Kiedy?', ['Rano', 'Wieczorem'])
+      const used = [...mocks.pollsCreate.mock.calls, ...mocks.sendPollMessage.mock.calls].map(
+        ([input]) => (input as { idempotencyKey?: string }).idempotencyKey,
+      )
+      expect(used).toHaveLength(3)
+      expect(used[0]).toBeTruthy()
+      expect(new Set(used).size).toBe(1)
+    })
+  })
+
+  it('połączenie na żywo nie wraca przy wyłączonym czacie (#810)', () => {
+    const store = useAdminChatStore()
+    const before = mocks.realtimeOptions.length
+    mocks.chatDisabled = true
+    try {
+      store.ensureRealtime()
+      expect(mocks.realtimeOptions).toHaveLength(before)
+    } finally {
+      mocks.chatDisabled = false
+    }
   })
 
   it('odmowa czatu przy wysyłce pokazuje komunikat serwera zamiast ogólnego braku uprawnień', async () => {

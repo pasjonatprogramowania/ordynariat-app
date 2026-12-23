@@ -3,6 +3,7 @@ import { Notify, Quasar } from 'quasar'
 import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import ChatRoomPanel from '@ordynariat/ui/ChatRoomPanel.vue'
 import ChatE2eeQrUnlockDialog from '@ordynariat/ui/ChatE2eeQrUnlockDialog.vue'
 import pl from '@/locales/pl.json'
 import AdminChatListView from '../AdminChatListView.vue'
@@ -25,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   })),
   newsCreate: vi.fn(async (_payload?: Record<string, unknown>) => ({ ok: true, data: { id: 'n-new' } })),
   sendText: vi.fn(async () => ({ ok: true })),
+  createPoll: vi.fn(async (): Promise<unknown> => ({ ok: true })),
   dismissE2eeNotice: vi.fn(),
   e2eeNotice: false,
   contextActive: { id: 'pg1', name: 'Pielgrzymka Wojskowa 2026', chatDisabled: false },
@@ -103,6 +105,7 @@ vi.mock('@/stores/chat', () => ({
     shareHistory: mocks.shareHistory,
     openGroupRoom: mocks.openGroupRoom,
     sendText: mocks.sendText,
+    createPoll: mocks.createPoll,
     get e2eeAutoProtectedNotice() {
       return mocks.e2eeNotice
     },
@@ -242,6 +245,55 @@ describe('AdminChatViews', () => {
     })
     expect(mocks.sendText).toHaveBeenCalledWith('r-g1', 'Ogłoszenie z czatu\nZbiórka o 6:30')
     wrapper.unmount()
+  })
+
+  describe('nieudane wysłanie (#809)', () => {
+    const openRoom = async () => {
+      const router = makeRouter()
+      await router.push('/komunikacja/r-g1')
+      await router.isReady()
+      const wrapper = mount(AdminChatRoomView, {
+        global: {
+          plugins: [Quasar, i18n, router],
+          stubs: { QPage: { template: '<div class="q-page"><slot /></div>' } },
+        },
+      })
+      await flushPromises()
+      return wrapper
+    }
+    const failed = { ok: false, error: { message: 'Brak połączenia', retryable: true } }
+
+    it('tekst wraca do pola, a nowo zaczętego nie nadpisuje', async () => {
+      const wrapper = await openRoom()
+      const input = wrapper.get<HTMLTextAreaElement>('[data-testid="chat-composer-input"]')
+      const send = async (whilePending = '') => {
+        let settle!: (value: unknown) => void
+        mocks.sendText.mockReturnValueOnce(new Promise((resolve) => (settle = resolve)) as never)
+        await input.setValue('Zbiórka o 8')
+        await wrapper.get('[data-testid="chat-send-btn"]').trigger('click')
+        expect(input.element.value).toBe('')
+        if (whilePending) await input.setValue(whilePending)
+        settle(failed)
+        await flushPromises()
+      }
+      await send()
+      expect(input.element.value).toBe('Zbiórka o 8')
+      expect(wrapper.text()).toContain('Brak połączenia')
+      await send('Nowa treść')
+      expect(input.element.value).toBe('Nowa treść')
+      wrapper.unmount()
+    })
+
+    it('odrzucona ankieta pokazuje błąd', async () => {
+      const wrapper = await openRoom()
+      mocks.createPoll.mockResolvedValueOnce(failed)
+      wrapper
+        .findComponent(ChatRoomPanel)
+        .vm.$emit('createPoll', { question: 'Kiedy?', options: ['Rano', 'Wieczorem'], multi: false })
+      await flushPromises()
+      expect(wrapper.text()).toContain('Brak połączenia')
+      wrapper.unmount()
+    })
   })
 
   it('sztab otwiera dialog nowego czatu grupy i zaklada pokoj dla wybranej grupy', async () => {

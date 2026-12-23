@@ -1,5 +1,6 @@
 import {
   ChatE2ee,
+  newIdempotencyKey,
   RealtimeClient,
   createChatKeyTransport,
   createChatRepositories,
@@ -597,6 +598,24 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     return null
   }
 
+  /**
+   * #809: wiadomość bez odpowiedzi serwera. Mogła zostać zapisana, więc ta sama treść wysłana
+   * jeszcze raz idzie z tym samym kluczem i nie powstaje druga.
+   */
+  let unconfirmedText: {
+    content: string
+    cipher: Awaited<ReturnType<ChatE2ee['encrypt']>>
+    idempotencyKey: string
+  } | null = null
+
+  /** Jedno ponowienie z tym samym kluczem: wolna odpowiedź to jeszcze nie błąd wysłania. */
+  const retryOnce = async <R extends { ok: true } | { ok: false; error: { retryable: boolean } }>(
+    send: () => Promise<R>,
+  ): Promise<R> => {
+    const first = await send()
+    return first.ok || !first.error.retryable ? first : send()
+  }
+
   const sendText = async (roomId: string, body: string, opts?: { replyTo?: string; mentions?: string[] }) => {
     const room = await ensureRoom(roomId)
     if (!room) {
@@ -606,22 +625,34 @@ export const useAdminChatStore = defineStore('adminChat', () => {
       }
     }
     await e2ee.ensureRoom(roomId)
-    let cipher: Awaited<ReturnType<ChatE2ee['encrypt']>>
-    try {
-      const engine = getE2ee()
-      if (!engine) return e2eeLocked
-      cipher = await engine.encrypt(roomId, body)
-    } catch {
-      return e2eeLocked
+    const content = JSON.stringify([session.userId, roomId, body, opts?.replyTo ?? '', opts?.mentions ?? []])
+    let attempt = unconfirmedText?.content === content ? unconfirmedText : null
+    if (!attempt) {
+      try {
+        const engine = getE2ee()
+        if (!engine) return e2eeLocked
+        attempt = {
+          content,
+          cipher: await engine.encrypt(roomId, body),
+          idempotencyKey: newIdempotencyKey(),
+        }
+      } catch {
+        return e2eeLocked
+      }
     }
-    const res = await getRepos().messages.sendText({
-      room: roomId,
-      cipher,
-      pilgrimage: room.pilgrimage,
-      group: room.group,
-      replyTo: opts?.replyTo,
-      mentions: opts?.mentions,
-    })
+    const { cipher, idempotencyKey } = attempt
+    const res = await retryOnce(() =>
+      getRepos().messages.sendText({
+        room: roomId,
+        cipher,
+        pilgrimage: room.pilgrimage,
+        group: room.group,
+        replyTo: opts?.replyTo,
+        mentions: opts?.mentions,
+        idempotencyKey,
+      }),
+    )
+    unconfirmedText = !res.ok && res.error.retryable ? attempt : null
     if (res.ok) {
       // #770: odpowiedź POST to zmiana w trakcie żądania - pobrana strona nie może jej cofnąć.
       noteRealtimeChange(roomId, res.data.id)
@@ -724,20 +755,22 @@ export const useAdminChatStore = defineStore('adminChat', () => {
     const room = rooms.value.find((r) => r.id === roomId)
     if (!room) return
     const opts = options.map((label, i) => ({ id: `o${i + 1}`, label }))
-    const pollRes = await getRepos().polls.create({
-      room: roomId,
-      question,
-      options: opts,
-      multi,
-    })
-    if (!pollRes.ok) return pollRes
-    const msgRes = await getRepos().messages.sendPollMessage({
-      room: roomId,
-      body: question,
-      pollId: pollRes.data.id,
-      pilgrimage: room.pilgrimage,
-      group: room.group || '',
-    })
+    // Jeden klucz dla ankiety i jej wiadomości: ponowienie nie tworzy drugiej pary (#809).
+    const idempotencyKey = newIdempotencyKey()
+    const pollRes = await retryOnce(() =>
+      getRepos().polls.create({ room: roomId, question, options: opts, multi, idempotencyKey }),
+    )
+    if (!pollRes.ok) return explainChatOff(pollRes)
+    const msgRes = await retryOnce(() =>
+      getRepos().messages.sendPollMessage({
+        room: roomId,
+        body: question,
+        pollId: pollRes.data.id,
+        pilgrimage: room.pilgrimage,
+        group: room.group || '',
+        idempotencyKey,
+      }),
+    )
     if (msgRes.ok) {
       // #770: odpowiedź POST to zmiana w trakcie żądania - pobrana strona nie może jej cofnąć.
       noteRealtimeChange(roomId, msgRes.data.id)
@@ -745,7 +778,7 @@ export const useAdminChatStore = defineStore('adminChat', () => {
       const list = (messagesByRoom.value[roomId] || []).filter((m) => m.id !== msgRes.data.id)
       messagesByRoom.value = { ...messagesByRoom.value, [roomId]: [...list, msgRes.data] }
     }
-    return msgRes
+    return explainChatOff(msgRes)
   }
 
   const loadPins = async (roomId: string) => {
@@ -1039,7 +1072,8 @@ export const useAdminChatStore = defineStore('adminChat', () => {
   }
 
   const ensureRealtime = () => {
-    if (realtime) return
+    // Bez sesji połączenie nic nie dostanie, a zajęłoby miejsce połączeniu po zalogowaniu.
+    if (realtime || chatDisabled() || !session.userId) return
     realtimeEverConnected = false
     realtime = new RealtimeClient({
       baseUrl: adminClient.url,
@@ -1059,6 +1093,11 @@ export const useAdminChatStore = defineStore('adminChat', () => {
         if (connected) realtimeEverConnected = true
       },
       onReconnected: () => catchUpAfterReconnect(),
+      // Wiadomość wysłana między wczytaniem strony a subskrypcją nie przyszła żadną z dróg.
+      onFirstSubscribed: () => {
+        const roomId = openRoomId()
+        if (roomId && !chatDisabled()) void loadMessages(roomId)
+      },
     })
     realtime.subscribe('chat_messages', async (ev) => {
       const decoded = toChatMessage(ev.record)

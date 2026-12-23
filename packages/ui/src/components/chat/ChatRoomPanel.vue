@@ -1059,6 +1059,16 @@ const handleSend = () => {
   explicitMentionIds.value = []
 }
 
+/** Wiadomość, której nie udało się wysłać, wraca do pola, o ile nikt nie zaczął pisać nowej. */
+const restoreDraft = (unsent: { body: string; replyTo?: string; mentions: string[] }) => {
+  if (draft.value.trim() || pendingFiles.value.length) return
+  draft.value = unsent.body
+  replyTarget.value = props.messages.find((m) => m.id === unsent.replyTo) ?? null
+  explicitMentionIds.value = [...unsent.mentions]
+}
+
+defineExpose({ restoreDraft })
+
 let shiftEnterActive = false
 
 const onComposerKeydown = (ev: KeyboardEvent) => {
