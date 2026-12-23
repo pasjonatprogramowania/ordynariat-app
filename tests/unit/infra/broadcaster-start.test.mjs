@@ -356,6 +356,8 @@ async function createApp({
       }
       case 'get_pairing':
         return { url: null, qr_svg: null }
+      case 'stop_local_engines':
+        return null
       default:
         throw 'komenda poza zakresem testu'
     }
@@ -729,6 +731,7 @@ test('zapis odrzucony po zatrzymaniu: błąd widoczny, stan odświeżony, transm
     'save_settings',
     'save_settings',
     'get_status',
+    'stop_local_engines',
   ])
   assert.equal(app.status(), 'Formularz ma błąd')
   assert.equal(app.state(), 'stopped', 'badge pokazuje stan z kontrolera')
@@ -787,7 +790,7 @@ test('transmisja zakończyła się przy otwartym oknie: po „Zmień tryb” nic
   app.endBroadcast()
   app.confirmDialog()
   await changing
-  assert.deepEqual(app.commandsSince(mark), ['get_status', 'save_settings'])
+  assert.deepEqual(app.commandsSince(mark), ['get_status', 'save_settings', 'stop_local_engines'])
   const saved = app.argsSince(mark).find(({ command }) => command === 'save_settings')
   assert.equal(saved.args.settings.distribution, 'tunnel', 'wybór zapisany')
   assert.equal(app.choice.distribution, 'tunnel', 'radio pokazuje wybór')
@@ -876,7 +879,7 @@ test('zmiana trybu po zakończeniu transmisji błędem: tylko zapis wyboru', asy
   app.queueStatus({ state: 'error', error: 'Brak mikrofonu.', mode: 'server' })
   app.confirmDialog()
   await changing
-  assert.deepEqual(app.commandsSince(mark), ['get_status', 'save_settings'])
+  assert.deepEqual(app.commandsSince(mark), ['get_status', 'save_settings', 'stop_local_engines'])
   assert.equal(app.choice.distribution, 'tunnel')
   assert.equal(app.state(), 'error')
 })
@@ -1026,6 +1029,57 @@ test('transmisja zakończona przy otwartym oknie: nowy wybór zostaje po odpytan
   app.fireTimer()
   await settle()
   assert.equal(app.choice.distribution, 'tunnel', 'odpytanie wróciło do starego trybu')
+})
+
+test('koniec transmisji w trybie innym niż lokalny zatrzymuje silniki lokalne', async () => {
+  const app = await createApp({ translation: 'voice', live: true })
+  const mark = app.mark()
+  app.endBroadcast()
+  app.fireTimer()
+  await settle()
+  assert.ok(app.commandsSince(mark).includes('stop_local_engines'), 'silniki lokalne nie zatrzymane')
+})
+
+test('koniec transmisji w trybie lokalnym nie zatrzymuje silników lokalnych', async () => {
+  const app = await createApp({ translation: 'machine_local', live: true })
+  const mark = app.mark()
+  app.endBroadcast()
+  app.fireTimer()
+  await settle()
+  assert.ok(
+    !app.commandsSince(mark).includes('stop_local_engines'),
+    'silniki lokalne zatrzymane mimo trybu lokalnego',
+  )
+})
+
+test('nieudana zmiana trybu na żywo zatrzymuje silniki lokalne', async () => {
+  const app = await createApp({
+    translation: 'voice',
+    live: true,
+    switchError: 'Nie udało się zmienić trybu.',
+  })
+  const mark = app.mark()
+  const changing = requestLiveSwitch(app, 'tunnel')
+  await settle()
+  app.confirmDialog()
+  await changing
+  assert.ok(
+    app.commandsSince(mark).includes('stop_local_engines'),
+    'silniki lokalne nie zatrzymane po nieudanej zmianie',
+  )
+})
+
+test('anulowana zmiana trybu przy trwającej transmisji nie zatrzymuje silników lokalnych', async () => {
+  const app = await createApp({ translation: 'voice', live: true })
+  const mark = app.mark()
+  const changing = requestLiveSwitch(app, 'tunnel')
+  await settle()
+  app.cancelDialog()
+  await changing
+  assert.ok(
+    !app.commandsSince(mark).includes('stop_local_engines'),
+    'silniki lokalne zatrzymane mimo anulowanej zmiany',
+  )
 })
 
 test('stan błędu: wybór trybu zostaje po odpytaniu, „Spróbuj ponownie” startuje w nim', async () => {
