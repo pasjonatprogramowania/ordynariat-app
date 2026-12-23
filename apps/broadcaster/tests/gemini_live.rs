@@ -1659,8 +1659,6 @@ fn audio_waiting_in_the_queue_when_the_outage_is_reported_is_counted() {
     );
 }
 
-/// Sesja, która żyje `proven_after` bez transkryptu, też dowodzi, że działa:
-/// przerwa się kończy i leci `Connected`.
 /// Usługa przyjmuje połączenie i milknie: każda sesja kończy się brakiem Ponga. Zegar przerwy
 /// ma biec dalej, inaczej klient łączyłby się bez końca i bez ostrzeżenia.
 #[test]
@@ -1695,6 +1693,8 @@ fn a_service_that_never_answers_a_ping_is_reported_unavailable() {
     );
 }
 
+/// Sesja, która żyje `proven_after` bez transkryptu, też dowodzi, że działa:
+/// przerwa się kończy i leci `Connected`.
 #[test]
 fn a_silent_session_proves_itself_after_the_proven_after_limit() {
     let addr = serve(move |index, stream| {
