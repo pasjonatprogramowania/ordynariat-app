@@ -24,6 +24,44 @@ describe('useChatE2ee', () => {
     expect(e.setup).toHaveBeenCalledTimes(1)
   })
 
+  it('zapieczętowana kopia (autoRecoverySealed): bez modalu kodu, tylko zamykalna informacja', async () => {
+    const e = engine({
+      init: vi.fn(async () => 'needs_setup' as const),
+      setup: vi.fn(async () => ({ recoveryCode: 'AAAAA-BBBBB-CCCCC-DDDDD', autoRecoverySealed: true })),
+    })
+    const s = useChatE2ee(() => e)
+    expect(await s.ensureRoom('r1')).toBe(true)
+    expect(s.recoveryCode.value).toBeNull()
+    expect(s.autoProtectedNotice.value).toBe(true)
+    s.dismissAutoProtectedNotice()
+    expect(s.autoProtectedNotice.value).toBe(false)
+  })
+
+  it('starszy silnik (bez autoRecoverySealed) dalej pokazuje kod odzyskiwania', async () => {
+    const e = engine({
+      init: vi.fn(async () => 'needs_setup' as const),
+      setup: vi.fn(async () => ({ recoveryCode: 'OLD11-OLD22-OLD33-OLD44', autoRecoverySealed: undefined })),
+    })
+    const s = useChatE2ee(() => e)
+    expect(await s.ensureRoom('r1')).toBe(true)
+    expect(s.recoveryCode.value).toBe('OLD11-OLD22-OLD33-OLD44')
+    expect(s.autoProtectedNotice.value).toBe(false)
+  })
+
+  it('reset przy zapieczętowanej kopii też nie wymusza modalu kodu', async () => {
+    const s = useChatE2ee(() =>
+      engine({
+        resetIdentity: vi.fn(async () => ({
+          recoveryCode: 'NEW11-NEW22-NEW33-NEW44',
+          autoRecoverySealed: true,
+        })),
+      }),
+    )
+    expect(await s.resetIdentity()).toBe(true)
+    expect(s.recoveryCode.value).toBeNull()
+    expect(s.autoProtectedNotice.value).toBe(true)
+  })
+
   it('nowe urządzenie: identity=needs_recovery blokuje pokój do podania kodu', async () => {
     const e = engine({ init: vi.fn(async () => 'needs_recovery' as const) })
     const s = useChatE2ee(() => e)
@@ -55,6 +93,22 @@ describe('useChatE2ee', () => {
     await s.ensureRoom('r1')
     expect(await s.recover('ZLY')).toBe(false)
     expect(s.error.value).toContain('Niepoprawny kod')
+    expect(s.identity.value).toBe('needs_recovery')
+  })
+
+  it('klucz zmieniony na innym urządzeniu (invalid_key) podpowiada ponowić i „Nie mam kodu”', async () => {
+    const e = engine({
+      init: vi.fn(async () => 'needs_recovery' as const),
+      recover: vi.fn(async () => {
+        throw Object.assign(new Error('invalid_key'), { code: 'invalid_key' })
+      }),
+    })
+    const s = useChatE2ee(() => e)
+    await s.ensureRoom('r1')
+    expect(await s.recover('KOD')).toBe(false)
+    expect(s.error.value).toBe(
+      'Klucz czatu zmienił się na innym urządzeniu. Spróbuj ponownie, a jeśli to nie pomoże, wybierz „Nie mam kodu”.',
+    )
     expect(s.identity.value).toBe('needs_recovery')
   })
 
@@ -148,5 +202,172 @@ describe('useChatE2ee', () => {
     expect(await s.resetIdentity()).toBe(true)
     expect(s.recoveryRequest.value).toBeNull()
     expect(s.recoveryCode.value).toBe('NEW11-NEW22-NEW33-NEW44')
+  })
+
+  it('po utworzeniu tożsamości prosi o trwały magazyn kluczy', async () => {
+    const e = engine({ init: vi.fn(async () => 'needs_setup' as const) })
+    const requestStoragePersistence = vi.fn(async () => true)
+    const s = useChatE2ee(() => e, { requestStoragePersistence })
+    expect(s.storagePersisted.value).toBeNull()
+    expect(await s.ensureRoom('r1')).toBe(true)
+    await vi.waitFor(() => expect(s.storagePersisted.value).toBe(true))
+    expect(requestStoragePersistence).toHaveBeenCalledTimes(1)
+  })
+
+  it('po przywróceniu tożsamości kodem prosi o trwały magazyn kluczy', async () => {
+    const e = engine({ init: vi.fn(async () => 'needs_recovery' as const) })
+    const requestStoragePersistence = vi.fn(async () => true)
+    const s = useChatE2ee(() => e, { requestStoragePersistence })
+    await s.ensureRoom('r1')
+    expect(requestStoragePersistence).not.toHaveBeenCalled()
+    expect(await s.recover('KOD')).toBe(true)
+    await vi.waitFor(() => expect(s.storagePersisted.value).toBe(true))
+  })
+
+  it('po resecie tożsamości prosi o trwały magazyn nowych kluczy', async () => {
+    const requestStoragePersistence = vi.fn(async () => true)
+    const s = useChatE2ee(() => engine(), { requestStoragePersistence })
+    expect(await s.resetIdentity()).toBe(true)
+    await vi.waitFor(() => expect(requestStoragePersistence).toHaveBeenCalledTimes(1))
+    expect(s.storagePersisted.value).toBe(true)
+  })
+
+  it('gotowa tożsamość z init sprawdza trwały magazyn raz, nie po każdym resecie', async () => {
+    const requestStoragePersistence = vi.fn(async () => true)
+    const s = useChatE2ee(() => engine(), { requestStoragePersistence })
+    await s.ensureRoom('r1')
+    await vi.waitFor(() => expect(requestStoragePersistence).toHaveBeenCalledTimes(1))
+    s.reset()
+    await s.ensureRoom('r1')
+    await Promise.resolve()
+    expect(requestStoragePersistence).toHaveBeenCalledTimes(1)
+  })
+
+  it('brak zgody na trwały magazyn zapisuje false, ale nie blokuje pokoju', async () => {
+    const requestStoragePersistence = vi.fn(async () => false)
+    const s = useChatE2ee(() => engine(), { requestStoragePersistence })
+    expect(await s.ensureRoom('r1')).toBe(true)
+    await vi.waitFor(() => expect(s.storagePersisted.value).toBe(false))
+  })
+
+  it('błąd prośby o trwały magazyn nie psuje pokoju ani odblokowania', async () => {
+    const requestStoragePersistence = vi.fn(async () => {
+      throw new Error('brak zgody')
+    })
+    const s = useChatE2ee(() => engine(), { requestStoragePersistence })
+    expect(await s.ensureRoom('r1')).toBe(true)
+    expect(await s.recover('KOD')).toBe(true)
+    await vi.waitFor(() => expect(s.storagePersisted.value).toBe(false))
+  })
+
+  it('bez funkcji trwałego magazynu stan pozostaje niesprawdzony', async () => {
+    const s = useChatE2ee(() => engine())
+    await s.ensureRoom('r1')
+    expect(s.storagePersisted.value).toBeNull()
+  })
+
+  it('po gotowej tożsamości odświeża stan kopii w tle', async () => {
+    const status = { hasBackup: true, autoRecoveryEnabled: true, hasPasskey: false }
+    const getBackupStatus = vi.fn(async () => status)
+    const s = useChatE2ee(() => engine({ getBackupStatus }))
+    await s.ensureRoom('r1')
+    await vi.waitFor(() => expect(s.backupStatus.value).toEqual(status))
+  })
+
+  it('po przywróceniu kodem odświeża stan kopii', async () => {
+    const getBackupStatus = vi.fn(async () => ({
+      hasBackup: true,
+      autoRecoveryEnabled: false,
+      hasPasskey: true,
+    }))
+    const e = engine({ init: vi.fn(async () => 'needs_recovery' as const), getBackupStatus })
+    const s = useChatE2ee(() => e)
+    await s.ensureRoom('r1')
+    getBackupStatus.mockClear()
+    expect(await s.recover('KOD')).toBe(true)
+    await vi.waitFor(() => expect(getBackupStatus).toHaveBeenCalled())
+  })
+
+  it('refreshBackupStatus zwraca stan silnika, a błąd nie rzuca i zostawia poprzedni stan', async () => {
+    const status = { hasBackup: true, autoRecoveryEnabled: true, hasPasskey: false }
+    const e = engine({ getBackupStatus: vi.fn(async () => status) })
+    const s = useChatE2ee(() => e)
+    expect(s.backupStatus.value).toEqual({
+      hasBackup: false,
+      autoRecoveryEnabled: false,
+      hasPasskey: false,
+    })
+    await expect(s.refreshBackupStatus()).resolves.toEqual(status)
+    expect(s.backupStatus.value).toEqual(status)
+
+    e.getBackupStatus = vi.fn(async () => {
+      throw new Error('offline')
+    })
+    await expect(s.refreshBackupStatus()).resolves.toEqual(status)
+    expect(s.backupStatus.value).toEqual(status)
+  })
+
+  it('disableAutoRecovery woła silnik i gasi flagę automatycznego odzysku', async () => {
+    const disableAutoRecovery = vi.fn(async () => {})
+    const e = engine({
+      getBackupStatus: vi.fn(async () => ({
+        hasBackup: true,
+        autoRecoveryEnabled: true,
+        hasPasskey: false,
+      })),
+      disableAutoRecovery,
+    })
+    const s = useChatE2ee(() => e)
+    await s.refreshBackupStatus()
+    expect(await s.disableAutoRecovery()).toBe(true)
+    expect(disableAutoRecovery).toHaveBeenCalledTimes(1)
+    expect(s.backupStatus.value.autoRecoveryEnabled).toBe(false)
+    expect(s.busy.value).toBe(false)
+  })
+
+  it('błąd wyłączenia automatycznego odzysku zwraca false i komunikat', async () => {
+    const e = engine({
+      disableAutoRecovery: vi.fn(async () => {
+        throw new Error('503')
+      }),
+    })
+    const s = useChatE2ee(() => e)
+    expect(await s.disableAutoRecovery()).toBe(false)
+    expect(s.error.value).toContain('Nie udało się wyłączyć')
+  })
+
+  it('loadEmergencyCode zwraca kod z silnika, a brak metody lub błąd daje null', async () => {
+    const s = useChatE2ee(() => engine({ exportEmergencyCode: vi.fn(async () => 'AAAAA-BBBBB-CCCCC-DDDDD') }))
+    expect(await s.loadEmergencyCode()).toBe('AAAAA-BBBBB-CCCCC-DDDDD')
+
+    expect(await useChatE2ee(() => engine()).loadEmergencyCode()).toBeNull()
+
+    const broken = useChatE2ee(() =>
+      engine({
+        exportEmergencyCode: vi.fn(async () => {
+          throw new Error('idb')
+        }),
+      }),
+    )
+    expect(await broken.loadEmergencyCode()).toBeNull()
+  })
+
+  it('reset czyści stan kopii', async () => {
+    const e = engine({
+      getBackupStatus: vi.fn(async () => ({
+        hasBackup: true,
+        autoRecoveryEnabled: true,
+        hasPasskey: true,
+      })),
+    })
+    const s = useChatE2ee(() => e)
+    await s.refreshBackupStatus()
+    expect(s.backupStatus.value.hasBackup).toBe(true)
+    s.reset()
+    expect(s.backupStatus.value).toEqual({
+      hasBackup: false,
+      autoRecoveryEnabled: false,
+      hasPasskey: false,
+    })
   })
 })

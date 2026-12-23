@@ -1,4 +1,4 @@
-# ADR-0121: Modele Gemini w presecie nadawcy
+# ADR-0122: Modele Gemini w presecie nadawcy
 
 - **Status:** Proponowany
 - **Data:** 2026-12-22

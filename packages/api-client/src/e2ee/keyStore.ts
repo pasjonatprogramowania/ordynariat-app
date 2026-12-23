@@ -8,6 +8,16 @@ export interface StoredIdentity {
   privateKey: CryptoKey
 }
 
+/**
+ * Lokalna kopia kodu awaryjnego zaszyfrowana kluczem AES-GCM, który sam nigdy nie opuszcza
+ * urządzenia (non-extractable). Jawny kod nie trafia do magazynu.
+ */
+export interface SealedRecoverySecret {
+  wrapKey: CryptoKey
+  iv: Uint8Array
+  ct: ArrayBuffer
+}
+
 export interface KeyStore {
   getIdentity(userId: string): Promise<StoredIdentity | null>
   putIdentity(userId: string, identity: StoredIdentity): Promise<void>
@@ -15,6 +25,8 @@ export interface KeyStore {
   putRoomKey(userId: string, room: string, version: number, key: CryptoKey): Promise<void>
   /** Najwyższa wersja klucza pokoju zapisana lokalnie (0 = brak) — działa offline. */
   getLatestRoomVersion(userId: string, room: string): Promise<number>
+  getRecoverySecret?(userId: string): Promise<SealedRecoverySecret | null>
+  putRecoverySecret?(userId: string, secret: SealedRecoverySecret): Promise<void>
   /** Usuwa całą tożsamość i klucze użytkownika (wylogowanie / reset). */
   clear(userId: string): Promise<void>
 }
@@ -22,6 +34,7 @@ export interface KeyStore {
 export const createMemoryKeyStore = (): KeyStore => {
   const identities = new Map<string, StoredIdentity>()
   const roomKeys = new Map<string, CryptoKey>()
+  const recoverySecrets = new Map<string, SealedRecoverySecret>()
   const rk = (u: string, r: string, v: number): string => `${u}|${r}|${v}`
   return {
     getIdentity: async (u) => identities.get(u) ?? null,
@@ -36,8 +49,11 @@ export const createMemoryKeyStore = (): KeyStore => {
       }
       return max
     },
+    getRecoverySecret: async (u) => recoverySecrets.get(u) ?? null,
+    putRecoverySecret: async (u, secret) => void recoverySecrets.set(u, secret),
     clear: async (u) => {
       identities.delete(u)
+      recoverySecrets.delete(u)
       for (const key of [...roomKeys.keys()]) if (key.startsWith(`${u}|`)) roomKeys.delete(key)
     },
   }
@@ -87,9 +103,13 @@ export const createIndexedDbKeyStore = (): KeyStore => ({
   },
   getLatestRoomVersion: async (u, r) =>
     ((await run('readonly', (s) => s.get(`lv|${u}|${r}`))) as number | undefined) ?? 0,
+  getRecoverySecret: async (u) =>
+    ((await run('readonly', (s) => s.get(`rs|${u}`))) as SealedRecoverySecret | undefined) ?? null,
+  putRecoverySecret: async (u, secret) => void (await run('readwrite', (s) => s.put(secret, `rs|${u}`))),
   clear: async (u) => {
     await run('readwrite', (s) => s.delete(IDBKeyRange.bound(`id|${u}`, `id|${u}${MAX_CHAR}`)))
     await run('readwrite', (s) => s.delete(IDBKeyRange.bound(`rk|${u}|`, `rk|${u}|${MAX_CHAR}`)))
     await run('readwrite', (s) => s.delete(IDBKeyRange.bound(`lv|${u}|`, `lv|${u}|${MAX_CHAR}`)))
+    await run('readwrite', (s) => s.delete(IDBKeyRange.bound(`rs|${u}`, `rs|${u}${MAX_CHAR}`)))
   },
 })

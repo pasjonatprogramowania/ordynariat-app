@@ -102,6 +102,7 @@ function normalize(collections) {
     'chat_attendance_tokens',
     'chat_user_keys',
     'chat_key_backups',
+    'chat_device_pairings',
     'chat_room_keys',
     'chat_message_archive',
     'chat_mention_groups',

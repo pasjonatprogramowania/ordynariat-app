@@ -98,9 +98,11 @@ w rekordzie użytkownika. Jedno źródło prawdy.
 | `collect_pesel` | bool | tak (domyślnie `false`) | czy zbierać PESEL (patrz ADR-0010 § 2) |
 | `retention_months` | number | nie (domyślnie `0`) | przesunięcie czystki danych w miesiącach (0–12) ponad `end_date` + 14 dni (ADR-0085) |
 | `ical_token` | text (unikalny) | nie | nieodgadywalny token (min. 32 znaki) do publicznego feedu ICS — kalendarze w telefonach nie obsługują logowania OTP (zadanie C-01) |
+| `chat_disabled` | bool | nie (domyślnie `false`) | wyłącza czat całej pielgrzymki: pielgrzymi i opiekunowie tracą dostęp, admin tylko czyta historię, tworzenie treści i push są wstrzymane (ADR-0117) |
 
 > `status` decyduje o publicznym widoku treści. `enrollment_open` **i** okno dat
 > decydują o możliwości zapisu. Pielgrzymka bez `end_date` nie może zostać zarchiwizowana.
+> `chat_disabled = true` nie kasuje pokoi, wiadomości ani kluczy E2EE — po ponownym włączeniu historia wraca (ADR-0117).
 
 ### 3.3 `groups`
 
@@ -549,7 +551,7 @@ Edytuj wyłącznie migracje, a potem uruchom generator — CI (`--check`) blokuj
 rozjazd dokumentu i kodu.
 
 <!-- ERD:START -->
-<!-- WYGENEROWANO z migracji 92629bf1 2026-12-20 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
+<!-- WYGENEROWANO z migracji 27d0f908 2026-12-22 — nie edytuj ręcznie; uruchom: node scripts/gen-erd.mjs -->
 
 ```mermaid
 erDiagram
@@ -608,9 +610,26 @@ erDiagram
         text token "wymagane"
         autodate updated
     }
+    chat_device_pairings {
+        autodate created
+        text ephemeral_pub "wymagane"
+        date expires_at "wymagane"
+        select status "wymagane"
+        autodate updated
+        relation user "-> users"
+        text verify_code "wymagane"
+        text wrapped_payload
+    }
     chat_key_backups {
+        text auto_blob
+        bool auto_recovery_enabled
         text blob "wymagane"
         autodate created
+        number failed_unseal_attempts
+        number kek_version
+        text passkey_blob
+        text passkey_credential_id
+        date unseal_locked_until
         autodate updated
         relation user "-> users"
     }
@@ -948,6 +967,7 @@ erDiagram
     }
     pilgrimages {
         number capacity
+        bool chat_disabled
         bool collect_pesel
         email contact_email
         text contact_name
@@ -1162,6 +1182,7 @@ erDiagram
     users ||--o{ chat_attendance_checks : created_by
     users ||--o{ chat_attendance_entries : user
     users ||--o{ chat_attendance_tokens : created_by
+    users ||--o{ chat_device_pairings : user
     users ||--o{ chat_key_backups : user
     users ||--o{ chat_mention_groups : created_by
     users ||--o{ chat_messages : author
@@ -1229,8 +1250,23 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | chat_attendance_tokens.room | relation | nie | brak danych osobowych |
 | chat_attendance_tokens.token | text | nie | brak danych osobowych |
 | chat_attendance_tokens.updated | autodate | nie | brak danych osobowych |
+| chat_device_pairings.created | autodate | nie | brak danych osobowych |
+| chat_device_pairings.ephemeral_pub | text | nie | brak danych osobowych |
+| chat_device_pairings.expires_at | date | nie | brak danych osobowych |
+| chat_device_pairings.status | select | nie | brak danych osobowych |
+| chat_device_pairings.updated | autodate | nie | brak danych osobowych |
+| chat_device_pairings.user | relation | tak | okres pielgrzymki + 14 dni |
+| chat_device_pairings.verify_code | text | nie | brak danych osobowych |
+| chat_device_pairings.wrapped_payload | text | nie | brak danych osobowych |
+| chat_key_backups.auto_blob | text | nie | brak danych osobowych |
+| chat_key_backups.auto_recovery_enabled | bool | nie | brak danych osobowych |
 | chat_key_backups.blob | text | nie | brak danych osobowych |
 | chat_key_backups.created | autodate | nie | brak danych osobowych |
+| chat_key_backups.failed_unseal_attempts | number | nie | brak danych osobowych |
+| chat_key_backups.kek_version | number | nie | brak danych osobowych |
+| chat_key_backups.passkey_blob | text | nie | brak danych osobowych |
+| chat_key_backups.passkey_credential_id | text | nie | brak danych osobowych |
+| chat_key_backups.unseal_locked_until | date | nie | brak danych osobowych |
 | chat_key_backups.updated | autodate | nie | brak danych osobowych |
 | chat_key_backups.user | relation | tak | okres pielgrzymki + 14 dni |
 | chat_mention_groups.created | autodate | nie | brak danych osobowych |
@@ -1510,6 +1546,7 @@ Kolekcje systemowe `_otps` i `_superusers` nie mają pól domenowych (kody OTP t
 | pilgrimage_documents.sort_order | number | nie | brak danych osobowych |
 | pilgrimage_documents.updated | autodate | nie | brak danych osobowych |
 | pilgrimages.capacity | number | nie | brak danych osobowych |
+| pilgrimages.chat_disabled | bool | nie | brak danych osobowych |
 | pilgrimages.collect_pesel | bool | nie | brak danych osobowych |
 | pilgrimages.contact_email | email | tak | okres pielgrzymki + 14 dni |
 | pilgrimages.contact_name | text | tak | okres pielgrzymki + 14 dni |

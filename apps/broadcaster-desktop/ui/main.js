@@ -1,4 +1,4 @@
-import { BROADCAST_POLL_MS, describeBroadcastState } from './broadcast-status.js'
+import { BROADCAST_POLL_MS, describeBroadcastState, isBroadcastActive } from './broadcast-status.js'
 import {
   GEMINI_VOICES,
   formFromSettings,
@@ -103,6 +103,10 @@ const updateDialog = document.querySelector('#update-dialog')
 const updateDialogText = document.querySelector('#update-dialog-text')
 const updateDialogInstall = document.querySelector('#update-dialog-install')
 const updateDialogCancel = document.querySelector('#update-dialog-cancel')
+const distributionDialog = document.querySelector('#distribution-dialog')
+const distributionDialogText = document.querySelector('#distribution-dialog-text')
+const distributionDialogConfirm = document.querySelector('#distribution-dialog-confirm')
+const distributionDialogCancel = document.querySelector('#distribution-dialog-cancel')
 
 const TOKEN_KEY = 'broadcaster_token'
 const SECRET_KEYS = [
@@ -121,6 +125,12 @@ const DEVICE_GROUPS = [
 const AUDIO_TEST_POLL_MS = 250
 
 let previousDistribution = 'server'
+// Tryb ostatnio zapisany na dysku: po nieudanej zmianie trybu radio wraca do niego.
+let savedDistribution = 'server'
+// Tryb, na który trwa zmiana w transmisji (okno pyta albo sekwencja biegnie); null = nic nie trwa.
+let distributionSwitchTo = null
+// Rozstrzygnięcie otwartego okna zmiany trybu: true tylko po „Zmień tryb”.
+let resolveDistributionChoice = null
 let currentSettings = null
 let audioDevices = []
 let audioTestTimer = null
@@ -394,9 +404,13 @@ function applyStatus(broadcast) {
   renderBroadcastMessage(broadcastWarning, view.tone === 'warning' ? view.message : '')
   renderBroadcastMessage(broadcastError, view.tone === 'error' ? view.message : '')
 
-  const modeInput = form.querySelector(`input[name="distribution"][value="${broadcast?.mode}"]`)
-  if (modeInput) modeInput.checked = true
-  if (broadcast?.mode) previousDistribution = broadcast.mode
+  // Bez transmisji o radiu decyduje zapisany formularz: kontroler trzyma tryb ostatniej
+  // sesji (domyślnie serwer), więc jego odpytanie nie może nadpisywać wyboru operatora.
+  if (isBroadcastActive(broadcast)) {
+    const modeInput = form.querySelector(`input[name="distribution"][value="${broadcast?.mode}"]`)
+    if (modeInput) modeInput.checked = true
+    if (broadcast?.mode) previousDistribution = broadcast.mode
+  }
 
   if (broadcast?.tunnel_url) {
     tunnelBox.hidden = false
@@ -413,7 +427,9 @@ function applyStatus(broadcast) {
   }
   syncTranslationPause()
   syncUpdateControls()
-  const pairingKey = `${state}|${broadcast?.mode}|${broadcast?.tunnel_url}`
+  // Tryb parowania to tryb widoczny w oknie: przy transmisji z jej statusu (radio już go
+  // pokazuje), bez transmisji z formularza.
+  const pairingKey = `${state}|${currentDistribution()}|${broadcast?.tunnel_url}`
   if (pairingKey !== lastPairingKey) {
     lastPairingKey = pairingKey
     refreshPairing()
@@ -442,6 +458,7 @@ function saveSettings() {
   pendingSave = (async () => {
     try {
       await invoke('save_settings', { settings })
+      savedDistribution = settings.distribution
       setStatus('Zapisano.')
       return true
     } catch (error) {
@@ -490,6 +507,7 @@ async function loadSettings() {
     appUrl.value = currentSettings.app_url ?? ''
     serverUrl.value = currentSettings.server_url ?? ''
     previousDistribution = currentDistribution()
+    savedDistribution = currentDistribution()
     syncOnlineSections()
     syncTranslationSections()
     setStatus('Ustawienia zapisane na tym komputerze.')
@@ -835,26 +853,81 @@ updateDialog.addEventListener('close', () => {
   if (!updateInstalling) installUpdate.focus()
 })
 
-form.addEventListener('change', async (event) => {
-  if (!invoke || !event.target.name) return
+// Okno zamiast natywnego potwierdzenia (webview macOS go nie obsługuje). Wynik daje tylko „Zmień tryb”;
+// Escape, „Anuluj” i każde inne zamknięcie to false. returnValue zerujemy przed otwarciem,
+// bo przeglądarka zostawia wartość z poprzedniego zamknięcia.
+function askDistributionSwitch(pause) {
+  return new Promise((resolve) => {
+    resolveDistributionChoice = resolve
+    distributionDialogText.textContent = `Zmiana trybu zatrzyma transmisję na ${pause} i uruchomi ją ponownie. Kontynuować?`
+    distributionDialog.returnValue = ''
+    try {
+      distributionDialog.showModal()
+    } catch {
+      // Webview bez obsługi okna (stary macOS): bez pytania nie ma zmiany.
+      resolveDistributionChoice = null
+      setStatus('Nie udało się otworzyć okna potwierdzenia. Tryb bez zmian.')
+      resolve(false)
+    }
+  })
+}
 
-  if (event.target.name === 'distribution' && broadcastState.dataset.state === 'live') {
-    const next = currentDistribution()
+distributionDialogConfirm.addEventListener('click', () => distributionDialog.close('confirm'))
+distributionDialogCancel.addEventListener('click', () => distributionDialog.close('cancel'))
+distributionDialog.addEventListener('close', () => {
+  const resolve = resolveDistributionChoice
+  resolveDistributionChoice = null
+  resolve?.(distributionDialog.returnValue === 'confirm')
+})
+
+function distributionInput(mode) {
+  return form.querySelector(`input[name="distribution"][value="${mode}"]`)
+}
+
+/**
+ * Po nieudanej zmianie trybu radio wraca do trybu naprawdę zapisanego na dysku,
+ * żeby okno i ustawienia mówiły to samo. Działającą transmisję zostawia statusowi.
+ */
+function restoreSavedDistribution() {
+  if (isBroadcastActive({ state: broadcastState.dataset.state })) return
+  const input = distributionInput(savedDistribution)
+  if (input) input.checked = true
+  previousDistribution = savedDistribution
+}
+
+/** Zmiana trybu w transmisji: okno, potem to samo co dotąd (sprawdzenie, zatrzymanie, zmiana, zapis, start). */
+async function switchDistributionLive(next) {
+  distributionSwitchTo = next
+  toggleBroadcast.disabled = true
+  try {
     // Zatrzymanie transmisji zatrzymuje też silniki lokalne; ich ponowny start trwa dłużej.
     const pause = currentTranslation() === 'machine_local' ? 'kilkanaście sekund' : '1–2 s'
-    if (
-      !window.confirm(`Zmiana trybu zatrzyma transmisję na ${pause} i uruchomi ją ponownie. Kontynuować?`)
-    ) {
-      const previous = form.querySelector(`input[name="distribution"][value="${previousDistribution}"]`)
-      if (previous) previous.checked = true
+    if (!(await askDistributionSwitch(pause))) {
+      // Anulowanie (Escape, „Anuluj” albo inne zamknięcie): wraca tryb aktywny, nic nie jest wywoływane.
+      const active = distributionInput(previousDistribution)
+      if (active) active.checked = true
+      active?.focus()
       return
     }
+    // Fokus od razu: zmiana z silnikami lokalnymi trwa, a operator może przejść do innego pola.
+    const chosen = distributionInput(next)
+    chosen?.focus()
     try {
+      // Unieważnij trwające odpytanie: jego stara odpowiedź nie nadpisze stanu po zmianie.
       invalidateStatusPoll()
+      // Okno mogło być otwarte długo: transmisja mogła się w tym czasie zakończyć.
+      const current = await invoke('get_status')
+      if (!isBroadcastActive(current)) {
+        // Nic nie startujemy, zapisujemy tylko wybór (jak poza transmisją).
+        applyStatusAndPoll({ ...current, mode: next })
+        await saveSettings()
+        return
+      }
       // Najpierw to, co sprawdza start i zapis: odrzucenie zostawia transmisję bez zmian.
       const settings = formSettings()
       await invoke('validate_settings', { settings })
       await invoke('check_start', { settings, mode: next })
+      // stop_broadcast ustawia stan Stopped przed powrotem; zamknięcie w tle czeka sam start_broadcast.
       applyStatusAndPoll(await invoke('stop_broadcast'))
       applyStatusAndPoll(await invoke('switch_distribution', { mode: next }))
       await saveSettings()
@@ -865,12 +938,36 @@ form.addEventListener('change', async (event) => {
       } else {
         // Start się nie uruchomił (np. zapis odrzucony po zatrzymaniu): stan z kontrolera.
         await loadBroadcastStatus()
+        restoreSavedDistribution()
       }
     } catch (error) {
       setStatus(String(error))
-      // Nieudana zmiana wraca do trybu, który naprawdę działa (radio z kontrolera).
-      await loadBroadcastStatus()
+      // Nieudana zmiana wraca do trybu, który naprawdę działa: działająca transmisja ma go
+      // w statusie, a zatrzymana w zapisanych ustawieniach. Odczyt stanu może się nie udać
+      // (brak odpowiedzi): błąd wraca do wołającego, a finally i tak zwalnia przycisk.
+      applyStatusAndPoll(await invoke('get_status'))
+      restoreSavedDistribution()
     }
+    const active = distributionInput(currentDistribution())
+    if (active !== chosen && document.activeElement === chosen) active?.focus()
+  } finally {
+    distributionSwitchTo = null
+    toggleBroadcast.disabled = false
+  }
+}
+
+form.addEventListener('change', async (event) => {
+  if (!invoke || !event.target.name) return
+
+  if (event.target.name === 'distribution' && distributionSwitchTo !== null) {
+    // Zmiana już trwa (okno albo sekwencja): druga nie startuje, a wybór wraca do pierwszego.
+    const pending = distributionInput(distributionSwitchTo)
+    if (pending) pending.checked = true
+    return
+  }
+
+  if (event.target.name === 'distribution' && isBroadcastActive({ state: broadcastState.dataset.state })) {
+    await switchDistributionLive(currentDistribution())
     return
   }
 
@@ -1020,6 +1117,8 @@ clearToken.addEventListener('click', async () => {
 
 toggleBroadcast.addEventListener('click', async () => {
   if (!invoke) return
+  // Zmiana trybu w toku (okno albo sekwencja): Start/Stop nie wchodzi między jej kroki.
+  if (distributionSwitchTo !== null) return
   // Przycisk w „Łączeniu…” anuluje start (stop_broadcast), w pozostałych stanach startuje.
   const action = toggleBroadcast.dataset.action === 'stop' ? 'stop' : 'start'
   invalidateStatusPoll()
@@ -1038,7 +1137,8 @@ toggleBroadcast.addEventListener('click', async () => {
     setStatus(String(error))
     await loadBroadcastStatus()
   } finally {
-    toggleBroadcast.disabled = false
+    // Zmiana trybu mogła przejąć przycisk w trakcie: nie włączaj go przed jej końcem.
+    toggleBroadcast.disabled = distributionSwitchTo !== null
   }
 })
 

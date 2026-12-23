@@ -5,13 +5,9 @@ use broadcaster::pipeline::{EngineError, Stt, Translator, Tts};
 use broadcaster::wav;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::path::PathBuf;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
-
-/// Jeden test naraz dotyka plików wykonywalnych sidecara (ETXTBSY na Linuksie).
-static SIDECAR_LOCK: Mutex<()> = Mutex::new(());
 
 /// Atrapa serwera HTTP: jedno żądanie, odpowiedź z podanego handlera.
 fn serve_once(
@@ -296,16 +292,11 @@ fn require_gpu_rejects_missing_gpu_with_reason() {
 
 #[test]
 fn sidecar_process_drop_stops_child() {
-    let _guard = SIDECAR_LOCK
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
-    let dir = temp_dir("sidecar");
     for use_drop in [false, true] {
-        let pid_file = dir.join(format!("pid-{use_drop}"));
-        let (binary, args) = fake_sidecar(&dir, &pid_file);
+        let (binary, args) = long_running_sidecar();
         let mut process = local_adapters::SidecarProcess::spawn(&binary, &args).unwrap();
-        let pid = wait_for_pid(&pid_file);
-        assert_eq!(process.id(), Some(pid));
+        // Proces żyje ok. 30 s, więc PID bierzemy od razu, bez czekania na plik.
+        let pid = process.id().expect("proces potomny ma PID");
         assert!(process.is_running(), "proces powinien działać");
         assert!(process_exists(pid), "proces potomny {pid} powinien działać");
         if use_drop {
@@ -321,66 +312,21 @@ fn sidecar_process_drop_stops_child() {
             "proces potomny {pid} powinien zostać zatrzymany"
         );
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
-fn temp_dir(name: &str) -> PathBuf {
-    // Katalog w target/: środowisko testowe może blokować zapis w %TEMP%.
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("target")
-        .join(format!("test-tmp-612-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
-/// Skrypt sidecara: zapisuje PID, potem długo śpi (proces w miejscu, bez dzieci).
-fn fake_sidecar(dir: &Path, pid_file: &Path) -> (PathBuf, Vec<String>) {
+/// Proces, który żyje ok. 30 s bez skryptu: `ping` na Windows, `sleep` gdzie indziej.
+fn long_running_sidecar() -> (PathBuf, Vec<String>) {
     #[cfg(windows)]
     {
-        let script = dir.join("fake_sidecar.ps1");
-        std::fs::write(
-            &script,
-            "$PID | Out-File -FilePath $args[0] -Encoding ascii\r\nStart-Sleep -Seconds 30\r\n",
-        )
-        .unwrap();
         (
-            PathBuf::from("powershell"),
-            vec![
-                "-NoProfile".to_string(),
-                "-NonInteractive".to_string(),
-                "-ExecutionPolicy".to_string(),
-                "Bypass".to_string(),
-                "-File".to_string(),
-                script.display().to_string(),
-                pid_file.display().to_string(),
-            ],
+            PathBuf::from("ping"),
+            vec!["-n".to_string(), "31".to_string(), "127.0.0.1".to_string()],
         )
     }
     #[cfg(not(windows))]
     {
-        // Skrypt czyta /bin/sh. Wykonanie świeżo zapisanego pliku bywa odrzucane na Linuksie
-        // (ETXTBSY), gdy równoległy test w tym momencie robi `fork`.
-        let script = dir.join("fake_sidecar.sh");
-        std::fs::write(
-            &script,
-            format!("echo $$ > '{}'\nexec sleep 30\n", pid_file.display()),
-        )
-        .unwrap();
-        (PathBuf::from("/bin/sh"), vec![script.display().to_string()])
+        (PathBuf::from("sleep"), vec!["30".to_string()])
     }
-}
-
-fn wait_for_pid(pid_file: &Path) -> u32 {
-    for _ in 0..250 {
-        if let Ok(text) = std::fs::read_to_string(pid_file)
-            && let Ok(pid) = text.trim().parse()
-        {
-            return pid;
-        }
-        thread::sleep(Duration::from_millis(20));
-    }
-    panic!("brak pliku pid {}", pid_file.display());
 }
 
 fn process_exists(pid: u32) -> bool {

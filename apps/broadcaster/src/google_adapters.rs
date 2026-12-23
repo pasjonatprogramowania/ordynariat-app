@@ -20,7 +20,7 @@ const GEMINI_TTS_SAMPLE_RATE: u32 = 24_000;
 
 /// Domyślny adres Gemini API.
 const GEMINI_BASE_URL: &str = "https://generativelanguage.googleapis.com";
-/// Domyślne modele Gemini (ADR-0121): transkrypcja, MT i tłumaczenie mowy.
+/// Domyślne modele Gemini (ADR-0122): transkrypcja, MT i tłumaczenie mowy.
 const GEMINI_STT_MODEL: &str = "gemini-transcribe-1";
 const GEMINI_MT_MODEL: &str = "gemini-3.5-flash-lite";
 const GEMINI_SPEECH_MODEL: &str = "gemini-3.5-flash-lite";
@@ -800,7 +800,7 @@ fn gemini_text(value: &serde_json::Value) -> Result<String, EngineError> {
 
 /// STT Gemini: WAV PCM16 16 kHz mono w `inlineData`; język w `generationConfig`.
 ///
-/// Żądanie nie ma części tekstowej: model transkrybuje samo audio (ADR-0121).
+/// Żądanie nie ma części tekstowej: model transkrybuje samo audio (ADR-0122).
 pub struct GeminiStt {
     config: GeminiConfig,
     agent: ureq::Agent,

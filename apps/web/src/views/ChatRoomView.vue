@@ -2,26 +2,41 @@
 import { decryptAttachment } from '@ordynariat/api-client'
 import type { ChatMessage, ChatPinExpiryPreset, ChatPinKind, ChatRoomColor } from '@ordynariat/shared'
 import ChatE2eeDialog from '@ordynariat/ui/ChatE2eeDialog.vue'
+import ChatE2eeQrUnlockDialog from '@ordynariat/ui/ChatE2eeQrUnlockDialog.vue'
 import ChatRoomPanel from '@ordynariat/ui/ChatRoomPanel.vue'
 import { createChatFileDecryptor } from '@ordynariat/ui/composables/useChatFileDecryptor'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import { QBanner, QBtn, QIcon } from 'quasar'
 import { useNetworkStatus } from '@/app/composables/useNetworkStatus'
 import { notifyLater } from '@/app/notifyLater'
 import { fileToWebP } from '@/features/chat/media'
 import { useChatStore } from '@/stores/chat'
+import { useGroupFeaturesStore } from '@/stores/groupFeatures'
 import { useLibraryStore } from '@/stores/library'
 import { sessionClient, useSessionStore } from '@/stores/session'
+import {
+  chatOffServerMessage,
+  isChatOffError,
+  isPilgrimageChatOffError,
+  withOwnChatOffNotice,
+} from '@/utils/chatAvailability'
 
 const route = useRoute()
 const router = useRouter()
+const { t } = useI18n()
 const chat = useChatStore()
+const groupFeatures = useGroupFeaturesStore()
 const session = useSessionStore()
 const library = useLibraryStore()
 const { isOnline } = useNetworkStatus()
 
 const sending = ref(false)
 const sendError = ref('')
+/** ADR-0117: czat wyłączony dla pielgrzymki - żadnych żądań ani komunikatów E2E. */
+const chatDisabled = computed(() => groupFeatures.disabled.includes('chat'))
+const qrUnlockOpen = ref(false)
 const roomId = computed(() => String(route.params.roomId || ''))
 const room = computed(() => chat.rooms.find((r) => r.id === roomId.value) ?? null)
 const messages = computed(() => chat.messagesByRoom[roomId.value] || [])
@@ -74,6 +89,8 @@ const loadExtra = () => {
 }
 
 const load = async () => {
+  // ADR-0117: przy wyłączonym czacie żadnego żądania ani startu realtime.
+  if (chatDisabled.value) return
   // Załączniki czatu to pliki chronione - adresy wymagają tokenu plików. Bez czekania:
   // cache pokoju pokazujemy od razu (AGENTS.md § 8.4), adresy przeliczą się po tokenie.
   refreshFileToken()
@@ -178,10 +195,16 @@ const handleCreateAnnouncement = async (payload: { title: string; body: string }
     return
   }
   const text = payload.title ? `${payload.title}\n${payload.body}` : payload.body
-  const sent = await chat.sendText(roomId.value, text)
+  const sent = await withOwnChatOffNotice(() => chat.sendText(roomId.value, text))
+  const chatOff = sent && !sent.ok ? chatOffSendMessage(sent.error) : ''
   notifyLater(
     sent && !sent.ok
-      ? { type: 'warning', message: 'Ogłoszenie dodane, ale wiadomość na czacie nie została wysłana.' }
+      ? {
+          type: 'warning',
+          message: chatOff
+            ? `Ogłoszenie dodane. ${chatOff}`
+            : 'Ogłoszenie dodane, ale wiadomość na czacie nie została wysłana.',
+        }
       : { type: 'positive', message: 'Ogłoszenie dodane.' },
   )
 }
@@ -195,7 +218,10 @@ const handleCreateAttendance = async (payload: {
   if (res && !res.ok) {
     notifyLater({
       type: 'negative',
-      message: res.error?.message || 'Nie udało się utworzyć sprawdzenia obecności.',
+      message:
+        chatOffServerMessage(res.error) ||
+        res.error?.message ||
+        'Nie udało się utworzyć sprawdzenia obecności.',
     })
   } else if (res?.ok) {
     notifyLater({ type: 'positive', message: 'Utworzono sprawdzenie obecności.' })
@@ -231,17 +257,30 @@ const handleDeleteMentionGroup = async (groupId: string): Promise<void> => {
   if (res && !res.ok) notifyLater({ type: 'negative', message: 'Nie udało się usunąć grupy.' })
 }
 
+/**
+ * ADR-0117: odmowa czatu to jedna spokojna informacja (pielgrzymka albo grupa),
+ * nie ogólny „brak uprawnień”. Inne błędy wracają pustym tekstem.
+ */
+const chatOffSendMessage = (error: unknown): string => {
+  if (!isChatOffError(error)) return ''
+  return isPilgrimageChatOffError(error) ? t('chat.sendChatOff') : t('chat.sendChatOffGroup')
+}
+
 const handleSendText = async (payload: { body: string; replyTo?: string; mentions: string[] }) => {
   if (sending.value) return
   sending.value = true
   sendError.value = ''
   try {
-    const res = await chat.sendText(roomId.value, payload.body, {
-      replyTo: payload.replyTo,
-      mentions: payload.mentions,
-    })
+    const res = await withOwnChatOffNotice(() =>
+      chat.sendText(roomId.value, payload.body, {
+        replyTo: payload.replyTo,
+        mentions: payload.mentions,
+      }),
+    )
     if (res && !res.ok) {
-      sendError.value = res.error?.message || 'Nie udało się wysłać wiadomości.'
+      const chatOff = chatOffSendMessage(res.error)
+      if (chatOff) notifyLater({ type: 'warning', message: chatOff })
+      else sendError.value = res.error?.message || 'Nie udało się wysłać wiadomości.'
     }
   } finally {
     sending.value = false
@@ -271,12 +310,16 @@ const handleSendFiles = async (payload: {
         processedFiles.push(file)
       }
     }
-    const res = await chat.sendFiles(roomId.value, processedFiles, payload.kind, payload.body, {
-      replyTo: payload.replyTo,
-      mentions: payload.mentions,
-    })
+    const res = await withOwnChatOffNotice(() =>
+      chat.sendFiles(roomId.value, processedFiles, payload.kind, payload.body, {
+        replyTo: payload.replyTo,
+        mentions: payload.mentions,
+      }),
+    )
     if (res && !res.ok) {
-      sendError.value = res.error?.message || 'Nie udało się przesłać załącznika.'
+      const chatOff = chatOffSendMessage(res.error)
+      if (chatOff) notifyLater({ type: 'warning', message: chatOff })
+      else sendError.value = res.error?.message || 'Nie udało się przesłać załącznika.'
     }
   } finally {
     sending.value = false
@@ -317,6 +360,18 @@ const handleOpenDirect = async (userId: string) => {
     void router.push({ name: 'chat-room', params: { roomId: dm.id } })
   }
 }
+
+/** #724: odblokowanie czatu na tym urządzeniu kodem QR z zalogowanego telefonu. */
+const openQrUnlock = (): void => {
+  chat.closeE2eeRecoveryDialog()
+  qrUnlockOpen.value = true
+}
+
+const handleQrUnlocked = async (payload: { pairingId: string; wrappedPayload: string }): Promise<void> => {
+  if (await chat.completeE2eeQrUnlock(payload.pairingId, payload.wrappedPayload)) {
+    await chat.ensureE2eeRoom(roomId.value)
+  }
+}
 </script>
 
 <template>
@@ -325,6 +380,8 @@ const handleOpenDirect = async (userId: string) => {
     :request="chat.e2eeRecoveryRequest ?? null"
     :busy="chat.e2eeBusy ?? false"
     :error="chat.e2eeError ?? ''"
+    :can-qr-unlock="true"
+    @open-qr-unlock="openQrUnlock"
     @close="chat.closeE2eeRecoveryDialog()"
     @ack="chat.ackE2eeRecoveryCode()"
     @recover="
@@ -338,6 +395,27 @@ const handleOpenDirect = async (userId: string) => {
       }
     "
   />
+  <ChatE2eeQrUnlockDialog
+    v-if="!chatDisabled"
+    v-model="qrUnlockOpen"
+    :start-pairing="chat.startE2eeQrUnlock"
+    :poll-pairing="chat.pollE2eeQrUnlock"
+    @unlocked="handleQrUnlocked"
+  />
+  <!-- Nieblokujące potwierdzenie: kopia zapieczętowana, więc kod nie jest potrzebny do odzysku. -->
+  <QBanner
+    v-if="chat.e2eeAutoProtectedNotice && !chatDisabled"
+    class="q-ma-sm rounded-borders"
+    data-testid="e2ee-auto-protected-notice"
+  >
+    <template #avatar>
+      <QIcon name="mdi-account-lock-outline" color="primary" />
+    </template>
+    Twoje wiadomości są chronione. Odzyskasz je automatycznie po zalogowaniu.
+    <template #action>
+      <QBtn flat no-caps label="OK" style="min-height: 44px" @click="chat.dismissE2eeAutoProtectedNotice()" />
+    </template>
+  </QBanner>
   <ChatRoomPanel
     :room="room"
     :room-id="roomId"

@@ -45,7 +45,7 @@ Tryb online może używać Google Cloud Speech-to-Text / Text-to-Speech albo Gem
 - `GOOGLE_CLOUD_TTS_VOICE` — głos TTS, domyślnie `pl-PL-Wavenet-A`.
 - `GEMINI_API_KEY` — klucz Gemini API (STT, MT, TTS).
 - `GEMINI_API_URL` — adres bazowy, domyślnie `https://generativelanguage.googleapis.com`.
-- `GEMINI_STT_MODEL` / `GEMINI_MT_MODEL` / `GEMINI_SPEECH_MODEL` / `GEMINI_TTS_MODEL` — modele (ADR-0121), domyślnie `gemini-transcribe-1` / `gemini-3.5-flash-lite` / `gemini-3.5-flash-lite` / `gemini-3.8-flash-lite-tts`.
+- `GEMINI_STT_MODEL` / `GEMINI_MT_MODEL` / `GEMINI_SPEECH_MODEL` / `GEMINI_TTS_MODEL` — modele (ADR-0122), domyślnie `gemini-transcribe-1` / `gemini-3.5-flash-lite` / `gemini-3.5-flash-lite` / `gemini-3.8-flash-lite-tts`.
 - `GEMINI_TTS_VOICE` — głos TTS, domyślnie `Kore`; `GEMINI_GLOSSARY` — opcjonalny glosariusz tłumaczenia.
 
 Po wyczerpaniu darmowych pul (60 min STT i 1–4 mln znaków TTS miesięcznie w Cloud, limitowany Free Tier Gemini) wymagane jest konto billingowe i DPA (ADR-0110).
@@ -59,7 +59,17 @@ z magazynu systemu):
 - **Soniox STT** — asynchroniczny REST: `POST /v1/files` (multipart, pole `file`),
   `POST /v1/transcriptions` (`file_id`, `model`, `language_hints`), polling
   `GET /v1/transcriptions/{id}` po `status`, `GET …/transcript`, sprzątanie
-  `DELETE` transkrypcji i pliku. Domyślny model: `stt-async-v6`.
+  `DELETE` transkrypcji i pliku; każda wypowiedź niesie to samo
+  `client_reference_id` przy uploadzie i utworzeniu transkrypcji. Po niepewnej
+  odpowiedzi (5xx, timeout, zerwane połączenie) tło zamiata osierocone kopie po
+  tym odniesieniu w przebiegach o rosnących opóźnieniach (od razu, 5 s, 30 s,
+  120 s); nieudane usunięcie znanego zasobu jest ponawiane w kolejnych
+  przebiegach. Po ostatnim przebiegu (ok. 155 s od pierwszego) odniesienie jest
+  porzucane; Soniox sam usuwa asynchroniczne pliki i transkrypcje po 30 dniach
+  (https://docs.soniox.com/stt/async/limits-and-quotas.mdx). Zamknięcie adaptera
+  czeka najwyżej 2 s: znane usunięcia, także te z późniejszym terminem, są
+  ponawiane co 0,3 s, listowanie w toku ma limit 1 s przycięty do tego terminu,
+  a odniesienie bez znanego zasobu wygasa. Domyślny model: `stt-async-v6`.
 - **Inworld TTS** — `POST /tts/v1/voice`, `Authorization: Basic <klucz>` (klucz
   z panelu jest już base64, przekazywany bez zmian), odpowiedź JSON z
   `audioContent` (base64, WAV `LINEAR16` 16 kHz).

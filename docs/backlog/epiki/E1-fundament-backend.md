@@ -633,7 +633,7 @@
 2. W `apps/api/hooks/settings.pb.js` (plik istnieje od B-02 — dopisz, nie twórz drugiego) rozszerz `onBootstrap` o konfigurację poczty z env:
    `settings.meta.senderName = $os.getenv("MAIL_FROM_NAME", "Przewodnik Pielgrzyma")`,
    `settings.meta.senderAddress = $os.getenv("MAIL_FROM", "noreply@example.com")`,
-   `settings.smtp.enabled = true`, `settings.smtp.host`, `settings.smtp.port`, `settings.smtp.username`, `settings.smtp.password`, `settings.smtp.tls = true` — wszystkie z `SMTP_*`.
+   `settings.smtp.enabled = true`, `settings.smtp.host`, `settings.smtp.port`, `settings.smtp.username`, `settings.smtp.password` — z `SMTP_*`; `settings.smtp.tls` z `SMTP_TLS`, a gdy puste — z portu (465 → `true`, inny → `false`, ADR-0119).
    Zapisuj ustawienia **tylko wtedy, gdy wartości faktycznie się różnią** (hook działa przy każdym starcie; bezwarunkowy zapis nadpisuje ustawienia z panelu i generuje szum w logach).
    Gdy `SMTP_HOST` jest pusty, **nie** włączaj SMTP i wypisz w logu jedną linię: `SMTP nie skonfigurowane — kody OTP nie będą wysyłane`. Kontener musi wstać mimo braku poczty (dev bez SMTP jest normalnym scenariuszem).
 3. Ustaw szablon w konfiguracji kolekcji: w migracji z B-02 (albo nową migracją `1751000500_otp_template.js`, jeśli migracja `1751000000_users` jest już zmergowana — `docs/architecture/operacje.md:200`: „Nigdy nie edytujemy migracji, która trafiła już na produkcję”) ustaw `otp.emailTemplate` na treść z pliku. Placeholdery `{OTP}` i `{OTP_ID}` muszą pozostać nietknięte.
@@ -642,7 +642,7 @@
 6. Wariant dostawcy API (Resend/Postmark) **nie** jest częścią tego zadania: rdzeń 0.40.5 wysyła przez SMTP (`docs/recon/04-backend-eval.md:170`), a wysyłka przez HTTP wymaga osobnego hooka i nie została zweryfikowana (`docs/recon/04-backend-eval.md:171`, luka 6). Zmienne `MAIL_API_KEY` i `SMTP_MODE` zostają w `.env.example` jako nieaktywny wariant opisany komentarzem.
 7. Zrestartuj kontener i sprawdź w logach, że nie ma błędu konfiguracji SMTP: `docker compose -f infra/docker/docker-compose.yml logs api --since 1m`.
 8. Wyślij kod na adres testowy i odczytaj wiadomość z test-mailboxa (B-07), żeby potwierdzić treść. Prawdziwej wysyłki nie wymagamy w testach — testy nie mogą zależeć od zewnętrznego SMTP (AGENTS.md § 9.3).
-9. Uzupełnij `.env.example` komentarzami: który zestaw zmiennych jest aktywny, jak wygenerować `PB_ENCRYPTION_KEY` (`openssl rand -base64 32`) i co się stanie po jej utracie (utrata skonfigurowanego SMTP).
+9. Uzupełnij `.env.example` komentarzami: który zestaw zmiennych jest aktywny, jak wygenerować `PB_ENCRYPTION_KEY` (`openssl rand -hex 16`) i co się stanie po jej utracie (utrata skonfigurowanego SMTP).
 
 **Kontrakt / interfejsy:**
 - Zmienne środowiskowe: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_FROM_NAME`, `PB_ENCRYPTION_KEY`.

@@ -7,6 +7,8 @@
 - **Zmienia:** [ADR-0048](0048-czat-pielgrzymki.md) — usuwa konsekwencję „Brak E2E: administrator serwera ma dostęp do treści" dla wiadomości tekstowych; pozostałe ustalenia ADR-0048 bez zmian.
 - **Powiązane:** [ADR-0010](0010-lokalizacja-bezpieczenstwo-danych.md) (RODO), [ADR-0012](0012-powiadomienia-push.md) (push), [ADR-0017](0017-kolejka-offline-natywny-indexeddb.md) (kolejka), issue #350 (niezmienność wiadomości)
 
+> **Uzupełnienie (2026-12-22):** odzysk kluczy rozbudowuje [ADR-0120](0120-odzysk-kluczy-e2e-i-parowanie-qr.md) (passkey PRF, auto-odzysk po świeżym OTP, parowanie urządzeń kodem QR). Punkt 7 poniżej (kod 20 znaków) pozostaje w mocy jako warstwa awaryjna. Status tego ADR-a się nie zmienia.
+
 ## Kontekst
 
 Treść wiadomości (`chat_messages.body`) leży w bazie jawnie. Wyciek `pb_data`, backupu albo dostęp superużytkownika PocketBase ujawnia wszystkie rozmowy, w tym DM. Push wysyła fragment treści do dostawcy spoza naszej infrastruktury, a kolejka offline trzyma jawny tekst w IndexedDB. Użytkownicy mają 30–70 lat, logują się kodem OTP z e-maila (bez haseł) i pracują offline-first.

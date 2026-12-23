@@ -82,3 +82,13 @@ export function describeBroadcastState(status) {
       })
   }
 }
+
+/**
+ * Czy transmisja jest aktywna (trwa albo się uruchamia).
+ *
+ * Brak transmisji to tylko `stopped` i `error` (błąd kończy transmisję); `connecting`
+ * już trwa. Nieznany stan liczy się jako aktywny: wtedy bezpieczniej zatrzymać.
+ */
+export function isBroadcastActive(status) {
+  return describeBroadcastState(status).buttonAction === 'stop'
+}

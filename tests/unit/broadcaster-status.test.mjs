@@ -6,6 +6,7 @@ import {
   BROADCAST_BUSY_POLL_MS,
   BROADCAST_POLL_MS,
   describeBroadcastState,
+  isBroadcastActive,
 } from '../../apps/broadcaster-desktop/ui/broadcast-status.js'
 
 const UI_DIR = new URL('../../apps/broadcaster-desktop/ui/', import.meta.url)
@@ -134,6 +135,16 @@ test('puste i brakujące pola nie wywracają opisu', () => {
     assert.ok(view.label.length > 0)
     assert.equal(typeof view.message, 'string')
   }
+})
+
+test('aktywna transmisja: tylko zatrzymanie i błąd znaczą brak', () => {
+  assert.equal(isBroadcastActive({ ...STATUS }), false)
+  assert.equal(isBroadcastActive({ ...STATUS, state: 'error', error: 'Brak mikrofonu.' }), false)
+  assert.equal(isBroadcastActive({ ...STATUS, state: 'connecting' }), true)
+  assert.equal(isBroadcastActive({ ...STATUS, state: 'live' }), true)
+  // Nieznany stan: bezpieczniej uznać transmisję za aktywną.
+  assert.equal(isBroadcastActive({ ...STATUS, state: 'paused' }), true)
+  assert.equal(isBroadcastActive(null), true)
 })
 
 test('odpytywanie: krótko przy łączeniu, normalnie w pozostałych stanach', () => {

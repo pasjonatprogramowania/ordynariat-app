@@ -12,22 +12,58 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test'
  */
 export const ackE2eeDialog = async (page: Page, timeoutMs = 4_000): Promise<string | null> => {
   const dialog = page.getByTestId('e2ee-dialog')
-  try {
+  const openRecovery = page.getByTestId('e2ee-recover-open')
+  // ADR-0120: przy zapieczętowanej kopii auto-odzysku UI pokazuje tylko dyskretną
+  // informację zamiast dialogu, więc czekamy na pierwszy z trzech możliwych stanów.
+  const state = await Promise.race([
+    dialog.waitFor({ state: 'visible', timeout: timeoutMs }).then(
+      () => 'dialog' as const,
+      () => null,
+    ),
+    page
+      .getByTestId('e2ee-auto-protected-notice')
+      .waitFor({ state: 'visible', timeout: timeoutMs })
+      .then(
+        () => 'auto' as const,
+        () => null,
+      ),
+    openRecovery.waitFor({ state: 'visible', timeout: timeoutMs }).then(
+      () => 'banner' as const,
+      () => null,
+    ),
+  ])
+  if (state === 'auto') return null
+  if (state === 'banner') {
+    await openRecovery.click()
     await dialog.waitFor({ state: 'visible', timeout: timeoutMs })
-  } catch {
+  } else if (state === null) {
     // Stan needs_recovery nie otwiera już dialogu sam; otwiera go dopiero akcja z paska.
-    const openRecovery = page.getByTestId('e2ee-recover-open')
     if (!(await openRecovery.isVisible())) return null
     await openRecovery.click()
     await dialog.waitFor({ state: 'visible', timeout: timeoutMs })
   }
   const noCode = page.getByTestId('e2ee-no-code')
+  const code = page.getByTestId('e2ee-recovery-code')
   if (await noCode.isVisible()) {
     await noCode.click()
     await page.getByTestId('e2ee-reset').click()
+    // Reset z zapieczętowaną kopią kończy się zamknięciem dialogu bez pokazania kodu.
+    const outcome = await Promise.race([
+      code.waitFor({ state: 'visible', timeout: 20_000 }).then(
+        () => 'code' as const,
+        () => null,
+      ),
+      dialog.waitFor({ state: 'hidden', timeout: 20_000 }).then(
+        () => 'hidden' as const,
+        () => null,
+      ),
+    ])
+    if (outcome === 'hidden') return null
+    // Ani kod, ani zamknięty dialog w 20 s: nie udawaj sukcesu, bo błąd wyskoczy dopiero później.
+    if (outcome !== 'code') throw new Error('okno szyfrowania nie zamknęło się po resecie')
+  } else {
+    await code.waitFor({ state: 'visible', timeout: 20_000 })
   }
-  const code = page.getByTestId('e2ee-recovery-code')
-  await code.waitFor({ state: 'visible', timeout: 20_000 })
   const value = (await code.innerText()).trim()
   // Zapis kodu trzeba świadomie potwierdzić: sam przycisk nie działa bez zaznaczenia.
   await expect(page.getByTestId('e2ee-ack')).toBeDisabled()
@@ -36,6 +72,15 @@ export const ackE2eeDialog = async (page: Page, timeoutMs = 4_000): Promise<stri
   await page.getByTestId('e2ee-ack').click()
   await dialog.waitFor({ state: 'hidden' })
   return value
+}
+
+export const openCodeInput = async (page: Page): Promise<void> => {
+  const expansion = page.getByTestId('e2ee-code-expansion')
+  const input = page.getByTestId('e2ee-code-input')
+  // Panel może się jeszcze renderować; bez prostszych dróg (passkey/QR/OTP) input jest widoczny od razu.
+  await expansion.or(input).first().waitFor({ state: 'visible', timeout: 15_000 })
+  if (!(await input.isVisible())) await expansion.click()
+  await expect(input).toBeVisible({ timeout: 15_000 })
 }
 
 /**

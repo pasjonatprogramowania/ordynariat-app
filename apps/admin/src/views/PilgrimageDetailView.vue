@@ -40,6 +40,12 @@ const fetchDetail = async (): Promise<void> => {
   }
 }
 
+/** Po zapisie odświeżamy rekord ORAZ kontekst panelu - flaga czatu zmienia menu bez reloadu. */
+const onSaved = (): void => {
+  void context.load()
+  void fetchDetail()
+}
+
 onMounted(() => {
   void context.load()
   void fetchDetail()
@@ -192,12 +198,7 @@ const confirmArchive = async (): Promise<void> => {
       </q-card-actions>
     </q-card>
 
-    <PilgrimageFormDialog
-      v-model="formOpen"
-      :pilgrimage="item"
-      :taken-slugs="takenSlugs"
-      @saved="fetchDetail"
-    />
+    <PilgrimageFormDialog v-model="formOpen" :pilgrimage="item" :taken-slugs="takenSlugs" @saved="onSaved" />
 
     <q-dialog v-model="archiveOpen" persistent>
       <q-card style="min-width: 360px; max-width: 480px">

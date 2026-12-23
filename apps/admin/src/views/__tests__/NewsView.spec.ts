@@ -70,7 +70,7 @@ const { sessionState, contextState, repos } = vi.hoisted(() => ({
       { id: 'p2', name: 'Pielgrzymka B' },
     ],
     activeId: 'p1',
-    active: { id: 'p1', name: 'Pielgrzymka A' },
+    active: { id: 'p1', name: 'Pielgrzymka A', chatDisabled: false },
     syncFromRoute: vi.fn(),
     load: vi.fn().mockResolvedValue(undefined),
   },
@@ -468,6 +468,43 @@ describe('NewsView - eksport CSV', () => {
 
     expect(Notify.create).toHaveBeenCalledWith(expect.objectContaining({ type: 'negative' }))
     expect(downloadCsv).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+})
+
+describe('NewsView - ogłaszanie na czacie', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    contextState.active.chatDisabled = false
+    repos.news.listPage.mockReset()
+    repos.news.listPage.mockResolvedValue({
+      ok: true,
+      data: { items: [newsItem('n1', 'Ogłoszenie A')] },
+    })
+  })
+
+  afterEach(() => {
+    contextState.active.chatDisabled = false
+  })
+
+  it('przy wyłączonym czacie pielgrzymki ukrywa oba przyciski ogłoszenia', async () => {
+    contextState.active.chatDisabled = true
+    await setGrid(false)
+    const desktop = await mountNews()
+    expect(desktop.findAll('[data-testid="admin-news-announce"]')).toHaveLength(0)
+    desktop.unmount()
+
+    await setGrid(true)
+    const grid = await mountNews()
+    expect(grid.findAll('[data-testid="admin-news-announce"]')).toHaveLength(0)
+    grid.unmount()
+  })
+
+  it('przy włączonym czacie pokazuje przycisk ogłoszenia', async () => {
+    await setGrid(false)
+    const wrapper = await mountNews()
+
+    expect(wrapper.findAll('[data-testid="admin-news-announce"]').length).toBeGreaterThan(0)
     wrapper.unmount()
   })
 })

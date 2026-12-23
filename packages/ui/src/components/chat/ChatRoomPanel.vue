@@ -313,6 +313,7 @@ watch(activePickerId, (msgId) => {
 })
 /** Przewijanie przy otwartym pickerze (np. trwające płynne przewijanie do cytatu) zmienia miejsce nad bąbelkiem. */
 const onMessagesScroll = (): void => {
+  measureNearBottom()
   if (activePickerId.value) updatePickerPlacement()
 }
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -751,12 +752,51 @@ const scrollToBottom = async () => {
   if (el) el.scrollTop = el.scrollHeight
 }
 
+/** Odległość od dołu, przy której nowa wiadomość jeszcze podąża za czytelnikiem. */
+const NEAR_BOTTOM_PX = 120
+const nearBottom = ref(true)
+const measureNearBottom = (): void => {
+  const el = scrollContainer.value
+  if (!el) return
+  nearBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX
+}
+
+/**
+ * Przewijanie tylko tam, gdzie czytelnik tego oczekuje: zmiana pokoju, pierwsze wczytanie,
+ * własna wysłana wiadomość albo nowa wiadomość przy dolnej krawędzi listy. Podmiana listy
+ * o tej samej treści (dociąg, odświeżenie) nie rusza pozycji czytającego starsze wiadomości.
+ */
+let shownRoomId = ''
+/** Migawka listy: identyfikatory po kolei. Store zmienia tablicę w miejscu, więc referencja nie wystarcza. */
+let shownIds = ''
 watch(
-  () => [props.roomId, props.messages.length],
-  () => {
-    if (tab.value === 'messages') {
+  () => [props.roomId, props.messages.map((m) => m.id).join('\n')] as const,
+  ([roomId, ids]) => {
+    const roomChanged = roomId !== shownRoomId
+    const previousIds = shownIds
+    shownRoomId = roomId
+    shownIds = ids
+    if (tab.value !== 'messages') return
+    if (roomChanged) {
+      nearBottom.value = true
       void scrollToBottom()
+      return
     }
+    if (ids === previousIds) return
+    measureNearBottom()
+    const last = props.messages[props.messages.length - 1]
+    const previousIdList = previousIds ? previousIds.split('\n') : []
+    const previousLastId = previousIdList.at(-1)
+    // Własna wiadomość liczy się jako wysłana tylko wtedy, gdy jest naprawdę nowa: podmiana
+    // `tmp_` na identyfikator serwera i usunięcie cudzej ostatniej wiadomości nie przewijają.
+    const previousLastStillListed =
+      previousLastId === undefined || props.messages.some((m) => m.id === previousLastId)
+    const ownSent =
+      !!last &&
+      last.author === props.currentUserId &&
+      !previousIdList.includes(last.id) &&
+      previousLastStillListed
+    if (ownSent || nearBottom.value) void scrollToBottom()
   },
   { immediate: true },
 )
