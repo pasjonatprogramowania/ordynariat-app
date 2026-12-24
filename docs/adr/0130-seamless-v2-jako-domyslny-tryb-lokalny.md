@@ -8,7 +8,7 @@
 
 ## Kontekst
 
-Tryb lokalny składa się dziś z trzech modeli: rozpoznawania, tłumaczenia i syntezy. W pomiarze z [ADR-0129](0129-qwen-mowa-na-mowe-przez-openrouter.md)
+Tryb lokalny składa się dziś z trzech modeli: rozpoznawania, tłumaczenia i syntezy. W pomiarze z [ADR-0129](0129-gpt-realtime-mini-przez-openrouter.md)
 `facebook/seamless-m4t-v2-large` nie zgubił żadnego z 24 fragmentów kazania. Od końca wypowiedzi do głosu mijało 2,5 s (mediana),
 a karta RTX 3070 Ti 8 GB potrzebowała 3,6 GB pamięci i 0,44 s obliczeń na sekundę nagrania.
 

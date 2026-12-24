@@ -1,4 +1,4 @@
-# ADR-0129: Qwen 3.8 Omni Flash przez OpenRouter jako tryb mowa na mowę
+# ADR-0129: GPT-Realtime 2.1 mini przez OpenRouter jako tryb mowa na mowę
 
 - **Status:** Proponowany
 - **Data:** 2026-12-24
@@ -8,9 +8,9 @@
 
 ## Kontekst
 
-W pomiarze z 2026-12-24 na 4 minutach kazania `qwen/qwen3.8-omni-flash-realtime` nie zgubił żadnego z 24 fragmentów.
-Mediana od końca wypowiedzi do głosu wyniosła 1,2 s, a koszt 1,17 USD za godzinę. Koszt minuty rósł z długością sesji,
-bo model dostaje całą dotychczasową rozmowę. Był to jeden przebieg, bez śpiewu i organów.
+Porównaliśmy modele mowa na mowę na 4 minutach kazania. Najtańszy dobry model w OpenRouter, Qwen 3.8 Omni Flash, przeszedł ten
+pomiar bez zgubionych fragmentów. W dłuższej próbie przez nasz tor nadawania filtr treści jego dostawcy zablokował jednak kazanie
+bożonarodzeniowe i zamknął rozmowę. Dlatego wybieramy następny model z listy.
 
 ## Wyniki pomiaru
 
@@ -39,23 +39,35 @@ Opóźnienie to mediana od początku francuskiego fragmentu do początku jego t�
   nie zmieści, bo sam model językowy waży 72 GB.
 - **Pewność:** różnice 1–2 fragmentów w czołówce mogą być przypadkiem. Nie sprawdzono śpiewu, organów ani naturalności głosu.
 
+## Próba przez tor nadawania
+
+Ten sam 345-sekundowy fragment mszy, od mikrofonu do strumienia słuchacza, 2026-12-24.
+
+| Model | Zerwania | Utracony dźwięk | Uwagi |
+| --- | --- | --- | --- |
+| Qwen 3.8 Omni Flash Realtime | 2 | ok. 1 s, a głos milczał 13 s | `content_filter` od Alibaba, powtórzone w drugiej próbie w tym samym miejscu |
+| GPT-Realtime 2.1 mini | 0 | 0 s | przeszedł ten sam fragment i odnowienie sesji; 0,19 USD, czyli ok. 2 USD za godzinę |
+
+W OpenRouter model Qwen ma tylko jednego dostawcę, Alibaba, więc nie da się wybrać innego filtra. Filtra nie obchodzimy.
+
 ## Rekomendacja
 
-1. Domyślnie Qwen: nic nie zgubił, był najtańszy z dobrych modeli w OpenRouter i odpowiada zasadzie z ADR-0128.
+1. Domyślnie GPT-Realtime 2.1 mini: nic nie zgubił i przeszedł próbę bez zerwania. Jest droższy od Qwen, ale działa na kazaniu.
 2. Zapas: Inworld bezpośrednio. Miał najlepszy wynik i najniższy szacowany koszt, ale wymaga osobnego klucza.
-3. Gemini zostaje tylko do wyboru ręcznego. Fish, ElevenLabs i Muse nie trafiają do aplikacji.
+3. Gemini zostaje tylko do wyboru ręcznego. Qwen, Fish, ElevenLabs i Muse nie trafiają do aplikacji.
 4. Ostateczne potwierdzenie po 15-minutowej próbie w aplikacji, ze śpiewem i organami.
 
 ## Decyzja
 
-Przyjmujemy ten model jako tryb „Mowa na mowę (OpenRouter)” i ustawiamy go jako domyślny dla nowych instalacji.
+Przyjmujemy `openai/gpt-realtime-2.1-mini` jako tryb „Mowa na mowę (OpenRouter)” i ustawiamy go jako domyślny dla nowych instalacji.
 Zapisane ustawienia się nie zmieniają.
 
 1. Koniec wypowiedzi wyznacza nasz detektor mowy, a nie usługa. Wypowiedź dłuższa niż 9 s dzielimy.
 2. Naraz trwa jedna odpowiedź. Gdy usługa nie zacznie jej w 2,5 s, prosimy ponownie, najwyżej dwa razy.
 3. Sesję odnawiamy co 4 minuty między wypowiedziami. To ogranicza koszt i omija limit 30 minut.
 4. Awaria nie przełącza na inny model ani dostawcę. Nadawca ponawia połączenie, nadaje ciszę i pokazuje błąd.
-5. Klucz OpenRouter idzie wyłącznie w nagłówku. Przed startem okno pokazuje koszt i wymaga potwierdzenia.
+5. Gdy filtr treści odrzuci fragment, pomijamy go, liczymy jako utracony i łączymy się od razu. Nie wysyłamy go ponownie.
+6. Klucz OpenRouter idzie wyłącznie w nagłówku. Przed startem okno pokazuje koszt i wymaga potwierdzenia.
 
 ## Konsekwencje
 
@@ -66,6 +78,7 @@ Zapisane ustawienia się nie zmieniają.
 ### Negatywne / koszty
 
 - Interfejs OpenRouter Realtime jest w wersji alfa i może się zmienić.
+- Filtr treści dostawcy może zablokować fragment także w tym modelu. Próba trwała niecałe 6 minut.
 - Po odnowieniu model nie pamięta wcześniejszych zdań.
 - Zachowanie przy śpiewie i organach wymaga próby na żywo.
 
@@ -77,7 +90,7 @@ Zapisane ustawienia się nie zmieniają.
 
 | Alternatywa | Dlaczego odrzucona |
 | --- | --- |
-| GPT-Realtime 2.1 mini | Podobna jakość, wyższy koszt (1,82 USD/h). |
+| Qwen 3.8 Omni Flash Realtime | Tańszy (1,17 USD/h), ale filtr treści dostawcy przerywa kazanie. |
 | Fish Realtime-1 mini | Zgubił 4 z 24 fragmentów. |
 | ElevenLabs v1 Max, Muse | Zgubiły 10 i 20 z 24 fragmentów. |
 | Seamless M4T v2 jako jedyny tryb | Wymaga karty NVIDIA. Jest domyślny w trybie lokalnym (ADR-0130). |
