@@ -2219,7 +2219,7 @@ fn renewal_keeps_the_tail_after_a_self_finished_utterance() {
             first: Some("sama"),
             complete,
             drain_limit: Duration::from_secs(20),
-            reply_time: Duration::from_millis(1500),
+            reply_time: Duration::from_secs(5),
         });
     }
 }

@@ -35,6 +35,7 @@ W `apps/broadcaster` nie ma dziś klienta WebSocket.
    a tekst końcowy przychodził po 0,41 s (mediana), najpóźniej po 0,57 s. Dlatego każda odpowiedź (także pusta) rozlicza wszystkie
    znaczniki starsze niż 2 s oraz najstarszy z młodszych. Fragment uznany za rozliczony nie wraca do rozpoznawania
    fragmentami. W razie wątpliwości zwalniamy go za wcześnie, bo to lepsze niż powtórzenie tego samego tekstu słuchaczom.
+   Wyjątek: gdy połączenie zerwie się, zanim przyjdzie jakakolwiek następna odpowiedź, ostatni fragment może się powtórzyć.
    Starą sesję zamykamy 500 ms po odpowiedzi na ostatni znacznik, ale nie wcześniej niż 2 s po przełączeniu, bo usługa
    czasem sama kończy wypowiedź tuż przed znacznikiem. Brak odpowiedzi wstrzymuje tekst nowej sesji najwyżej 5 s.
    Po zerwaniu połączenia niepotwierdzone porcje wracają razem ze swoimi znacznikami.
