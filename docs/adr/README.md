@@ -176,6 +176,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0127](0127-strumieniowa-synteza-mowy-gemini.md) | Strumieniowa synteza mowy Gemini | Zatwierdzony | 2026-12-24 |
 | [0128](0128-mowa-na-mowe-przez-openrouter.md) | Mowa na mowę jako podstawa tłumaczenia mszy, OpenRouter jako domyślny dostawca | Zatwierdzony | 2026-12-24 |
 | [0129](0129-qwen-mowa-na-mowe-przez-openrouter.md) | Qwen 3.8 Omni Flash przez OpenRouter jako tryb mowa na mowę | Proponowany | 2026-12-24 |
+| [0130](0130-seamless-v2-jako-domyslny-tryb-lokalny.md) | Seamless M4T v2 jako domyślny tryb lokalny mowa na mowę | Proponowany | 2026-12-24 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

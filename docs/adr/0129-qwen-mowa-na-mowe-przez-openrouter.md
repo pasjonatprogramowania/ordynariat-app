@@ -80,7 +80,7 @@ Zapisane ustawienia się nie zmieniają.
 | GPT-Realtime 2.1 mini | Podobna jakość, wyższy koszt (1,82 USD/h). |
 | Fish Realtime-1 mini | Zgubił 4 z 24 fragmentów. |
 | ElevenLabs v1 Max, Muse | Zgubiły 10 i 20 z 24 fragmentów. |
-| Seamless M4T v2 lokalnie | Licencja zabrania użytku komercyjnego. |
+| Seamless M4T v2 jako jedyny tryb | Wymaga karty NVIDIA. Jest domyślny w trybie lokalnym (ADR-0130). |
 
 ## Powiązane
 
