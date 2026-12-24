@@ -966,6 +966,11 @@ fn spawn_machine_capture(
                         if streaming.is_some() && !fallback {
                             kept_samples += segment.len();
                             kept.push_back(segment);
+                            // Usługa sama kończy wypowiedź dopiero po dłuższej ciszy: w ciągłej
+                            // mowie finał przychodził nawet po 200 s (pomiar #671).
+                            if let Some(client) = streaming.as_mut() {
+                                client.end_utterance();
+                            }
                             while kept_samples > KEPT_LIMIT_SAMPLES {
                                 if let Some(old) = kept.pop_front() {
                                     kept_samples -= old.len();

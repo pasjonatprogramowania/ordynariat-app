@@ -65,6 +65,9 @@ pub trait StreamingStt: Send {
     /// Zapomina zbuforowany dźwięk i wysłany bez potwierdzenia: po ponownym
     /// połączeniu nie wraca to, co już powiedziały segmenty.
     fn discard_pending(&mut self);
+    /// Koniec fragmentu mowy: usługa ma od razu oddać tekst końcowy dotychczasowego dźwięku,
+    /// zamiast czekać na dłuższą ciszę. Kolejne porcje zaczynają nową wypowiedź.
+    fn end_utterance(&mut self);
     /// Mowa (w ms), która wypadła z pełnego bufora i nie zabrzmi żadną drogą. Bez dźwięku
     /// wycofanego pauzą i tego, który przejęły segmenty.
     fn lost_ms(&self) -> u64 {
@@ -212,6 +215,12 @@ impl StreamingStt for GeminiLiveStt {
         }
     }
 
+    fn end_utterance(&mut self) {
+        if let Some(audio) = &self.audio {
+            let _ = audio.send(Input::EndUtterance);
+        }
+    }
+
     fn lost_ms(&self) -> u64 {
         self.overflowed.load(Ordering::Relaxed) * 1000 / u64::from(SAMPLE_RATE)
     }
@@ -288,6 +297,8 @@ struct Worker {
     overflowed: Arc<AtomicU64>,
     buffer_samples: usize,
     queue: VecDeque<f32>,
+    /// Ile próbek z początku kolejki dzieli nas od końca fragmentu (`audioStreamEnd`).
+    end_after: Option<usize>,
     pings_sent: u64,
     last_ping: Instant,
     last_pong: Instant,
@@ -332,6 +343,7 @@ impl Worker {
             dropped,
             overflowed,
             queue: VecDeque::new(),
+            end_after: None,
             pings_sent: 0,
             last_ping: now,
             last_pong: now,
@@ -382,6 +394,12 @@ impl Worker {
         match input {
             Input::Audio(pcm) => self.accept_audio(pcm),
             Input::Discard => self.discard(),
+            // W przerwie po powiadomieniu mowę przejmują segmenty: nie ma czego kończyć.
+            Input::EndUtterance => {
+                if self.outage.as_ref().is_none_or(|outage| !outage.notified) {
+                    self.end_after = Some(self.queue.len());
+                }
+            }
         }
     }
 
@@ -399,6 +417,7 @@ impl Worker {
         if self.queue.len() > self.buffer_samples {
             let excess = self.queue.len() - self.buffer_samples;
             self.queue.drain(..excess);
+            self.end_after = self.end_after.map(|left| left.saturating_sub(excess));
             self.count_dropped(excess);
             self.overflowed.fetch_add(excess as u64, Ordering::Relaxed);
         }
@@ -413,6 +432,7 @@ impl Worker {
     /// sesji znikają też czekające teksty i sesje kończone: wszystkie pochodzą z tej samej mowy.
     fn discard(&mut self) {
         let queued = std::mem::take(&mut self.queue);
+        self.end_after = None;
         self.count_dropped(queued.len());
         let unconfirmed = self
             .live
@@ -610,6 +630,7 @@ impl Worker {
             .into_iter()
             .flat_map(|(_, samples)| samples)
             .collect();
+        self.end_after = self.end_after.map(|left| left + replay.len());
         replay.extend(self.queue.drain(..));
         self.queue = replay.into();
         self.trim_queue();
@@ -764,6 +785,7 @@ impl Worker {
         let error = outage.last_error.clone();
         let discarded = self.queue.len();
         self.queue.clear();
+        self.end_after = None;
         self.count_dropped(discarded);
         self.emit(TranscriptEvent::Unavailable(error));
     }
@@ -787,6 +809,15 @@ impl Worker {
         let mut failure = None;
         let mut sent = 0;
         while failure.is_none() && sent < MAX_SENDS_PER_PASS {
+            if self.end_after == Some(0) {
+                self.end_after = None;
+                failure = session
+                    .ws
+                    .send(stream_end_message())
+                    .err()
+                    .map(|err| io_failure(&err));
+                continue;
+            }
             let Some(portion) = self.next_portion(now) else {
                 break;
             };
@@ -796,6 +827,7 @@ impl Worker {
                     sent += 1;
                 }
                 Err(err) => {
+                    self.end_after = self.end_after.map(|left| left + portion.len());
                     for sample in portion.into_iter().rev() {
                         self.queue.push_front(sample);
                     }
@@ -818,8 +850,11 @@ impl Worker {
     }
 
     fn next_portion(&mut self, now: Instant) -> Option<Vec<f32>> {
-        if self.queue.len() >= PORTION {
-            return Some(self.queue.drain(..PORTION).collect());
+        // Reszta przed końcem fragmentu idzie od razu, choć jest krótsza niż porcja.
+        let size = self.end_after.map_or(PORTION, |left| left.min(PORTION));
+        if self.queue.len() >= size {
+            self.end_after = self.end_after.map(|left| left - size);
+            return Some(self.queue.drain(..size).collect());
         }
         if !self.keep_alive_due(now) {
             return None;

@@ -1602,6 +1602,7 @@ struct FakeStreaming {
     seen: mpsc::Sender<()>,
     pushed: Arc<AtomicUsize>,
     discarded: Arc<AtomicUsize>,
+    ended: Arc<AtomicUsize>,
     stopped: Arc<AtomicBool>,
     lost_ms: Arc<AtomicUsize>,
 }
@@ -1627,6 +1628,10 @@ impl StreamingStt for FakeStreaming {
         self.discarded.fetch_add(1, Ordering::SeqCst);
     }
 
+    fn end_utterance(&mut self) {
+        self.ended.fetch_add(1, Ordering::SeqCst);
+    }
+
     fn lost_ms(&self) -> u64 {
         self.lost_ms.load(Ordering::SeqCst) as u64
     }
@@ -1639,6 +1644,7 @@ struct StreamingKit {
     seen: mpsc::Receiver<()>,
     pushed: Arc<AtomicUsize>,
     discarded: Arc<AtomicUsize>,
+    ended: Arc<AtomicUsize>,
     stopped: Arc<AtomicBool>,
     lost_ms: Arc<AtomicUsize>,
 }
@@ -1649,6 +1655,7 @@ impl StreamingKit {
         let (seen, acked) = mpsc::channel();
         let pushed = Arc::new(AtomicUsize::new(0));
         let discarded = Arc::new(AtomicUsize::new(0));
+        let ended = Arc::new(AtomicUsize::new(0));
         let stopped = Arc::new(AtomicBool::new(false));
         let lost_ms = Arc::new(AtomicUsize::new(0));
         Self {
@@ -1657,6 +1664,7 @@ impl StreamingKit {
                 seen,
                 pushed: Arc::clone(&pushed),
                 discarded: Arc::clone(&discarded),
+                ended: Arc::clone(&ended),
                 stopped: Arc::clone(&stopped),
                 lost_ms: Arc::clone(&lost_ms),
             }),
@@ -1664,6 +1672,7 @@ impl StreamingKit {
             seen: acked,
             pushed,
             discarded,
+            ended,
             stopped,
             lost_ms,
         }
@@ -1826,6 +1835,32 @@ fn stt_engine_is_not_called_while_streaming_works() {
         0,
         "STT nie może być wołane, gdy strumień działa"
     );
+    live.stop();
+}
+
+/// Ciągła mowa bez pauz jest cięta także w strumieniu (ADR-0121 pkt 7: najwyżej 5 s), bo
+/// usługa sama kończy wypowiedź dopiero po dłuższej ciszy.
+/// Mutacja: brak `end_utterance` po segmencie z VAD zostawia licznik na zerze.
+#[test]
+fn continuous_speech_ends_streaming_utterances_at_vad_segments() {
+    let mut kit = StreamingKit::new();
+    let slot = BroadcastSlot::new();
+    let live = LiveBroadcast::start(
+        &slot,
+        || Ok(Box::new(ToneSource::new(12 * SAMPLE_RATE as usize))),
+        LiveMode::Machine {
+            engines: fake_engines(),
+            languages: languages(),
+            streaming: kit.take(),
+        },
+        MemorySink::default(),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji");
+    wait_until("dwa cięcia w 12 s ciągłej mowy", || {
+        kit.ended.load(Ordering::SeqCst) == 2
+    });
     live.stop();
 }
 

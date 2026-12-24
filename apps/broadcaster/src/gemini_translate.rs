@@ -490,6 +490,7 @@ impl Worker {
         match input {
             Input::Audio(pcm) => self.accept_audio(pcm),
             Input::Discard => self.discard(),
+            Input::EndUtterance => {}
         }
     }
 

@@ -2000,6 +2000,43 @@ fn a_pong_in_the_draining_session_confirms_its_portions() {
     );
 }
 
+/// `end_utterance` wysyła resztę krótszą niż porcja, potem `audioStreamEnd`; dźwięk po nim
+/// idzie dalej tą samą sesją. Działa też dla dźwięku zebranego przed połączeniem.
+/// Mutacja: `audioStreamEnd` przed resztą albo jego brak zmienia kolejność wiadomości.
+#[test]
+fn end_utterance_flushes_the_remainder_and_sends_stream_end_in_the_same_session() {
+    let (heard_tx, heard_rx) = mpsc::channel::<Option<Vec<i16>>>();
+    let addr = serve(move |_, stream| {
+        let Some(mut ws) = accept_ws(stream, None, discard()) else {
+            return;
+        };
+        let _ = next_json(&mut ws);
+        let _ = ws.send(setup_complete());
+        while let Some(message) = next_json(&mut ws) {
+            if is_stream_end(&message) {
+                let _ = heard_tx.send(None);
+            } else if let Some(samples) = audio_samples(&message) {
+                let _ = heard_tx.send(Some(samples));
+            }
+        }
+    });
+    let mut stt = GeminiLiveStt::with_config(local_config(addr));
+    stt.push(&ramp(0, 2300));
+    stt.end_utterance();
+    stt.push(&ramp(2300, 1600));
+    for wanted in [
+        Some(expected(0, 1600)),
+        Some(expected(1600, 700)),
+        None,
+        Some(expected(2300, 1600)),
+    ] {
+        let heard = heard_rx.recv_timeout(WAIT).expect("wiadomość");
+        let size = |message: &Option<Vec<i16>>| message.as_ref().map(Vec::len);
+        assert_eq!(size(&heard), size(&wanted), "długość porcji; None = koniec");
+        assert!(heard == wanted, "inne próbki w porcji");
+    }
+}
+
 /// `discard_pending` każe zapomnieć zbuforowany i niepotwierdzony dźwięk: po zerwaniu
 /// nowa sesja dostaje tylko audio wysłane po wywołaniu.
 /// Mutacja: czyszczenie samej kolejki (bez porcji `in_flight`) powtarza stare audio.
