@@ -16,8 +16,9 @@ use broadcaster::sink::MemorySink;
 use broadcaster::wav::Mono;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -853,16 +854,56 @@ fn gemini_mt_malformed_reply_stays_an_error() {
     ));
 }
 
-#[test]
-fn gemini_tts_decodes_24khz_pcm_and_resamples() {
-    let raw = raw_s16le(&vec![1000_i16; 2400]);
-    let response = serde_json::json!({
-        "candidates": [{ "content": { "parts": [{ "inlineData": {
-            "mimeType": "audio/pcm;rate=24000",
-            "data": base64_encode(&raw),
-        }}]}}],
+/// Zdarzenie SSE z częściami audio Gemini (każda część to osobny base64).
+fn audio_event(parts: &[&[u8]]) -> String {
+    let parts: Vec<_> = parts
+        .iter()
+        .map(|bytes| {
+            serde_json::json!({ "inlineData": {
+                "mimeType": "audio/l16;rate=24000;channels=1",
+                "data": base64_encode(bytes),
+            }})
+        })
+        .collect();
+    let json = serde_json::json!({ "candidates": [{ "content": { "parts": parts } }] });
+    format!("data: {json}\r\n\r\n")
+}
+
+/// Ostatnie zdarzenie strumienia: bez audio.
+const FINAL_EVENT: &str =
+    "data: {\"candidates\":[{\"finishReason\":\"STOP\"}],\"usageMetadata\":{}}\r\n\r\n";
+
+fn sse(body: impl Into<String>) -> MockResponse {
+    MockResponse {
+        status: 200,
+        content_type: "text/event-stream",
+        body: body.into().into_bytes(),
+        headers: Vec::new(),
+    }
+}
+
+/// Synteza strumieniowa: zebrane fragmenty i wynik.
+fn stream(tts: &mut GeminiTts) -> (Vec<Vec<f32>>, Result<(), EngineError>) {
+    let mut chunks = Vec::new();
+    let result = tts.synthesize_streaming("Witaj", "pl", &mut |pcm| {
+        chunks.push(pcm);
+        ControlFlow::Continue(())
     });
-    let server = MockServer::start(vec![Some(MockResponse::json(200, &response.to_string()))]);
+    (chunks, result)
+}
+
+/// Ton 24 kHz jako surowe `s16le`.
+fn tone_bytes(samples: usize) -> Vec<u8> {
+    let tone: Vec<i16> = (0..samples)
+        .map(|n| (9000.0 * (n as f32 * 0.05).sin()) as i16)
+        .collect();
+    raw_s16le(&tone)
+}
+
+#[test]
+fn gemini_tts_streams_24khz_pcm_and_resamples() {
+    let body = audio_event(&[&raw_s16le(&vec![1000_i16; 2400])]) + FINAL_EVENT;
+    let server = MockServer::start(vec![Some(sse(body))]);
     let mut tts = GeminiTts::new(GeminiConfig {
         base_url: server.url(),
         ..GeminiConfig::tts(ApiKey::new(SECRET))
@@ -878,11 +919,13 @@ fn gemini_tts_decodes_24khz_pcm_and_resamples() {
     let requests = server.requests();
     let (headers, body) = &requests[0];
     assert!(
-        headers
-            .starts_with("POST /v1beta/models/gemini-3.8-flash-lite-tts:generateContent HTTP/1.1"),
+        headers.starts_with(
+            "POST /v1beta/models/gemini-3.8-flash-lite-tts:streamGenerateContent?alt=sse HTTP/1.1"
+        ),
         "{headers}"
     );
     assert_api_key_header(headers, SECRET);
+    assert_no_key_in_request_line(headers);
     let json: serde_json::Value = serde_json::from_slice(body).expect("JSON żądania");
     assert_eq!(json["generationConfig"]["responseModalities"][0], "AUDIO");
     assert_eq!(
@@ -893,13 +936,7 @@ fn gemini_tts_decodes_24khz_pcm_and_resamples() {
 
 #[test]
 fn gemini_tts_sends_only_the_text_without_instruction() {
-    let raw = raw_s16le(&[100, 200]);
-    let response = serde_json::json!({
-        "candidates": [{ "content": { "parts": [{ "inlineData": {
-            "data": base64_encode(&raw),
-        }}]}}],
-    });
-    let server = MockServer::start(vec![Some(MockResponse::json(200, &response.to_string()))]);
+    let server = MockServer::start(vec![Some(sse(audio_event(&[&raw_s16le(&[100, 200])])))]);
     let mut tts = GeminiTts::new(gemini_config(&server));
     tts.synthesize("Witaj <świecie>", "pl").expect("synteza");
 
@@ -915,34 +952,212 @@ fn gemini_tts_sends_only_the_text_without_instruction() {
 }
 
 #[test]
-fn gemini_tts_decodes_wav_reply() {
+fn gemini_tts_chunks_join_into_the_same_audio_as_one_clip() {
+    // Podziały w połowie próbki (nieparzyste bajty) i kilka części w zdarzeniu.
+    let tone = tone_bytes(2400);
+    let split = audio_event(&[&tone[..1], &tone[1..1001], &tone[1001..1004]])
+        + ": komentarz\n\n"
+        + &audio_event(&[&tone[1004..3333]])
+        + &audio_event(&[&tone[3333..]])
+        + FINAL_EVENT;
+    let server = MockServer::start(vec![Some(sse(audio_event(&[&tone]))), Some(sse(split))]);
+    let mut tts = GeminiTts::new(gemini_config(&server));
+    let whole = tts.synthesize("Witaj", "pl").expect("jeden fragment");
+    let (chunks, result) = stream(&mut tts);
+    assert_eq!(result, Ok(()));
+    assert!(chunks.len() >= 3, "fragmenty: {}", chunks.len());
+    assert!(chunks.iter().all(|chunk| !chunk.is_empty()));
+    assert_eq!(
+        chunks.concat(),
+        whole,
+        "ten sam dźwięk bez trzasków i strat"
+    );
+}
+
+/// Serwer jednego żądania: wysyła kolejne kawałki ciała na polecenie testu
+/// (`Transfer-Encoding: chunked`); koniec kanału urywa połączenie.
+fn gated_server() -> (String, mpsc::Sender<Vec<u8>>, JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let url = format!("http://{}", listener.local_addr().expect("adres"));
+    let (pieces, gate) = mpsc::channel::<Vec<u8>>();
+    let handle = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("połączenie");
+        stream.set_nodelay(true).expect("nodelay");
+        read_request(&mut stream);
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n")
+            .expect("nagłówki");
+        for piece in gate {
+            // Klient mógł już się rozłączyć: to nie błąd serwera.
+            let _ = stream.write_all(format!("{:x}\r\n", piece.len()).as_bytes());
+            let _ = stream.write_all(&piece);
+            let _ = stream.write_all(b"\r\n");
+        }
+    });
+    (url, pieces, handle)
+}
+
+fn gated_tts(url: String, timeout: Duration) -> GeminiTts {
+    GeminiTts::new(GeminiConfig {
+        base_url: url,
+        timeout,
+        ..GeminiConfig::tts(ApiKey::new(SECRET))
+    })
+}
+
+#[test]
+fn gemini_tts_emits_the_first_chunk_before_the_response_ends() {
+    let (url, pieces, server) = gated_server();
+    // Zdarzenie pocięte co 7 bajtów, także w środku base64.
+    for piece in audio_event(&[&tone_bytes(480)]).as_bytes().chunks(7) {
+        pieces.send(piece.to_vec()).expect("kawałek");
+    }
+    let mut gate = Some(pieces);
+    let mut chunks = 0;
+    let result =
+        gated_tts(url, Duration::from_secs(5)).synthesize_streaming("Witaj", "pl", &mut |_| {
+            chunks += 1;
+            // Reszta odpowiedzi powstaje dopiero po odebraniu pierwszego fragmentu.
+            if let Some(gate) = gate.take() {
+                let rest = audio_event(&[&tone_bytes(480)]) + FINAL_EVENT;
+                gate.send(rest.into_bytes()).expect("reszta");
+                gate.send(Vec::new()).expect("koniec");
+            }
+            ControlFlow::Continue(())
+        });
+    assert_eq!(result, Ok(()));
+    assert_eq!(chunks, 2);
+    server.join().expect("serwer");
+}
+
+#[test]
+fn gemini_tts_cut_or_stalled_stream_fails_after_the_emitted_chunk() {
+    // Urwane połączenie.
+    let (url, pieces, server) = gated_server();
+    let mut gate = Some(pieces);
+    gate.as_ref()
+        .expect("bramka")
+        .send(audio_event(&[&tone_bytes(480)]).into_bytes())
+        .expect("fragment");
+    let mut chunks = 0;
+    let result =
+        gated_tts(url, Duration::from_secs(5)).synthesize_streaming("Witaj", "pl", &mut |_| {
+            chunks += 1;
+            gate.take();
+            ControlFlow::Continue(())
+        });
+    assert!(
+        matches!(result, Err(EngineError::Unavailable(_))),
+        "{result:?}"
+    );
+    assert_eq!(chunks, 1);
+    server.join().expect("serwer");
+
+    // Serwer milknie: działa ten sam limit czasu odczytu.
+    let (url, pieces, server) = gated_server();
+    pieces
+        .send(audio_event(&[&tone_bytes(480)]).into_bytes())
+        .expect("fragment");
+    let (chunks, result) = stream(&mut gated_tts(url, Duration::from_millis(300)));
+    assert_eq!(result, Err(EngineError::Timeout));
+    assert_eq!(chunks.len(), 1);
+    drop(pieces);
+    server.join().expect("serwer");
+}
+
+#[test]
+fn gemini_tts_never_retries_after_the_first_chunk() {
+    let error = format!("data: {{\"error\":{{\"code\":503,\"message\":\"{SECRET}\"}}}}\n\n");
+    let bodies = [
+        audio_event(&[&tone_bytes(480)]) + &error,
+        audio_event(&[&tone_bytes(480)]) + "data: {urwany\n\n",
+    ];
+    for body in bodies {
+        let good = sse(audio_event(&[&tone_bytes(480)]));
+        let server = MockServer::start(vec![Some(sse(body)), Some(good)]);
+        let mut tts = GeminiTts::new(gemini_config(&server));
+        let (chunks, result) = stream(&mut tts);
+        let error = result.expect_err("błąd w połowie strumienia");
+        assert_eq!(chunks.len(), 1, "nadany fragment nie wraca");
+        assert_eq!(server.settled_connections(), 1, "bez ponowienia");
+        assert!(!format!("{error} {error:?} {tts:?}").contains(SECRET));
+    }
+}
+
+#[test]
+fn gemini_tts_retries_before_the_first_chunk() {
+    let server = MockServer::start(vec![
+        Some(MockResponse::json(503, "{}").with_header("Retry-After", "0")),
+        Some(sse(audio_event(&[&tone_bytes(480)]))),
+    ]);
+    let (chunks, result) = stream(&mut GeminiTts::new(gemini_config(&server)));
+    assert_eq!(result, Ok(()));
+    assert_eq!(chunks.len(), 1);
+    assert_eq!(server.connections(), 2);
+}
+
+#[test]
+fn gemini_tts_errors_and_debug_hide_the_key() {
+    for status in [400, 401, 500] {
+        let server = MockServer::start(vec![Some(MockResponse::json(status, SECRET))]);
+        let mut tts = GeminiTts::new(GeminiConfig {
+            max_retries: 0,
+            ..gemini_config(&server)
+        });
+        let (chunks, result) = stream(&mut tts);
+        let error = result.expect_err("błąd HTTP");
+        assert!(chunks.is_empty());
+        assert!(!format!("{error} {error:?} {tts:?}").contains(SECRET));
+        assert_no_key_in_request_line(&server.requests()[0].0);
+    }
+}
+
+#[test]
+fn gemini_tts_stops_reading_when_the_receiver_breaks() {
+    let body = audio_event(&[&tone_bytes(480), &tone_bytes(480)]) + "data: {zepsute\n\n";
+    let server = MockServer::start(vec![Some(sse(body))]);
+    let mut chunks = 0;
+    let result =
+        GeminiTts::new(gemini_config(&server)).synthesize_streaming("Witaj", "pl", &mut |_| {
+            chunks += 1;
+            ControlFlow::Break(())
+        });
+    assert_eq!(result, Ok(()));
+    assert_eq!(chunks, 1);
+}
+
+#[test]
+fn gemini_tts_rejects_wav_and_limits_the_response_size() {
+    // Strumień to surowe PCM; nagłówek WAV zagrałby jako trzask.
     let wav = broadcaster::wav::encode_pcm16_mono(&Mono {
         sample_rate: 24_000,
-        samples: (0..2400).map(|n| 0.3 * (n as f32 * 0.05).sin()).collect(),
+        samples: vec![0.3; 2400],
     });
-    let response = serde_json::json!({
-        "candidates": [{ "content": { "parts": [{ "inlineData": {
-            "data": base64_encode(&wav),
-        }}]}}],
-    });
-    let server = MockServer::start(vec![Some(MockResponse::json(200, &response.to_string()))]);
+    // Jedno zdarzenie bez końca wiersza, większe niż limit odpowiedzi.
+    let endless = format!("data: {}", "A".repeat(11 * 1024 * 1024));
+    let server = MockServer::start(vec![Some(sse(audio_event(&[&wav]))), Some(sse(endless))]);
     let mut tts = GeminiTts::new(gemini_config(&server));
-    let samples = tts.synthesize("Witaj", "pl").expect("synteza");
+    let (chunks, result) = stream(&mut tts);
+    assert!(matches!(result, Err(EngineError::Failed(_))), "{result:?}");
+    assert!(chunks.is_empty());
+    let (chunks, result) = stream(&mut tts);
     assert!(
-        (samples.len() as i64 - 1600).abs() <= 2,
-        "długość {}",
-        samples.len()
+        matches!(result, Err(EngineError::Unavailable(_))),
+        "{result:?}"
     );
+    assert!(chunks.is_empty());
 }
 
 #[test]
 fn gemini_empty_response_is_error() {
-    let server = MockServer::start(vec![Some(MockResponse::json(200, r#"{"candidates":[]}"#))]);
-    let mut tts = GeminiTts::new(gemini_config(&server));
-    assert!(matches!(
-        tts.synthesize("Witaj", "pl"),
-        Err(EngineError::Failed(_))
-    ));
+    for body in ["", FINAL_EVENT, "data: {\"candidates\":[]}\n\n"] {
+        let server = MockServer::start(vec![Some(sse(body))]);
+        let mut tts = GeminiTts::new(gemini_config(&server));
+        assert!(matches!(
+            tts.synthesize("Witaj", "pl"),
+            Err(EngineError::Failed(_))
+        ));
+    }
 }
 
 // ---------------------------------------------------------------------------
