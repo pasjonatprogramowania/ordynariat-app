@@ -1,6 +1,6 @@
 # ADR-0127: Strumieniowa synteza mowy Gemini
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-24
 - **Decydenci:** właściciel (kierunek: ADR-0122 pkt 4 i #851), agent (kształt kontraktu, do akceptacji w PR)
 - **Dotyczy:** `apps/broadcaster`, [ADR-0121](0121-rownolegly-potok-tlumaczenia-nadawcy.md), [ADR-0122](0122-modele-gemini-w-presecie-nadawcy.md), issue #851
