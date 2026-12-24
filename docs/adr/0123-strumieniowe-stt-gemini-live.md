@@ -23,11 +23,17 @@ W `apps/broadcaster` nie ma dziś klienta WebSocket.
 3. Tekst końcowy przechodzi przez `transcript_filter` i trafia do kolejki tłumaczenia. Etapy MT, TTS i wyjście są te same.
    Pauza tłumaczenia wycofuje także tekst sprzed pauzy. W trakcie pauzy zamiast dźwięku idzie cisza.
 4. Dźwięk idzie w porcjach 100 ms, PCM16 16 kHz. Cisza też jest wysyłana, bo podtrzymuje sesję (sam Ping nie wystarcza).
-   Granice wypowiedzi wyznacza lokalny VAD (ADR-0121 pkt 7: 400 ms ciszy, najwyżej 5 s): po każdym fragmencie klient
-   wysyła `audioStreamEnd`, a sesja trwa dalej. Bez tego usługa kończy wypowiedź dopiero po dłuższej ciszy, więc w ciągłej
-   mowie tekst końcowy przychodził nawet po ponad 200 s (próba na żywo z 2026-12-24, #671).
+   Granice wypowiedzi wyznacza lokalny VAD (ADR-0121 pkt 7): po fragmencie zakończonym ciszą 400 ms albo wymuszonym cięciem
+   przed 5 s klient wysyła `audioStreamEnd`, a sesja trwa dalej. Wymuszone cięcie wypada w najcichszej ramce z ostatnich
+   ok. 600 ms, czyli czasem w środku słowa. Dlatego od ok. 4,3 s fragmentu najnowszy dźwięk (do ok. 0,7 s) czeka na wybór
+   miejsca cięcia. Fragment z mową krótszą niż 500 ms nie dostaje znacznika: jego tekst przychodzi z następną wypowiedzią
+   albo po dłuższej ciszy. Bez znaczników tekst końcowy w ciągłej mowie przychodził nawet po ponad 200 s
+   (próba na żywo z 2026-12-24, #671).
 5. Przed limitem czasu (po 9 minutach albo po `goAway`) otwieramy drugą sesję i przełączamy na nią kolejne porcje.
-   Stara sesja dostaje `audioStreamEnd` i oddaje pozostały tekst przed tekstem z nowej.
+   Stara sesja dostaje `audioStreamEnd` i oddaje pozostały tekst przed tekstem z nowej. Czekamy na odpowiedź na każdy
+   znacznik wysłany w ostatnich 5 s, a po ostatniej zamykamy sesję na `generationComplete` albo 500 ms po tekście.
+   Znacznik bez odpowiedzi wstrzymuje tekst nowej sesji najwyżej 5 s.
+   Po zerwaniu połączenia niepotwierdzone porcje wracają razem ze swoimi znacznikami.
    Porcje z czasu łączenia czekają w buforze do 30 s; starsze wypadają, a licznik to pokazuje.
 6. Gdy sesji nie da się otworzyć przez 5 s, nadawca przechodzi na rozpoznawanie fragmentami (`gemini-transcribe-1`)
    i co 30 s próbuje wrócić. Zegar tych 5 s startuje od utraty połączenia (albo od pierwszej próby), nie od początku pracy klienta;
@@ -46,8 +52,8 @@ W `apps/broadcaster` nie ma dziś klienta WebSocket.
 ### Negatywne / koszty
 
 - Nowa zależność i drugi sposób rozpoznawania do utrzymania.
-- Krótkie fragmenty to więcej żądań tłumaczenia i syntezy: w próbie na żywo ok. 12 na minutę ciągłej mowy. Limit Tier 1
-  dla `gemini-3.8-flash-lite-tts` to 100 żądań na dobę, czyli ok. 8 minut takiej mowy.
+- Krótkie fragmenty to więcej żądań tłumaczenia i syntezy: w próbie na żywo ok. 15 żądań syntezy na minutę ciągłej mowy. Limit Tier 1
+  dla `gemini-3.8-flash-lite-tts` to 100 żądań na dobę, czyli niecałe 7 minut takiej mowy.
 - Według właściciela STT kosztuje około 0,38 USD za godzinę, również w czasie ciszy.
 - Model dostaje cały dźwięk z mikrofonu, także śpiew i organy. Filtr działa dopiero na tekście.
 

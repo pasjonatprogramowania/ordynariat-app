@@ -1603,12 +1603,21 @@ struct FakeStreaming {
     pushed: Arc<AtomicUsize>,
     discarded: Arc<AtomicUsize>,
     ended: Arc<AtomicUsize>,
+    log: Arc<Mutex<StreamLog>>,
     stopped: Arc<AtomicBool>,
     lost_ms: Arc<AtomicUsize>,
 }
 
+/// Dźwięk oddany do strumienia i miejsca (w próbkach), w których wypadł koniec wypowiedzi.
+#[derive(Default)]
+struct StreamLog {
+    audio: Vec<f32>,
+    ends: Vec<usize>,
+}
+
 impl StreamingStt for FakeStreaming {
     fn push(&mut self, pcm: &[f32]) {
+        self.log.lock().unwrap().audio.extend_from_slice(pcm);
         self.pushed.fetch_add(pcm.len(), Ordering::SeqCst);
     }
 
@@ -1629,6 +1638,9 @@ impl StreamingStt for FakeStreaming {
     }
 
     fn end_utterance(&mut self) {
+        let mut log = self.log.lock().unwrap();
+        let position = log.audio.len();
+        log.ends.push(position);
         self.ended.fetch_add(1, Ordering::SeqCst);
     }
 
@@ -1645,6 +1657,7 @@ struct StreamingKit {
     pushed: Arc<AtomicUsize>,
     discarded: Arc<AtomicUsize>,
     ended: Arc<AtomicUsize>,
+    log: Arc<Mutex<StreamLog>>,
     stopped: Arc<AtomicBool>,
     lost_ms: Arc<AtomicUsize>,
 }
@@ -1656,6 +1669,7 @@ impl StreamingKit {
         let pushed = Arc::new(AtomicUsize::new(0));
         let discarded = Arc::new(AtomicUsize::new(0));
         let ended = Arc::new(AtomicUsize::new(0));
+        let log = Arc::new(Mutex::new(StreamLog::default()));
         let stopped = Arc::new(AtomicBool::new(false));
         let lost_ms = Arc::new(AtomicUsize::new(0));
         Self {
@@ -1665,6 +1679,7 @@ impl StreamingKit {
                 pushed: Arc::clone(&pushed),
                 discarded: Arc::clone(&discarded),
                 ended: Arc::clone(&ended),
+                log: Arc::clone(&log),
                 stopped: Arc::clone(&stopped),
                 lost_ms: Arc::clone(&lost_ms),
             }),
@@ -1673,6 +1688,7 @@ impl StreamingKit {
             pushed,
             discarded,
             ended,
+            log,
             stopped,
             lost_ms,
         }
@@ -2253,6 +2269,65 @@ fn an_outage_noticed_late_loses_no_speech() {
         lengths.lock().unwrap().len() == 4
     });
     assert_eq!(live.snapshot().dropped, 0, "nic nie przepadło");
+    live.stop();
+}
+
+/// Wymuszone cięcie po 5 s: koniec wypowiedzi w strumieniu wypada dokładnie na granicy
+/// segmentu z VAD (najcichsza ramka), a nie w chwili, gdy VAD ją wybrał.
+/// Mutacja: dźwięk wysyłany bez czekania na decyzję VAD przesuwa koniec o kilka ramek.
+#[test]
+fn a_forced_cut_ends_the_streaming_utterance_at_the_segment_boundary() {
+    const FRAME: usize = 1024;
+    let boundary = 73 * FRAME;
+    let mut input = tone(0.08, 72 * FRAME);
+    input.extend(tone(0.03, FRAME));
+    input.extend(tone(0.08, 30 * FRAME + 300));
+    let mut kit = StreamingKit::new();
+    let slot = BroadcastSlot::new();
+    let (live, _gate, lengths) = start_gated(&slot, &mut kit, input.clone());
+    wait_until("całe wejście w strumieniu", || {
+        kit.pushed.load(Ordering::SeqCst) >= input.len()
+    });
+    {
+        let log = kit.log.lock().unwrap();
+        assert_eq!(
+            log.ends,
+            [boundary],
+            "koniec wypowiedzi na granicy segmentu"
+        );
+        assert!(log.audio == input, "strumień dostaje każdą próbkę raz");
+    }
+    kit.deliver(TranscriptEvent::Unavailable(EngineError::Timeout));
+    wait_until("zachowany segment w STT", || {
+        !lengths.lock().unwrap().is_empty()
+    });
+    assert_eq!(lengths.lock().unwrap()[0], boundary);
+    live.stop();
+}
+
+/// Finał pokrywa tylko wypowiedzi, na które odpowiada: następna, już zakończona, zostaje
+/// w zapasie i po utracie strumienia idzie do STT.
+/// Mutacja: czyszczenie całego zapasu przy finale gubi drugą wypowiedź.
+#[test]
+fn a_final_releases_only_the_segments_it_covers() {
+    let mut kit = StreamingKit::new();
+    let slot = BroadcastSlot::new();
+    let mut input = speech(1);
+    input.extend(speech(3));
+    let (live, _gate, lengths) = start_gated(&slot, &mut kit, input);
+    wait_until("dwie zakończone wypowiedzi", || {
+        kit.ended.load(Ordering::SeqCst) == 2
+    });
+    kit.deliver(TranscriptEvent::Final("Ave Maria".into()));
+    kit.deliver(TranscriptEvent::Covered(1));
+    kit.deliver(TranscriptEvent::Unavailable(EngineError::Timeout));
+    wait_until("druga wypowiedź w STT", || {
+        !lengths.lock().unwrap().is_empty()
+    });
+    assert!(
+        lengths.lock().unwrap()[0] > 2 * SAMPLE_RATE as usize,
+        "pierwsza wypowiedź ma już finał"
+    );
     live.stop();
 }
 

@@ -2037,6 +2037,217 @@ fn end_utterance_flushes_the_remainder_and_sends_stream_end_in_the_same_session(
     }
 }
 
+/// Wysyła Ping i czyta do jego Ponga: klient odebrał wszystko, co wysłano wcześniej.
+/// `false` = klient zamknął połączenie.
+fn client_caught_up(ws: &mut WebSocket<TcpStream>) -> bool {
+    if ws.send(Message::Ping(b"odebrane".to_vec().into())).is_err() {
+        return false;
+    }
+    loop {
+        match ws.read() {
+            Ok(Message::Pong(data)) if data.as_ref() == b"odebrane" => return true,
+            Ok(_) => {}
+            Err(_) => return false,
+        }
+    }
+}
+
+/// Przełączenie, gdy stara sesja jest winna dwa wyniki: zakończonej wypowiedzi (`first`;
+/// `None` = bez tekstu) i ogona. Ogon odpowiada później niż `DRAIN_QUIET`: czas odmierzają
+/// Pingi klienta w nowej sesji, nie zegar testu.
+fn renewal_with_two_results(first: Option<&'static str>, complete: bool, drain_limit: Duration) {
+    const PINGS: usize = 14;
+    let (first_done_tx, first_done_rx) = mpsc::channel::<()>();
+    let first_done_rx = Mutex::new(first_done_rx);
+    let (tail_tx, tail_rx) = mpsc::channel::<()>();
+    let tail_rx = Mutex::new(tail_rx);
+    let addr = serve(move |index, stream| {
+        let Some(mut ws) = accept_ws(stream, None, discard()) else {
+            return;
+        };
+        let _ = next_json(&mut ws);
+        let _ = ws.send(setup_complete());
+        let answer = |ws: &mut WebSocket<TcpStream>, text: Option<&str>| {
+            if let Some(text) = text {
+                let _ = ws.send(final_message(text));
+            }
+            if complete {
+                let _ = ws.send(server_json(
+                    json!({"serverContent": {"generationComplete": true}}),
+                ));
+            }
+        };
+        if index == 0 {
+            let mut ends = 0;
+            while ends < 2 {
+                let Some(message) = next_json(&mut ws) else {
+                    return;
+                };
+                if is_stream_end(&message) {
+                    ends += 1;
+                } else if ends == 1 {
+                    let _ = ws.send(server_json(json!({"goAway": {"timeLeft": "1s"}})));
+                }
+            }
+            answer(&mut ws, first);
+            let _ = client_caught_up(&mut ws);
+            let _ = first_done_tx.send(());
+            let _ = tail_rx.lock().unwrap().recv();
+            answer(&mut ws, Some("ogon"));
+            while next_json(&mut ws).is_some() {}
+            return;
+        }
+        let _ = ws.send(final_message("nowa"));
+        let _ = first_done_rx.lock().unwrap().recv();
+        let mut pings = 0;
+        if client_caught_up(&mut ws) {
+            while pings < PINGS {
+                match ws.read() {
+                    Ok(Message::Ping(_)) => pings += 1,
+                    Ok(_) => {}
+                    Err(_) => return,
+                }
+            }
+        }
+        let _ = tail_tx.send(());
+        while next_json(&mut ws).is_some() {}
+    });
+    let mut config = local_config(addr);
+    config.knobs.ping_every = Duration::from_millis(50);
+    config.knobs.drain_limit = drain_limit;
+    let mut stt = GeminiLiveStt::with_config(config);
+    stt.push(&ramp(0, 1600));
+    stt.end_utterance();
+    stt.push(&ramp(1600, 1600));
+    let mut events = Vec::new();
+    assert!(
+        collect_until(&mut stt, &mut events, |events| finals(events)
+            .contains(&"nowa".to_owned())),
+        "tekst nowej sesji nie wyszedł: {events:?}"
+    );
+    let wanted: Vec<&str> = first.into_iter().chain(["ogon", "nowa"]).collect();
+    assert_eq!(finals(&events), wanted);
+}
+
+/// Drenaż czeka na wynik ogona także po finale i `generationComplete` wcześniejszej wypowiedzi.
+/// Mutacja: zamknięcie na pierwszym `generationComplete` gubi „ogon".
+#[test]
+fn renewal_waits_for_the_tail_after_generation_complete_of_an_ended_utterance() {
+    renewal_with_two_results(Some("koniec"), true, Duration::from_secs(20));
+}
+
+/// Jak wyżej, gdy usługa nie wysyła `generationComplete`.
+/// Mutacja: zamknięcie 500 ms po pierwszym finale gubi „ogon".
+#[test]
+fn renewal_waits_for_the_tail_without_generation_complete() {
+    renewal_with_two_results(Some("koniec"), false, Duration::from_secs(20));
+}
+
+/// Wypowiedź bez tekstu (samo `generationComplete`) też jest rozliczona, a ogon nie ginie.
+#[test]
+fn renewal_accepts_an_ended_utterance_without_text() {
+    renewal_with_two_results(None, true, Duration::from_secs(20));
+}
+
+/// Wypowiedź bez żadnej odpowiedzi nie blokuje tekstu nowej sesji dłużej niż `drain_limit`.
+#[test]
+fn renewal_with_an_unanswered_utterance_ends_at_the_drain_limit() {
+    renewal_with_two_results(None, false, Duration::from_secs(2));
+}
+
+/// Końce wypowiedzi trzymają się swojego dźwięku: dwa czekające w kolejce nie zlewają się
+/// w jeden, a po zerwaniu wracają razem z powtórzonymi porcjami.
+/// Mutacja: jeden pamiętany koniec albo powtórka bez końców zmienia kolejność wiadomości.
+#[test]
+fn utterance_ends_stay_in_order_with_audio_across_a_reconnect() {
+    let (heard_tx, heard_rx) = mpsc::channel::<(usize, Option<Vec<i16>>)>();
+    let addr = serve(move |index, stream| {
+        let Some(mut ws) = accept_ws(stream, None, discard()) else {
+            return;
+        };
+        let _ = next_json(&mut ws);
+        let _ = ws.send(setup_complete());
+        let mut portions = 0;
+        while let Some(message) = next_json(&mut ws) {
+            let samples = audio_samples(&message);
+            portions += usize::from(samples.is_some());
+            let _ = heard_tx.send((index, samples));
+            if index == 0 && portions == 4 {
+                // Zerwanie bez Ponga: żadna porcja nie jest potwierdzona.
+                return;
+            }
+        }
+    });
+    let mut config = local_config(addr);
+    config.knobs.ping_every = Duration::from_secs(60);
+    let mut stt = GeminiLiveStt::with_config(config);
+    stt.push(&ramp(0, 2300));
+    stt.end_utterance();
+    stt.push(&ramp(2300, 500));
+    stt.end_utterance();
+    stt.push(&ramp(2800, 1600));
+    for session in 0..2 {
+        for wanted in [
+            Some(expected(0, 1600)),
+            Some(expected(1600, 700)),
+            None,
+            Some(expected(2300, 500)),
+            None,
+            Some(expected(2800, 1600)),
+        ] {
+            let (index, heard) = heard_rx.recv_timeout(WAIT).expect("wiadomość");
+            let size = heard.as_ref().map(Vec::len);
+            assert_eq!(
+                (index, size),
+                (session, wanted.as_ref().map(Vec::len)),
+                "sesja i długość porcji; None = koniec"
+            );
+            assert!(heard == wanted, "inne próbki w porcji");
+        }
+    }
+}
+
+/// `Covered` po finale podaje numer wypowiedzi, na którą usługa odpowiedziała, a nie ostatniej
+/// zakończonej.
+#[test]
+fn a_final_reports_which_utterance_it_covers() {
+    let addr = serve(move |_, stream| {
+        let Some(mut ws) = accept_ws(stream, None, discard()) else {
+            return;
+        };
+        let _ = next_json(&mut ws);
+        let _ = ws.send(setup_complete());
+        let mut ends = 0;
+        while let Some(message) = next_json(&mut ws) {
+            if is_stream_end(&message) {
+                ends += 1;
+                if ends == 2 {
+                    let _ = ws.send(final_message("pierwsza"));
+                    let _ = ws.send(final_message("druga"));
+                }
+            }
+        }
+    });
+    let mut stt = GeminiLiveStt::with_config(local_config(addr));
+    for start in [0, 1600] {
+        stt.push(&ramp(start, 1600));
+        stt.end_utterance();
+    }
+    let mut events = Vec::new();
+    assert!(collect_until(&mut stt, &mut events, |events| {
+        events.contains(&TranscriptEvent::Covered(2))
+    }));
+    assert_eq!(
+        events,
+        vec![
+            TranscriptEvent::Final("pierwsza".into()),
+            TranscriptEvent::Covered(1),
+            TranscriptEvent::Final("druga".into()),
+            TranscriptEvent::Covered(2),
+        ]
+    );
+}
+
 /// `discard_pending` każe zapomnieć zbuforowany i niepotwierdzony dźwięk: po zerwaniu
 /// nowa sesja dostaje tylko audio wysłane po wywołaniu.
 /// Mutacja: czyszczenie samej kolejki (bez porcji `in_flight`) powtarza stare audio.
