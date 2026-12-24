@@ -174,6 +174,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0125](0125-usuniecie-pozostalosci-modeli-w-przegladarce.md) | Usunięcie pozostałości po modelach w przeglądarce | Proponowany | 2026-12-23 |
 | [0126](0126-testy-wlasnosci-fast-check.md) | Testy własności z fast-check | Zatwierdzony | 2026-12-23 |
 | [0127](0127-strumieniowa-synteza-mowy-gemini.md) | Strumieniowa synteza mowy Gemini | Zatwierdzony | 2026-12-24 |
+| [0128](0128-mowa-na-mowe-przez-openrouter.md) | Mowa na mowę jako podstawa tłumaczenia mszy, OpenRouter jako domyślny dostawca | Zatwierdzony | 2026-12-24 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
