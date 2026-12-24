@@ -1,8 +1,8 @@
 # ADR-0126: Testy własności z fast-check
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-23
-- **Decydenci:** agent (propozycja, do akceptacji właściciela w PR)
+- **Decydenci:** właściciel produktu (zgoda w rozmowie 2026-12-24), agent implementujący
 - **Dotyczy:** `packages/api-client/src/queue/`, [ADR-0006](0006-strategia-testow.md), [ADR-0017](0017-kolejka-offline-natywny-indexeddb.md)
 
 ## Kontekst
