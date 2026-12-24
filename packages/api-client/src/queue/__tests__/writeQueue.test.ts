@@ -432,6 +432,89 @@ describe('writeQueue', () => {
     ).resolves.toBeTruthy()
   })
 
+  it('#762: wpis odrzucony w chwili zapisu nieudanej próby nie wraca do kolejki', async () => {
+    const storage = createMemoryStorage()
+    const readAll = storage.getAll
+    let discardOnRead = false
+    const queue = createWriteQueue(async () => {
+      discardOnRead = true
+      return networkFailure()
+    }, storage)
+    const id = await queue.enqueue({ kind: 'chat.message.send', payload: {} })
+    storage.getAll = async () => {
+      const entries = await readAll()
+      if (discardOnRead) {
+        // Kolejka już sprawdziła, że wpis istnieje, a jeszcze go nie zapisała.
+        discardOnRead = false
+        void queue.discard(id)
+      }
+      return entries
+    }
+
+    await queue.flush()
+
+    await vi.waitFor(async () => expect(await queue.list()).toEqual([]))
+  })
+
+  it('#762: wpis odrzucony w trakcie resetBackoff nie wraca do kolejki', async () => {
+    const storage = createMemoryStorage()
+    const queue = createWriteQueue(senderReturning(networkFailure()), storage)
+    const id = await queue.enqueue({ kind: 'chat.message.send', payload: {} })
+    await queue.flush()
+    const readAll = storage.getAll
+    storage.getAll = async () => {
+      storage.getAll = readAll
+      const entries = await readAll()
+      void queue.discard(id)
+      return entries
+    }
+
+    await queue.resetBackoff()
+
+    await vi.waitFor(async () => expect(await queue.list()).toEqual([]))
+  })
+
+  it('prośba o wysłanie w chwili, gdy przebieg się kończy, nie ginie', async () => {
+    // W pamięci cały przebieg to kilkanaście mikrozadań; prośba trafia kolejno w każde z nich.
+    for (let microtasks = 0; microtasks < 40; microtasks += 1) {
+      const sender = vi.fn<WriteSender>(async () => ok(null))
+      const queue = createWriteQueue(sender, createMemoryStorage())
+      await queue.enqueue({ kind: 'chat.message.send', payload: {}, ownerId: 'anna' })
+
+      const running = queue.flush('jan')
+      for (let n = 0; n < microtasks; n += 1) await Promise.resolve()
+      await Promise.all([running, queue.flush('anna')])
+
+      expect(sender, `prośba po ${microtasks} mikrozadaniach`).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('#768: prośby dwóch kont w trakcie przebiegu nie wysyłają wpisów trzeciego', async () => {
+    const sender = vi.fn<WriteSender>(async () => ok(null))
+    const queue = createWriteQueue(sender, createMemoryStorage())
+    for (const ownerId of ['anna', 'jan', 'ewa']) {
+      await queue.enqueue({ kind: 'chat.message.send', payload: {}, ownerId })
+    }
+
+    await Promise.all([queue.flush('anna'), queue.flush('anna'), queue.flush('jan')])
+
+    expect(sender.mock.calls.map(([{ ownerId }]) => ownerId)).toEqual(['anna', 'jan'])
+  })
+
+  it('wpisy z tej samej milisekundy wychodzą w kolejności dodania', async () => {
+    const storage = createMemoryStorage()
+    const readAll = storage.getAll
+    // IndexedDB oddaje wpisy według losowego id, więc kolejność magazynu nic nie znaczy.
+    storage.getAll = async () => (await readAll()).reverse()
+    const sender = vi.fn<WriteSender>(async () => ok(null))
+    const queue = createWriteQueue(sender, storage, () => Date.parse('2026-01-01T00:00:00Z'))
+    for (const n of [1, 2, 3]) await queue.enqueue({ kind: 'chat.message.send', payload: { n } })
+
+    await queue.flush()
+
+    expect(sender.mock.calls.map(([{ payload }]) => payload)).toEqual([{ n: 1 }, { n: 2 }, { n: 3 }])
+  })
+
   it('magazyn w pamięci jest oznaczony jako ulotny', () => {
     const queue = createWriteQueue(senderReturning(ok(null)), createMemoryStorage())
 
