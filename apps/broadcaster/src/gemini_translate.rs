@@ -20,7 +20,7 @@ use tungstenite::Message;
 
 use crate::chunking::SAMPLE_RATE;
 use crate::gemini_socket::{
-    self, CloseRule, Failure, Frame, Input, Shared, TICK, WRITE_TIMEOUT, Ws, backoff,
+    self, Auth, CloseRule, Failure, Frame, Input, Shared, TICK, WRITE_TIMEOUT, Ws, backoff,
     clear_deadline, connect, io_failure, ping_message, read_frame, stream_end_message,
 };
 use crate::google_adapters::{base64_decode, base64_encode, linear16_le};
@@ -158,7 +158,7 @@ impl GeminiTranslateConfig {
 
 /// Kod języka docelowego (`targetLanguageCode`) z jawnej tabeli; nieznany kod to czytelny błąd.
 /// Kody wymienia dokumentacja Gemini Live Translate; są inne niż w `google_adapters`.
-fn language_code(lang: &str) -> Result<String, EngineError> {
+pub(crate) fn language_code(lang: &str) -> Result<String, EngineError> {
     let lang = lang.trim();
     let code = match lang.to_ascii_lowercase().as_str() {
         "en" | "en-us" => "en",
@@ -297,7 +297,7 @@ impl Drop for GeminiLiveTranslator {
 /// Kolejka wyjścia ograniczona czasem audio: wypada tylko najstarsze audio,
 /// zdarzenia stanu (np. `FormatError`) zostają.
 #[derive(Debug)]
-struct Output {
+pub(crate) struct Output {
     queue: VecDeque<TranslateEvent>,
     queued_samples: usize,
     dropped_samples: u64,
@@ -305,7 +305,7 @@ struct Output {
 }
 
 impl Output {
-    fn new(limit: Duration) -> Self {
+    pub(crate) fn new(limit: Duration) -> Self {
         let samples = limit.as_micros() * u128::from(OUTPUT_RATE) / 1_000_000;
         Self {
             queue: VecDeque::new(),
@@ -315,7 +315,7 @@ impl Output {
         }
     }
 
-    fn push(&mut self, event: TranslateEvent) {
+    pub(crate) fn push(&mut self, event: TranslateEvent) {
         if let TranslateEvent::Audio(samples) = &event {
             while self.queued_samples + samples.len() > self.limit_samples {
                 let Some(index) = self
@@ -335,12 +335,12 @@ impl Output {
         self.queue.push_back(event);
     }
 
-    fn drain(&mut self) -> Vec<TranslateEvent> {
+    pub(crate) fn drain(&mut self) -> Vec<TranslateEvent> {
         self.queued_samples = 0;
         self.queue.drain(..).collect()
     }
 
-    fn dropped_ms(&self) -> u64 {
+    pub(crate) fn dropped_ms(&self) -> u64 {
         self.dropped_samples * 1000 / u64::from(OUTPUT_RATE)
     }
 }
@@ -1189,6 +1189,7 @@ fn connect_session(
     let mut ws = connect(
         &config.knobs.endpoint,
         &config.api_key,
+        Auth::Google,
         deadline,
         shared,
         config.knobs.write_timeout,

@@ -19,8 +19,8 @@ use tungstenite::protocol::Message;
 
 use crate::chunking::SAMPLE_RATE;
 use crate::gemini_socket::{
-    self, CONNECTION_LOST, CloseRule, Failure, Frame, Input, PRODUCTION_ENDPOINT, Shared, TICK,
-    WRITE_TIMEOUT, Ws, clear_deadline, connect, io_failure, ping_message, read_frame,
+    self, Auth, CONNECTION_LOST, CloseRule, Failure, Frame, Input, PRODUCTION_ENDPOINT, Shared,
+    TICK, WRITE_TIMEOUT, Ws, clear_deadline, connect, io_failure, ping_message, read_frame,
     stream_end_message, temporary, time_left,
 };
 use crate::google_adapters::{base64_encode, linear16_le, map_bcp47};
@@ -938,6 +938,7 @@ fn connect_session(config: &GeminiLiveConfig, shared: &Arc<Shared>) -> Result<Se
     let mut ws = connect(
         &config.knobs.endpoint,
         &config.api_key,
+        Auth::Google,
         deadline,
         shared,
         WRITE_TIMEOUT,

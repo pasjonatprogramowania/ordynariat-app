@@ -18,6 +18,7 @@ pub mod local_adapters;
 pub mod models;
 pub mod mp3_sidecar;
 pub mod online_adapters;
+pub mod openrouter_speech;
 pub mod pacer;
 pub mod parallel;
 pub mod pipeline;
