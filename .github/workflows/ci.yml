@@ -117,8 +117,10 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
+      # Naprawione zaległości z eslint-suppressions.json nie psują CI: dwa scalone PR-y naprawiające
+      # ten sam plik zostawiają za wysoki licznik. O czyszczeniu przypomina lokalny `npm run lint`.
       - name: ESLint
-        run: npm run lint
+        run: npm run lint -- --pass-on-unpruned-suppressions
       - name: Prettier --check
         run: npm run format:check
 

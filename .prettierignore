@@ -32,3 +32,6 @@ apps/web/.impeccable/
 tests/eval/translation/results-*.json
 tests/eval/translation/book-results.json
 tests/eval/translation/data/ocr-out/
+
+# Zapisywany przez ESLint (--suppress-rule, --prune-suppressions) bez końcowego znaku nowej linii
+eslint-suppressions.json
