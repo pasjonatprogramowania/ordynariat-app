@@ -179,6 +179,7 @@ fn local_config(addr: SocketAddr) -> GeminiLiveConfig {
     let mut config = GeminiLiveConfig::new(KEY.to_owned(), "pl");
     config.knobs.endpoint = format!("ws://127.0.0.1:{}{PATH}", addr.port());
     config.knobs.keep_alive_after = Duration::from_secs(60);
+    config.knobs.reply_time = Duration::from_millis(300);
     config
 }
 
@@ -1262,7 +1263,7 @@ fn drain_waits_for_the_second_final_of_the_old_session() {
     assert_eq!(finals(&events), vec!["A1", "A2", "B"]);
 }
 
-/// `generationComplete` kończy drenaż bez czekania na ciszę ani na `drain_limit`.
+/// `generationComplete` bez finału też kończy drenaż przed `drain_limit`.
 #[test]
 fn generation_complete_ends_the_drain_without_a_final() {
     let (stream_end_tx, stream_end_rx) = mpsc::channel::<()>();
@@ -2052,10 +2053,29 @@ fn client_caught_up(ws: &mut WebSocket<TcpStream>) -> bool {
     }
 }
 
-/// Przełączenie, gdy stara sesja jest winna dwa wyniki: zakończonej wypowiedzi (`first`;
-/// `None` = bez tekstu) i ogona. Ogon odpowiada później niż `DRAIN_QUIET`: czas odmierzają
-/// Pingi klienta w nowej sesji, nie zegar testu.
-fn renewal_with_two_results(first: Option<&'static str>, complete: bool, drain_limit: Duration) {
+/// Przełączenie sesji w trakcie mowy.
+struct Renewal {
+    /// Czy przed ogonem zakończono osobną wypowiedź.
+    ended: bool,
+    /// Tekst przed ogonem; `None` = bez tekstu.
+    first: Option<&'static str>,
+    /// Czy usługa wysyła `generationComplete`.
+    complete: bool,
+    drain_limit: Duration,
+    reply_time: Duration,
+}
+
+/// Stara sesja oddaje `first`, a potem ogon, później niż `DRAIN_QUIET`: czas odmierzają Pingi
+/// klienta w nowej sesji, nie zegar testu.
+fn renew(renewal: Renewal) {
+    let Renewal {
+        ended,
+        first,
+        complete,
+        drain_limit,
+        reply_time,
+    } = renewal;
+    let wanted_ends = 1 + usize::from(ended);
     const PINGS: usize = 14;
     let (first_done_tx, first_done_rx) = mpsc::channel::<()>();
     let first_done_rx = Mutex::new(first_done_rx);
@@ -2079,13 +2099,16 @@ fn renewal_with_two_results(first: Option<&'static str>, complete: bool, drain_l
         };
         if index == 0 {
             let mut ends = 0;
-            while ends < 2 {
+            let mut went_away = false;
+            while ends < wanted_ends {
                 let Some(message) = next_json(&mut ws) else {
                     return;
                 };
                 if is_stream_end(&message) {
                     ends += 1;
-                } else if ends == 1 {
+                } else if ends + 1 == wanted_ends && !went_away {
+                    // Raz: każde kolejne `goAway` wydłuża pauzę przed nową sesją.
+                    went_away = true;
                     let _ = ws.send(server_json(json!({"goAway": {"timeLeft": "1s"}})));
                 }
             }
@@ -2115,18 +2138,35 @@ fn renewal_with_two_results(first: Option<&'static str>, complete: bool, drain_l
     let mut config = local_config(addr);
     config.knobs.ping_every = Duration::from_millis(50);
     config.knobs.drain_limit = drain_limit;
+    config.knobs.reply_time = reply_time;
     let mut stt = GeminiLiveStt::with_config(config);
     stt.push(&ramp(0, 1600));
-    stt.end_utterance();
+    if ended {
+        stt.end_utterance();
+    }
     stt.push(&ramp(1600, 1600));
     let mut events = Vec::new();
     assert!(
-        collect_until(&mut stt, &mut events, |events| finals(events)
-            .contains(&"nowa".to_owned())),
+        // Drenaż trwa co najmniej `reply_time`; zapas zostaje dużo krótszy niż 20 s.
+        (0..3).any(
+            |_| collect_until(&mut stt, &mut events, |events| finals(events)
+                .contains(&"nowa".to_owned()))
+        ),
         "tekst nowej sesji nie wyszedł: {events:?}"
     );
     let wanted: Vec<&str> = first.into_iter().chain(["ogon", "nowa"]).collect();
     assert_eq!(finals(&events), wanted);
+}
+
+/// Jak [`renew`], gdy stara sesja jest winna dwa wyniki: zakończonej wypowiedzi i ogona.
+fn renewal_with_two_results(first: Option<&'static str>, complete: bool, drain_limit: Duration) {
+    renew(Renewal {
+        ended: true,
+        first,
+        complete,
+        drain_limit,
+        reply_time: Duration::from_millis(1500),
+    });
 }
 
 /// Drenaż czeka na wynik ogona także po finale i `generationComplete` wcześniejszej wypowiedzi.
@@ -2153,6 +2193,75 @@ fn renewal_accepts_an_ended_utterance_without_text() {
 #[test]
 fn renewal_with_an_unanswered_utterance_ends_at_the_drain_limit() {
     renewal_with_two_results(None, false, Duration::from_secs(2));
+}
+
+/// Koniec bez odpowiedzi, starszy niż `reply_time`, nie zabiera ogonowi jego finału: drenaż kończy
+/// się po ogonie, a nie po `drain_limit` (dłuższym niż termin testu).
+/// Mutacja: rozliczanie finałów samą kolejnością czeka pełne 20 s.
+#[test]
+fn renewal_does_not_wait_for_an_utterance_that_was_never_answered() {
+    renew(Renewal {
+        ended: true,
+        first: None,
+        complete: false,
+        drain_limit: Duration::from_secs(20),
+        reply_time: Duration::from_millis(300),
+    });
+}
+
+/// Usługa sama kończy wypowiedź tuż przed końcem ogona, więc jej finał wygląda jak odpowiedź na
+/// ogon. Drenaż i tak czeka `reply_time`. Mutacja: samo `DRAIN_QUIET` po finale gubi „ogon".
+#[test]
+fn renewal_keeps_the_tail_after_a_self_finished_utterance() {
+    for complete in [false, true] {
+        renew(Renewal {
+            ended: false,
+            first: Some("sama"),
+            complete,
+            drain_limit: Duration::from_secs(20),
+            reply_time: Duration::from_millis(1500),
+        });
+    }
+}
+
+/// Pusty finał jest odpowiedzią: następny finał nie trafia na konto poprzedniej wypowiedzi.
+/// Mutacja: pominięty pusty finał daje „druga" z `Covered(1)`.
+#[test]
+fn a_blank_final_answers_its_utterance() {
+    let addr = serve(move |_, stream| {
+        let Some(mut ws) = accept_ws(stream, None, discard()) else {
+            return;
+        };
+        let _ = next_json(&mut ws);
+        let _ = ws.send(setup_complete());
+        let mut texts = [" ", "druga"].into_iter();
+        while let Some(message) = next_json(&mut ws) {
+            if is_stream_end(&message)
+                && let Some(text) = texts.next()
+            {
+                let _ = ws.send(final_message(text));
+            }
+        }
+    });
+    let mut config = local_config(addr);
+    config.knobs.reply_time = Duration::from_secs(60);
+    let mut stt = GeminiLiveStt::with_config(config);
+    for start in [0, 1600] {
+        stt.push(&ramp(start, 1600));
+        stt.end_utterance();
+    }
+    let mut events = Vec::new();
+    let _ = collect_until(&mut stt, &mut events, |events| {
+        events.contains(&TranscriptEvent::Covered(2))
+    });
+    assert_eq!(
+        events,
+        vec![
+            TranscriptEvent::Covered(1),
+            TranscriptEvent::Final("druga".into()),
+            TranscriptEvent::Covered(2),
+        ]
+    );
 }
 
 /// Końce wypowiedzi trzymają się swojego dźwięku: dwa czekające w kolejce nie zlewają się

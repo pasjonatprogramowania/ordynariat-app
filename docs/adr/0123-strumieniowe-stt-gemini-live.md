@@ -30,9 +30,13 @@ W `apps/broadcaster` nie ma dziś klienta WebSocket.
    albo po dłuższej ciszy. Bez znaczników tekst końcowy w ciągłej mowie przychodził nawet po ponad 200 s
    (próba na żywo z 2026-12-24, #671).
 5. Przed limitem czasu (po 9 minutach albo po `goAway`) otwieramy drugą sesję i przełączamy na nią kolejne porcje.
-   Stara sesja dostaje `audioStreamEnd` i oddaje pozostały tekst przed tekstem z nowej. Czekamy na odpowiedź na każdy
-   znacznik wysłany w ostatnich 5 s, a po ostatniej zamykamy sesję na `generationComplete` albo 500 ms po tekście.
-   Znacznik bez odpowiedzi wstrzymuje tekst nowej sesji najwyżej 5 s.
+   Stara sesja dostaje `audioStreamEnd` i oddaje pozostały tekst przed tekstem z nowej.
+   Usługa nie numeruje odpowiedzi i nie odpowiada na każdy znacznik: w próbie z 2026-12-24 własnego tekstu nie dostało 16 ze 198,
+   a tekst końcowy przychodził po 0,41 s (mediana), najpóźniej po 0,57 s. Dlatego każda odpowiedź (także pusta) rozlicza wszystkie
+   znaczniki starsze niż 2 s oraz najstarszy z młodszych. Fragment uznany za rozliczony nie wraca do rozpoznawania
+   fragmentami. W razie wątpliwości zwalniamy go za wcześnie, bo to lepsze niż powtórzenie tego samego tekstu słuchaczom.
+   Starą sesję zamykamy 500 ms po odpowiedzi na ostatni znacznik, ale nie wcześniej niż 2 s po przełączeniu, bo usługa
+   czasem sama kończy wypowiedź tuż przed znacznikiem. Brak odpowiedzi wstrzymuje tekst nowej sesji najwyżej 5 s.
    Po zerwaniu połączenia niepotwierdzone porcje wracają razem ze swoimi znacznikami.
    Porcje z czasu łączenia czekają w buforze do 30 s; starsze wypadają, a licznik to pokazuje.
 6. Gdy sesji nie da się otworzyć przez 5 s, nadawca przechodzi na rozpoznawanie fragmentami (`gemini-transcribe-1`)

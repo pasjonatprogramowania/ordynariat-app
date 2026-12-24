@@ -36,6 +36,9 @@ const PING_EVERY: Duration = Duration::from_secs(2);
 const PONG_TIMEOUT: Duration = Duration::from_secs(5);
 const PROVEN_AFTER: Duration = Duration::from_secs(10);
 const DRAIN_QUIET: Duration = Duration::from_millis(500);
+/// Zwykły czas odpowiedzi na koniec wypowiedzi, z zapasem: w próbie na żywo (#671, 198 końców)
+/// finał przychodził po 0,41 s (mediana), najpóźniej po 0,57 s, a 16 końców nie dostało własnego.
+const REPLY_TIME: Duration = Duration::from_secs(2);
 const MAX_DRAINING: usize = 2;
 const MAX_SENDS_PER_PASS: usize = 10;
 /// Pauza pierwszego ponowienia; rośnie trzykrotnie do [`MAX_BACKOFF`] (ADR-0123).
@@ -99,6 +102,7 @@ pub struct TestKnobs {
     pub buffer_limit: Duration,
     pub keep_alive_after: Duration,
     pub drain_limit: Duration,
+    pub reply_time: Duration,
     pub ping_every: Duration,
     pub pong_timeout: Duration,
     pub proven_after: Duration,
@@ -114,6 +118,7 @@ impl Default for TestKnobs {
             buffer_limit: Duration::from_secs(30),
             keep_alive_after: Duration::from_secs(5),
             drain_limit: Duration::from_secs(5),
+            reply_time: REPLY_TIME,
             ping_every: PING_EVERY,
             pong_timeout: PONG_TIMEOUT,
             proven_after: PROVEN_AFTER,
@@ -254,18 +259,66 @@ struct Session {
     heard: bool,
     /// Czy po ostatnim `audioStreamEnd` poszedł jakiś dźwięk.
     unended: bool,
-    /// Zakończone wypowiedzi bez odpowiedzi: numer i chwila wysłania końca.
-    owed: VecDeque<(u64, Instant)>,
-    /// Czy usługa zaczęła odpowiedź finałem, a `generationComplete` jeszcze nie przyszło.
-    answering: bool,
-    /// Czy usługa wysyła w tej sesji `generationComplete`; bez niego odpowiedzi liczą finały.
-    completes: bool,
+    replies: Replies,
 }
 
-/// Sesja po przełączeniu: czeka na odpowiedzi na wszystkie zakończone wypowiedzi, najdłużej do
-/// `deadline`. Po ostatniej kończy na `generationComplete` albo `DRAIN_QUIET` po finale.
+/// Odpowiedzi, które usługa jest winna za wysłane końce wypowiedzi. Serwer ich nie numeruje, a na
+/// część końców nie odpowiada wcale, więc kolejność obowiązuje tylko przez `reply_time`.
+#[derive(Default)]
+struct Replies {
+    /// Numer wypowiedzi (0 = jeszcze niezakończona w pipeline) i chwila wysłania końca.
+    owed: VecDeque<(u64, Instant)>,
+    /// Czy był finał, po którym nie przyszło jeszcze `generationComplete`.
+    answering: bool,
+}
+
+impl Replies {
+    /// Rozlicza finał, także pusty: zdejmuje końce starsze niż `reply_time` i najstarszy z
+    /// młodszych. Zwraca numer ostatniej rozliczonej wypowiedzi.
+    ///
+    /// Końce wygasają dopiero tutaj, bo odpowiedź dowodzi, że usługa działa. W czasie awarii
+    /// zostają, więc ich segmenty przejmie rozpoznawanie fragmentami.
+    fn answer(&mut self, now: Instant, reply_time: Duration) -> Option<u64> {
+        self.answering = true;
+        let expired = self
+            .owed
+            .iter()
+            .take_while(|(_, sent)| now.duration_since(*sent) >= reply_time)
+            .count();
+        let settled = (expired + 1).min(self.owed.len());
+        self.owed
+            .drain(..settled)
+            .map(|(id, _)| id)
+            .max()
+            .filter(|id| *id > 0)
+    }
+
+    /// Rozlicza `generationComplete`; bez wcześniejszego finału to odpowiedź bez tekstu.
+    fn complete(&mut self, now: Instant, reply_time: Duration) -> Option<u64> {
+        let covered = if self.answering {
+            None
+        } else {
+            self.answer(now, reply_time)
+        };
+        self.answering = false;
+        covered
+    }
+
+    /// Czy na żaden koniec nie warto już czekać.
+    fn overdue(&self, now: Instant, reply_time: Duration) -> bool {
+        self.owed
+            .back()
+            .is_none_or(|(_, sent)| now.duration_since(*sent) >= reply_time)
+    }
+}
+
+/// Sesja po przełączeniu: kończy się `DRAIN_QUIET` po odpowiedzi na ostatni koniec, ale nie przed
+/// `earliest` i nie po `deadline`.
 struct Drain {
     session: Session,
+    /// Finał wypowiedzi, którą usługa zakończyła sama, wygląda jak odpowiedź na ogon: przez
+    /// zwykły czas odpowiedzi sesja czeka jeszcze na właściwą.
+    earliest: Instant,
     deadline: Instant,
     quiet: Instant,
 }
@@ -298,27 +351,8 @@ impl Session {
         if let Some(last) = self.in_flight.back_mut() {
             last.end = Some(id);
         }
-        self.owed.push_back((id, now));
+        self.replies.owed.push_back((id, now));
         self.ws.send(stream_end_message())
-    }
-
-    /// Rozlicza finał; zwraca numer wypowiedzi, na którą odpowiada (`None`: usługa sama
-    /// zakończyła wypowiedź albo to dalszy ciąg tej samej odpowiedzi).
-    fn answer_final(&mut self) -> Option<u64> {
-        let continued = self.completes && self.answering;
-        self.answering = true;
-        if continued {
-            return None;
-        }
-        self.owed.pop_front().map(|(id, _)| id)
-    }
-
-    /// Rozlicza `generationComplete`; bez wcześniejszego finału to odpowiedź bez tekstu.
-    fn answer_complete(&mut self) {
-        self.completes = true;
-        if !std::mem::take(&mut self.answering) {
-            self.owed.pop_front();
-        }
     }
 }
 
@@ -526,6 +560,8 @@ impl Worker {
         session.heard |= incoming
             .iter()
             .any(|message| !matches!(message, Incoming::SetupComplete));
+        let now = Instant::now();
+        let reply_time = self.config.knobs.reply_time;
         for message in incoming {
             match message {
                 Incoming::Interim(text) => {
@@ -534,8 +570,10 @@ impl Worker {
                 }
                 Incoming::Final(text) => {
                     self.mark_proven();
-                    self.push_transcript(session.seq, TranscriptEvent::Final(text));
-                    if let Some(id) = session.answer_final().filter(|id| *id > 0) {
+                    if !text.trim().is_empty() {
+                        self.push_transcript(session.seq, TranscriptEvent::Final(text));
+                    }
+                    if let Some(id) = session.replies.answer(now, reply_time) {
                         self.push_transcript(session.seq, TranscriptEvent::Covered(id));
                     }
                 }
@@ -544,7 +582,11 @@ impl Worker {
                     confirm(&mut session.in_flight, id, self.pings_sent);
                     self.last_pong = Instant::now();
                 }
-                Incoming::GenerationComplete => session.answer_complete(),
+                Incoming::GenerationComplete => {
+                    if let Some(id) = session.replies.complete(now, reply_time) {
+                        self.push_transcript(session.seq, TranscriptEvent::Covered(id));
+                    }
+                }
                 Incoming::SetupComplete => {}
             }
         }
@@ -571,38 +613,39 @@ impl Worker {
     /// Czyta sesje po przełączeniu: finały czekają na starsze sesje, Pong potwierdza porcje.
     fn read_draining(&mut self) {
         let now = Instant::now();
+        let reply_time = self.config.knobs.reply_time;
         let (mut finished, mut rest) = (Vec::new(), Vec::new());
         for mut drain in std::mem::take(&mut self.draining) {
             let mut incoming = Vec::new();
-            let mut done = read_frames(
+            let closed = read_frames(
                 &mut drain.session.ws,
                 &mut incoming,
                 CloseRule::Legacy { proven: true },
             )
             .is_some();
             for message in incoming {
-                match message {
+                let covered = match message {
                     Incoming::Final(text) => {
-                        self.hold(drain.session.seq, TranscriptEvent::Final(text));
-                        if let Some(id) = drain.session.answer_final().filter(|id| *id > 0) {
-                            self.hold(drain.session.seq, TranscriptEvent::Covered(id));
+                        if !text.trim().is_empty() {
+                            self.hold(drain.session.seq, TranscriptEvent::Final(text));
                         }
-                        if drain.session.owed.is_empty() {
-                            drain.quiet = (now + DRAIN_QUIET).min(drain.deadline);
-                        }
+                        drain.session.replies.answer(now, reply_time)
                     }
-                    Incoming::GenerationComplete => {
-                        drain.session.answer_complete();
-                        done |= drain.session.owed.is_empty();
-                    }
+                    Incoming::GenerationComplete => drain.session.replies.complete(now, reply_time),
                     Incoming::Pong(id) => {
-                        confirm(&mut drain.session.in_flight, id, self.pings_sent)
+                        confirm(&mut drain.session.in_flight, id, self.pings_sent);
+                        continue;
                     }
-                    _ => {}
+                    _ => continue,
+                };
+                if let Some(id) = covered {
+                    self.hold(drain.session.seq, TranscriptEvent::Covered(id));
+                }
+                if drain.session.replies.owed.is_empty() {
+                    drain.quiet = (now + DRAIN_QUIET).max(drain.earliest).min(drain.deadline);
                 }
             }
-            done = done || now >= drain.deadline || now >= drain.quiet;
-            if done {
+            if closed || now >= drain.deadline || now >= drain.quiet {
                 finished.push(drain);
             } else {
                 rest.push(drain);
@@ -788,24 +831,22 @@ impl Worker {
         if self.switching {
             if let Some(mut old) = previous {
                 let now = Instant::now();
-                let limit = self.config.knobs.drain_limit;
-                // Dawno zakończona wypowiedź bez odpowiedzi nie miała tekstu.
-                old.owed
-                    .retain(|(_, sent)| now.duration_since(*sent) < limit);
+                let reply_time = self.config.knobs.reply_time;
                 // Koniec, przed którym cały dźwięk poszedł do starej sesji, należy do niej;
                 // 0 = ogon wypowiedzi, której pipeline jeszcze nie zakończył.
                 let mut tail = 0;
                 while let Some(id) = self.take_due_end() {
                     tail = id;
                 }
-                // Bez zaległych odpowiedzi stara sesja zawsze dostaje koniec: na niego czeka drenaż.
-                old.unended |= old.owed.is_empty();
+                // Bez świeżych zaległości stara sesja zawsze dostaje koniec: na niego czeka drenaż.
+                old.unended |= old.replies.overdue(now, reply_time);
                 let _ = old.end_utterance(tail, now);
                 self.pings_sent += 1;
                 let _ = old.ping(self.pings_sent);
-                let deadline = now + limit;
+                let deadline = now + self.config.knobs.drain_limit;
                 self.draining.push(Drain {
                     session: old,
+                    earliest: now + reply_time,
                     deadline,
                     quiet: deadline,
                 });
@@ -1008,9 +1049,12 @@ fn parse_server_message(bytes: &[u8], out: &mut Vec<Incoming>) {
     if value.get("goAway").is_some() {
         out.push(Incoming::GoAway);
     }
-    if let Some(text) = transcript(&value, "/serverContent/interimInputTranscription/text") {
+    if let Some(text) = transcript(&value, "/serverContent/interimInputTranscription/text")
+        && !text.trim().is_empty()
+    {
         out.push(Incoming::Interim(text));
     }
+    // Pusty finał też jest odpowiedzią na koniec wypowiedzi.
     if let Some(text) = transcript(&value, "/serverContent/inputTranscription/text") {
         out.push(Incoming::Final(text));
     }
@@ -1031,7 +1075,6 @@ fn transcript(value: &Value, pointer: &str) -> Option<String> {
     value
         .pointer(pointer)
         .and_then(Value::as_str)
-        .filter(|text| !text.trim().is_empty())
         .map(str::to_owned)
 }
 
@@ -1093,8 +1136,99 @@ fn connect_session(config: &GeminiLiveConfig, shared: &Arc<Shared>) -> Result<Se
         in_flight: VecDeque::new(),
         heard: false,
         unended: false,
-        owed: VecDeque::new(),
-        answering: false,
-        completes: false,
+        replies: Replies::default(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Zwykłe opóźnienie finału po końcu wypowiedzi, w ms.
+    const REPLY: u64 = 410;
+
+    /// Odtwarza końce (`Err(numer)`) i odpowiedzi (`Ok(())`) w podanych chwilach (ms); zwraca
+    /// numery pokryte kolejnymi odpowiedziami i to, czy coś jeszcze czeka.
+    fn replay(script: &[(u64, Result<(), u64>)]) -> (Vec<Option<u64>>, bool) {
+        let start = Instant::now();
+        let mut replies = Replies::default();
+        let mut covered = Vec::new();
+        for (ms, step) in script {
+            let now = start + Duration::from_millis(*ms);
+            match step {
+                Err(id) => replies.owed.push_back((*id, now)),
+                Ok(()) => covered.push(replies.answer(now, REPLY_TIME)),
+            }
+        }
+        (covered, !replies.owed.is_empty())
+    }
+
+    /// Mutacja: rozliczanie samą kolejnością daje 1, 2 i zostawia zaległość do końca sesji.
+    #[test]
+    fn an_unanswered_end_does_not_shift_later_answers() {
+        let script = [
+            (0, Err(1)),
+            (4000, Err(2)),
+            (4000 + REPLY, Ok(())),
+            (8000, Err(3)),
+            (8000 + REPLY, Ok(())),
+        ];
+        assert_eq!(replay(&script), (vec![Some(2), Some(3)], false));
+    }
+
+    /// Dwa bliskie końce i jeden finał: zaległość znika przy następnej odpowiedzi.
+    #[test]
+    fn close_ends_with_one_answer_catch_up_on_the_next_one() {
+        let script = [
+            (0, Err(1)),
+            (126, Err(2)),
+            (126 + REPLY, Ok(())),
+            (4000, Err(3)),
+            (4000 + REPLY, Ok(())),
+        ];
+        assert_eq!(replay(&script), (vec![Some(1), Some(3)], false));
+    }
+
+    /// Kolejne finały tej samej wypowiedzi nie pokrywają niczego nowego.
+    #[test]
+    fn several_finals_for_one_utterance_cover_it_once() {
+        let script = [
+            (0, Err(1)),
+            (REPLY, Ok(())),
+            (REPLY + 100, Ok(())),
+            (4000, Err(2)),
+            (4000 + REPLY, Ok(())),
+        ];
+        assert_eq!(replay(&script), (vec![Some(1), None, Some(2)], false));
+    }
+
+    /// Usługa zakończyła wypowiedź sama tuż przed końcem i na ten koniec już nie odpowiada.
+    #[test]
+    fn a_self_finished_utterance_before_its_end_does_not_shift_later_answers() {
+        let script = [
+            (0, Ok(())),
+            (150, Err(1)),
+            (4000, Err(2)),
+            (4000 + REPLY, Ok(())),
+        ];
+        assert_eq!(replay(&script), (vec![None, Some(2)], false));
+    }
+
+    /// `generationComplete` po finale należy do niego, a bez finału jest odpowiedzią bez tekstu.
+    #[test]
+    fn generation_complete_answers_only_without_a_final() {
+        let start = Instant::now();
+        let mut replies = Replies::default();
+        replies.owed.extend([(1, start), (2, start)]);
+        assert_eq!(replies.answer(start, REPLY_TIME), Some(1));
+        assert_eq!(replies.complete(start, REPLY_TIME), None);
+        assert_eq!(replies.complete(start, REPLY_TIME), Some(2));
+    }
+
+    /// Ogon bez numeru (0) nie zasłania numeru wygasłej wypowiedzi.
+    #[test]
+    fn an_answered_tail_reports_the_expired_utterance_before_it() {
+        let script = [(0, Err(5)), (4000, Err(0)), (4000 + REPLY, Ok(()))];
+        assert_eq!(replay(&script), (vec![Some(5)], false));
+    }
 }
