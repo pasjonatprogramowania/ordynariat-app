@@ -49,6 +49,10 @@ const ENGINE_JOIN_TIMEOUT: Duration = Duration::from_secs(1);
 /// TTS nie rozcina wtedy słowa ciszą.
 const PREBUFFER_SAMPLES: usize = SAMPLE_RATE as usize / 5;
 
+/// Najwyżej tyle gotowych zdań czeka za granym (ADR-0127): przy zatorze wypada
+/// najstarsze w całości, zamiast wydłużać opóźnienie o kolejne zdania.
+const SINK_QUEUE_SENTENCES: usize = 2;
+
 /// Stan kolejki współdzielonej między wątkami etapów.
 struct QueueState<T> {
     queue: DropOldestQueue<T>,
@@ -448,18 +452,17 @@ impl Playing {
             .get_or_insert_with(|| now.saturating_sub(self.item.started));
     }
 
-    /// Oddaje pacerowi zebrany dźwięk: początek po zapasie, resztę w miarę miejsca,
-    /// żeby ciąg dalszy nie wypchnął z bufora środka zdania.
+    /// Oddaje pacerowi zebrany dźwięk: początek po zapasie i zawsze tylko tyle, ile jest
+    /// miejsca, żeby nowy dźwięk nie wypchnął z bufora niezagranej mowy.
     fn feed(&mut self, pacer: &mut Pacer, now: Duration) {
         let started = self.latency.is_some();
         if !started && self.end.is_none() && self.pending.len() < PREBUFFER_SAMPLES {
             return;
         }
-        let count = if started {
-            self.pending.len().min(pacer.free_samples())
-        } else {
-            self.pending.len()
-        };
+        let count = self.pending.len().min(pacer.free_samples());
+        if count == 0 && !self.pending.is_empty() {
+            return;
+        }
         pacer.feed(&self.pending[..count]);
         self.pending.drain(..count);
         self.mark_sent(count, now);
@@ -705,7 +708,12 @@ impl<S: Sink + Send + 'static> ParallelPipeline<S> {
         let input = SharedQueue::shared(self.capacity);
         let mt = SharedQueue::shared(self.capacity);
         let tts_queue = SharedQueue::shared(self.capacity);
-        let sink_queue = SharedQueue::shared(self.capacity);
+        // Bez pacera wyjście nie czeka na zegar, więc zator nie rośnie z czasem mowy.
+        let sink_capacity = match self.pacer {
+            Some(_) => self.capacity.min(SINK_QUEUE_SENTENCES),
+            None => self.capacity,
+        };
+        let sink_queue = SharedQueue::shared(sink_capacity);
         let stop_queues: StopQueues = {
             let input = Arc::clone(&input);
             let mt = Arc::clone(&mt);
@@ -1297,8 +1305,10 @@ fn sink_worker<S: Sink>(
                 Ok(ClipEvent::End(result)) => sentence.end = Some(result),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => {
-                    // TTS przerwał zdanie: pauza (po stopie i panice potok i tak się kończy).
-                    let _ = shared.steps.send(Step::Paused);
+                    // TTS przerwał zdanie: pauza albo stop (stop nie jest pauzą).
+                    if !shared.stopped.load(Ordering::SeqCst) {
+                        let _ = shared.steps.send(Step::Paused);
+                    }
                     playing = None;
                     continue;
                 }

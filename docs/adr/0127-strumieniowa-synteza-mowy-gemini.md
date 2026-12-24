@@ -23,11 +23,14 @@ Przyjmujemy strumieniową syntezę mowy jako opcjonalną metodę kontraktu `Tts`
 2. `GeminiTts` używa wyłącznie `streamGenerateContent?alt=sse`. Klucz idzie tylko w nagłówku `x-goog-api-key`.
    Resampler działa przez całe zdanie. Odpowiedź ma limit 10 MiB, a limity czasu zostają bez zmian.
 3. Ponawiamy tylko odpowiedzi 429 i 5xx, czyli zanim powstanie dźwięk. Błąd w trakcie strumienia kończy zdanie:
-   nadany dźwięk zostaje, zdanie liczy się jako nieudane, a potok przechodzi do następnego.
+   nadany dźwięk zostaje, zdanie liczy się jako nieudane, a potok przechodzi do następnego. Tak samo traktujemy
+   `finishReason` inny niż `STOP`, bo oznacza zdanie ucięte przez model.
 4. Elementem kolejki wyjścia jest zdanie, a nie fragment. Przepełnienie odrzuca więc całe zdania, a fragmenty dwóch
    zdań nie mogą się przeplatać.
 5. Przed początkiem zdania wyjście zbiera 200 ms dźwięku (albo całe zdanie, jeśli jest krótsze), żeby drobna przerwa
-   w sieci nie rozcięła słowa. Dalsze fragmenty czekają na miejsce w buforze pacera, zamiast wypychać z niego środek zdania.
+   w sieci nie rozcięła słowa. Cały dźwięk, także początek następnego zdania, czeka na miejsce
+   w buforze pacera, zamiast wypychać z niego niezagraną mowę. Za granym zdaniem czekają najwyżej dwa gotowe;
+   przy większym zatorze wypada najstarsze czekające, w całości i z licznikiem pominięć.
 6. Każde zdanie kończy się jednym krokiem. `Step::Sent` przychodzi po ostatnim fragmencie i ma pełną liczbę próbek.
    `latency` i `tts_time` mierzą czas do pierwszego dźwięku.
 
@@ -44,7 +47,9 @@ Przyjmujemy strumieniową syntezę mowy jako opcjonalną metodę kontraktu `Tts`
 - Tekst zdania w podglądzie pojawia się po zakończeniu syntezy, czyli później niż jego pierwszy dźwięk.
 - Pauza nie przerywa odczytu z sieci, który już czeka. Dźwięk milknie od razu, ale wątek syntezy zwalnia się przy
   następnym fragmencie albo po limicie czasu.
-- Przy stałym zatorze zdania czekają w kolejce wyjścia, więc opóźnienie może przekroczyć 10 s bufora pacera.
+- Przy stałym zatorze opóźnienie może przekroczyć 10 s bufora pacera o resztę granego zdania i dwa czekające
+  (przy zdaniach po 5 s razem ok. 25 s). Dalszy zator kosztuje całe zdania, a nie rosnące opóźnienie.
+- Opóźnienie w podglądzie liczy się do oddania dźwięku pacerowi, więc nie obejmuje czekania w jego buforze (do 10 s).
 - Dokumentacja nie potwierdza strumienia dla każdego starszego modelu, który można wpisać w `GEMINI_TTS_MODEL`.
 
 ### Neutralne

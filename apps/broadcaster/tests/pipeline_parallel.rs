@@ -1471,7 +1471,7 @@ fn pause_switched_on_and_off_while_sink_blocked_discards_old_speech() {
 }
 
 #[test]
-fn speech_that_does_not_fit_the_pacer_is_counted_as_lost() {
+fn speech_longer_than_the_pacer_buffer_is_not_lost() {
     let mut p = ParallelPipeline::new(
         engines(TagStt, PassTranslator, LongTts),
         MemorySink::default(),
@@ -1481,10 +1481,10 @@ fn speech_that_does_not_fit_the_pacer_is_counted_as_lost() {
     .with_pacer(Pacer::new(SAMPLE_RATE, 10).with_max_queue(SAMPLE_RATE as usize))
     .with_tick_interval(Duration::from_millis(1));
     p.push_segment(&segment(1.0));
-    // 5 s mowy przy buforze 1 s: co najmniej 3 s wypada.
-    wait_until("zgubiona mowa w liczniku", || {
-        p.stats().pacer_lost >= u64::from(SAMPLE_RATE) * 3
-    });
+    // 5 s mowy przy buforze 1 s: reszta czeka na miejsce, nic nie wypada.
+    let step = p.steps().recv_timeout(DEADLINE).expect("krok potoku");
+    assert!(matches!(step, Step::Sent(sent) if sent.samples == SAMPLE_RATE as usize * 5));
+    assert_eq!(p.stats().pacer_lost, 0);
     p.stop();
 }
 
@@ -1738,6 +1738,52 @@ fn small_chunks_are_buffered_and_silence_flows_while_waiting() {
     t.cue(Cue::Done);
     assert!(matches!(t.step(), Step::Sent(sent) if sent.samples == 3360));
     t.pipeline.stop();
+}
+
+#[test]
+fn sustained_backlog_drops_whole_waiting_sentences() {
+    let mut t = Streaming::new(Some(Pacer::new(SAMPLE_RATE, 10).with_max_queue(4000)));
+    let sentence = |t: &mut Streaming, tag: f32| {
+        t.begin_sentence(tag);
+        t.cue(Cue::Chunk(vec![tag; 8000]));
+        t.cue(Cue::Done);
+    };
+    // Pierwsze zdanie już gra; potem zegar stoi, więc następne czekają.
+    sentence(&mut t, 1.0);
+    let mut heard = t.first_speech();
+    for tag in 2..=5 {
+        sentence(&mut t, tag as f32);
+    }
+    t.begin_sentence(6.0);
+    // Czekają dwa najnowsze; zdania 2 i 3 wypadły w całości.
+    assert_eq!(t.pipeline.stats().dropped, 2);
+    while heard.len() < 3 * 8000 {
+        heard.extend(t.next_frame());
+    }
+    heard.retain(|sample| *sample != 0.0);
+    heard.dedup();
+    assert_eq!(heard, [1.0, 4.0, 5.0]);
+    t.pipeline.stop();
+}
+
+#[test]
+fn next_sentence_waits_for_space_instead_of_cutting_the_previous_one() {
+    let mut t = Streaming::new(Some(Pacer::new(SAMPLE_RATE, 10).with_max_queue(4000)));
+    let speech: Vec<f32> = (1..=16_000).map(|n| n as f32).collect();
+    // Dwa zdania po 8000 próbek przy buforze na 4000: drugie zaczyna się przy pełnym buforze.
+    for (tag, sentence) in [1.0, 2.0].into_iter().zip(speech.chunks(8000)) {
+        t.begin_sentence(tag);
+        t.cue(Cue::Chunk(sentence.to_vec()));
+        t.cue(Cue::Done);
+    }
+    // Wejście w trzecie zdanie dowodzi, że oba poprzednie są już oddane.
+    t.begin_sentence(3.0);
+    let mut heard = t.first_speech();
+    while heard.len() < speech.len() {
+        heard.extend(t.next_frame());
+    }
+    assert!(heard == speech, "oba zdania w całości i w kolejności");
+    assert_eq!(t.pipeline.stop().pacer_dropped, 0);
 }
 
 #[test]

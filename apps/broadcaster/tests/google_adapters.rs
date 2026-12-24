@@ -1066,6 +1066,18 @@ fn gemini_tts_cut_or_stalled_stream_fails_after_the_emitted_chunk() {
 }
 
 #[test]
+fn gemini_tts_reports_a_sentence_cut_by_the_model() {
+    for reason in ["MAX_TOKENS", "SAFETY"] {
+        let last = format!("data: {{\"candidates\":[{{\"finishReason\":\"{reason}\"}}]}}\n\n");
+        let body = audio_event(&[&tone_bytes(480)]) + &last;
+        let server = MockServer::start(vec![Some(sse(body))]);
+        let (chunks, result) = stream(&mut GeminiTts::new(gemini_config(&server)));
+        assert_eq!(chunks.len(), 1, "nadany początek zostaje");
+        assert!(matches!(result, Err(EngineError::Failed(_))), "{result:?}");
+    }
+}
+
+#[test]
 fn gemini_tts_never_retries_after_the_first_chunk() {
     let error = format!("data: {{\"error\":{{\"code\":503,\"message\":\"{SECRET}\"}}}}\n\n");
     let bodies = [

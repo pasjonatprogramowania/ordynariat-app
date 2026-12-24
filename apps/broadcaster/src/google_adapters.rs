@@ -1217,7 +1217,7 @@ impl Tts for GeminiTts {
             let parts = event
                 .pointer("/candidates/0/content/parts")
                 .and_then(serde_json::Value::as_array);
-            // Zdarzenia bez audio (np. końcowe z `finishReason`) nic nie wnoszą.
+            // Zdarzenie bez audio (np. końcowe) nie ma tu nic do oddania.
             for audio in parts
                 .into_iter()
                 .flatten()
@@ -1235,6 +1235,16 @@ impl Tts for GeminiTts {
                 if emit(samples).is_break() {
                     return Ok(());
                 }
+            }
+            // Inny powód końca niż `STOP` (limit, filtr treści) oznacza ucięte zdanie.
+            if let Some(reason) = event
+                .pointer("/candidates/0/finishReason")
+                .and_then(serde_json::Value::as_str)
+                .filter(|reason| *reason != "STOP")
+            {
+                return Err(EngineError::Failed(format!(
+                    "TTS Gemini uciął zdanie ({reason})"
+                )));
             }
         }
         if !emitted {
