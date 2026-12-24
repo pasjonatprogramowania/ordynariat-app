@@ -1255,7 +1255,9 @@ fn sink_worker<S: Sink>(
                 match queue.pop_timeout(tick_interval) {
                     Pop::Item(item) => {
                         let waited = shared.clock.now().saturating_sub(item.ready);
-                        if pacer.is_some() && waited > MAX_PLAYOUT_WAIT {
+                        // Mowę sprzed pauzy zgłosi początek pętli: to nie jest zguba.
+                        let current = !pause.paused && item.epoch == pause.epoch;
+                        if pacer.is_some() && current && waited > MAX_PLAYOUT_WAIT {
                             SharedStats::bump(&shared.stats.dropped);
                         } else {
                             playing = Some(Playing::new(item));

@@ -1739,7 +1739,9 @@ fn sentences_that_waited_too_long_are_dropped_whole() {
     t.clock.advance(Duration::from_secs(16));
     t.cue(Cue::Chunk(vec![4.0; 8000]));
     t.cue(Cue::Done);
+    let deadline = Instant::now() + DEADLINE;
     while !heard.contains(&4.0) {
+        assert!(Instant::now() < deadline, "świeże zdanie nie dotarło");
         heard.extend(t.next_frame());
     }
     heard.retain(|sample| *sample != 0.0);

@@ -49,7 +49,7 @@ Przyjmujemy strumieniową syntezę mowy jako opcjonalną metodę kontraktu `Tts`
 - Pauza nie przerywa odczytu z sieci, który już czeka. Dźwięk milknie od razu, ale wątek syntezy zwalnia się przy
   następnym fragmencie albo po limicie czasu.
 - Przy stałym zatorze opóźnienie może przekroczyć 10 s bufora pacera o najwyżej 15 s czekania
-  (razem ok. 25 s). Dalszy zator kosztuje całe zdania, a nie rosnące opóźnienie.
+  (razem ok. 25 s od pierwszego fragmentu dźwięku do początku odtwarzania, bez czasu zablokowanego wyjścia). Dalszy zator kosztuje całe zdania, a nie rosnące opóźnienie.
 - Licznik „Pominięte porcje” rośnie o jeden za całe odrzucone zdanie, więc nie mówi, ile sekund mowy przepadło.
 - Opóźnienie w podglądzie liczy się do oddania dźwięku pacerowi, więc nie obejmuje czekania w jego buforze (do 10 s).
 - Dokumentacja nie potwierdza strumienia dla każdego starszego modelu, który można wpisać w `GEMINI_TTS_MODEL`.
