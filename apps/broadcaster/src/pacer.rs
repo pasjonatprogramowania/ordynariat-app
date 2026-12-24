@@ -63,6 +63,11 @@ impl Pacer {
         self.queue.len()
     }
 
+    /// Ile próbek zmieści się jeszcze bez odrzucania najstarszych.
+    pub fn free_samples(&self) -> usize {
+        self.max_queue.saturating_sub(self.queue.len())
+    }
+
     /// Próbki TTS pominięte przez limit kolejki.
     pub fn dropped_samples(&self) -> u64 {
         self.dropped
