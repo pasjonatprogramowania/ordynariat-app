@@ -1,0 +1,476 @@
+{
+  "apps/admin/src/components/content/CoordinatePicker.vue": {
+    "ordynariat/no-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/admin/src/components/content/DayFormDialog.vue": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/components/content/EventFormDialog.vue": {
+    "ordynariat/max-lines": {
+      "count": 1
+    },
+    "ordynariat/no-type-assertion": {
+      "count": 4
+    }
+  },
+  "apps/admin/src/components/content/MapPointFormDialog.vue": {
+    "ordynariat/no-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/admin/src/components/content/MapRouteFormDialog.vue": {
+    "ordynariat/no-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/admin/src/components/content/SongLinesEditor.vue": {
+    "ordynariat/no-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/admin/src/components/drive/DriveLinkFormDialog.vue": {
+    "ordynariat/no-discarded-timer": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/components/groups/AssignParticipantsDialog.vue": {
+    "ordynariat/no-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/admin/src/components/groups/GroupFormDialog.vue": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/components/pilgrimages/PilgrimageFormDialog.vue": {
+    "ordynariat/no-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/admin/src/i18n/index.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/stores/adminSession.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/stores/chat.ts": {
+    "ordynariat/max-lines": {
+      "count": 1
+    },
+    "ordynariat/no-type-assertion": {
+      "count": 6
+    }
+  },
+  "apps/admin/src/stores/selectedPilgrimage.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/utils/csvImport.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/admin/src/utils/groups.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/utils/planCsv.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/utils/uiPrefs.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/views/AdminChatRoomView.vue": {
+    "ordynariat/max-lines": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/views/DocumentsView.vue": {
+    "ordynariat/max-lines": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/views/GroupsView.vue": {
+    "ordynariat/max-lines": {
+      "count": 1
+    },
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/views/MapPointsView.vue": {
+    "ordynariat/max-lines": {
+      "count": 1
+    },
+    "ordynariat/no-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/admin/src/views/NewsView.vue": {
+    "ordynariat/max-lines": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/views/ParticipantsView.vue": {
+    "ordynariat/max-lines": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/views/PilgrimagesView.vue": {
+    "ordynariat/max-lines": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/views/PlanAdminView.vue": {
+    "ordynariat/max-lines": {
+      "count": 1
+    },
+    "ordynariat/no-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/admin/src/views/PrayersView.vue": {
+    "ordynariat/max-lines": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/views/RecordingsView.vue": {
+    "ordynariat/max-lines": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/views/SongsView.vue": {
+    "ordynariat/max-lines": {
+      "count": 1
+    }
+  },
+  "apps/admin/src/views/UsersView.vue": {
+    "ordynariat/max-lines": {
+      "count": 1
+    }
+  },
+  "apps/web/src/App.vue": {
+    "ordynariat/no-type-assertion": {
+      "count": 4
+    }
+  },
+  "apps/web/src/app/composables/useNetworkStatus.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/web/src/app/performance/firstRender.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/web/src/app/plugins/earlyTheme.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/web/src/app/queue.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/web/src/bootstrap.ts": {
+    "ordynariat/no-discarded-timer": {
+      "count": 3
+    }
+  },
+  "apps/web/src/components/ShareSheet.vue": {
+    "ordynariat/no-discarded-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/features/chat/cache.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/web/src/features/chat/media.ts": {
+    "ordynariat/no-discarded-timer": {
+      "count": 1
+    },
+    "ordynariat/no-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/web/src/i18n/index.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/web/src/main.ts": {
+    "ordynariat/no-discarded-timer": {
+      "count": 1
+    }
+  },
+  "apps/web/src/pwa/install.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/web/src/pwa/push.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/web/src/pwa/sw.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 8
+    }
+  },
+  "apps/web/src/stores/chat.ts": {
+    "ordynariat/max-lines": {
+      "count": 1
+    },
+    "ordynariat/no-type-assertion": {
+      "count": 11
+    }
+  },
+  "apps/web/src/stores/groupFeatures.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/web/src/stores/library.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/web/src/stores/offline.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 7
+    }
+  },
+  "apps/web/src/stores/session.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/web/src/stores/ui.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/web/src/views/ChatRoomView.vue": {
+    "ordynariat/max-lines": {
+      "count": 1
+    }
+  },
+  "apps/web/src/views/DocumentsView.vue": {
+    "ordynariat/max-lines": {
+      "count": 1
+    },
+    "ordynariat/no-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/web/src/views/MapView.vue": {
+    "ordynariat/max-lines": {
+      "count": 1
+    },
+    "ordynariat/no-type-assertion": {
+      "count": 17
+    }
+  },
+  "apps/web/src/views/NewsView.vue": {
+    "ordynariat/max-lines": {
+      "count": 1
+    },
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/web/src/views/SongView.vue": {
+    "ordynariat/max-lines": {
+      "count": 1
+    },
+    "ordynariat/no-discarded-timer": {
+      "count": 1
+    }
+  },
+  "packages/api-client/src/cache.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 4
+    }
+  },
+  "packages/api-client/src/e2ee/attachments.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 2
+    }
+  },
+  "packages/api-client/src/e2ee/keyStore.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 4
+    }
+  },
+  "packages/api-client/src/http.ts": {
+    "ordynariat/no-discarded-timer": {
+      "count": 1
+    },
+    "ordynariat/no-type-assertion": {
+      "count": 3
+    }
+  },
+  "packages/api-client/src/queue/writeQueue.ts": {
+    "ordynariat/max-lines": {
+      "count": 1
+    },
+    "ordynariat/no-type-assertion": {
+      "count": 3
+    }
+  },
+  "packages/api-client/src/realtime/sse.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "packages/api-client/src/repositories.ts": {
+    "ordynariat/max-lines": {
+      "count": 1
+    },
+    "ordynariat/no-type-assertion": {
+      "count": 2
+    }
+  },
+  "packages/api-client/src/repositories/chatRepo.ts": {
+    "ordynariat/max-lines": {
+      "count": 1
+    },
+    "ordynariat/no-type-assertion": {
+      "count": 4
+    }
+  },
+  "packages/api-client/src/storage.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/cordova/files.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 2
+    }
+  },
+  "packages/shared/src/cordova/links.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/crypto/chatCrypto.ts": {
+    "ordynariat/max-lines": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/features.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/logging/redact.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/mappers/index.ts": {
+    "ordynariat/max-lines": {
+      "count": 1
+    },
+    "ordynariat/no-type-assertion": {
+      "count": 2
+    }
+  },
+  "packages/shared/src/provenance.ts": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/schemas/records.ts": {
+    "ordynariat/max-lines": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/types.ts": {
+    "ordynariat/max-lines": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/validation.ts": {
+    "ordynariat/max-lines": {
+      "count": 1
+    }
+  },
+  "packages/ui/src/components/chat/ChatAttachmentList.vue": {
+    "ordynariat/max-lines": {
+      "count": 1
+    }
+  },
+  "packages/ui/src/components/chat/ChatE2eeQrApproveDialog.vue": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "packages/ui/src/components/chat/ChatListPanel.vue": {
+    "ordynariat/max-lines": {
+      "count": 1
+    }
+  },
+  "packages/ui/src/components/chat/ChatQrScannerDialog.vue": {
+    "ordynariat/no-type-assertion": {
+      "count": 2
+    }
+  },
+  "packages/ui/src/components/chat/ChatRoomInfoDialog.vue": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "packages/ui/src/components/chat/ChatRoomPanel.vue": {
+    "ordynariat/max-lines": {
+      "count": 1
+    },
+    "ordynariat/no-discarded-timer": {
+      "count": 2
+    },
+    "ordynariat/no-type-assertion": {
+      "count": 2
+    }
+  },
+  "packages/ui/src/components/preview/PilgrimDocumentsPreview.vue": {
+    "ordynariat/no-type-assertion": {
+      "count": 1
+    }
+  },
+  "packages/ui/src/composables/useLiveMassPlayer.ts": {
+    "ordynariat/max-lines": {
+      "count": 1
+    }
+  },
+  "packages/ui/src/utils/chat.ts": {
+    "ordynariat/no-discarded-timer": {
+      "count": 1
+    }
+  },
+  "packages/ui/src/utils/image.ts": {
+    "ordynariat/no-discarded-timer": {
+      "count": 1
+    }
+  }
+}

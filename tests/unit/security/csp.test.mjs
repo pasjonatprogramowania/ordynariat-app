@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { CSP_MARKER, apiOrigin, assertCspMeta, buildCsp, renderCspMeta } from '../../../scripts/csp.mjs'
 
-test('CSP: connect-src, img-src i media-src dopuszczają tylko API i blob, script-src wyłącznie self (ADR-0125)', () => {
+test('CSP: connect-src, img-src i media-src dopuszczają API i blob, script-src wyłącznie self (ADR-0125)', () => {
   const csp = buildCsp('https://api.example.org:8443/base')
 
   assert.match(csp, /connect-src 'self' https:\/\/api\.example\.org:8443(;|$)/)
@@ -65,4 +65,57 @@ test('CSP: walidacja odrzuca brak meta, unsafe-eval i obcy connect-src', () => {
       ),
     /origin API/,
   )
+})
+
+// #837: tunel Cloudflare dostaje wyjątek tylko w media-src (audio i wideo), nigdzie indziej.
+const policyOf = (line) => line?.match(/Content-Security-Policy "([^"]*)"/)?.[1] ?? ''
+
+/** Dzieli politykę na dyrektywy: nazwa -> lista źródeł. */
+const parseDirectives = (policy) =>
+  new Map(
+    policy
+      .split(';')
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .map((part) => {
+        const [name, ...sources] = part.split(/\s+/)
+        return [name, sources]
+      }),
+  )
+
+const assertTunnelOnlyInMedia = (name, directives, expected) => {
+  const media = directives.get('media-src') ?? []
+  assert.deepEqual(media, expected, `${name}: media-src`)
+  for (const forbidden of ['*', 'https:', 'http:', 'http://*.trycloudflare.com']) {
+    assert.ok(!media.includes(forbidden), `${name}: media-src nie może zawierać ${forbidden}`)
+  }
+  for (const [directive, sources] of directives) {
+    if (directive === 'media-src') continue
+    assert.ok(
+      !sources.some((source) => source.includes('trycloudflare')),
+      `${name}: ${directive} nie może wskazywać tunelu`,
+    )
+  }
+}
+
+test('CSP: media-src dopuszcza tunel Cloudflare tylko dla audio i wideo (#837)', () => {
+  const caddyfile = readFileSync(new URL('../../../infra/caddy/Caddyfile', import.meta.url), 'utf8')
+  const policies = caddyfile.split('\n').filter((line) => line.includes('Content-Security-Policy "'))
+  const notDocuments = policies.find((line) => line.includes("frame-ancestors 'none'"))
+  const documents = policies.find((line) => line.includes("frame-ancestors 'self'"))
+  assert.ok(notDocuments && documents, 'brak polityk @notDocuments lub @documents w Caddyfile')
+
+  assertTunnelOnlyInMedia('buildCsp', parseDirectives(buildCsp('https://api.example.org')), [
+    "'self'",
+    'blob:',
+    'https://api.example.org',
+    'https://*.trycloudflare.com',
+  ])
+  assertTunnelOnlyInMedia('Caddy @notDocuments', parseDirectives(policyOf(notDocuments)), [
+    "'self'",
+    'blob:',
+    'https://*.trycloudflare.com',
+  ])
+  // @documents (PDF i załączniki czatu) nigdy nie odtwarzają transmisji.
+  assert.doesNotMatch(policyOf(documents), /trycloudflare/)
 })

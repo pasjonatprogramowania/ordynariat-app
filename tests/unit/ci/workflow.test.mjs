@@ -117,9 +117,9 @@ test('job e2e włącza demo-login w shardach i failuje przy pominięciu wymagane
   assert.match(tekstKrokow(ci.jobs.e2e), /check-e2e-required\.mjs/)
 })
 
-test('job lint uruchamia npm run lint', () => {
+test('job lint uruchamia npm run lint i nie pada na naprawionych zaległościach', () => {
   const { ci } = wczytajCi()
-  assert.match(tekstKrokow(ci.jobs.lint), /npm run lint/)
+  assert.match(tekstKrokow(ci.jobs.lint), /npm run lint -- --pass-on-unpruned-suppressions/)
 })
 
 test('job typecheck uruchamia npm run typecheck', () => {
