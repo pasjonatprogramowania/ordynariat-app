@@ -12,6 +12,40 @@ W pomiarze z 2026-12-24 na 4 minutach kazania `qwen/qwen3.8-omni-flash-realtime`
 Mediana od końca wypowiedzi do głosu wyniosła 1,2 s, a koszt 1,17 USD za godzinę. Koszt minuty rósł z długością sesji,
 bo model dostaje całą dotychczasową rozmowę. Był to jeden przebieg, bez śpiewu i organów.
 
+## Wyniki pomiaru
+
+Ten sam 4-minutowy fragment kazania po francusku, podzielony na 24 fragmenty, nadawany w czasie rzeczywistym, jeden przebieg
+na model. Mowę wyjściową spisał jeden model Whisper, a wynik porównano z tym samym, zamrożonym tłumaczeniem wzorcowym.
+Kontrola miary: drugie, niezależne tłumaczenie dało 0 błędów, a tekst przesunięty w czasie 87,5 na 100.
+
+| Model | Zgubione | Słabsze | Dodane lub zniekształcone | Opóźnienie | Koszt 1 h |
+| --- | --- | --- | --- | --- | --- |
+| Inworld bezpośrednio (TTS-2, gpt-4o-mini) | 0 | 1 | 1 | 5,9 s | ok. 0,46 USD (szacunek z cennika) |
+| Qwen 3.8 Omni Flash Realtime | 0 | 3 | 2 | 6,1 s | 1,17 USD |
+| GPT-Realtime 2.1 mini | 0 | 2 | 2 | 6,6 s | 1,82 USD |
+| Seamless M4T v2 large, lokalnie | 0 | 3 | 2 | 6,3 s | bez opłat za usługę |
+| Fish Realtime-1 mini | 4 | 0 | 0 | 6,8 s | 1,19 USD |
+| ElevenLabs Realtime v1 Max | 10 | 4 | 1 | 8,6 s | od 4,9 USD |
+| Muse Realtime Voice 1.0 | 20 | 4 | 0 | brak | 1,20 USD |
+
+Opóźnienie to mediana od początku francuskiego fragmentu do początku jego tłumaczenia.
+
+- **Polski:** wszystkie modele mówiły po polsku, tylko Muse częściowo w innym języku. `inworld-stt-1.5-realtime` zwraca sam
+  tekst, więc nie jest modelem mowa na mowę.
+- **Gemini Live Translate:** osobne, wcześniejsze nagranie, 200 s tego kazania. Bez zgubionych fragmentów, ale z opóźnieniem 11,6 s.
+  Koszt ok. 2,2 USD za godzinę.
+- **Muse** przerywa własną odpowiedź, gdy mówca mówi dalej.
+- **Lokalnie:** Seamless v2 zajął 3,6 GB pamięci karty RTX 3070 Ti 8 GB. Mniejszy Seamless medium wypadł gorzej. Fish się
+  nie zmieści, bo sam model językowy waży 72 GB.
+- **Pewność:** różnice 1–2 fragmentów w czołówce mogą być przypadkiem. Nie sprawdzono śpiewu, organów ani naturalności głosu.
+
+## Rekomendacja
+
+1. Domyślnie Qwen: nic nie zgubił, był najtańszy z dobrych modeli w OpenRouter i odpowiada zasadzie z ADR-0128.
+2. Zapas: Inworld bezpośrednio. Miał najlepszy wynik i najniższy szacowany koszt, ale wymaga osobnego klucza.
+3. Gemini zostaje tylko do wyboru ręcznego. Fish, ElevenLabs i Muse nie trafiają do aplikacji.
+4. Ostateczne potwierdzenie po 15-minutowej próbie w aplikacji, ze śpiewem i organami.
+
 ## Decyzja
 
 Przyjmujemy ten model jako tryb „Mowa na mowę (OpenRouter)” i ustawiamy go jako domyślny dla nowych instalacji.
