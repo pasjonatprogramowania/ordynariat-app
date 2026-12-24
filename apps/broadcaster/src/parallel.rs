@@ -49,9 +49,10 @@ const ENGINE_JOIN_TIMEOUT: Duration = Duration::from_secs(1);
 /// TTS nie rozcina wtedy słowa ciszą.
 const PREBUFFER_SAMPLES: usize = SAMPLE_RATE as usize / 5;
 
-/// Najwyżej tyle gotowych zdań czeka za granym (ADR-0127): przy zatorze wypada
-/// najstarsze w całości, zamiast wydłużać opóźnienie o kolejne zdania.
-const SINK_QUEUE_SENTENCES: usize = 2;
+/// Najdłużej tyle gotowe zdanie czeka na odtworzenie (ADR-0127): przy trwałym zatorze
+/// starsze wypada w całości. Limit w czasie, a nie w liczbie zdań, przepuszcza
+/// krótkie zdania, które po awarii strumienia wracają naraz.
+const MAX_PLAYOUT_WAIT: Duration = Duration::from_secs(15);
 
 /// Stan kolejki współdzielonej między wątkami etapów.
 struct QueueState<T> {
@@ -418,6 +419,8 @@ struct SinkInput {
     mt_time: Duration,
     tts_time: Duration,
     started: Duration,
+    /// Chwila, w której zdanie weszło do kolejki wyjścia.
+    ready: Duration,
     epoch: u64,
 }
 
@@ -708,12 +711,7 @@ impl<S: Sink + Send + 'static> ParallelPipeline<S> {
         let input = SharedQueue::shared(self.capacity);
         let mt = SharedQueue::shared(self.capacity);
         let tts_queue = SharedQueue::shared(self.capacity);
-        // Bez pacera wyjście nie czeka na zegar, więc zator nie rośnie z czasem mowy.
-        let sink_capacity = match self.pacer {
-            Some(_) => self.capacity.min(SINK_QUEUE_SENTENCES),
-            None => self.capacity,
-        };
-        let sink_queue = SharedQueue::shared(sink_capacity);
+        let sink_queue = SharedQueue::shared(self.capacity);
         let stop_queues: StopQueues = {
             let input = Arc::clone(&input);
             let mt = Arc::clone(&mt);
@@ -1117,14 +1115,16 @@ fn tts_worker(
             let (sender, receiver) = mpsc::channel();
             let _ = sender.send(ClipEvent::Audio(pcm));
             clip = Some(sender);
+            let ready = shared.clock.now();
             let evicted = sink_queue.push(SinkInput {
                 source_text: item.source_text.clone(),
                 translated_text: item.translated_text.clone(),
                 clip: receiver,
                 stt_time: item.stt_time,
                 mt_time: item.mt_time,
-                tts_time: shared.clock.now() - tts_start,
+                tts_time: ready - tts_start,
                 started: item.started,
+                ready,
                 epoch: item.epoch,
             });
             if evicted.is_some() {
@@ -1253,7 +1253,14 @@ fn sink_worker<S: Sink>(
             }
             let Some(sentence) = playing.as_mut() else {
                 match queue.pop_timeout(tick_interval) {
-                    Pop::Item(item) => playing = Some(Playing::new(item)),
+                    Pop::Item(item) => {
+                        let waited = shared.clock.now().saturating_sub(item.ready);
+                        if pacer.is_some() && waited > MAX_PLAYOUT_WAIT {
+                            SharedStats::bump(&shared.stats.dropped);
+                        } else {
+                            playing = Some(Playing::new(item));
+                        }
+                    }
                     Pop::Timeout => {
                         if let Some(pacer) = pacer.as_mut() {
                             let frames = pacer.tick(shared.clock.now());

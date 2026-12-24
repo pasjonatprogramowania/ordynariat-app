@@ -29,9 +29,10 @@ Przyjmujemy strumieniową syntezę mowy jako opcjonalną metodę kontraktu `Tts`
    zdań nie mogą się przeplatać.
 5. Przed początkiem zdania wyjście zbiera 200 ms dźwięku (albo całe zdanie, jeśli jest krótsze), żeby drobna przerwa
    w sieci nie rozcięła słowa. Cały dźwięk, także początek następnego zdania, czeka na miejsce
-   w buforze pacera, zamiast wypychać z niego niezagraną mowę. Za granym zdaniem czekają najwyżej dwa gotowe;
-   przy większym zatorze wypada najstarsze czekające, w całości i z licznikiem pominięć.
-6. Każde zdanie kończy się jednym krokiem. `Step::Sent` przychodzi po ostatnim fragmencie i ma pełną liczbę próbek.
+   w buforze pacera, zamiast wypychać z niego niezagraną mowę. Gotowe zdanie czeka na odtworzenie
+   najwyżej 15 s; dłużej czekające wypada w całości i z licznikiem pominięć. Limit liczby zdań odrzuciliśmy, bo gubił
+   krótkie zdania, które po awarii strumienia wracają naraz.
+6. Każde zdanie kończy się jednym krokiem. Wyjątkiem jest zdanie odrzucone przez zator: zostaje po nim tylko licznik. `Step::Sent` przychodzi po ostatnim fragmencie i ma pełną liczbę próbek.
    `latency` i `tts_time` mierzą czas do pierwszego dźwięku.
 
 ## Konsekwencje
@@ -47,8 +48,9 @@ Przyjmujemy strumieniową syntezę mowy jako opcjonalną metodę kontraktu `Tts`
 - Tekst zdania w podglądzie pojawia się po zakończeniu syntezy, czyli później niż jego pierwszy dźwięk.
 - Pauza nie przerywa odczytu z sieci, który już czeka. Dźwięk milknie od razu, ale wątek syntezy zwalnia się przy
   następnym fragmencie albo po limicie czasu.
-- Przy stałym zatorze opóźnienie może przekroczyć 10 s bufora pacera o resztę granego zdania i dwa czekające
-  (przy zdaniach po 5 s razem ok. 25 s). Dalszy zator kosztuje całe zdania, a nie rosnące opóźnienie.
+- Przy stałym zatorze opóźnienie może przekroczyć 10 s bufora pacera o najwyżej 15 s czekania
+  (razem ok. 25 s). Dalszy zator kosztuje całe zdania, a nie rosnące opóźnienie.
+- Licznik „Pominięte porcje” rośnie o jeden za całe odrzucone zdanie, więc nie mówi, ile sekund mowy przepadło.
 - Opóźnienie w podglądzie liczy się do oddania dźwięku pacerowi, więc nie obejmuje czekania w jego buforze (do 10 s).
 - Dokumentacja nie potwierdza strumienia dla każdego starszego modelu, który można wpisać w `GEMINI_TTS_MODEL`.
 

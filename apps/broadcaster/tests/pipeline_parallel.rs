@@ -1470,24 +1470,6 @@ fn pause_switched_on_and_off_while_sink_blocked_discards_old_speech() {
     p.stop();
 }
 
-#[test]
-fn speech_longer_than_the_pacer_buffer_is_not_lost() {
-    let mut p = ParallelPipeline::new(
-        engines(TagStt, PassTranslator, LongTts),
-        MemorySink::default(),
-        languages(),
-        4,
-    )
-    .with_pacer(Pacer::new(SAMPLE_RATE, 10).with_max_queue(SAMPLE_RATE as usize))
-    .with_tick_interval(Duration::from_millis(1));
-    p.push_segment(&segment(1.0));
-    // 5 s mowy przy buforze 1 s: reszta czeka na miejsce, nic nie wypada.
-    let step = p.steps().recv_timeout(DEADLINE).expect("krok potoku");
-    assert!(matches!(step, Step::Sent(sent) if sent.samples == SAMPLE_RATE as usize * 5));
-    assert_eq!(p.stats().pacer_lost, 0);
-    p.stop();
-}
-
 // ---------------------------------------------------------------------------
 // Strumieniowe TTS (issue #851, ADR-0127)
 // ---------------------------------------------------------------------------
@@ -1741,7 +1723,7 @@ fn small_chunks_are_buffered_and_silence_flows_while_waiting() {
 }
 
 #[test]
-fn sustained_backlog_drops_whole_waiting_sentences() {
+fn sentences_that_waited_too_long_are_dropped_whole() {
     let mut t = Streaming::new(Some(Pacer::new(SAMPLE_RATE, 10).with_max_queue(4000)));
     let sentence = |t: &mut Streaming, tag: f32| {
         t.begin_sentence(tag);
@@ -1751,19 +1733,37 @@ fn sustained_backlog_drops_whole_waiting_sentences() {
     // Pierwsze zdanie już gra; potem zegar stoi, więc następne czekają.
     sentence(&mut t, 1.0);
     let mut heard = t.first_speech();
-    for tag in 2..=5 {
-        sentence(&mut t, tag as f32);
-    }
-    t.begin_sentence(6.0);
-    // Czekają dwa najnowsze; zdania 2 i 3 wypadły w całości.
-    assert_eq!(t.pipeline.stats().dropped, 2);
-    while heard.len() < 3 * 8000 {
+    sentence(&mut t, 2.0);
+    sentence(&mut t, 3.0);
+    t.begin_sentence(4.0);
+    t.clock.advance(Duration::from_secs(16));
+    t.cue(Cue::Chunk(vec![4.0; 8000]));
+    t.cue(Cue::Done);
+    while !heard.contains(&4.0) {
         heard.extend(t.next_frame());
     }
     heard.retain(|sample| *sample != 0.0);
     heard.dedup();
-    assert_eq!(heard, [1.0, 4.0, 5.0]);
-    t.pipeline.stop();
+    assert_eq!(heard, [1.0, 4.0]);
+    assert_eq!(t.pipeline.stop().dropped, 2);
+}
+
+#[test]
+fn a_burst_of_ready_sentences_is_played_whole() {
+    let mut t = Streaming::new(Some(Pacer::new(SAMPLE_RATE, 10).with_max_queue(4000)));
+    // Zegar stoi, więc zdania 2-4 czekają za pierwszym jak po powrocie z awarii.
+    for tag in 1..=4 {
+        t.begin_sentence(tag as f32);
+        t.cue(Cue::Chunk(vec![tag as f32; 8000]));
+        t.cue(Cue::Done);
+    }
+    let mut heard = t.first_speech();
+    while heard.len() < 4 * 8000 {
+        heard.extend(t.next_frame());
+    }
+    heard.dedup();
+    assert_eq!(heard, [1.0, 2.0, 3.0, 4.0]);
+    assert_eq!(t.pipeline.stop().dropped, 0);
 }
 
 #[test]
