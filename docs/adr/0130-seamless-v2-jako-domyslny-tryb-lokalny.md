@@ -21,8 +21,10 @@ Przyjmujemy Seamless M4T v2 large jako domyślny model trybu lokalnego dla nowyc
 3. Proces to nasz mały serwer w Pythonie z PyTorch, w odizolowanym środowisku z przypiętymi wersjami. Instalator go nie zawiera:
    pobiera się przy pierwszym użyciu, a okno pokazuje wcześniej rozmiar.
 4. Wagi mają przypiętą rewizję i sumę SHA-256, a pobieranie działa jak w [ADR-0106](0106-zrodlo-modeli-nadawcy.md).
-5. Bez karty NVIDIA z co najmniej 6 GB pamięci tryb się nie uruchamia i proponuje tryb online.
-6. Okno informuje, że licencja modelu (CC BY-NC 4.0) dopuszcza tylko użytek niekomercyjny.
+5. Folder na model i środowisko da się wybrać, także na innym dysku. Przed pobraniem aplikacja sprawdza wolne miejsce i gdy go brakuje,
+   nie zaczyna pobierania.
+6. Bez karty NVIDIA z co najmniej 6 GB pamięci tryb się nie uruchamia i proponuje tryb online.
+7. Okno informuje, że licencja modelu (CC BY-NC 4.0) dopuszcza tylko użytek niekomercyjny.
 
 ## Konsekwencje
 
