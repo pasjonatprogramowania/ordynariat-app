@@ -234,6 +234,8 @@ Na samym kazaniu i Ewangelii sprawdziliśmy też: dźwięk bez filtra (37 błęd
 
 Po zmianie dobrze wychodzą m.in. „dignes”, „dans la salle commune”, „cet enfant” i „l'autel majeur”. Gorzej wychodzi kilka, np. „elle devait” jako „elles devaient”.
 
+W próbach na żywo (27:00 i 33:00, po 5 minut) nie zginęło żadne zdanie. Czas do polskiego głosu wzrósł o 0,1–0,2 s.
+
 ### Kolejność prac
 
 1. Dopisywanie dalszego ciągu: gotowe, zaakceptowane po odsłuchu kazania.
