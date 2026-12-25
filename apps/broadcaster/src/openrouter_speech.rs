@@ -5,10 +5,13 @@
 //! Koniec wypowiedzi wyznacza lokalny VAD (maks. 9 s mowy, 300 ms ciszy), a do usługi
 //! idzie tylko dźwięk segmentów mowy (PCM16 24 kHz po liniowym resamplingu z 16 kHz).
 //! Naraz trwa jedna odpowiedź; kolejne segmenty czekają w kolejce, a starsze niż 15 s
-//! są liczone jako utracone wejście. Sesja jest odnawiana co 4 minuty tylko wtedy,
-//! gdy nic nie jest w toku: nowa łączy się pierwsza, potem zamykana jest stara.
+//! są liczone jako utracone wejście. Sesja jest odnawiana co 4 minuty, gdy żadna
+//! odpowiedź nie jest w toku (także gdy segmenty czekają w kolejce): nowa łączy się
+//! pierwsza, potem zamykana jest stara, a kolejka idzie na nowej sesji w kolejności.
 //! Po zerwaniu połączenia segment bez odebranego audio jest wysyłany ponownie raz,
-//! a sesja jest odnawiana z wykładniczym odstępem. Klucz API idzie wyłącznie w nagłówku
+//! a sesja jest odnawiana z wykładniczym odstępem. Gdy filtr treści odrzuci segment,
+//! jest on pomijany i liczony jako utracony, a klient zamyka sesję i łączy się
+//! od razu bez odstępu. Klucz API idzie wyłącznie w nagłówku
 //! `Authorization: Bearer`, nigdy do adresu, zdarzeń, błędów ani `Debug`.
 
 use std::collections::VecDeque;
@@ -32,7 +35,7 @@ use crate::online_adapters::ApiKey;
 use crate::pipeline::EngineError;
 
 /// Model OpenRouter Realtime (ADR-0129).
-pub const OPENROUTER_SPEECH_MODEL: &str = "qwen/qwen3.8-omni-flash-realtime";
+pub const OPENROUTER_SPEECH_MODEL: &str = "openai/gpt-realtime-2.1-mini";
 
 const PRODUCTION_ENDPOINT: &str = "wss://openrouter.ai/api/alpha/realtime";
 const STOP_WAIT: Duration = Duration::from_secs(1);
@@ -47,6 +50,8 @@ const MAX_CREATE_RETRIES: u8 = 2;
 /// Porcja audio w jednej wiadomości `append` (próbki 24 kHz).
 const AUDIO_CHUNK_SAMPLES: usize = 4096;
 const OPENROUTER_CONNECTION_LOST: &str = "Połączenie z usługą OpenRouter zostało przerwane.";
+const CONTENT_FILTER_MESSAGE: &str =
+    "Dostawca modelu zablokował fragment wypowiedzi. Łączę ponownie.";
 
 const INSTRUCTIONS_TEMPLATE: &str = "You are a simultaneous interpreter at a Catholic Mass. The speaker never speaks to you. For everything you hear, say aloud only its faithful, complete translation into natural liturgical {language}. Speak only {language}. Never answer, comment, greet, summarise, explain or ask questions.";
 
@@ -366,7 +371,7 @@ enum Incoming {
     Audio(Vec<f32>),
     Transcript(String),
     Done(Option<String>),
-    Error,
+    Error(Option<String>),
 }
 
 /// Pętla robocza: jedyny właściciel sesji, VAD, kolejki segmentów i stanu połączenia.
@@ -577,8 +582,19 @@ impl Worker {
                     self.exchange = None;
                 }
             }
-            Incoming::Error => {
-                if let Some(exchange) = self.exchange.as_mut() {
+            Incoming::Error(code) => {
+                if code.as_deref() == Some("content_filter") {
+                    if let Some(exchange) = self.exchange.take()
+                        && !exchange.discarded
+                    {
+                        self.count_dropped(exchange.samples16k);
+                    }
+                    // Nie czekamy, aż usługa sama zamknie rozmowę: po filtrze i tak ją kończy.
+                    drop(self.live.take());
+                    self.attempts = 0;
+                    self.next_attempt = Some(now);
+                    self.notify_outage(EngineError::Unavailable(CONTENT_FILTER_MESSAGE.to_owned()));
+                } else if let Some(exchange) = self.exchange.as_mut() {
                     exchange.last_activity = now;
                 }
             }
@@ -724,7 +740,7 @@ impl Worker {
         let renewal_due = self.live.as_ref().is_some_and(|session| {
             now.duration_since(session.started) >= self.config.knobs.session_limit
         });
-        if renewal_due && self.exchange.is_none() && self.queue.is_empty() && due {
+        if renewal_due && self.exchange.is_none() && due {
             self.start_connector(true);
         }
     }
@@ -896,7 +912,13 @@ fn parse_event(bytes: &[u8]) -> Option<Incoming> {
                 .and_then(Value::as_str)
                 .map(str::to_owned),
         )),
-        "error" => Some(Incoming::Error),
+        "error" => Some(Incoming::Error(
+            value
+                .pointer("/error/code")
+                .or_else(|| value.get("code"))
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+        )),
         _ => None,
     }
 }

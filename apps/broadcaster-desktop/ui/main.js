@@ -8,12 +8,13 @@ import {
 } from './broadcast-status.js'
 import {
   GEMINI_VOICES,
-  SPEECH_COST,
   formFromSettings,
+  isSpeechPreset,
   needsReorder,
   needsWorkersAccount,
   settingsFromForm,
   showsCustomStages,
+  speechCost,
   visibleKeyFields,
   visibleVoiceFields,
   voiceHint,
@@ -316,7 +317,7 @@ async function settingsSaved() {
 
 /** Czy start uruchomi płatne tłumaczenie mowa na mowę. */
 function startsSpeechMode() {
-  return currentTranslation() === 'machine_online' && onlineValues().preset === 'speech_to_speech'
+  return currentTranslation() === 'machine_online' && isSpeechPreset(onlineValues().preset)
 }
 
 /** Tryb lokalny: silniki muszą działać przed transmisją (działające zostają bez zmian). */
@@ -524,7 +525,7 @@ async function loadSettings() {
       const input = form.querySelector(`input[name="${key}"][value="${currentSettings[key]}"]`)
       if (input) input.checked = true
     }
-    const online = formFromSettings(currentSettings.online ?? {})
+    const online = formFromSettings(currentSettings.online)
     for (const input of form.querySelectorAll('input[name="online_preset"]')) {
       input.checked = input.value === online.preset
     }
@@ -971,14 +972,14 @@ function askConfirmation({ title, text, confirm }) {
 const askDistributionSwitch = (pause) =>
   askConfirmation({
     title: 'Zmienić tryb w trakcie transmisji?',
-    text: `Zmiana trybu zatrzyma transmisję na ${pause} i uruchomi ją ponownie. ${startsSpeechMode() ? `${SPEECH_COST} ` : ''}Kontynuować?`,
+    text: `Zmiana trybu zatrzyma transmisję na ${pause} i uruchomi ją ponownie. ${startsSpeechMode() ? `${speechCost(onlineValues().preset)} ` : ''}Kontynuować?`,
     confirm: 'Zmień tryb',
   })
 
 const askSpeechCost = () =>
   askConfirmation({
     title: 'Uruchomić tłumaczenie mowa na mowę?',
-    text: SPEECH_COST,
+    text: speechCost(onlineValues().preset),
     confirm: 'Uruchom',
   })
 

@@ -19,11 +19,12 @@ use broadcaster::pipeline::EngineError;
 use serde_json::{Value, json};
 use tungstenite::handshake::server::{Request, Response};
 use tungstenite::http;
+use tungstenite::protocol::CloseFrame;
 use tungstenite::{Message, WebSocket, accept_hdr};
 
 /// Klucz testowy; nie może pojawić się w adresie, zdarzeniach, błędach ani `Debug`.
 const KEY: &str = "KLUCZ-OPENROUTER-TESTOWY-129";
-const MODEL_QUERY: &str = "model=qwen%2Fqwen3.8-omni-flash-realtime";
+const MODEL_QUERY: &str = "model=openai%2Fgpt-realtime-2.1-mini";
 const PATH: &str = "/api/alpha/realtime";
 /// Termin oczekiwania na zdarzenie klienta.
 const WAIT: Duration = Duration::from_secs(10);
@@ -341,7 +342,7 @@ fn language_codes_map_to_english_names_and_reject_unknown() {
         config.knobs.endpoint,
         format!("wss://openrouter.ai/api/alpha/realtime?{MODEL_QUERY}")
     );
-    assert_eq!(OPENROUTER_SPEECH_MODEL, "qwen/qwen3.8-omni-flash-realtime");
+    assert_eq!(OPENROUTER_SPEECH_MODEL, "openai/gpt-realtime-2.1-mini");
 }
 
 #[test]
@@ -662,6 +663,265 @@ fn renewal_keeps_all_utterances_exactly_once() {
     }
     assert_eq!(unavailable(&events).len(), 0);
     assert_eq!(connected_count(&events), 0);
+}
+
+#[test]
+fn renewal_with_non_empty_queue_sends_everything_once_in_order_on_new_session() {
+    let log = Arc::new(Mutex::new(Vec::<(usize, &'static str)>::new()));
+    let log_s = Arc::clone(&log);
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+    let release_rx = Arc::new(Mutex::new(release_rx));
+    let (accepted_tx, accepted_rx) = mpsc::channel::<()>();
+    let (confirm_tx, confirm_rx) = mpsc::channel::<()>();
+    let confirm_rx = Arc::new(Mutex::new(confirm_rx));
+    let addr = serve(move |index, stream| {
+        let Some(mut ws) = accept_ws(stream, None, discard()) else {
+            return;
+        };
+        if let Ok(mut entries) = log_s.lock() {
+            entries.push((index, "accept"));
+        }
+        if index == 0 {
+            if read_update_and_confirm(&mut ws).is_none() {
+                return;
+            }
+            let mut creates = 0;
+            while let Some(message) = next_json(&mut ws) {
+                let kind = match message_type(&message) {
+                    "input_audio_buffer.commit" => "commit",
+                    "response.create" => "create",
+                    _ => continue,
+                };
+                if let Ok(mut entries) = log_s.lock() {
+                    entries.push((index, kind));
+                }
+                if kind == "create" {
+                    let n = creates;
+                    creates += 1;
+                    let _ = ws.send(created());
+                    let _ = ws.send(delta(&[100, -100]));
+                    if n == 0 {
+                        let _ = ws.send(transcript_done("s0-0"));
+                        // Trzymamy wymianę otwartą, aż test zapełni kolejkę i minie limit sesji.
+                        if let Ok(rx) = release_rx.lock() {
+                            let _ = rx.recv_timeout(WAIT);
+                        }
+                        let _ = ws.send(response_done());
+                    } else {
+                        // Stary klient wyśle kolejne segmenty tutaj: loguje i odpowiada.
+                        let _ = ws.send(transcript_done(&format!("stara-{n}")));
+                        let _ = ws.send(response_done());
+                    }
+                }
+            }
+            return;
+        }
+        let _ = accepted_tx.send(());
+        let Some(_update) = next_json(&mut ws) else {
+            return;
+        };
+        // Czekamy, aż test wyśle segment w trakcie odnawiania.
+        if index == 1
+            && let Ok(rx) = confirm_rx.lock()
+        {
+            let _ = rx.recv_timeout(WAIT);
+        }
+        let _ = ws.send(session_updated());
+        let mut creates = 0;
+        while let Some(message) = next_json(&mut ws) {
+            let kind = match message_type(&message) {
+                "input_audio_buffer.commit" => "commit",
+                "response.create" => "create",
+                _ => continue,
+            };
+            if let Ok(mut entries) = log_s.lock() {
+                entries.push((index, kind));
+            }
+            if kind == "create" {
+                let n = creates;
+                creates += 1;
+                let _ = ws.send(created());
+                let _ = ws.send(delta(&[300, -300]));
+                let _ = ws.send(transcript_done(&format!("s{index}-{n}")));
+                let _ = ws.send(response_done());
+            }
+        }
+    });
+    let mut config = local_config(addr);
+    config.knobs.session_limit = Duration::from_secs(1);
+    let mut translator = OpenRouterSpeechTranslator::with_config(config);
+    let mut events = Vec::new();
+    push_utterance(&mut translator, 1);
+    assert!(collect_until(&mut translator, &mut events, |ev| {
+        output_texts(ev).iter().any(|text| text == "s0-0")
+    }));
+    // Kolejka ma segmenty, gdy wymiana jeszcze trwa; po jej zakończeniu minął limit sesji.
+    push_utterance(&mut translator, 2);
+    push_utterance(&mut translator, 3);
+    push_utterance(&mut translator, 4);
+    thread::sleep(Duration::from_millis(1300));
+    let _ = release_tx.send(());
+    accepted_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("klient ma odnowić sesję, mimo że kolejka nie jest pusta");
+    // Nowy segment przychodzi w trakcie odnawiania, zanim nowa sesja potwierdzi session.update.
+    push_utterance(&mut translator, 5);
+    let _ = confirm_tx.send(());
+    assert!(
+        collect_until(&mut translator, &mut events, |ev| {
+            output_texts(ev).len() == 5
+        }),
+        "brak odpowiedzi: {:?}; log: {:?}",
+        output_texts(&events),
+        log_entry(&log)
+    );
+    assert_eq!(
+        output_texts(&events),
+        vec!["s0-0", "s1-0", "s1-1", "s1-2", "s1-3"],
+        "kolejka ma przejść na nową sesję w kolejności i bez powtórzeń"
+    );
+    let entries = log_entry(&log);
+    let count = |index: usize, kind: &str| {
+        entries
+            .iter()
+            .filter(|(entry_index, entry_kind)| *entry_index == index && *entry_kind == kind)
+            .count()
+    };
+    assert_eq!(
+        count(0, "commit"),
+        1,
+        "stara sesja dostaje tylko pierwszy segment"
+    );
+    assert_eq!(count(0, "create"), 1);
+    assert_eq!(count(1, "commit"), 4, "nowa sesja dostaje całą kolejkę");
+    assert_eq!(count(1, "create"), 4);
+    assert_eq!(audio_events(&events).len(), 5);
+    assert_eq!(unavailable(&events).len(), 0);
+    assert_eq!(connected_count(&events), 0);
+    assert_eq!(translator.dropped_input_ms(), 0);
+}
+
+/// `None`: usługa po odrzuceniu treści nie zamyka rozmowy sama.
+fn content_filter_drops_segment_and_reconnects_at_once(close_code: Option<u16>) {
+    let log = Arc::new(Mutex::new(Vec::<(usize, &'static str)>::new()));
+    let log_s = Arc::clone(&log);
+    let (accepted_tx, accepted_rx) = mpsc::channel::<()>();
+    let addr = serve(move |index, stream| {
+        let Some(mut ws) = accept_ws(stream, None, discard()) else {
+            return;
+        };
+        if index == 1 {
+            let _ = accepted_tx.send(());
+        }
+        if read_update_and_confirm(&mut ws).is_none() {
+            return;
+        }
+        while let Some(message) = next_json(&mut ws) {
+            let kind = match message_type(&message) {
+                "input_audio_buffer.commit" => "commit",
+                "response.create" => "create",
+                _ => continue,
+            };
+            if let Ok(mut entries) = log_s.lock() {
+                entries.push((index, kind));
+            }
+            if kind == "create" {
+                if index == 0 {
+                    let _ = ws.send(server_json(json!({
+                        "type": "error",
+                        "error": {
+                            "code": "content_filter",
+                            "message": "tajny tekst kazania"
+                        }
+                    })));
+                    let Some(code) = close_code else {
+                        continue;
+                    };
+                    let _ = ws.close(Some(CloseFrame {
+                        code: code.into(),
+                        reason: "content filter".into(),
+                    }));
+                    return;
+                }
+                let _ = ws.send(created());
+                let _ = ws.send(delta(&[555, -555]));
+                let _ = ws.send(transcript_done("nastepny"));
+                let _ = ws.send(response_done());
+            }
+        }
+    });
+    let mut config = local_config(addr);
+    // Duży odstęp: ponowienie po filtrze treści nie może czekać na backoff.
+    config.knobs.retry_min = Duration::from_secs(5);
+    config.knobs.retry_max = Duration::from_secs(5);
+    let mut translator = OpenRouterSpeechTranslator::with_config(config);
+    let mut events = Vec::new();
+    push_utterance(&mut translator, 1);
+    assert!(collect_until(&mut translator, &mut events, |ev| {
+        !unavailable(ev).is_empty()
+    }));
+    let errors = unavailable(&events);
+    let EngineError::Unavailable(message) = &errors[0] else {
+        panic!("spodziewano Unavailable: {:?}", errors[0]);
+    };
+    assert_eq!(
+        message,
+        "Dostawca modelu zablokował fragment wypowiedzi. Łączę ponownie."
+    );
+    assert!(!message.contains("tajny"), "{message}");
+    let deadline = Instant::now() + WAIT;
+    while translator.dropped_input_ms() == 0 && Instant::now() < deadline {
+        events.extend(translator.poll());
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        translator.dropped_input_ms() > 0,
+        "segment odrzucony przez filtr ma być policzony jako utracony"
+    );
+    let started = Instant::now();
+    push_utterance(&mut translator, 2);
+    accepted_rx
+        .recv_timeout(Duration::from_secs(1))
+        .expect("klient ma połączyć się od razu bez odstępu");
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "ponowienie czekało na backoff: {:?}",
+        started.elapsed()
+    );
+    assert!(collect_until(&mut translator, &mut events, |ev| {
+        output_texts(ev).iter().any(|text| text == "nastepny")
+    }));
+    let entries = log_entry(&log);
+    let count = |index: usize, kind: &str| {
+        entries
+            .iter()
+            .filter(|(entry_index, entry_kind)| *entry_index == index && *entry_kind == kind)
+            .count()
+    };
+    assert_eq!(
+        count(0, "commit"),
+        1,
+        "stara sesja dostaje tylko odrzucony segment"
+    );
+    assert_eq!(count(1, "commit"), 1, "nowa sesja dostaje następny segment");
+    assert_eq!(count(1, "create"), 1);
+    assert_eq!(output_texts(&events), vec!["nastepny"]);
+    assert_eq!(connected_count(&events), 1);
+}
+
+#[test]
+fn content_filter_then_close_1007_drops_segment_and_reconnects_at_once() {
+    content_filter_drops_segment_and_reconnects_at_once(Some(1007));
+}
+
+#[test]
+fn content_filter_then_close_1011_drops_segment_and_reconnects_at_once() {
+    content_filter_drops_segment_and_reconnects_at_once(Some(1011));
+}
+
+#[test]
+fn content_filter_without_close_reconnects_too() {
+    content_filter_drops_segment_and_reconnects_at_once(None);
 }
 
 #[test]

@@ -615,6 +615,10 @@ fn preview_shows_the_texts_of_the_engines() {
     let settings = Settings {
         translation: TranslationMode::MachineOnline,
         distribution: Distribution::Tunnel,
+        online: OnlineStages {
+            preset: OnlinePreset::Gemini,
+            ..OnlineStages::default()
+        },
         ..Settings::default()
     };
     controller
@@ -838,6 +842,10 @@ fn leaving_local_mode_stops_the_engines_of_an_online_broadcast() {
     let settings = Settings {
         translation: TranslationMode::MachineOnline,
         distribution: Distribution::Tunnel,
+        online: OnlineStages {
+            preset: OnlinePreset::Gemini,
+            ..OnlineStages::default()
+        },
         ..Settings::default()
     };
     controller
@@ -979,6 +987,10 @@ fn distribution_switch_during_a_broadcast_replaces_the_output_and_keeps_the_engi
         translation: TranslationMode::MachineOnline,
         distribution: Distribution::Server,
         server_url: Some(ingest),
+        online: OnlineStages {
+            preset: OnlinePreset::Gemini,
+            ..OnlineStages::default()
+        },
         ..Settings::default()
     };
     controller
@@ -1819,6 +1831,10 @@ fn a_dead_tunnel_warning_wins_over_a_recovered_engine_error() {
     let settings = Settings {
         translation: TranslationMode::MachineOnline,
         distribution: Distribution::Tunnel,
+        online: OnlineStages {
+            preset: OnlinePreset::Gemini,
+            ..OnlineStages::default()
+        },
         ..Settings::default()
     };
     controller
@@ -2364,6 +2380,38 @@ fn start_online(preset: OnlinePreset, live: &TcpListener) -> BroadcastController
 }
 
 const GEMINI_TEST_KEY: &str = "gemini-tajny-klucz-671";
+const OPENROUTER_TEST_KEY: &str = "openrouter-tajny-klucz-672";
+
+/// Transmisja online z kluczem OpenRouter: mowa na mowę przez lokalny serwer.
+fn start_openrouter_speech(live: &TcpListener) -> BroadcastController {
+    let address = live.local_addr().expect("adres");
+    let controller = controller_with(Backends {
+        engines: None,
+        endpoints: Endpoints {
+            gemini: Some(format!("http://{address}/rest")),
+            gemini_live: Some(format!("ws://{address}/live")),
+            openrouter_speech: Some(format!("ws://{address}/api/alpha/realtime")),
+            ..Endpoints::default()
+        },
+        ..Fixture::default().backends()
+    });
+    controller
+        .set_secret("openrouter_api_key", OPENROUTER_TEST_KEY)
+        .expect("klucz");
+    let settings = Settings {
+        translation: TranslationMode::MachineOnline,
+        distribution: Distribution::Tunnel,
+        online: OnlineStages {
+            preset: OnlinePreset::OpenRouterSpeech,
+            ..OnlineStages::default()
+        },
+        ..Settings::default()
+    };
+    controller
+        .start(Distribution::Tunnel, None, &settings)
+        .expect("start");
+    controller
+}
 
 /// Pierwsze żądanie do serwera lokalnego; odpowiedź 403 jak przy odrzuconym kluczu.
 fn first_request(listener: &TcpListener) -> String {
@@ -2456,6 +2504,51 @@ fn speech_to_speech_opens_one_live_session_and_a_refused_key_ends_in_a_warning_n
     assert!(warning.contains("Gemini"), "{warning}");
     assert_eq!(status.state, "live", "słuchacze słyszą ciszę, a nie koniec");
     assert!(!format!("{status:?}").contains(GEMINI_TEST_KEY));
+    // Dłużej niż pierwsze ponowienie i niż limit wypowiedzi (5 s), który przy ciągłym
+    // tonie kończy pierwszy segment zwykłego rozpoznawania.
+    std::thread::sleep(Duration::from_secs(7));
+    listener.set_nonblocking(true).expect("nasłuch");
+    assert!(
+        listener.accept().is_err(),
+        "ponowienie z odrzuconym kluczem albo przejście na inny tryb"
+    );
+}
+
+#[test]
+fn openrouter_speech_sends_key_only_in_authorization_header_and_a_refused_key_ends_in_a_warning_not_another_mode()
+ {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let controller = start_openrouter_speech(&listener);
+
+    let request = first_request(&listener);
+    let path = request.lines().next().unwrap_or_default();
+    assert!(path.starts_with("GET /api/alpha/realtime"), "{path}");
+    assert!(!path.contains(OPENROUTER_TEST_KEY), "klucz w adresie");
+    let lower = request.to_lowercase();
+    assert!(
+        lower.contains(&format!(
+            "authorization: bearer {}",
+            OPENROUTER_TEST_KEY.to_lowercase()
+        )),
+        "brak klucza w nagłówku Authorization: {request}"
+    );
+    assert!(
+        !lower.contains("x-goog-api-key"),
+        "klucz Gemini w nagłówku: {request}"
+    );
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let status = loop {
+        let status = controller.status();
+        if status.warning.is_some() || Instant::now() > deadline {
+            break status;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let warning = status.warning.clone().expect("ostrzeżenie o kluczu");
+    assert!(warning.contains("OpenRouter"), "{warning}");
+    assert_eq!(status.state, "live", "słuchacze słyszą ciszę, a nie koniec");
+    assert!(!format!("{status:?}").contains(OPENROUTER_TEST_KEY));
     // Dłużej niż pierwsze ponowienie i niż limit wypowiedzi (5 s), który przy ciągłym
     // tonie kończy pierwszy segment zwykłego rozpoznawania.
     std::thread::sleep(Duration::from_secs(7));
