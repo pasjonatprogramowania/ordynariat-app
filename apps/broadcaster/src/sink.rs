@@ -10,6 +10,10 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
+/// Częstotliwość dźwięku dla słuchacza: tyle dają modele głosu (ADR-0131). Wejście do
+/// rozpoznawania mowy ma osobną, [`crate::chunking::SAMPLE_RATE`].
+pub const OUTPUT_SAMPLE_RATE: u32 = 24_000;
+
 /// Błąd wyjścia.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SinkError {

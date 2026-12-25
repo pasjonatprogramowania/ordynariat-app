@@ -13,6 +13,7 @@ use broadcaster::pipeline::{
     Stt, Translator, Tts,
 };
 use broadcaster::sink::MemorySink;
+use broadcaster::sink::OUTPUT_SAMPLE_RATE;
 use broadcaster::wav::Mono;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -355,7 +356,7 @@ fn cloud_tts_config(server: &MockServer) -> GoogleCloudTtsConfig {
         base_url: server.url(),
         api_key: ApiKey::new(SECRET),
         voice_name: "pl-PL-Wavenet-A".into(),
-        sample_rate_hz: SAMPLE_RATE,
+        sample_rate_hz: OUTPUT_SAMPLE_RATE,
         timeout: Duration::from_secs(2),
         max_retries: 1,
     }
@@ -561,14 +562,14 @@ fn cloud_tts_decodes_raw_s16le_at_pipeline_rate() {
     assert_eq!(json["voice"]["languageCode"], "pl-PL");
     assert_eq!(json["voice"]["name"], "pl-PL-Wavenet-A");
     assert_eq!(json["audioConfig"]["audioEncoding"], "LINEAR16");
-    assert_eq!(json["audioConfig"]["sampleRateHertz"], 16_000);
+    assert_eq!(json["audioConfig"]["sampleRateHertz"], 24_000);
 }
 
 #[test]
-fn cloud_tts_resamples_wav_from_24khz_to_16khz() {
+fn cloud_tts_resamples_wav_from_16khz_to_24khz() {
     let audio = Mono {
-        sample_rate: 24_000,
-        samples: (0..2400).map(|n| 0.4 * (n as f32 * 0.05).sin()).collect(),
+        sample_rate: 16_000,
+        samples: (0..1600).map(|n| 0.4 * (n as f32 * 0.05).sin()).collect(),
     };
     let wav = broadcaster::wav::encode_pcm16_mono(&audio);
     let response = serde_json::json!({ "audioContent": base64_encode(&wav) });
@@ -576,7 +577,7 @@ fn cloud_tts_resamples_wav_from_24khz_to_16khz() {
     let mut tts = GoogleCloudTts::new(cloud_tts_config(&server));
     let samples = tts.synthesize("Witaj", "pl").expect("synteza");
     assert!(
-        (samples.len() as i64 - 1600).abs() <= 2,
+        (samples.len() as i64 - 2400).abs() <= 2,
         "długość {}",
         samples.len()
     );
@@ -901,7 +902,7 @@ fn tone_bytes(samples: usize) -> Vec<u8> {
 }
 
 #[test]
-fn gemini_tts_streams_24khz_pcm_and_resamples() {
+fn gemini_tts_streams_24khz_pcm_unchanged() {
     let body = audio_event(&[&raw_s16le(&vec![1000_i16; 2400])]) + FINAL_EVENT;
     let server = MockServer::start(vec![Some(sse(body))]);
     let mut tts = GeminiTts::new(GeminiConfig {
@@ -909,11 +910,7 @@ fn gemini_tts_streams_24khz_pcm_and_resamples() {
         ..GeminiConfig::tts(ApiKey::new(SECRET))
     });
     let samples = tts.synthesize("Witaj", "pl").expect("synteza");
-    assert!(
-        (samples.len() as i64 - 1600).abs() <= 2,
-        "długość {}",
-        samples.len()
-    );
+    assert_eq!(samples, vec![1000.0 / 32768.0; 2400]);
     assert!(samples.iter().all(|sample| sample.is_finite()));
 
     let requests = server.requests();
@@ -1743,7 +1740,7 @@ fn explicit_key_constructors_use_production_defaults() {
     let cloud_tts = GoogleCloudTtsConfig::with_key(ApiKey::new(SECRET));
     assert_eq!(cloud_tts.base_url, "https://texttospeech.googleapis.com");
     assert_eq!(cloud_tts.voice_name, "pl-PL-Wavenet-A");
-    assert_eq!(cloud_tts.sample_rate_hz, SAMPLE_RATE);
+    assert_eq!(cloud_tts.sample_rate_hz, OUTPUT_SAMPLE_RATE);
 }
 
 #[test]

@@ -14,6 +14,7 @@ use crate::chunking::SAMPLE_RATE;
 use crate::google_adapters::base64_decode;
 use crate::http_retry::{backoff_delay, retry_after_exceeds_ceiling};
 use crate::pipeline::{EngineError, Stt, Translator, Tts};
+use crate::sink::OUTPUT_SAMPLE_RATE;
 use crate::wav::{Mono, encode_pcm16_mono, parse_pcm16_mono};
 use std::hash::BuildHasher;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -1626,7 +1627,7 @@ impl Tts for InworldTts {
             language: (!lang.is_empty()).then_some(lang),
             audio_config: InworldAudioConfig {
                 audio_encoding: "LINEAR16",
-                sample_rate_hertz: SAMPLE_RATE,
+                sample_rate_hertz: OUTPUT_SAMPLE_RATE,
             },
         };
         let body = serde_json::to_vec(&request)

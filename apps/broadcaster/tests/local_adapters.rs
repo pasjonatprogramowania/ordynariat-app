@@ -216,7 +216,7 @@ fn llama_translates_only_the_current_sentence() {
 }
 
 #[test]
-fn codec_tts_server_synthesizes_wav_and_resamples_to_16k() {
+fn codec_tts_server_synthesizes_wav_and_keeps_24k() {
     let (url, handle) = serve_once(|request| {
         let head = String::from_utf8_lossy(request);
         assert!(head.starts_with("POST /v1/audio/speech"), "{head}");
@@ -237,9 +237,8 @@ fn codec_tts_server_synthesizes_wav_and_resamples_to_16k() {
     });
     let mut tts = local_adapters::CodecTtsServer::new(config(&url, Duration::from_secs(2)));
     let samples = tts.synthesize("Cześć", "pl").unwrap();
-    assert_eq!(samples.len(), 32, "24 kHz -> 16 kHz");
-    // Filtr antyaliasingowy (#670) startuje od zera, więc sygnał sprawdzamy na końcu rampy.
-    assert!((samples[31] - 0.43).abs() < 0.05, "{}", samples[31]);
+    assert_eq!(samples.len(), 48, "głos idzie bez przeliczania");
+    assert!((samples[47] - 0.479).abs() < 0.001, "{}", samples[47]);
     handle.join().unwrap();
 }
 

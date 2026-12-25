@@ -1,6 +1,6 @@
 //! Silnik transmisji na żywo (issue #661): źródło PCM → potok → wyjście.
 //!
-//! Wątek przechwytywania czyta źródło (16 kHz mono) i nigdy nie czeka na sieć:
+//! Wątek przechwytywania czyta źródło ([`PcmSource`]) i nigdy nie czeka na sieć:
 //! - tryb głosu: porcje 200 ms idą do kolejki o stałej pojemności (przy
 //!   przepełnieniu odpada najstarsza), a osobny wątek gra je [`VoicePipeline`];
 //!   gdy wejście milczy, płynie cisza keep-alive tej samej długości;
@@ -12,15 +12,15 @@
 //! nie są logowane ani pokazywane w `Debug`.
 
 use crate::capture::CpalCapture;
-use crate::chunking::{FRAME_SAMPLES, Vad, VadOptions};
+use crate::chunking::{FRAME_SAMPLES, SAMPLE_RATE, Vad, VadOptions};
 use crate::gemini_live::{StreamingStt, TranscriptEvent};
 use crate::gemini_translate::LiveTranslator;
 use crate::pacer::Pacer;
 use crate::parallel::{ParallelPipeline, PauseControl};
 use crate::pipeline::{Engines, Languages, Mode, Step};
 use crate::session::{BroadcastGuard, BroadcastSlot};
-use crate::sink::{Sink, SinkError};
-use crate::voice::{SAMPLE_RATE, VoiceConfig, VoicePipeline};
+use crate::sink::{OUTPUT_SAMPLE_RATE, Sink, SinkError};
+use crate::voice::{VoiceConfig, VoicePipeline};
 use std::collections::VecDeque;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
@@ -67,7 +67,8 @@ const RESUME_TEXT_GUARD: Duration = Duration::from_millis(500);
 const STREAMING_UNAVAILABLE_WARNING: &str =
     "Rozpoznawanie na żywo niedostępne. Działa rozpoznawanie fragmentami.";
 
-/// Źródło próbek 16 kHz mono.
+/// Źródło próbek mono: 16 kHz do rozpoznawania i tłumaczenia mowy, a w trybie głosu
+/// tłumacza [`OUTPUT_SAMPLE_RATE`], bo ten dźwięk idzie wprost do słuchacza.
 ///
 /// `read` zwraca próbki już gotowe (pusta lista = na razie nic), a `error`
 /// trwały błąd urządzenia. Źródło powstaje wewnątrz wątku przechwytywania, więc
@@ -769,7 +770,7 @@ fn spawn_voice_capture(
             }
         };
         let keepalive =
-            Duration::from_millis((chunk_samples as u64 * 1000) / u64::from(SAMPLE_RATE));
+            Duration::from_millis((chunk_samples as u64 * 1000) / u64::from(OUTPUT_SAMPLE_RATE));
         let mut pending: Vec<f32> = Vec::with_capacity(chunk_samples);
         let mut last_emit = Instant::now();
         let mut watch = InputWatch::new();
@@ -892,7 +893,7 @@ fn spawn_machine_capture(
             Mode::Online => VadOptions::default(),
         };
         let mut pipeline = ParallelPipeline::new(engines, sink, languages, MACHINE_QUEUE_CAPACITY)
-            .with_pacer(Pacer::new(SAMPLE_RATE, 100))
+            .with_pacer(Pacer::new(OUTPUT_SAMPLE_RATE, 100))
             .with_pause_control(Arc::clone(&pause));
         pipeline.begin();
         let mut streaming = streaming.map(|create| create());
@@ -1071,7 +1072,7 @@ fn drain_steps<S: Sink + Send + 'static>(
         }
     }
     let stats = pipeline.stats();
-    let lost_ms = client_lost_ms + stats.pacer_lost * 1000 / u64::from(SAMPLE_RATE);
+    let lost_ms = client_lost_ms + stats.pacer_lost * 1000 / u64::from(OUTPUT_SAMPLE_RATE);
     state.set_dropped(stats.dropped + lost + lost_ms.div_ceil(PORTION_MS));
     aborted
 }

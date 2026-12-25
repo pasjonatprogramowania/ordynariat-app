@@ -4,10 +4,8 @@
 //! (mute) wysyła ciszę tej samej długości, a błąd wyjścia nie zatrzymuje potoku.
 
 use crate::session::{AlreadyLive, BroadcastGuard, BroadcastSlot};
-use crate::sink::{Sink, SinkError};
+use crate::sink::{OUTPUT_SAMPLE_RATE, Sink, SinkError};
 
-/// Domyślna częstotliwość próbek (16 kHz mono).
-pub const SAMPLE_RATE: u32 = 16_000;
 /// Domyślna długość porcji wysyłanej do `Sink` (200 ms).
 pub const CHUNK_MS: u32 = 200;
 /// Maksymalne wzmocnienie normalizacji (12 dB), żeby nie podbijać ciszy.
@@ -80,7 +78,7 @@ pub struct VoiceConfig {
 impl Default for VoiceConfig {
     fn default() -> Self {
         Self {
-            sample_rate: SAMPLE_RATE,
+            sample_rate: OUTPUT_SAMPLE_RATE,
             chunk_ms: CHUNK_MS,
             processing: None,
         }
@@ -359,7 +357,7 @@ mod tests {
 
     fn sine(freq_hz: f32, amplitude: f32, samples: usize) -> Vec<f32> {
         (0..samples)
-            .map(|i| amplitude * (std::f32::consts::TAU * freq_hz * i as f32 / 16_000.0).sin())
+            .map(|i| amplitude * (std::f32::consts::TAU * freq_hz * i as f32 / 24_000.0).sin())
             .collect()
     }
 
@@ -372,17 +370,17 @@ mod tests {
         let slot = BroadcastSlot::new();
         let mut voice =
             VoicePipeline::start(&slot, MemorySink::default(), VoiceConfig::default()).unwrap();
-        let input: Vec<f32> = (0..6400).map(|i| (i % 101) as f32 / 100.0 - 0.5).collect();
+        let input: Vec<f32> = (0..9600).map(|i| (i % 101) as f32 / 100.0 - 0.5).collect();
         voice.push(&input[..3000]);
         assert!(voice.sink().chunks.is_empty(), "niepełna porcja czeka");
         voice.push(&input[3000..]);
         assert_eq!(voice.sink().chunks.len(), 2);
-        assert!(voice.sink().chunks.iter().all(|c| c.len() == 3200));
+        assert!(voice.sink().chunks.iter().all(|c| c.len() == 4800));
         assert_eq!(flatten(&voice.sink().chunks), input);
         assert_eq!(
             voice.stats(),
             VoiceStats {
-                sent_samples: 6400,
+                sent_samples: 9600,
                 broadcast_ms: 400,
                 sink_errors: 0,
             }
@@ -394,7 +392,7 @@ mod tests {
         let slot = BroadcastSlot::new();
         let mut voice =
             VoicePipeline::start(&slot, MemorySink::default(), VoiceConfig::default()).unwrap();
-        let input = sine(1000.0, 0.4, 3200);
+        let input = sine(1000.0, 0.4, 4800);
         voice.push(&input);
         voice.mute();
         assert!(voice.muted());
@@ -405,9 +403,9 @@ mod tests {
         let chunks = &voice.sink().chunks;
         assert_eq!(chunks.len(), 3);
         assert_eq!(chunks[0], input);
-        assert_eq!(chunks[1], vec![0.0; 3200]);
+        assert_eq!(chunks[1], vec![0.0; 4800]);
         assert_eq!(chunks[2], input);
-        assert_eq!(voice.stats().sent_samples, 9600);
+        assert_eq!(voice.stats().sent_samples, 14400);
     }
 
     #[test]
@@ -415,14 +413,14 @@ mod tests {
         let slot = BroadcastSlot::new();
         let mut voice =
             VoicePipeline::start(&slot, MemorySink::default(), VoiceConfig::default()).unwrap();
-        let input: Vec<f32> = (0..3200).map(|i| (i % 101) as f32 / 100.0 - 0.5).collect();
+        let input: Vec<f32> = (0..4800).map(|i| (i % 101) as f32 / 100.0 - 0.5).collect();
         voice.push(&input[..1000]);
         voice.mute();
         voice.push(&input[1000..2000]);
         voice.unmute();
         voice.push(&input[2000..]);
         let out = flatten(&voice.sink().chunks);
-        assert_eq!(out.len(), 3200);
+        assert_eq!(out.len(), 4800);
         assert_eq!(&out[..1000], &input[..1000]);
         assert!(out[1000..2000].iter().all(|&s| s == 0.0), "mute per próbka");
         assert_eq!(&out[2000..], &input[2000..]);
@@ -433,7 +431,7 @@ mod tests {
         let slot = BroadcastSlot::new();
         let mut voice =
             VoicePipeline::start(&slot, MemorySink::default(), VoiceConfig::default()).unwrap();
-        voice.push(&sine(1000.0, 0.5, 3200));
+        voice.push(&sine(1000.0, 0.5, 4800));
         let level = voice.level();
         assert!((level.peak_dbfs - (-6.0206)).abs() < 0.05, "{level:?}");
         assert!((level.rms_dbfs - (-9.0309)).abs() < 0.05, "{level:?}");
@@ -444,7 +442,7 @@ mod tests {
         let slot = BroadcastSlot::new();
         let mut voice =
             VoicePipeline::start(&slot, MemorySink::default(), VoiceConfig::default()).unwrap();
-        voice.push(&vec![0.0; 3200]);
+        voice.push(&vec![0.0; 4800]);
         let level = voice.level();
         assert!(level.rms_dbfs.is_infinite() && level.rms_dbfs.is_sign_negative());
         assert!(level.peak_dbfs.is_infinite() && level.peak_dbfs.is_sign_negative());
@@ -494,13 +492,13 @@ mod tests {
             fail_next: true,
         };
         let mut voice = VoicePipeline::start(&slot, sink, VoiceConfig::default()).unwrap();
-        voice.push(&sine(1000.0, 0.3, 3200));
+        voice.push(&sine(1000.0, 0.3, 4800));
         assert_eq!(voice.stats().sink_errors, 1);
         assert_eq!(voice.stats().sent_samples, 0);
         assert!(voice.sink().chunks.is_empty());
-        voice.push(&sine(1000.0, 0.3, 3200));
+        voice.push(&sine(1000.0, 0.3, 4800));
         assert_eq!(voice.stats().sink_errors, 1);
-        assert_eq!(voice.stats().sent_samples, 3200);
+        assert_eq!(voice.stats().sent_samples, 4800);
         assert_eq!(voice.stats().broadcast_ms, 200);
         assert_eq!(voice.sink().chunks.len(), 1);
     }
@@ -518,14 +516,14 @@ mod tests {
         };
         let slot = BroadcastSlot::new();
         let mut dc = VoicePipeline::start(&slot, MemorySink::default(), config).unwrap();
-        dc.push(&vec![1.0; 3200]);
+        dc.push(&vec![1.0; 4800]);
         let out = &dc.sink().chunks[0];
         assert!(out[0] > 0.5, "filtr przepuszcza chwilowo zbocze");
-        assert!(out[3199].abs() < 0.001, "DC wygaszone: {}", out[3199]);
+        assert!(out[4799].abs() < 0.001, "DC wygaszone: {}", out[4799]);
         dc.stop();
 
         let mut tone = VoicePipeline::start(&slot, MemorySink::default(), config).unwrap();
-        tone.push(&sine(1000.0, 0.5, 3200));
+        tone.push(&sine(1000.0, 0.5, 4800));
         let out = &tone.sink().chunks[0];
         assert!(peak(out) > 0.45, "ton 1 kHz przechodzi: {}", peak(out));
     }
@@ -538,8 +536,8 @@ mod tests {
             ..VoiceConfig::default()
         };
         let mut fast = VoicePipeline::start(&slot, MemorySink::default(), too_short).unwrap();
-        fast.push(&vec![0.1; 1600]);
-        assert_eq!(fast.sink().chunks[0].len(), 1600, "min. 100 ms");
+        fast.push(&vec![0.1; 2400]);
+        assert_eq!(fast.sink().chunks[0].len(), 2400, "min. 100 ms");
         fast.stop();
 
         let too_long = VoiceConfig {
@@ -547,10 +545,10 @@ mod tests {
             ..VoiceConfig::default()
         };
         let mut slow = VoicePipeline::start(&slot, MemorySink::default(), too_long).unwrap();
-        slow.push(&vec![0.1; 3999]);
+        slow.push(&vec![0.1; 5999]);
         assert!(slow.sink().chunks.is_empty(), "max. 250 ms");
         slow.push(&[0.1]);
-        assert_eq!(slow.sink().chunks[0].len(), 4000);
+        assert_eq!(slow.sink().chunks[0].len(), 6000);
     }
 
     #[test]
@@ -567,7 +565,7 @@ mod tests {
         let slot = BroadcastSlot::new();
         let mut voice = VoicePipeline::start(&slot, MemorySink::default(), config).unwrap();
         // Różne rzędy wielkości: przy alpha = 1.0 zaokrąglenie f32 gubi małą próbkę.
-        let input: Vec<f32> = (0..3200)
+        let input: Vec<f32> = (0..4800)
             .map(|i| if i % 2 == 0 { 1.0e8 } else { 1.0 })
             .collect();
         voice.push(&input);
@@ -589,13 +587,13 @@ mod tests {
         let mut voice = VoicePipeline::start(&slot, MemorySink::default(), config).unwrap();
         let inputs = [1.0_f32, 0.001, 0.001, 0.5];
         for amplitude in inputs {
-            voice.push(&vec![amplitude; 3200]);
+            voice.push(&vec![amplitude; 4800]);
         }
         let out = flatten(&voice.sink().chunks);
         for (boundary, (prev_in, next_in)) in [
-            (3200, (1.0, 0.001)),
-            (6400, (0.001, 0.001)),
-            (9600, (0.001, 0.5)),
+            (4800, (1.0, 0.001)),
+            (9600, (0.001, 0.001)),
+            (14400, (0.001, 0.5)),
         ] {
             let prev_gain = out[boundary - 1] / prev_in;
             let next_gain = out[boundary] / next_in;
@@ -617,8 +615,8 @@ mod tests {
         };
         let slot = BroadcastSlot::new();
         let mut voice = VoicePipeline::start(&slot, MemorySink::default(), config).unwrap();
-        let quiet = sine(1000.0, 0.001, 3200);
-        voice.push(&sine(1000.0, 0.5, 3200));
+        let quiet = sine(1000.0, 0.001, 4800);
+        voice.push(&sine(1000.0, 0.5, 4800));
         voice.push(&quiet);
         voice.push(&quiet);
         voice.push(&quiet);
@@ -635,7 +633,7 @@ mod tests {
             peak(&voice.sink().chunks[2]) < peak(&quiet),
             "kolejna paczka wygasa"
         );
-        assert_eq!(voice.sink().chunks[3], vec![0.0; 3200]);
+        assert_eq!(voice.sink().chunks[3], vec![0.0; 4800]);
     }
 
     #[test]
@@ -651,10 +649,10 @@ mod tests {
         };
         let slot = BroadcastSlot::new();
         let mut voice = VoicePipeline::start(&slot, MemorySink::default(), config).unwrap();
-        voice.push(&sine(1000.0, 0.001, 3200));
-        let speech = sine(1000.0, 0.5, 3200);
+        voice.push(&sine(1000.0, 0.001, 4800));
+        let speech = sine(1000.0, 0.5, 4800);
         voice.push(&speech);
-        let attack = 160; // 10 ms przy 16 kHz
+        let attack = 240; // 10 ms przy 24 kHz
         let out = &voice.sink().chunks[1];
         for i in attack..speech.len() {
             assert_eq!(out[i], speech[i], "po ataku pełne wzmocnienie (i={i})");
@@ -674,9 +672,9 @@ mod tests {
         };
         let slot = BroadcastSlot::new();
         let mut voice = VoicePipeline::start(&slot, MemorySink::default(), config).unwrap();
-        voice.push(&sine(1000.0, 0.001, 3200));
-        voice.push(&sine(1000.0, 0.5, 3200));
-        assert_eq!(voice.sink().chunks[0], vec![0.0; 3200]);
+        voice.push(&sine(1000.0, 0.001, 4800));
+        voice.push(&sine(1000.0, 0.5, 4800));
+        assert_eq!(voice.sink().chunks[0], vec![0.0; 4800]);
         assert!(peak(&voice.sink().chunks[1]) > 0.49);
     }
 
@@ -693,7 +691,7 @@ mod tests {
         };
         let slot = BroadcastSlot::new();
         let mut voice = VoicePipeline::start(&slot, MemorySink::default(), config).unwrap();
-        voice.push(&sine(1000.0, 0.25, 3200));
+        voice.push(&sine(1000.0, 0.25, 4800));
         let out_peak = peak(&voice.sink().chunks[0]);
         assert!((out_peak - 0.9).abs() < 0.001, "{out_peak}");
     }

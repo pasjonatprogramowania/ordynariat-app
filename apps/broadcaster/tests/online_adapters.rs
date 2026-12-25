@@ -10,6 +10,7 @@ use broadcaster::online_adapters::{
     ApiKey, InworldTts, OnlineClientConfig, OpenRouterTranslator, SonioxStt, WorkersAiTranslator,
 };
 use broadcaster::pipeline::{EngineError, Stt, Translator, Tts};
+use broadcaster::sink::OUTPUT_SAMPLE_RATE;
 use broadcaster::wav::{Mono, encode_pcm16_mono};
 use std::collections::{HashMap, HashSet};
 use std::io::{ErrorKind, Read, Write};
@@ -1212,7 +1213,7 @@ fn inworld_tts_uses_basic_auth_and_decodes_audio_content() {
     assert_eq!(json["audioConfig"]["audioEncoding"], "LINEAR16");
     assert_eq!(
         json["audioConfig"]["sampleRateHertz"],
-        serde_json::json!(SAMPLE_RATE)
+        serde_json::json!(OUTPUT_SAMPLE_RATE)
     );
 }
 

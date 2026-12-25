@@ -5,7 +5,8 @@
 use super::{BroadcastController, lock};
 use crate::AudioTestStatusDto;
 use broadcaster::capture::{
-    CpalCapture, TEST_RECORDING_SAMPLES, TestRecorder, list_input_devices, rms_level,
+    CpalCapture, TARGET_SAMPLE_RATE, TEST_RECORDING_SAMPLES, TestRecorder, list_input_devices,
+    rms_level,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -118,7 +119,11 @@ fn run_audio_test(
     device_id: Option<String>,
     ready: std::sync::mpsc::Sender<Result<(), String>>,
 ) {
-    let mut capture = match CpalCapture::start(device_id.as_deref(), TEST_RECORDING_SAMPLES) {
+    let mut capture = match CpalCapture::start(
+        device_id.as_deref(),
+        TARGET_SAMPLE_RATE,
+        TEST_RECORDING_SAMPLES,
+    ) {
         Ok(capture) => {
             let _ = ready.send(Ok(()));
             capture

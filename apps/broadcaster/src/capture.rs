@@ -128,10 +128,10 @@ impl Biquad {
 /// Dobroci sekcji Butterwortha 4. rzędu (kaskada dwóch biquadów).
 const BUTTERWORTH_4_Q: [f32; 2] = [0.541_196_1, 1.306_563];
 
-/// Stanowy resampler liniowy do 16 kHz mono f32.
+/// Stanowy resampler liniowy do mono f32, domyślnie 16 kHz.
 ///
-/// Przy decymacji (źródło > 16 kHz) przed interpolacją działa kaskada dwóch
-/// biquadów Butterwortha 4. rzędu z odcięciem 0,45 × 16 kHz, żeby nie aliasować
+/// Przy decymacji (źródło > cel) przed interpolacją działa kaskada dwóch
+/// biquadów Butterwortha 4. rzędu z odcięciem 0,45 × cel, żeby nie aliasować
 /// składowych powyżej pasma docelowego.
 ///
 /// Faza ułamkowa i poprzednia próbka są zachowywane między wywołaniami, więc
@@ -147,11 +147,16 @@ pub struct Resampler {
 }
 
 impl Resampler {
-    /// Tworzy resampler ze źródłową częstotliwością i liczbą kanałów.
+    /// Tworzy resampler do 16 kHz ze źródłową częstotliwością i liczbą kanałów.
     pub fn new(src_rate: u32, channels: u16) -> Result<Self, CaptureError> {
-        if src_rate == 0 {
+        Self::to_rate(src_rate, channels, TARGET_SAMPLE_RATE)
+    }
+
+    /// Tworzy resampler do podanej częstotliwości (dźwięk dla słuchacza, ADR-0131).
+    pub fn to_rate(src_rate: u32, channels: u16, target_rate: u32) -> Result<Self, CaptureError> {
+        if src_rate == 0 || target_rate == 0 {
             return Err(CaptureError::StreamFailed(
-                "Częstotliwość próbkowania źródła nie może być zerowa".to_string(),
+                "Częstotliwość próbkowania nie może być zerowa".to_string(),
             ));
         }
         if channels == 0 {
@@ -160,13 +165,13 @@ impl Resampler {
             ));
         }
         // Filtr antyaliasingowy tylko przy decymacji; przy interpolacji nie ma czego usuwać.
-        let anti_alias = (src_rate > TARGET_SAMPLE_RATE).then(|| {
-            let cutoff_hz = 0.45 * TARGET_SAMPLE_RATE as f32;
+        let anti_alias = (src_rate > target_rate).then(|| {
+            let cutoff_hz = 0.45 * target_rate as f32;
             BUTTERWORTH_4_Q.map(|q| Biquad::low_pass(src_rate, cutoff_hz, q))
         });
         Ok(Self {
             channels,
-            ratio: f64::from(src_rate) / f64::from(TARGET_SAMPLE_RATE),
+            ratio: f64::from(src_rate) / f64::from(target_rate),
             phase: 0.0,
             prev: 0.0,
             started: false,
@@ -453,6 +458,7 @@ where
 /// Zwraca identyfikator aktywnego urządzenia i uruchomiony strumień.
 fn open_stream(
     device_id: Option<&str>,
+    rate: u32,
     buffer: PcmRingBuffer,
     disconnected: Arc<AtomicBool>,
     last_error: Arc<Mutex<Option<CaptureError>>>,
@@ -482,7 +488,7 @@ fn open_stream(
         .map_err(|error| CaptureError::StreamFailed(error.to_string()))?;
     let sample_format = supported.sample_format();
     let config = supported.config();
-    let resampler = Resampler::new(config.sample_rate.0, config.channels)?;
+    let resampler = Resampler::to_rate(config.sample_rate.0, config.channels, rate)?;
     let stream = match sample_format {
         cpal::SampleFormat::F32 => build_stream::<f32>(
             &device,
@@ -520,6 +526,7 @@ fn open_stream(
 /// Przechwytywanie dźwięku z urządzenia wejściowego przez cpal.
 pub struct CpalCapture {
     device_id: String,
+    rate: u32,
     buffer: PcmRingBuffer,
     stream: Option<cpal::Stream>,
     disconnected: Arc<AtomicBool>,
@@ -527,19 +534,26 @@ pub struct CpalCapture {
 }
 
 impl CpalCapture {
-    /// Uruchamia przechwytywanie z wskazanego urządzenia (albo domyślnego).
-    pub fn start(device_id: Option<&str>, buffer_capacity: usize) -> Result<Self, CaptureError> {
+    /// Uruchamia przechwytywanie z wskazanego urządzenia (albo domyślnego); próbki
+    /// wychodzą z częstotliwością `rate`.
+    pub fn start(
+        device_id: Option<&str>,
+        rate: u32,
+        buffer_capacity: usize,
+    ) -> Result<Self, CaptureError> {
         let buffer = PcmRingBuffer::new(buffer_capacity);
         let disconnected = Arc::new(AtomicBool::new(false));
         let last_error = Arc::new(Mutex::new(None));
         let (active_id, stream) = open_stream(
             device_id,
+            rate,
             buffer.clone(),
             Arc::clone(&disconnected),
             Arc::clone(&last_error),
         )?;
         Ok(Self {
             device_id: active_id,
+            rate,
             buffer,
             stream: Some(stream),
             disconnected,
@@ -584,6 +598,7 @@ impl CpalCapture {
         self.disconnected.store(false, Ordering::Relaxed);
         match open_stream(
             Some(device_id),
+            self.rate,
             self.buffer.clone(),
             Arc::clone(&self.disconnected),
             Arc::clone(&self.last_error),
@@ -791,6 +806,7 @@ mod tests {
     fn disconnect_state_flag_reports_error_without_panic() {
         let capture = CpalCapture {
             device_id: "test".to_string(),
+            rate: TARGET_SAMPLE_RATE,
             buffer: PcmRingBuffer::new(8),
             stream: None,
             disconnected: Arc::new(AtomicBool::new(true)),
