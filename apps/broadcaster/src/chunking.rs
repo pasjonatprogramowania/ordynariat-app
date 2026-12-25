@@ -65,7 +65,7 @@ impl VadOptions {
         Self {
             max_segment_ms: 9000,
             silence_hold_ms: 300,
-            short_speech_ms: 4000,
+            short_speech_ms: 2500,
             short_silence_hold_ms: 1000,
             ..Self::default()
         }
@@ -350,6 +350,17 @@ mod tests {
         assert!(push_seconds(&mut vad, 0.08, 1.0).is_empty());
         assert!(push_seconds(&mut vad, 0.001, 0.9).is_empty());
         assert_eq!(push_seconds(&mut vad, 0.001, 0.2).len(), 1);
+    }
+
+    #[test]
+    fn local_phrase_of_three_seconds_ends_at_a_short_pause() {
+        let mut vad = Vad::new(VadOptions::local());
+        assert!(push_seconds(&mut vad, 0.08, 3.0).is_empty());
+        assert_eq!(push_seconds(&mut vad, 0.001, 0.4).len(), 1);
+
+        // Przy 2,2 s mowy ta sama pauza jeszcze nie dzieli zdania.
+        assert!(push_seconds(&mut vad, 0.08, 2.2).is_empty());
+        assert!(push_seconds(&mut vad, 0.001, 0.4).is_empty());
     }
 
     #[test]
