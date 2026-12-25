@@ -125,7 +125,7 @@ Domyślne cięcie wypowiedzi w nadawcy zmieniło się: segment kończy się po 4
 
 ## Tryb lokalny: jakość i opóźnienie (2026-12-25)
 
-Dotyczy toru z [ADR-0130](../adr/0130-lokalny-tor-trzech-modeli-z-filtrem.md) (issues #672, #866). To pomiary i propozycje. Żadna z propozycji nie jest jeszcze wdrożona.
+Dotyczy toru z [ADR-0130](../adr/0130-lokalny-tor-trzech-modeli-z-filtrem.md) (issues #672, #866). To pomiary i propozycje. Wdrożone jest tylko dopisywanie dalszego ciągu ([ADR-0133](../adr/0133-dopisywanie-dalszego-ciagu-zdania.md)), reszta to propozycje.
 
 ### Dlaczego tłumaczenie psuje się poza strojonym fragmentem
 
@@ -153,6 +153,9 @@ Dźwięk szedł do Whispera bez filtra szumu. Ocenę robił agent, czytając wyn
 
 Metoda ma też wady. Bywa gorzej („ten mistycyzm” zamiast „tajemniczym wydarzeniu”), a błąd w jednym fragmencie potrafi przejść na następny („samych.”, potem „siebie, ceny”).
 Dlatego cofamy się najwyżej o dwa fragmenty i tylko w obrębie jednego zdania.
+
+Potem sprawdziliśmy gotowy kod na dwóch pięciominutowych fragmentach (czytanie od 27:00 i kazanie od 33:00). Tłumaczenie trwało średnio 0,23–0,24 s zamiast 0,19–0,21 s i żadne zdanie nie zginęło.
+Próba ujawniła błąd: po „przyszedł do nas” model dopisał „zego spotkania”, czyli końcówkę słowa „naszego”. Teraz taki wynik odrzucamy.
 
 ### Czego to nie naprawi
 
@@ -195,7 +198,7 @@ Realny cel bez zmiany serwera to **ok. 9–10 s zamiast 15 s** (kroki 1 i 2). Po
 
 ### Kolejność prac
 
-1. Dopisywanie dalszego ciągu: ADR, wdrożenie, odsłuch na kilku fragmentach mszy.
+1. Dopisywanie dalszego ciągu: odsłuch właściciela na kilku fragmentach mszy.
 2. Odtwarzacz z mniejszym zapasem (#866), z pomiarem na iPhonie i Androidzie przez sieć komórkową.
 3. Krótsze fragmenty, porównane na tych samych nagraniach.
 4. Decyzja właściciela o gotowych przekładach stałych tekstów mszy.
