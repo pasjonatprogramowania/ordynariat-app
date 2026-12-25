@@ -63,7 +63,7 @@ Przyjmujemy `openai/gpt-realtime-2.1-mini` jako tryb „Mowa na mowę (OpenRoute
 Zapisane ustawienia się nie zmieniają.
 
 1. Koniec wypowiedzi wyznacza nasz detektor mowy, a nie usługa. Wypowiedź dłuższa niż 9 s dzielimy.
-2. Naraz trwa jedna odpowiedź. Gdy usługa nie zacznie jej w 2,5 s, prosimy ponownie, najwyżej dwa razy.
+2. Naraz trwa jedna odpowiedź. Gdy usługa nie zacznie jej w 4 s, łączymy się na nowo i wysyłamy fragment jeszcze raz.
 3. Sesję odnawiamy co 4 minuty między wypowiedziami. To ogranicza koszt i omija limit 30 minut.
 4. Awaria nie przełącza na inny model ani dostawcę. Nadawca ponawia połączenie, nadaje ciszę i pokazuje błąd.
 5. Gdy filtr treści odrzuci fragment, pomijamy go, liczymy jako utracony i łączymy się od razu. Nie wysyłamy go ponownie.
