@@ -96,6 +96,28 @@ fn two_clients_receive_the_same_bytes() {
     assert_eq!(sink.server().listener_count(), 2);
 }
 
+/// Późny słuchacz zaczyna od pełnych ramek ciszy i ostatnich 5 s dźwięku (ADR-0135).
+#[test]
+fn late_listener_starts_with_silent_frames_and_recent_audio() {
+    const INTRO: &[u8] = include_bytes!("../../../infra/icecast/msza-intro.mp3");
+    let server = TunnelServer::start("tok-late", 2).unwrap();
+    let audio: Vec<u8> = (0..60_000u32).map(|i| (i % 251) as u8).collect();
+    for part in audio.chunks(700) {
+        server.broadcast(part);
+    }
+    let path = server.path().to_string();
+    let mut late = request(server.addr(), &path);
+    assert!(read_headers(&mut late).starts_with("HTTP/1.1 200"));
+    let start = read_chunk(&mut late);
+    assert_eq!(&start[..INTRO.len()], INTRO);
+    assert!(start[INTRO.len()..] == audio[20_000..], "ostatnie 40 000 B");
+
+    // Dalej idzie tylko nowy dźwięk: nic się nie powtarza i nic nie ginie.
+    wait_listeners(&server, 1);
+    server.broadcast(b"nowe");
+    assert_eq!(read_chunk(&mut late), b"nowe");
+}
+
 #[test]
 fn headers_are_streaming_chunked_and_not_cached() {
     let server = TunnelServer::start("tok-headers", 2).unwrap();
