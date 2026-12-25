@@ -115,6 +115,23 @@ impl Vad {
         self.silence_samples
     }
 
+    /// Długość otwartego segmentu: tyle ostatnich próbek leży za granicą ostatnio oddanego.
+    pub(crate) fn open_samples(&self) -> usize {
+        self.samples
+    }
+
+    /// Ile ostatnich próbek (z `upcoming` jeszcze niepodanymi) może po twardym cięciu trafić do
+    /// następnego segmentu. Zero, dopóki segment nie zbliży się do `max_segment_ms`.
+    pub(crate) fn undecided_samples(&self, upcoming: usize) -> usize {
+        if !self.active {
+            return 0;
+        }
+        // Najwcześniejsze cięcie: ostatnia pełna ramka przed limitem minus okno szukania.
+        let decided = ms_to_samples(self.options.max_segment_ms)
+            .saturating_sub(ms_to_samples(FORCED_CUT_SEARCH_MS) + FRAME_SAMPLES);
+        (self.samples + upcoming).saturating_sub(decided)
+    }
+
     /// Porzuca trwający segment razem z buforem sprzed mowy; poziom szumu zostaje.
     pub(crate) fn reset_segment(&mut self) {
         self.active = false;
@@ -464,6 +481,33 @@ mod tests {
         assert_eq!(split.len(), 1);
         assert_eq!(vad.pre_roll_frames(), 0);
         assert_eq!(vad.silence_samples(), FRAME_SAMPLES);
+    }
+
+    /// Próbki uznane za rozstrzygnięte nigdy nie przechodzą do następnego segmentu, gdziekolwiek
+    /// wypadnie najcichsza ramka, a czekanie zaczyna się dopiero blisko limitu i jest krótkie.
+    #[test]
+    fn decided_samples_never_move_to_the_next_segment() {
+        for quiet in 0..80 {
+            let mut vad = Vad::default();
+            let mut decided = 0;
+            let mut total = 0;
+            let segment = (0..)
+                .find_map(|index| {
+                    let rms = if index == quiet { 0.03 } else { 0.08 };
+                    let segment = vad.push_frame(&frame(rms)).pop();
+                    if segment.is_none() {
+                        total += FRAME_SAMPLES;
+                        let undecided = vad.undecided_samples(0);
+                        assert!(undecided <= ms_to_samples(700), "{undecided}");
+                        assert!(undecided == 0 || total > ms_to_samples(4300));
+                        decided = total - undecided;
+                    }
+                    segment
+                })
+                .expect("twarde cięcie");
+            assert!(segment.len() >= decided, "{quiet}: {decided}");
+            assert_eq!(segment.len() + vad.open_samples(), total + FRAME_SAMPLES);
+        }
     }
 
     #[test]
