@@ -36,6 +36,9 @@ const PING_EVERY: Duration = Duration::from_secs(2);
 const PONG_TIMEOUT: Duration = Duration::from_secs(5);
 const PROVEN_AFTER: Duration = Duration::from_secs(10);
 const DRAIN_QUIET: Duration = Duration::from_millis(500);
+/// Zwykły czas odpowiedzi na koniec wypowiedzi, z zapasem: w próbie na żywo (#671, 198 końców)
+/// finał przychodził po 0,41 s (mediana), najpóźniej po 0,57 s, a 16 końców nie dostało własnego.
+const REPLY_TIME: Duration = Duration::from_secs(2);
 const MAX_DRAINING: usize = 2;
 const MAX_SENDS_PER_PASS: usize = 10;
 /// Pauza pierwszego ponowienia; rośnie trzykrotnie do [`MAX_BACKOFF`] (ADR-0123).
@@ -48,6 +51,9 @@ pub enum TranscriptEvent {
     Interim(String),
     /// Tekst końcowy wypowiedzi.
     Final(String),
+    /// Poprzedzający finał pokrywa wypowiedzi zakończone pierwszymi `n` wywołaniami
+    /// [`StreamingStt::end_utterance`].
+    Covered(u64),
     /// Usługa znowu odpowiada po wcześniejszym `Unavailable`.
     Connected,
     /// Usługa niedostępna; po tym zdarzeniu nadawca może przejść na inny silnik.
@@ -65,6 +71,9 @@ pub trait StreamingStt: Send {
     /// Zapomina zbuforowany dźwięk i wysłany bez potwierdzenia: po ponownym
     /// połączeniu nie wraca to, co już powiedziały segmenty.
     fn discard_pending(&mut self);
+    /// Koniec fragmentu mowy: usługa ma od razu oddać tekst końcowy dotychczasowego dźwięku,
+    /// zamiast czekać na dłuższą ciszę. Kolejne porcje zaczynają nową wypowiedź.
+    fn end_utterance(&mut self);
     /// Mowa (w ms), która wypadła z pełnego bufora i nie zabrzmi żadną drogą. Bez dźwięku
     /// wycofanego pauzą i tego, który przejęły segmenty.
     fn lost_ms(&self) -> u64 {
@@ -93,6 +102,7 @@ pub struct TestKnobs {
     pub buffer_limit: Duration,
     pub keep_alive_after: Duration,
     pub drain_limit: Duration,
+    pub reply_time: Duration,
     pub ping_every: Duration,
     pub pong_timeout: Duration,
     pub proven_after: Duration,
@@ -108,6 +118,7 @@ impl Default for TestKnobs {
             buffer_limit: Duration::from_secs(30),
             keep_alive_after: Duration::from_secs(5),
             drain_limit: Duration::from_secs(5),
+            reply_time: REPLY_TIME,
             ping_every: PING_EVERY,
             pong_timeout: PONG_TIMEOUT,
             proven_after: PROVEN_AFTER,
@@ -212,6 +223,12 @@ impl StreamingStt for GeminiLiveStt {
         }
     }
 
+    fn end_utterance(&mut self) {
+        if let Some(audio) = &self.audio {
+            let _ = audio.send(Input::EndUtterance);
+        }
+    }
+
     fn lost_ms(&self) -> u64 {
         self.overflowed.load(Ordering::Relaxed) * 1000 / u64::from(SAMPLE_RATE)
     }
@@ -223,8 +240,14 @@ impl Drop for GeminiLiveStt {
     }
 }
 
-/// Wysłana porcja audio czekająca na potwierdzenie Pongiem: numer wymaganego Pinga i próbki.
-type InFlight = (u64, Vec<f32>);
+/// Wysłana porcja audio czekająca na potwierdzenie Pongiem.
+struct InFlight {
+    /// Numer wymaganego Pinga.
+    ping: u64,
+    samples: Vec<f32>,
+    /// Numer wypowiedzi zakończonej zaraz po tej porcji: powtórka porcji powtarza też koniec.
+    end: Option<u64>,
+}
 
 /// Otwarta sesja: socket, czas startu, numer w kolejności sesji i porcje bez Ponga.
 struct Session {
@@ -234,18 +257,75 @@ struct Session {
     in_flight: VecDeque<InFlight>,
     /// Czy serwer odezwał się po otwarciu sesji (choćby Pongiem).
     heard: bool,
+    /// Czy po ostatnim `audioStreamEnd` poszedł jakiś dźwięk.
+    unended: bool,
+    replies: Replies,
 }
 
-/// Sesja po przełączeniu: dokańcza transkrypcję do `deadline` albo `DRAIN_QUIET` po finale.
+/// Odpowiedzi, które usługa jest winna za wysłane końce wypowiedzi. Serwer ich nie numeruje, a na
+/// część końców nie odpowiada wcale, więc kolejność obowiązuje tylko przez `reply_time`.
+#[derive(Default)]
+struct Replies {
+    /// Numer wypowiedzi (0 = jeszcze niezakończona w pipeline) i chwila wysłania końca.
+    owed: VecDeque<(u64, Instant)>,
+    /// Czy był finał, po którym nie przyszło jeszcze `generationComplete`.
+    answering: bool,
+}
+
+impl Replies {
+    /// Rozlicza finał, także pusty: zdejmuje końce starsze niż `reply_time` i najstarszy z
+    /// młodszych. Zwraca numer ostatniej rozliczonej wypowiedzi.
+    ///
+    /// Końce wygasają dopiero tutaj, bo odpowiedź dowodzi, że usługa działa. W czasie awarii
+    /// zostają, więc ich segmenty przejmie rozpoznawanie fragmentami.
+    fn answer(&mut self, now: Instant, reply_time: Duration) -> Option<u64> {
+        self.answering = true;
+        let expired = self
+            .owed
+            .iter()
+            .take_while(|(_, sent)| now.duration_since(*sent) >= reply_time)
+            .count();
+        let settled = (expired + 1).min(self.owed.len());
+        self.owed
+            .drain(..settled)
+            .map(|(id, _)| id)
+            .max()
+            .filter(|id| *id > 0)
+    }
+
+    /// Rozlicza `generationComplete`; bez wcześniejszego finału to odpowiedź bez tekstu.
+    fn complete(&mut self, now: Instant, reply_time: Duration) -> Option<u64> {
+        let covered = if self.answering {
+            None
+        } else {
+            self.answer(now, reply_time)
+        };
+        self.answering = false;
+        covered
+    }
+
+    /// Czy na żaden koniec nie warto już czekać.
+    fn overdue(&self, now: Instant, reply_time: Duration) -> bool {
+        self.owed
+            .back()
+            .is_none_or(|(_, sent)| now.duration_since(*sent) >= reply_time)
+    }
+}
+
+/// Sesja po przełączeniu: kończy się `DRAIN_QUIET` po odpowiedzi na ostatni koniec, ale nie przed
+/// `earliest` i nie po `deadline`.
 struct Drain {
     session: Session,
+    /// Finał wypowiedzi, którą usługa zakończyła sama, wygląda jak odpowiedź na ogon: przez
+    /// zwykły czas odpowiedzi sesja czeka jeszcze na właściwą.
+    earliest: Instant,
     deadline: Instant,
     quiet: Instant,
 }
 
 fn confirm(in_flight: &mut VecDeque<InFlight>, id: Option<u64>, pings_sent: u64) {
     let id = id.unwrap_or(pings_sent);
-    while in_flight.front().is_some_and(|entry| entry.0 <= id) {
+    while in_flight.front().is_some_and(|entry| entry.ping <= id) {
         in_flight.pop_front();
     }
 }
@@ -259,6 +339,20 @@ impl Session {
 
     fn ping(&mut self, id: u64) -> Result<(), WsError> {
         self.ws.send(ping_message(id))
+    }
+
+    /// Kończy wypowiedź numer `id` i zapisuje, że usługa jest winna odpowiedź. Bez dźwięku od
+    /// poprzedniego końca nie ma czego kończyć.
+    fn end_utterance(&mut self, id: u64, now: Instant) -> Result<(), WsError> {
+        if !self.unended {
+            return Ok(());
+        }
+        self.unended = false;
+        if let Some(last) = self.in_flight.back_mut() {
+            last.end = Some(id);
+        }
+        self.replies.owed.push_back((id, now));
+        self.ws.send(stream_end_message())
     }
 }
 
@@ -288,6 +382,13 @@ struct Worker {
     overflowed: Arc<AtomicU64>,
     buffer_samples: usize,
     queue: VecDeque<f32>,
+    /// Pozycja początku kolejki w całym dźwięku; pozycje końców nie zmieniają się więc przy
+    /// wysyłaniu, przycinaniu i powtarzaniu.
+    queue_start: u64,
+    /// Końce wypowiedzi w kolejce: pozycja i numer.
+    ends: VecDeque<(u64, u64)>,
+    /// Numer ostatniej zakończonej wypowiedzi.
+    ended: u64,
     pings_sent: u64,
     last_ping: Instant,
     last_pong: Instant,
@@ -332,6 +433,9 @@ impl Worker {
             dropped,
             overflowed,
             queue: VecDeque::new(),
+            queue_start: 0,
+            ends: VecDeque::new(),
+            ended: 0,
             pings_sent: 0,
             last_ping: now,
             last_pong: now,
@@ -382,6 +486,15 @@ impl Worker {
         match input {
             Input::Audio(pcm) => self.accept_audio(pcm),
             Input::Discard => self.discard(),
+            Input::EndUtterance => {
+                // Numer rośnie zawsze, bo pipeline liczy wywołania tak samo.
+                self.ended += 1;
+                // W przerwie po powiadomieniu mowę przejmują segmenty: nie ma czego kończyć.
+                if self.outage.as_ref().is_none_or(|outage| !outage.notified) {
+                    let position = self.queue_start + self.queue.len() as u64;
+                    self.ends.push_back((position, self.ended));
+                }
+            }
         }
     }
 
@@ -399,6 +512,7 @@ impl Worker {
         if self.queue.len() > self.buffer_samples {
             let excess = self.queue.len() - self.buffer_samples;
             self.queue.drain(..excess);
+            self.queue_start += excess as u64;
             self.count_dropped(excess);
             self.overflowed.fetch_add(excess as u64, Ordering::Relaxed);
         }
@@ -413,6 +527,7 @@ impl Worker {
     /// sesji znikają też czekające teksty i sesje kończone: wszystkie pochodzą z tej samej mowy.
     fn discard(&mut self) {
         let queued = std::mem::take(&mut self.queue);
+        self.ends.clear();
         self.count_dropped(queued.len());
         let unconfirmed = self
             .live
@@ -445,6 +560,8 @@ impl Worker {
         session.heard |= incoming
             .iter()
             .any(|message| !matches!(message, Incoming::SetupComplete));
+        let now = Instant::now();
+        let reply_time = self.config.knobs.reply_time;
         for message in incoming {
             match message {
                 Incoming::Interim(text) => {
@@ -453,14 +570,24 @@ impl Worker {
                 }
                 Incoming::Final(text) => {
                     self.mark_proven();
-                    self.push_transcript(session.seq, TranscriptEvent::Final(text));
+                    if !text.trim().is_empty() {
+                        self.push_transcript(session.seq, TranscriptEvent::Final(text));
+                    }
+                    if let Some(id) = session.replies.answer(now, reply_time) {
+                        self.push_transcript(session.seq, TranscriptEvent::Covered(id));
+                    }
                 }
                 Incoming::GoAway => self.request_switch(),
                 Incoming::Pong(id) => {
                     confirm(&mut session.in_flight, id, self.pings_sent);
                     self.last_pong = Instant::now();
                 }
-                Incoming::GenerationComplete | Incoming::SetupComplete => {}
+                Incoming::GenerationComplete => {
+                    if let Some(id) = session.replies.complete(now, reply_time) {
+                        self.push_transcript(session.seq, TranscriptEvent::Covered(id));
+                    }
+                }
+                Incoming::SetupComplete => {}
             }
         }
         match end {
@@ -486,30 +613,39 @@ impl Worker {
     /// Czyta sesje po przełączeniu: finały czekają na starsze sesje, Pong potwierdza porcje.
     fn read_draining(&mut self) {
         let now = Instant::now();
+        let reply_time = self.config.knobs.reply_time;
         let (mut finished, mut rest) = (Vec::new(), Vec::new());
         for mut drain in std::mem::take(&mut self.draining) {
             let mut incoming = Vec::new();
-            let mut done = read_frames(
+            let closed = read_frames(
                 &mut drain.session.ws,
                 &mut incoming,
                 CloseRule::Legacy { proven: true },
             )
             .is_some();
             for message in incoming {
-                match message {
+                let covered = match message {
                     Incoming::Final(text) => {
-                        drain.quiet = (now + DRAIN_QUIET).min(drain.deadline);
-                        self.hold(drain.session.seq, TranscriptEvent::Final(text));
+                        if !text.trim().is_empty() {
+                            self.hold(drain.session.seq, TranscriptEvent::Final(text));
+                        }
+                        drain.session.replies.answer(now, reply_time)
                     }
-                    Incoming::GenerationComplete => done = true,
+                    Incoming::GenerationComplete => drain.session.replies.complete(now, reply_time),
                     Incoming::Pong(id) => {
-                        confirm(&mut drain.session.in_flight, id, self.pings_sent)
+                        confirm(&mut drain.session.in_flight, id, self.pings_sent);
+                        continue;
                     }
-                    _ => {}
+                    _ => continue,
+                };
+                if let Some(id) = covered {
+                    self.hold(drain.session.seq, TranscriptEvent::Covered(id));
+                }
+                if drain.session.replies.owed.is_empty() {
+                    drain.quiet = (now + DRAIN_QUIET).max(drain.earliest).min(drain.deadline);
                 }
             }
-            done = done || now >= drain.deadline || now >= drain.quiet;
-            if done {
+            if closed || now >= drain.deadline || now >= drain.quiet {
                 finished.push(drain);
             } else {
                 rest.push(drain);
@@ -600,19 +736,28 @@ impl Worker {
     }
 
     fn count_in_flight(&mut self, in_flight: VecDeque<InFlight>) {
-        for (_, samples) in in_flight {
-            self.count_dropped(samples.len());
+        for portion in in_flight {
+            self.count_dropped(portion.samples.len());
         }
     }
 
     fn requeue_unconfirmed(&mut self, unconfirmed: VecDeque<InFlight>) {
-        let mut replay: Vec<f32> = unconfirmed
-            .into_iter()
-            .flat_map(|(_, samples)| samples)
-            .collect();
-        replay.extend(self.queue.drain(..));
-        self.queue = replay.into();
+        // Od najnowszej porcji: każda wraca przed kolejkę razem ze swoim końcem wypowiedzi.
+        for portion in unconfirmed.into_iter().rev() {
+            if let Some(id) = portion.end {
+                self.ends.push_front((self.queue_start, id));
+            }
+            self.unsend(portion.samples);
+        }
         self.trim_queue();
+    }
+
+    /// Cofa porcję na początek kolejki.
+    fn unsend(&mut self, samples: Vec<f32>) {
+        self.queue_start -= samples.len() as u64;
+        for sample in samples.into_iter().rev() {
+            self.queue.push_front(sample);
+        }
     }
 
     /// Termin ponowienia: `restart` zeruje zegar przerwy, bo utrata liczy czas od nowa (ADR-0123).
@@ -685,13 +830,23 @@ impl Worker {
         self.proven = false;
         if self.switching {
             if let Some(mut old) = previous {
-                let _ = old.ws.send(stream_end_message());
+                let now = Instant::now();
+                let reply_time = self.config.knobs.reply_time;
+                // Koniec, przed którym cały dźwięk poszedł do starej sesji, należy do niej;
+                // 0 = ogon wypowiedzi, której pipeline jeszcze nie zakończył.
+                let mut tail = 0;
+                while let Some(id) = self.take_due_end() {
+                    tail = id;
+                }
+                // Bez świeżych zaległości stara sesja zawsze dostaje koniec: na niego czeka drenaż.
+                old.unended |= old.replies.overdue(now, reply_time);
+                let _ = old.end_utterance(tail, now);
                 self.pings_sent += 1;
                 let _ = old.ping(self.pings_sent);
-                let now = Instant::now();
                 let deadline = now + self.config.knobs.drain_limit;
                 self.draining.push(Drain {
                     session: old,
+                    earliest: now + reply_time,
                     deadline,
                     quiet: deadline,
                 });
@@ -764,6 +919,7 @@ impl Worker {
         let error = outage.last_error.clone();
         let discarded = self.queue.len();
         self.queue.clear();
+        self.ends.clear();
         self.count_dropped(discarded);
         self.emit(TranscriptEvent::Unavailable(error));
     }
@@ -787,18 +943,28 @@ impl Worker {
         let mut failure = None;
         let mut sent = 0;
         while failure.is_none() && sent < MAX_SENDS_PER_PASS {
+            if let Some(id) = self.take_due_end() {
+                failure = session
+                    .end_utterance(id, now)
+                    .err()
+                    .map(|err| io_failure(&err));
+                continue;
+            }
             let Some(portion) = self.next_portion(now) else {
                 break;
             };
             match session.send_audio(&portion) {
                 Ok(()) => {
-                    session.in_flight.push_back((self.pings_sent + 1, portion));
+                    session.unended = true;
+                    session.in_flight.push_back(InFlight {
+                        ping: self.pings_sent + 1,
+                        samples: portion,
+                        end: None,
+                    });
                     sent += 1;
                 }
                 Err(err) => {
-                    for sample in portion.into_iter().rev() {
-                        self.queue.push_front(sample);
-                    }
+                    self.unsend(portion);
                     failure = Some(io_failure(&err));
                 }
             }
@@ -817,15 +983,31 @@ impl Worker {
         }
     }
 
+    /// Zdejmuje koniec wypowiedzi, przed którym w kolejce nie ma już dźwięku.
+    fn take_due_end(&mut self) -> Option<u64> {
+        let (position, id) = *self.ends.front()?;
+        if position > self.queue_start {
+            return None;
+        }
+        self.ends.pop_front();
+        Some(id)
+    }
+
     fn next_portion(&mut self, now: Instant) -> Option<Vec<f32>> {
-        if self.queue.len() >= PORTION {
-            return Some(self.queue.drain(..PORTION).collect());
+        // Reszta przed końcem fragmentu idzie od razu, choć jest krótsza niż porcja.
+        let size = self.ends.front().map_or(PORTION, |(position, _)| {
+            PORTION.min((position - self.queue_start) as usize)
+        });
+        if self.queue.len() >= size {
+            self.queue_start += size as u64;
+            return Some(self.queue.drain(..size).collect());
         }
         if !self.keep_alive_due(now) {
             return None;
         }
         let mut portion: Vec<f32> = self.queue.drain(..).collect();
         portion.resize(PORTION, 0.0);
+        self.queue_start += PORTION as u64;
         // Cisza liczy się jak wysłany dźwięk: następna dopiero po `keep_alive_after`.
         self.last_audio = now;
         Some(portion)
@@ -867,9 +1049,12 @@ fn parse_server_message(bytes: &[u8], out: &mut Vec<Incoming>) {
     if value.get("goAway").is_some() {
         out.push(Incoming::GoAway);
     }
-    if let Some(text) = transcript(&value, "/serverContent/interimInputTranscription/text") {
+    if let Some(text) = transcript(&value, "/serverContent/interimInputTranscription/text")
+        && !text.trim().is_empty()
+    {
         out.push(Incoming::Interim(text));
     }
+    // Pusty finał też jest odpowiedzią na koniec wypowiedzi.
     if let Some(text) = transcript(&value, "/serverContent/inputTranscription/text") {
         out.push(Incoming::Final(text));
     }
@@ -890,7 +1075,6 @@ fn transcript(value: &Value, pointer: &str) -> Option<String> {
     value
         .pointer(pointer)
         .and_then(Value::as_str)
-        .filter(|text| !text.trim().is_empty())
         .map(str::to_owned)
 }
 
@@ -951,5 +1135,100 @@ fn connect_session(config: &GeminiLiveConfig, shared: &Arc<Shared>) -> Result<Se
         seq: 0,
         in_flight: VecDeque::new(),
         heard: false,
+        unended: false,
+        replies: Replies::default(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Zwykłe opóźnienie finału po końcu wypowiedzi, w ms.
+    const REPLY: u64 = 410;
+
+    /// Odtwarza końce (`Err(numer)`) i odpowiedzi (`Ok(())`) w podanych chwilach (ms); zwraca
+    /// numery pokryte kolejnymi odpowiedziami i to, czy coś jeszcze czeka.
+    fn replay(script: &[(u64, Result<(), u64>)]) -> (Vec<Option<u64>>, bool) {
+        let start = Instant::now();
+        let mut replies = Replies::default();
+        let mut covered = Vec::new();
+        for (ms, step) in script {
+            let now = start + Duration::from_millis(*ms);
+            match step {
+                Err(id) => replies.owed.push_back((*id, now)),
+                Ok(()) => covered.push(replies.answer(now, REPLY_TIME)),
+            }
+        }
+        (covered, !replies.owed.is_empty())
+    }
+
+    /// Mutacja: rozliczanie samą kolejnością daje 1, 2 i zostawia zaległość do końca sesji.
+    #[test]
+    fn an_unanswered_end_does_not_shift_later_answers() {
+        let script = [
+            (0, Err(1)),
+            (4000, Err(2)),
+            (4000 + REPLY, Ok(())),
+            (8000, Err(3)),
+            (8000 + REPLY, Ok(())),
+        ];
+        assert_eq!(replay(&script), (vec![Some(2), Some(3)], false));
+    }
+
+    /// Dwa bliskie końce i jeden finał: zaległość znika przy następnej odpowiedzi.
+    #[test]
+    fn close_ends_with_one_answer_catch_up_on_the_next_one() {
+        let script = [
+            (0, Err(1)),
+            (126, Err(2)),
+            (126 + REPLY, Ok(())),
+            (4000, Err(3)),
+            (4000 + REPLY, Ok(())),
+        ];
+        assert_eq!(replay(&script), (vec![Some(1), Some(3)], false));
+    }
+
+    /// Kolejne finały tej samej wypowiedzi nie pokrywają niczego nowego.
+    #[test]
+    fn several_finals_for_one_utterance_cover_it_once() {
+        let script = [
+            (0, Err(1)),
+            (REPLY, Ok(())),
+            (REPLY + 100, Ok(())),
+            (4000, Err(2)),
+            (4000 + REPLY, Ok(())),
+        ];
+        assert_eq!(replay(&script), (vec![Some(1), None, Some(2)], false));
+    }
+
+    /// Usługa zakończyła wypowiedź sama tuż przed końcem i na ten koniec już nie odpowiada.
+    #[test]
+    fn a_self_finished_utterance_before_its_end_does_not_shift_later_answers() {
+        let script = [
+            (0, Ok(())),
+            (150, Err(1)),
+            (4000, Err(2)),
+            (4000 + REPLY, Ok(())),
+        ];
+        assert_eq!(replay(&script), (vec![None, Some(2)], false));
+    }
+
+    /// `generationComplete` po finale należy do niego, a bez finału jest odpowiedzią bez tekstu.
+    #[test]
+    fn generation_complete_answers_only_without_a_final() {
+        let start = Instant::now();
+        let mut replies = Replies::default();
+        replies.owed.extend([(1, start), (2, start)]);
+        assert_eq!(replies.answer(start, REPLY_TIME), Some(1));
+        assert_eq!(replies.complete(start, REPLY_TIME), None);
+        assert_eq!(replies.complete(start, REPLY_TIME), Some(2));
+    }
+
+    /// Ogon bez numeru (0) nie zasłania numeru wygasłej wypowiedzi.
+    #[test]
+    fn an_answered_tail_reports_the_expired_utterance_before_it() {
+        let script = [(0, Err(5)), (4000, Err(0)), (4000 + REPLY, Ok(()))];
+        assert_eq!(replay(&script), (vec![Some(5)], false));
+    }
 }
