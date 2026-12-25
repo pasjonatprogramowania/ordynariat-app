@@ -254,6 +254,7 @@ test.describe('Msza na żywo — odtwarzanie z Icecasta', () => {
         const parts: Buffer[] = []
         const url = new URL(streamUrl, test.info().project.use.baseURL)
         const req = httpGet(url, { signal: AbortSignal.timeout(3000) }, (res) => {
+          if (res.statusCode !== 200) reject(new Error(`Strumień: HTTP ${res.statusCode}`))
           res.on('error', reject)
           res.on('data', (part: Buffer) => {
             parts.push(part)

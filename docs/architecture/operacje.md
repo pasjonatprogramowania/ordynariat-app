@@ -311,7 +311,8 @@ mógł wysłać źródło — to port wyłącznie testowy.
 
 **Start strumienia (ADR-0135):** nowy słuchacz dostaje najpierw `infra/icecast/msza-intro.mp3`
 (0,17 s ciszy), potem ok. 5 s zapasu. Pliku nie skracaj ani nie zamieniaj: musi mieć
-dokładnie 1400 B i 24 kHz mono.
+dokładnie 1400 B i 24 kHz mono. **Przed wdrożeniem** zaktualizuj aplikację nadawcy do
+buildu 32 lub nowszego: starsza nadaje w 16 kHz i słuchacze nic nie usłyszą.
 
 **Weryfikacja ręczna:** `curl -sI https://<domena>/live/msza.mp3` bez biletu
 musi zwrócić `401` albo `403` (Icecast żyje i odrzuca). `502`, `504` albo

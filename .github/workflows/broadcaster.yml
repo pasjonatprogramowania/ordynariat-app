@@ -9,6 +9,7 @@ on:
     paths:
       - 'apps/broadcaster/**'
       - 'apps/broadcaster-desktop/**'
+      - 'infra/icecast/msza-intro.mp3'
       - '.github/workflows/broadcaster.yml'
       - 'scripts/ci/apt-install.sh'
   push:
@@ -16,6 +17,7 @@ on:
     paths:
       - 'apps/broadcaster/**'
       - 'apps/broadcaster-desktop/**'
+      - 'infra/icecast/msza-intro.mp3'
       - '.github/workflows/broadcaster.yml'
       - 'scripts/ci/apt-install.sh'
   workflow_dispatch:

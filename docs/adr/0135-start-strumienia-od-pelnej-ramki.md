@@ -26,9 +26,9 @@ Pomiar w Chromium 25.12.2026, strumień 64 kb/s ucięty w środku ramki, serwer 
 ## Decyzja
 
 1. Każdy nowy słuchacz dostaje najpierw krótki plik ciszy `infra/icecast/msza-intro.mp3`: 7 pełnych ramek, 0,17 s.
-2. Zapas na start to ok. 5 s dźwięku: `burst-size` 42 000 B w Icecaście i 40 000 B w trybie Tunel.
+2. Zapas na start to ok. 5 s dźwięku: `burst-size` 42 000 B w Icecaście (po odjęciu bloku na ciszę 40 600 B) i 40 000 B w trybie Tunel.
 3. Plik ma ten sam format co strumień: MPEG-2 Layer III, 24 kHz, mono.
-4. Plik ma dokładnie 1400 B (ramki i dopełnienie zerami). Icecast 2.4.4 odejmuje jego długość od zapasu blokami po 1400 B, a przy innej długości licznik się przekręca i zapas znika.
+4. Plik ma 1400 B (ramki i dopełnienie zerami). Icecast 2.4.4 odejmuje jego długość od zapasu blokami po 1400 B, a przy długości, która nie jest wielokrotnością 1400 B, licznik się przekręca i zapas znika.
 
 ## Konsekwencje
 
@@ -42,6 +42,7 @@ Pomiar w Chromium 25.12.2026, strumień 64 kb/s ucięty w środku ramki, serwer 
 
 - Mniejszy zapas gorzej znosi przerwy sieci. Przy przerwach po 3 s co 12 s było jedno zacięcie w minucie, potem opóźnienie samo urosło do 7,3 s i dźwięk się nie rwał.
 - Zmiana częstotliwości próbkowania strumienia wymaga nowego pliku ciszy. Przy innej częstotliwości odtwarzanie staje.
+- Aplikacja nadawcy starsza niż build 32 nadaje w 16 kHz, więc z nowym serwerem słuchacz nic nie usłyszy (sprawdzone w Chromium). Najpierw aktualizujemy aplikację, potem wdrażamy serwer.
 
 ### Neutralne
 
