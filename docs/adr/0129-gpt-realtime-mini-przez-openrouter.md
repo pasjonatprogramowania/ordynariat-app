@@ -61,12 +61,28 @@ Przy śpiewie Qwen czytał też słuchaczom własny opis, np. „Śpiew liturgic
 Nie znaleźliśmy udokumentowanego wyłącznika filtra. **Właściciel wykreślił Qwen 3.8 Omni Flash Realtime z puli modeli**:
 aplikacja służy wydarzeniom religijnym, więc model musi na nich działać bez przerw.
 
+## Próba na 40 minutach mszy, 2026-12-25
+
+Czytanie, kazanie, łacińskie Credo, modlitwa wiernych, organy i modlitwa eucharystyczna, przez nasz tor nadawania.
+Oceniono 160 zdań mówionych. Średnie opóźnienie liczymy od początku francuskiego zdania do początku polskiego.
+
+| Model | Czas próby | Dobre | Słabsze | Brak | Średnie opóźnienie | Koszt 1 h |
+| --- | --- | --- | --- | --- | --- | --- |
+| GPT-Realtime 2.1 mini | 40 min | 125 | 23 | 12 | 7,2 s | ok. 1,40 USD |
+| Microsoft Realtime Flash 1 (podgląd) | 15 min | 42 z 56 | 6 | 8 | 5,9 s | ok. 1,7 USD |
+
+- GPT na tych samych 56 zdaniach co Microsoft: 47 dobrych, 5 słabszych, 4 brak, średnio 6,3 s.
+- **GPT też raz trafił na filtr treści**, przy liście świętych w modlitwie eucharystycznej. Połączył się sam po 5 s i stracił 2,8 s dźwięku.
+- **Łacińskie Credo:** GPT przetłumaczył je częściowo, a w środku zgubił wątek i mówił zdania, których nie śpiewano.
+- **Microsoft** powtórzył przy Credo 29 razy jedno wymyślone zdanie. Nie trafia do aplikacji.
+- Wtrącenia modelu („daj mi chwilę”) są wycinane po znaczniku `commentary`. W tej próbie nie było żadnego.
+
 ## Rekomendacja
 
 1. Domyślnie GPT-Realtime 2.1 mini: nic nie zgubił i przeszedł próbę bez zerwania. Jest droższy od Qwen, ale działa na kazaniu.
 2. Zapas: Inworld bezpośrednio. Miał najlepszy wynik i najniższy szacowany koszt, ale wymaga osobnego klucza.
 3. Gemini zostaje tylko do wyboru ręcznego. Qwen, Fish, ElevenLabs i Muse nie trafiają do aplikacji.
-4. Ostateczne potwierdzenie po 15-minutowej próbie w aplikacji, ze śpiewem i organami.
+4. Próba ze śpiewem i organami potwierdziła wybór. Podczas śpiewu po łacinie nadawca powinien wstrzymać tłumaczenie.
 
 ## Decyzja
 

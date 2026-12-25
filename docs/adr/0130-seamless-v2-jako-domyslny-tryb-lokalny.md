@@ -26,6 +26,24 @@ Sprawdziliśmy też, czy da się przyspieszyć model bez utraty jakości. Każdy
 Rozrzut między powtórkami jest większy niż zysk, a każdy inny wariant coś zgubił. Najwięcej czasu (62%) zajmuje pisanie
 tłumaczenia przez model, nie synteza głosu.
 
+### Dłuższa próba podważa wybór Seamless, 2026-12-25
+
+Te same 40 minut mszy i ta sama miara co w ADR-0129. Tor lokalny liczyły skrypty, które odtwarzają czasy transmisji na żywo.
+
+| Tor lokalny | Dobre | Słabsze | Brak | Średnie opóźnienie | Podczas organów i łaciny |
+| --- | --- | --- | --- | --- | --- |
+| Seamless v2 bez filtra | 98 | 23 | 39 | 5,9 s | mówi przypadkowe zdania |
+| Seamless v2 z filtrem DPDFNet | 98 | 22 | 40 | 5,0 s | prawie cisza |
+| DPDFNet, Whisper turbo, Hy-MT2 1,8B, Chatterbox | 108 | 29 | 23 | 5,4 s | prawie cisza |
+| DPDFNet, Whisper turbo, Hy-MT2 7B, Chatterbox | 118 | 20 | 22 | 5,9 s | prawie cisza |
+
+- Filtr usuwa bredzenie przy muzyce, ale nie poprawia samego tłumaczenia.
+- DPDFNet działa na procesorze i dodaje ok. 0,03 s. voice-isolator nadąża tylko w porcjach po 0,5 s, a wynik jest nie lepszy.
+- Trzy osobne modele tłumaczą lepiej niż Seamless i nie mają jego zakazu użytku komercyjnego.
+- Nie zmierzono wszystkich modeli włączonych jednocześnie. Wersja 7B z głosem zajęłaby prawie całe 8 GB karty.
+
+**Do decyzji właściciela przed zatwierdzeniem:** zostawić Seamless jako domyślny czy wrócić do trzech modeli z filtrem.
+
 ## Decyzja
 
 Przyjmujemy Seamless M4T v2 large jako domyślny model trybu lokalnego dla nowych instalacji.
@@ -53,7 +71,7 @@ Przyjmujemy Seamless M4T v2 large jako domyślny model trybu lokalnego dla nowyc
 - Pobranie jest duże: 9,2 GB wag i kilka gigabajtów środowiska PyTorch.
 - Python staje się nową zależnością uruchomieniową trybu lokalnego.
 - Licencja wyklucza użytek komercyjny.
-- Tłumaczenie bywa mniej naturalne niż w modelach online. Nie sprawdzono śpiewu i organów.
+- Tłumaczenie bywa mniej naturalne niż w modelach online. Bez filtra model mówi przypadkowe zdania podczas śpiewu i organów.
 
 ### Neutralne
 
