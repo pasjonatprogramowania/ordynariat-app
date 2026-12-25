@@ -96,6 +96,21 @@ mod tests {
     }
 
     #[test]
+    fn words_with_a_second_meaning_are_left_to_the_model() {
+        for text in [
+            "Rassemblement dans l'enceinte du sanctuaire.",
+            "La Nativité de la Vierge Marie.",
+            "Cette parole du Seigneur nous invite à la joie.",
+        ] {
+            assert!(polish(text).is_empty(), "{text}");
+        }
+        assert_eq!(
+            polish("Marie, qui était enceinte"),
+            ["która była brzemienna"]
+        );
+    }
+
+    #[test]
     fn other_language_pairs_have_no_glossary() {
         assert!(matching_terms("une mangeoire", "fr", "en").is_empty());
         assert!(matching_terms("une mangeoire", "it", "pl").is_empty());

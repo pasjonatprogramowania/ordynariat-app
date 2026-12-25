@@ -7,6 +7,7 @@
 //! Odstępstwa od portu 1:1 ustalone w ADR-0121 pkt 7: koniec zdania po 400 ms
 //! ciszy, segment najwyżej 5 s, a przy twardym limicie cięcie wypada w najcichszym
 //! miejscu (reszta przechodzi do następnego segmentu bez zgubionych próbek).
+//! Silniki lokalne mają własne progi: [`VadOptions::local`] (ADR-0130).
 
 use std::collections::VecDeque;
 

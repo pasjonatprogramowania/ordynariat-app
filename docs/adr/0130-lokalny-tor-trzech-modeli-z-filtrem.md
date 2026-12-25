@@ -46,6 +46,8 @@ Tryb lokalny to zawsze: filtr DPDFNet, Whisper, Hy-MT2 1,8B i Chatterbox. Seamle
 
 - Podczas organów i śpiewu po łacinie aplikacja milczy, zamiast mówić przypadkowe zdania.
 - Rozpoznanie wypowiedzi trwa ok. 0,24 s zamiast ok. 3 s (RTX 3070 Ti 8 GB).
+- W próbie na żywo (5 minut mszy, kod aplikacji) polski głos zaczynał się średnio 1,4 s po rozpoznaniu końca wypowiedzi i ok. 6,3 s od jej początku.
+  Wszystkie modele naraz zajęły najwyżej 6,4 z 8 GB pamięci karty.
 - Bez opłat za usługę, a licencje pozwalają także na użytek komercyjny.
 
 ### Negatywne / koszty

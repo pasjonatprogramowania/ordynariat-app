@@ -106,7 +106,7 @@ modelu tłumaczenia `Hy-MT2-1.8B-Q8_0.gguf` oraz pary TTS Chatterbox (`chatterbo
 
 Filtr (`denoise.rs`) działa w procesie nadawcy i czyści dźwięk przed rozpoznawaniem mowy. Wskaźnik
 poziomu pokazuje dźwięk sprzed filtra. Tłumacz dostaje też zwroty ze słowniczka
-`data/glossary-fr-pl.tsv`, które padły w wypowiedzi. Nowy zwrot dopisz jako wiersz
+`data/glossary-fr-pl.tsv`, które padły w wypowiedzi. Nowy, jednoznaczny zwrot dopisz jako wiersz
 `francuski<TAB>polski`, w odmianie, w jakiej ma się pojawić w zdaniu.
 
 Nadawca pobiera je z **naszego lustra** (`/models` serwera albo Cloudflare R2), a przy błędzie
@@ -115,7 +115,9 @@ weryfikacji SHA-256, więc silnik nigdy nie wczyta połowy.
 
 Silniki (STT `whisper-server`, MT `llama-server`, TTS `tts-server`) są pobierane z oficjalnych
 wydań GitHub tym samym mechanizmem: archiwum z SHA-256, rozpakowanie systemowym `tar` do
-`engines/<rola>-<wersja>` (ADR-0116).
+`engines/<rola>-<wersja>` (ADR-0116). Na Windows po aktualizacji można ręcznie usunąć stare
+`engines/stt-b5907` i `models/ggml-small.bin`; nadawca już ich nie używa. Whisper na karcie wymaga
+aktualnego sterownika NVIDIA (CUDA 12.4).
 
 Zmienne środowiskowe:
 

@@ -1,4 +1,5 @@
 # Słowniczek liturgiczny francusko-polski (ADR-0130): zwrot<TAB>tłumaczenie, jeden na wiersz.
+# Zwrot musi mieć jedno znaczenie: „enceinte” to też „teren sanktuarium”, więc wpis brzmi „qui était enceinte”.
 # Model przepisuje tłumaczenie dosłownie: podaj odmianę pasującą do zdania i pomiń przyimek, bo model doda go sam
 # („w w gospodzie”). Dłuższy zwrot wygrywa z krótszym.
 la salle commune	gospodzie
@@ -9,7 +10,7 @@ crèche	żłóbek
 emmailloté	owinięte w pieluszki
 enmailloté	owinięte w pieluszki
 l'emmaillota	owinęła Je w pieluszki
-enceinte	brzemienna
+qui était enceinte	która była brzemienna
 qui lui avait été accordée en mariage	która była mu poślubiona
 qui lui avait été accordé en mariage	która była mu poślubiona
 allaient se faire recenser	szli, aby dać się zapisać
@@ -33,7 +34,7 @@ prince de la paix	Książę Pokoju
 le Verbe	Słowo
 le Verbe s'est fait chair	Słowo stało się ciałem
 incarnation	Wcielenie
-nativité	Narodzenie Pańskie
+nativité du Seigneur	Narodzenie Pańskie
 récit de la nativité	opowieść o Narodzeniu Pańskim
 prêtre	kapłan
 prêtres	kapłani
@@ -60,7 +61,7 @@ rendons grâce au Seigneur notre Dieu	dzięki składajmy Panu Bogu naszemu
 cela est juste et bon	godne to i sprawiedliwe
 rendons grâce	dzięki składajmy
 action de grâce	dziękczynienie
-parole du Seigneur	oto słowo Boże
+parole du Seigneur, nous rendons grâce à Dieu	oto słowo Boże, Bogu niech będą dzięki
 acclamons la parole de Dieu	oto słowo Pańskie
 nous rendons grâce à Dieu	Bogu niech będą dzięki
 louange à toi, Seigneur Jésus	chwała Tobie, Chryste
@@ -86,4 +87,4 @@ paix sur la terre aux hommes qu'il aime	na ziemi pokój ludziom dobrej woli
 frères et sœurs	bracia i siostry
 pères et sœurs	bracia i siostry
 qui est le Christ, le Seigneur	którym jest Mesjasz, Pan
-de la maison et de la lignée de David	z domu i rodu Dawida
+de la maison et de la lignée de David	domu i rodu Dawida

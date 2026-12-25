@@ -110,6 +110,8 @@ pub struct Denoiser {
     input: VecDeque<f32>,
     overlap: [f32; WINDOW],
     output: VecDeque<f32>,
+    /// Błąd modelu trafia do logu raz, a nie co 10 ms.
+    failure_logged: bool,
 }
 
 impl Denoiser {
@@ -133,6 +135,7 @@ impl Denoiser {
             input: VecDeque::new(),
             overlap: [0.0; WINDOW],
             output: VecDeque::from(vec![0.0; DELAY]),
+            failure_logged: false,
         }
     }
 
@@ -150,7 +153,11 @@ impl Denoiser {
         }
         // Po błędzie modelu mowa idzie dalej bez filtra, zamiast zniknąć.
         let mut speech = spectrum;
-        if self.model.run(&mut speech).is_err() {
+        if let Err(error) = self.model.run(&mut speech) {
+            if !self.failure_logged {
+                eprintln!("filtr szumu nie działa, mowa idzie bez filtra: {error}");
+                self.failure_logged = true;
+            }
             speech = spectrum;
             self.model.reset();
         }
