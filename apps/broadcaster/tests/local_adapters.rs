@@ -215,6 +215,220 @@ fn llama_translates_only_the_current_sentence() {
     handle.join().unwrap();
 }
 
+/// Serwer odpowiadający kolejno na podane żądania, każde na osobnym połączeniu.
+fn serve_each(
+    answers: Vec<(&'static str, serde_json::Value)>,
+) -> (String, JoinHandle<Vec<serde_json::Value>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let handle = thread::spawn(move || {
+        let mut bodies = Vec::new();
+        for (path, answer) in answers {
+            let (mut stream, _) = listener.accept().unwrap();
+            let request = read_request(&mut stream);
+            let head = String::from_utf8_lossy(&request);
+            assert!(head.starts_with(&format!("POST {path} ")), "{head}");
+            bodies.push(serde_json::from_slice(request_body(&request)).unwrap());
+            let answer = answer.to_string();
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                answer.len()
+            );
+            stream.write_all(head.as_bytes()).unwrap();
+            stream.write_all(answer.as_bytes()).unwrap();
+        }
+        bodies
+    });
+    (format!("http://{address}"), handle)
+}
+
+fn chat_answer(text: &str) -> (&'static str, serde_json::Value) {
+    (
+        "/v1/chat/completions",
+        serde_json::json!({ "choices": [{ "message": { "content": text } }] }),
+    )
+}
+
+fn completion_answer(text: &str) -> (&'static str, serde_json::Value) {
+    ("/completion", serde_json::json!({ "content": text }))
+}
+
+#[test]
+fn llama_finishes_a_sentence_split_by_a_pause() {
+    let (url, handle) = serve_each(vec![
+        chat_answer("I jak nie myśleć dziś wieczorem."),
+        completion_answer(" o tych, którzy mieszkają na ulicach,"),
+        chat_answer("Bóg jest z nami."),
+    ]);
+    let mut translator =
+        local_adapters::LlamaServerTranslator::new(config(&url, Duration::from_secs(2)), "tiny");
+    let first = "Et comment ne pas penser ce soir".to_string();
+    let second = "à ceux qui vivent dans la rue.".to_string();
+    translator
+        .translate_with_context(&first, "fr", "pl", &[])
+        .unwrap();
+    assert_eq!(
+        translator.translate_with_context(&second, "fr", "pl", std::slice::from_ref(&first)),
+        Ok("o tych, którzy mieszkają na ulicach,".to_string())
+    );
+    // Poprzednie zdanie skończyło się kropką, więc to jest już osobne.
+    assert_eq!(
+        translator.translate_with_context("Dieu est avec nous.", "fr", "pl", &[first, second]),
+        Ok("Bóg jest z nami.".to_string())
+    );
+    let bodies = handle.join().unwrap();
+    let prompt = bodies[1]["prompt"].as_str().unwrap();
+    assert!(
+        prompt.contains("Et comment ne pas penser ce soir à ceux qui vivent dans la rue."),
+        "{prompt}"
+    );
+    assert!(
+        prompt.ends_with("<｜hy_Assistant｜>I jak nie myśleć dziś wieczorem"),
+        "{prompt}"
+    );
+}
+
+#[test]
+fn llama_translates_the_fragment_alone_when_nothing_was_added() {
+    let (url, handle) = serve_each(vec![
+        chat_answer("Porzucić"),
+        completion_answer(" . "),
+        chat_answer("Ludzkość."),
+    ]);
+    let mut translator =
+        local_adapters::LlamaServerTranslator::new(config(&url, Duration::from_secs(2)), "tiny");
+    let first = "abandonner".to_string();
+    translator
+        .translate_with_context(&first, "fr", "pl", &[])
+        .unwrap();
+    assert_eq!(
+        translator.translate_with_context("l'humanité.", "fr", "pl", &[first]),
+        Ok("Ludzkość.".to_string())
+    );
+    handle.join().unwrap();
+}
+
+#[test]
+fn llama_finishes_a_sentence_split_into_three_parts() {
+    let (url, handle) = serve_each(vec![
+        chat_answer("Bóg chciał dzielić"),
+        completion_answer(" nasz ludzki los,"),
+        completion_answer(" w Betlejem."),
+    ]);
+    let mut translator =
+        local_adapters::LlamaServerTranslator::new(config(&url, Duration::from_secs(2)), "tiny");
+    let first = "Dieu a voulu partager".to_string();
+    let second = "notre condition humaine".to_string();
+    translator
+        .translate_with_context(&first, "fr", "pl", &[])
+        .unwrap();
+    translator
+        .translate_with_context(&second, "fr", "pl", std::slice::from_ref(&first))
+        .unwrap();
+    assert_eq!(
+        translator.translate_with_context("à Bethléem.", "fr", "pl", &[first, second]),
+        Ok("w Betlejem.".to_string())
+    );
+    let bodies = handle.join().unwrap();
+    let prompt = bodies[2]["prompt"].as_str().unwrap();
+    assert!(
+        prompt.ends_with(
+            "Dieu a voulu partager notre condition humaine à Bethléem.\
+             <｜hy_Assistant｜>Bóg chciał dzielić nasz ludzki los"
+        ),
+        "{prompt}"
+    );
+}
+
+#[test]
+fn llama_translates_the_fragment_alone_when_finishing_fails() {
+    let (url, handle) = serve_each(vec![
+        chat_answer("Porzucić"),
+        (
+            "/completion",
+            serde_json::json!({ "error": "zła odpowiedź" }),
+        ),
+        chat_answer("Ludzkość."),
+    ]);
+    let mut translator =
+        local_adapters::LlamaServerTranslator::new(config(&url, Duration::from_secs(2)), "tiny");
+    let first = "abandonner".to_string();
+    translator
+        .translate_with_context(&first, "fr", "pl", &[])
+        .unwrap();
+    assert_eq!(
+        translator.translate_with_context("l'humanité.", "fr", "pl", &[first]),
+        Ok("Ludzkość.".to_string())
+    );
+    handle.join().unwrap();
+}
+
+#[test]
+fn llama_does_not_continue_over_a_fragment_that_was_lost() {
+    let (url, handle) = serve_each(vec![
+        chat_answer("Początek"),
+        (
+            "/completion",
+            serde_json::json!({ "error": "zła odpowiedź" }),
+        ),
+        ("/v1/chat/completions", serde_json::json!({ "choices": [] })),
+        chat_answer("Koniec."),
+    ]);
+    let mut translator =
+        local_adapters::LlamaServerTranslator::new(config(&url, Duration::from_secs(2)), "tiny");
+    let first = "Le début".to_string();
+    translator
+        .translate_with_context(&first, "fr", "pl", &[])
+        .unwrap();
+    assert!(
+        translator
+            .translate_with_context("la suite", "fr", "pl", std::slice::from_ref(&first))
+            .is_err()
+    );
+    assert_eq!(
+        translator.translate_with_context("et la fin.", "fr", "pl", &[first]),
+        Ok("Koniec.".to_string())
+    );
+    handle.join().unwrap();
+}
+
+#[test]
+fn llama_never_speaks_the_ending_of_a_word_already_said() {
+    // Z próby na mszy: „przyszedł do nas” + „zego spotkania” (naszego spotkania).
+    let (url, handle) = serve_each(vec![
+        chat_answer("przyszedł do nas"),
+        completion_answer("zego spotkania. Za chwilę"),
+        chat_answer("Za chwilę"),
+    ]);
+    let mut translator =
+        local_adapters::LlamaServerTranslator::new(config(&url, Duration::from_secs(2)), "tiny");
+    let first = "qui est venu à notre rencontre".to_string();
+    translator
+        .translate_with_context(&first, "fr", "pl", &[])
+        .unwrap();
+    assert_eq!(
+        translator.translate_with_context("Dans quelques instants", "fr", "pl", &[first]),
+        Ok("Za chwilę".to_string())
+    );
+    handle.join().unwrap();
+}
+
+#[test]
+fn llama_forgets_the_sentence_when_the_broadcast_was_paused() {
+    let (url, handle) = serve_each(vec![chat_answer("Początek"), chat_answer("dalej")]);
+    let mut translator =
+        local_adapters::LlamaServerTranslator::new(config(&url, Duration::from_secs(2)), "tiny");
+    translator
+        .translate_with_context("Le début", "fr", "pl", &[])
+        .unwrap();
+    // Po pauzie potok oddaje pusty kontekst.
+    assert_eq!(
+        translator.translate_with_context("la suite", "fr", "pl", &[]),
+        Ok("dalej".to_string())
+    );
+    handle.join().unwrap();
+}
+
 #[test]
 fn codec_tts_server_synthesizes_wav_and_keeps_24k() {
     let (url, handle) = serve_once(|request| {

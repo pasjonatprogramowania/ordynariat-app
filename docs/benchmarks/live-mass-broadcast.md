@@ -122,3 +122,84 @@ Domyślne cięcie wypowiedzi w nadawcy zmieniło się: segment kończy się po 4
 3. Pomiar na laptopie bez GPU innym niż ten oraz na Macu (Metal).
 4. Koszt online za godzinę — po pomiarze z kluczami; szacunki z issue (ok. 1–1,5 USD/h dla
    Soniox + Inworld) są niezweryfikowane.
+
+## Tryb lokalny: jakość i opóźnienie (2026-12-25)
+
+Dotyczy toru z [ADR-0130](../adr/0130-lokalny-tor-trzech-modeli-z-filtrem.md) (issues #672, #866). To pomiary i propozycje. Wdrożone jest tylko dopisywanie dalszego ciągu ([ADR-0133](../adr/0133-dopisywanie-dalszego-ciagu-zdania.md)), reszta to propozycje.
+
+### Dlaczego tłumaczenie psuje się poza strojonym fragmentem
+
+Model dostaje każdy fragment osobno. Gdy ksiądz zrobi pauzę w środku zdania, druga połowa traci podmiot i przypadek.
+Słowniczek tego nie naprawi, bo zna tylko dopisane zwroty, a część z nich pochodzi z błędów jednego fragmentu mszy.
+
+Sprawdziliśmy trzy pomysły na 93 wypowiedziach, których wcześniej nie używaliśmy do strojenia (5 min kazania i 5 min modlitwy eucharystycznej).
+Dźwięk szedł do Whispera bez filtra szumu. Ocenę robił agent, czytając wyniki, więc przed wdrożeniem potrzebny jest odsłuch.
+
+| Pomysł | Źródło | Wynik u nas |
+| --- | --- | --- |
+| Dopisywanie dalszego ciągu | [Koshkin i in. 2024](https://arxiv.org/abs/2406.13476) | Pomaga. Prawie nie wydłuża tłumaczenia: 0,24 zamiast 0,22 s (kazanie), 0,55 zamiast 0,43 s (modlitwa). |
+| Poprzednie zdania jako „informacje o tle” | [karta Hy-MT2](https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF) | Szkodzi. W 74 z 93 przypadków model tłumaczył samo tło. Zgodne z ADR-0130. |
+| Podpowiedź słów kościelnych dla Whispera | [Whisper i rzadkie słowa](https://arxiv.org/abs/2502.11572) | Raz poprawia, raz zmyśla („Et dans le lycée, Dieu nous révèle…”). Nie wdrażać. |
+
+**Dopisywanie dalszego ciągu** działa tak: model dostaje poprzedni i nowy fragment razem, a to, co już powiedzieliśmy po polsku, jako początek swojej odpowiedzi. Dopisuje więc tylko resztę zdania.
+
+| Francuski fragment | Dziś | Z dopisywaniem |
+| --- | --- | --- |
+| ceux qui vivent dans la rue | Ci, którzy mieszkają na ulicach | tych, którzy mieszkają na ulicach |
+| du pain et du vin ? | Czy to chleb i wino? | chleba i wina? |
+| se donnera à nous | Będzie się nam dostarczać. | i odda się nam. |
+| le sang de l'Alliance nouvelle et éternelle | krwi nowej i wiecznej Allii | krwi nowego i wiecznego Przymierza |
+| pour la multitude en rémission des péchés | Dla wielu ludzi, którzy zostali odpuszczeni z grzechów. | za wielką rzeszę ludzi, dla odpuszczenia ich grzechów. |
+
+Metoda ma też wady. Bywa gorzej („ten mistycyzm” zamiast „tajemniczym wydarzeniu”), a błąd w jednym fragmencie potrafi przejść na następny („samych.”, potem „siebie, ceny”).
+Dlatego cofamy się najwyżej o dwa fragmenty i tylko w obrębie jednego zdania.
+
+Potem sprawdziliśmy gotowy kod na dwóch pięciominutowych fragmentach (czytanie od 27:00 i kazanie od 33:00). Tłumaczenie trwało średnio 0,23–0,24 s zamiast 0,19–0,21 s i żadne zdanie nie zginęło.
+Próba ujawniła błąd: po „przyszedł do nas” model dopisał „zego spotkania”, czyli końcówkę słowa „naszego”. Teraz taki wynik odrzucamy.
+Właściciel porównał nagrania 2,5 min kazania i uznał wersję z dopisywaniem za zdecydowanie lepszą.
+
+### Czego to nie naprawi
+
+- **Źle usłyszane słowa.** „Il prit le pain” raz wyszło jako „gris”, a w tej próbie, bez filtra szumu, poprawnie. Trzeba sprawdzić, czy filtr DPDFNet nie psuje pojedynczych słów. „Affermis ton Église” (umocnij) słyszymy jako „a fermé” (zamknij).
+- **Stałe teksty mszy.** Modlitwa eucharystyczna ma zatwierdzony polski przekład. Rozpoznanie takiego zdania i podanie gotowego tekstu dałoby lepszy wynik niż jakikolwiek model.
+  Trzeba najpierw sprawdzić prawa do tekstu mszału i opisać to w ADR. To nasz pomysł, nie znaleźliśmy badań dla francuskiej liturgii.
+
+Sprawdziliśmy też opis modelu [Hy-MT2 StreamRevise](https://huggingface.co/febilly/Hy-MT2-1.8B-StreamRevise-GGUF), wersji do napisów na żywo. Uczono go tylko na chińskim, angielskim i japońskim, a do tego poprawia wyświetlony tekst. Wypowiedzianego zdania nie da się cofnąć.
+
+### Z czego składa się opóźnienie
+
+Pomiar: 41 min mszy, 237 wypowiedzi, liczone od początku francuskiej wypowiedzi do początku polskiej.
+
+| Część | Średnio |
+| --- | --- |
+| Ksiądz mówi fragment | 3,8 s |
+| Czekanie na ciszę, która kończy fragment | 0,7 s |
+| Rozpoznanie mowy | 0,3 s |
+| Tłumaczenie | 0,2 s |
+| Synteza głosu | 0,9 s |
+| Czekanie, aż skończy się poprzednie polskie zdanie | 0,4 s |
+| **Razem w aplikacji nadawcy** | **ok. 6,2 s** |
+| Zapas odtwarzacza w Chromium | ok. 8,5 s |
+| Sieć | nie mierzono |
+
+Szybsze modele niewiele zmienią, bo zajmują razem 1,4 s. Liczy się zapas odtwarzacza i długość fragmentów.
+
+Sieć dokłada sam czas przesłania, zwykle ułamek sekundy (szacunek, nie pomiar). Jej wahania pokrywa zapas odtwarzacza, więc nie wolno go skrócić do zera.
+
+### Jak skrócić opóźnienie
+
+| Krok | Zysk | Stan i ryzyko |
+| --- | --- | --- |
+| 1. Odtwarzacz lekko przyspiesza po starcie, aż zapas spadnie do 3–4 s (#866) | ok. 4–5 s | Próba przy szybkości 1,25: z 8,7 do 4,0 s w 20 s, jedno krótkie zatrzymanie. Najmniejsza zmiana. iPhone niezmierzony. |
+| 2. Krótsze fragmenty (najwyżej 5 zamiast 9 s, krótsze czekanie na ciszę) | ok. 1 s (szacunek) | Ma sens dopiero z dopisywaniem dalszego ciągu, bo zdania będą częściej pocięte. |
+| 3. Własny odtwarzacz, np. [icecast-metadata-player](https://github.com/eshaz/icecast-metadata-js) (domyślnie 1 s zapasu) | do ok. 7 s zamiast kroku 1 | Nowa zależność. Trzeba sprawdzić iPhone'a i dźwięk przy zgaszonym ekranie. |
+| 4. WebRTC zamiast Icecasta ([Cloudflare](https://blog.cloudflare.com/webrtc-whip-whep-cloudflare-stream) podaje poniżej 1 s) | do ok. 8 s zamiast kroku 1 | Nowy serwer i koszt. Odrzucone w ADR-0105, więc wymaga nowego ADR. |
+
+Realny cel bez zmiany serwera to **ok. 9–10 s zamiast 15 s** (kroki 1 i 2). Poniżej ok. 5 s w samej aplikacji nadawcy nie zejdziemy bez pogorszenia jakości: polskie zdanie wymaga usłyszenia choć części francuskiego.
+
+### Kolejność prac
+
+1. Dopisywanie dalszego ciągu: gotowe, zaakceptowane po odsłuchu kazania.
+2. Odtwarzacz z mniejszym zapasem (#866), z pomiarem na iPhonie i Androidzie przez sieć komórkową.
+3. Krótsze fragmenty, porównane na tych samych nagraniach.
+4. Decyzja właściciela o gotowych przekładach stałych tekstów mszy.

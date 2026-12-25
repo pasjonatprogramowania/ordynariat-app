@@ -7,7 +7,7 @@
 
 use crate::capture::Resampler;
 use crate::glossary::matching_terms;
-use crate::pipeline::{EngineError, Stt, Translator, Tts};
+use crate::pipeline::{CONTEXT_SENTENCES, EngineError, Stt, Translator, Tts};
 use crate::sink::OUTPUT_SAMPLE_RATE;
 use crate::wav;
 use serde::{Deserialize, Serialize};
@@ -652,7 +652,19 @@ pub struct LlamaServerTranslator {
     config: LocalEndpointConfig,
     model: String,
     agent: ureq::Agent,
+    /// Ostatnie wypowiedzi z tłumaczeniem, od najstarszej.
+    spoken: Vec<Spoken>,
 }
+
+/// Przetłumaczona wypowiedź, którą następna może dokańczać (ADR-0133).
+struct Spoken {
+    source: String,
+    translation: String,
+    at: Instant,
+}
+
+/// Po dłuższej przerwie nowa wypowiedź nie dokańcza poprzedniej.
+const CONTINUE_WITHIN: Duration = Duration::from_secs(15);
 
 impl LlamaServerTranslator {
     /// Nowy adapter MT dla wskazanego modelu.
@@ -662,7 +674,117 @@ impl LlamaServerTranslator {
             config,
             model: model.into(),
             agent,
+            spoken: Vec::new(),
         }
+    }
+
+    fn post(&self, path: &str, request: &impl Serialize) -> Result<String, EngineError> {
+        let body = serde_json::to_vec(request)
+            .map_err(|error| EngineError::Failed(format!("serializacja MT: {error}")))?;
+        let response = self
+            .agent
+            .post(format!("{}{path}", self.config.base_url))
+            .header("Content-Type", "application/json")
+            .send(body)
+            .map_err(map_error)?;
+        check_status(response.status().as_u16())?;
+        read_text(response)
+    }
+
+    /// Dopisuje dalszy ciąg do tego, co słuchacz już usłyszał (ADR-0133).
+    ///
+    /// Początek odpowiedzi modelu trzeba podać w surowym zapytaniu: przez
+    /// `/v1/chat/completions` ten sam model gubił słowa.
+    fn finish_sentence(
+        &self,
+        text: &str,
+        begun: &[Spoken],
+        from: &str,
+        to: &str,
+    ) -> Result<String, EngineError> {
+        let mut source = String::new();
+        let mut translation = String::new();
+        for part in begun {
+            source += part.source.trim_end_matches([' ', '.', '…']);
+            source.push(' ');
+            translation += part.translation.trim_end_matches([' ', '.', '…', ',']);
+            translation.push(' ');
+        }
+        source += text;
+        let request = CompletionRequest {
+            prompt: format!(
+                "<｜hy_begin▁of▁sentence｜><｜hy_User｜>{}<｜hy_Assistant｜>{}",
+                translation_prompt(&source, from, to),
+                translation.trim_end()
+            ),
+            temperature: 0.0,
+            n_predict: 256,
+        };
+        let body = self.post("/completion", &request)?;
+        let parsed: CompletionResponse = serde_json::from_str(&body)
+            .map_err(|error| EngineError::Failed(format!("nieprawidłowa odpowiedź MT: {error}")))?;
+        // Bez odstępu model dokończył słowo, które słuchacz już usłyszał („nas” + „zego”).
+        if parsed.content.starts_with(char::is_alphanumeric) {
+            return Ok(String::new());
+        }
+        let rest = parsed.content.trim_start_matches(|sign: char| {
+            sign.is_whitespace()
+                || matches!(sign, ',' | '.' | '…' | '?' | '!' | ';' | ':' | '–' | '-')
+        });
+        Ok(rest.trim_end().to_string())
+    }
+}
+
+/// Ile ostatnich wypowiedzi należy do zdania, które `text` dokańcza.
+///
+/// `previous` to zdania, które pamięta potok: po pauzie transmisji jest puste, a wtedy
+/// także nasza pamięć nie obowiązuje.
+fn begun_parts(text: &str, previous: &[String], spoken: &[Spoken], now: Instant) -> usize {
+    let ended = |source: &str| {
+        source
+            .trim_end_matches([' ', '»', '"', '”'])
+            .ends_with(['.', '?', '!', '…'])
+    };
+    let mut parts = 0;
+    for (said, before) in spoken.iter().rev().zip(previous.iter().rev()) {
+        let continues = if parts == 0 {
+            // Whisper stawia kropkę także w środku zdania; mała litera zdradza dalszy ciąg.
+            now.saturating_duration_since(said.at) <= CONTINUE_WITHIN
+                && (!ended(&said.source) || text.starts_with(char::is_lowercase))
+        } else {
+            !ended(&said.source)
+        };
+        if said.source != *before || !continues {
+            break;
+        }
+        parts += 1;
+    }
+    parts
+}
+
+#[derive(Serialize)]
+struct CompletionRequest {
+    prompt: String,
+    temperature: f32,
+    n_predict: u32,
+}
+
+#[derive(Deserialize)]
+struct CompletionResponse {
+    content: String,
+}
+
+/// Polecenie z karty Hy-MT2, ze słowniczkiem, gdy w tekście padły jego zwroty.
+fn translation_prompt(text: &str, from: &str, to: &str) -> String {
+    let terms = matching_terms(text, from, to);
+    if terms.is_empty() {
+        format!(
+            "Translate the following text into {}. Note that you should only output \
+             the translated result without any additional explanation:\n\n{text}",
+            language_name(to)
+        )
+    } else {
+        glossary_prompt(text, &terms)
     }
 }
 
@@ -680,40 +802,21 @@ fn glossary_prompt(text: &str, terms: &[(&str, &str)]) -> String {
     )
 }
 
-/// Zdania poprzednie (`translate_with_context`) są pomijane: Hy-MT2 1,8B zamiast bieżącej
+/// Zdania poprzednie nie trafiają do polecenia jako tło: Hy-MT2 1,8B zamiast bieżącej
 /// wypowiedzi tłumaczył kontekst i słuchacz słyszał to samo zdanie drugi raz (ADR-0130).
+/// Służą tylko do dokańczania przerwanego zdania (ADR-0133).
 impl Translator for LlamaServerTranslator {
     fn translate(&mut self, text: &str, from: &str, to: &str) -> Result<String, EngineError> {
-        let terms = matching_terms(text, from, to);
-        let content = if terms.is_empty() {
-            format!(
-                "Translate the following text into {}. Note that you should only output \
-                 the translated result without any additional explanation:\n\n{text}",
-                language_name(to)
-            )
-        } else {
-            glossary_prompt(text, &terms)
-        };
         let request = ChatRequest {
             model: self.model.clone(),
             // Szablon z karty modelu Hy-MT2 (bez promptu systemowego).
             messages: vec![ChatMessage {
                 role: "user",
-                content,
+                content: translation_prompt(text, from, to),
             }],
             temperature: 0.0,
         };
-        let body = serde_json::to_vec(&request)
-            .map_err(|error| EngineError::Failed(format!("serializacja MT: {error}")))?;
-        let url = format!("{}/v1/chat/completions", self.config.base_url);
-        let response = self
-            .agent
-            .post(&url)
-            .header("Content-Type", "application/json")
-            .send(body)
-            .map_err(map_error)?;
-        check_status(response.status().as_u16())?;
-        let body = read_text(response)?;
+        let body = self.post("/v1/chat/completions", &request)?;
         let parsed: ChatResponse = serde_json::from_str(&body)
             .map_err(|error| EngineError::Failed(format!("nieprawidłowa odpowiedź MT: {error}")))?;
         parsed
@@ -722,6 +825,40 @@ impl Translator for LlamaServerTranslator {
             .next()
             .map(|choice| choice.message.content)
             .ok_or_else(|| EngineError::Failed("odpowiedź MT bez wyborów".to_string()))
+    }
+
+    fn translate_with_context(
+        &mut self,
+        text: &str,
+        from: &str,
+        to: &str,
+        previous: &[String],
+    ) -> Result<String, EngineError> {
+        // Po błędzie pamięć zostaje pusta: nie doklejamy zdania ponad zgubionym kawałkiem.
+        let mut spoken = std::mem::take(&mut self.spoken);
+        let parts = begun_parts(text, previous, &spoken, Instant::now());
+        let begun = &spoken[spoken.len() - parts..];
+        let mut translation = String::new();
+        if !begun.is_empty() {
+            translation = match self.finish_sentence(text, begun, from, to) {
+                // Druga próba po przekroczonym czasie podwoiłaby opóźnienie.
+                Err(EngineError::Timeout) => return Err(EngineError::Timeout),
+                result => result.unwrap_or_default(),
+            };
+        }
+        if !translation.contains(char::is_alphanumeric) {
+            translation = self.translate(text, from, to)?;
+        }
+        if spoken.len() == CONTEXT_SENTENCES {
+            spoken.remove(0);
+        }
+        spoken.push(Spoken {
+            source: text.to_string(),
+            translation: translation.clone(),
+            at: Instant::now(),
+        });
+        self.spoken = spoken;
+        Ok(translation)
     }
 }
 
@@ -837,6 +974,24 @@ mod tests {
             model_argument(other_drive, &app.join("llama-server.exe")),
             other_drive
         );
+    }
+
+    #[test]
+    fn only_a_recent_unfinished_sentence_is_continued() {
+        let now = Instant::now() + Duration::from_secs(60);
+        let parts = |sources: [&str; 2], text: &str, age: u64| {
+            let spoken = sources.map(|source| Spoken {
+                source: source.to_string(),
+                translation: String::new(),
+                at: now - Duration::from_secs(age),
+            });
+            begun_parts(text, &sources.map(String::from), &spoken, now)
+        };
+        assert_eq!(parts(["Un début", "puis la suite"], "et la fin.", 3), 2);
+        assert_eq!(parts(["Une phrase.", "Un début"], "Marie", 3), 1);
+        assert_eq!(parts(["Un début", "la fin."], "Une autre.", 3), 0);
+        assert_eq!(parts(["Un début", "la suite."], "et la fin.", 3), 2);
+        assert_eq!(parts(["Un début", "la suite"], "et la fin.", 16), 0);
     }
 
     #[test]

@@ -179,6 +179,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0130](0130-lokalny-tor-trzech-modeli-z-filtrem.md) | Tryb lokalny z trzech modeli, z filtrem szumu i słowniczkiem | Proponowany | 2026-12-25 |
 | [0131](0131-dzwiek-24-khz-do-sluchacza.md) | Dźwięk 24 kHz do słuchacza | Proponowany | 2026-12-25 |
 | [0132](0132-nadrabianie-opoznienia-szybszym-mowieniem.md) | Nadrabianie opóźnienia szybszym mówieniem | Proponowany | 2026-12-25 |
+| [0133](0133-dopisywanie-dalszego-ciagu-zdania.md) | Lokalny tłumacz dopisuje dalszy ciąg przerwanego zdania | Proponowany | 2026-12-25 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
