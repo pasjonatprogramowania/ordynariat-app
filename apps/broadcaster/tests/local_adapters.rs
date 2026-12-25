@@ -124,6 +124,62 @@ fn whisper_server_transcribes_wav_multipart_and_handles_empty_speech() {
     handle.join().unwrap();
 }
 
+/// Adapter Whispera na atrapie: kolejne odpowiedzi z `texts` i liczba próbek w każdym żądaniu.
+fn whisper_answering(
+    texts: &'static [&'static str],
+) -> (local_adapters::WhisperServerStt, JoinHandle<Vec<usize>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let handle = thread::spawn(move || {
+        let answer = |text: &&str| {
+            let (mut stream, _) = listener.accept().unwrap();
+            let request = read_request(&mut stream);
+            let body = format!("{{\"text\":\"{text}\"}}");
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+            multipart_wav(request_body(&request)).samples.len()
+        };
+        texts.iter().map(answer).collect()
+    });
+    let stt = local_adapters::WhisperServerStt::new(config(&url, Duration::from_secs(2)));
+    (stt, handle)
+}
+
+#[test]
+fn whisper_hears_a_fragment_together_with_the_previous_one() {
+    let (mut stt, handle) = whisper_answering(&[
+        "des conditions d'existence",
+        "des conditions d'existence dignes.",
+        "dignes. Dans nos vies",
+    ]);
+    let mut hear = |samples: usize| stt.transcribe(&vec![0.1; samples], "fr").unwrap();
+    assert_eq!(hear(160), "des conditions d'existence");
+    assert_eq!(hear(80), "dignes.");
+    assert_eq!(hear(40), "Dans nos vies");
+    // Dokładamy tylko jeden poprzedni fragment, nie całą historię.
+    assert_eq!(handle.join().unwrap(), [160, 240, 120]);
+}
+
+#[test]
+fn whisper_repeats_the_fragment_alone_when_the_boundary_is_unclear() {
+    let (mut stt, handle) = whisper_answering(&["Bonjour à tous", "Merci bien", "Merci"]);
+    stt.transcribe(&[0.1; 160], "fr").unwrap();
+    assert_eq!(stt.transcribe(&[0.1; 80], "fr").unwrap(), "Merci");
+    assert_eq!(handle.join().unwrap(), [160, 240, 80]);
+}
+
+#[test]
+fn whisper_ignores_a_previous_fragment_without_words() {
+    let (mut stt, handle) = whisper_answering(&["♪", "Frères et sœurs"]);
+    stt.transcribe(&[0.1; 160], "fr").unwrap();
+    assert_eq!(stt.transcribe(&[0.1; 80], "fr").unwrap(), "Frères et sœurs");
+    assert_eq!(handle.join().unwrap(), [160, 80]);
+}
+
 #[test]
 fn llama_server_translates_via_chat_completions() {
     let (url, handle) = serve_once(|request| {
