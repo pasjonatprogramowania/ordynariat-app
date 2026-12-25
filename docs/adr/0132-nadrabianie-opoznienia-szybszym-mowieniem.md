@@ -1,8 +1,8 @@
 # ADR-0132: Nadrabianie opóźnienia szybszym mówieniem
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-25
-- **Decydenci:** właściciel (cel: nadrabiać zaległość szybszym czytaniem), agent (sposób wdrożenia, do akceptacji w PR)
+- **Decydenci:** właściciel (cel: nadrabiać zaległość szybszym czytaniem), agent (sposób wdrożenia, zaakceptowany 2026-12-25)
 - **Dotyczy:** `apps/broadcaster`, issue #672
 - **Rozszerza:** [ADR-0121](0121-rownolegly-potok-tlumaczenia-nadawcy.md), [ADR-0124](0124-tlumaczenie-mowa-na-mowe-gemini.md)
 
