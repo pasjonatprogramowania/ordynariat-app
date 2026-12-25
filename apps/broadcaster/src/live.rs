@@ -899,8 +899,13 @@ fn spawn_machine_capture(
         let mut streaming = streaming.map(|create| create());
         // Po `Unavailable` strumień nie dostaje dźwięku, dopóki `Connected` nie wróci.
         let mut fallback = false;
-        // Segmenty zakończone po ostatnim finale: zapas na przejście na fragmenty.
-        let mut kept: VecDeque<Vec<f32>> = VecDeque::new();
+        // Dźwięk czekający na decyzję VAD, po której stronie cięcia leży (niepusty tylko blisko
+        // limitu długości segmentu).
+        let mut held: Vec<f32> = Vec::new();
+        // Ile wypowiedzi zakończono w strumieniu; numer ostatniej.
+        let mut ended = 0u64;
+        // Segmenty bez finału, z numerem wypowiedzi: zapas na przejście na fragmenty.
+        let mut kept: VecDeque<(u64, Vec<f32>)> = VecDeque::new();
         let mut kept_samples = 0usize;
         // Segmenty wypchnięte z zapasu przepadają dopiero, gdy strumień ich nie rozpozna.
         let mut evicted = 0u64;
@@ -937,6 +942,7 @@ fn spawn_machine_capture(
                 kept_samples = 0;
                 evicted = 0;
                 pending.clear();
+                held.clear();
                 vad.reset_segment();
                 if let Some(client) = streaming.as_mut() {
                     client.discard_pending();
@@ -963,19 +969,32 @@ fn spawn_machine_capture(
                 if paused {
                     client.push(&vec![0.0; samples.len()]);
                 } else {
-                    client.push(&samples);
+                    held.extend_from_slice(&samples);
                 }
             }
             let full = pending.len() / FRAME_SAMPLES * FRAME_SAMPLES;
             if full > 0 {
                 let frames: Vec<f32> = pending.drain(..full).collect();
+                let mut unread = full + pending.len();
                 for frame in frames.chunks(FRAME_SAMPLES) {
+                    unread -= frame.len();
                     for segment in vad.push_frame(frame) {
                         if streaming.is_some() && !fallback {
+                            ended += 1;
                             kept_samples += segment.len();
-                            kept.push_back(segment);
+                            kept.push_back((ended, segment));
+                            // Usługa sama kończy wypowiedź dopiero po dłuższej ciszy: w ciągłej
+                            // mowie finał przychodził nawet po 200 s (pomiar #671).
+                            // Koniec wypada na granicy segmentu; dalszy dźwięk idzie po nim.
+                            if let Some(client) = streaming.as_mut() {
+                                let after = vad.open_samples() + unread;
+                                let boundary = held.len().saturating_sub(after);
+                                client.push(&held[..boundary]);
+                                held.drain(..boundary);
+                                client.end_utterance();
+                            }
                             while kept_samples > KEPT_LIMIT_SAMPLES {
-                                if let Some(old) = kept.pop_front() {
+                                if let Some((_, old)) = kept.pop_front() {
                                     kept_samples -= old.len();
                                     evicted += 1;
                                 }
@@ -987,6 +1006,10 @@ fn spawn_machine_capture(
                 }
             }
             if let Some(client) = streaming.as_mut() {
+                let undecided = vad.undecided_samples(pending.len());
+                let ready = held.len().saturating_sub(undecided);
+                client.push(&held[..ready]);
+                held.drain(..ready);
                 // W pauzie do usługi płynie cisza, więc tekst z tej chwili to mowa sprzed pauzy.
                 let stale = paused || stale_text_until.is_some_and(|until| Instant::now() < until);
                 let epoch = if stale { epoch.wrapping_sub(1) } else { epoch };
@@ -998,10 +1021,16 @@ fn spawn_machine_capture(
                         TranscriptEvent::Final(text) => {
                             let epoch = utterance_epoch.take().unwrap_or(epoch);
                             pipeline.push_transcript(&text, epoch);
-                            // Finał pokrywa dotychczasowe segmenty: nie wracają w zapasie.
-                            kept.clear();
-                            kept_samples = 0;
-                            evicted = 0;
+                        }
+                        TranscriptEvent::Covered(last) => {
+                            // Segmenty z finałem nie wracają w zapasie; późniejsze zostają.
+                            while kept.front().is_some_and(|(id, _)| *id <= last) {
+                                if let Some((_, segment)) = kept.pop_front() {
+                                    kept_samples -= segment.len();
+                                }
+                            }
+                            let uncovered = ended.saturating_sub(last);
+                            evicted = evicted.min(uncovered.saturating_sub(kept.len() as u64));
                         }
                         TranscriptEvent::Connected => {
                             let was_fallback = std::mem::take(&mut fallback);
@@ -1029,7 +1058,8 @@ fn spawn_machine_capture(
                             lost += std::mem::take(&mut evicted);
                             // Klient nie powtórzy po połączeniu tego, co powiedziały segmenty.
                             client.discard_pending();
-                            for segment in kept.drain(..) {
+                            held.clear();
+                            for (_, segment) in kept.drain(..) {
                                 pipeline.push_segment(&segment);
                             }
                             kept_samples = 0;
