@@ -397,6 +397,13 @@ mod tests {
         push_seconds(&mut vad, 0.08, 0.3);
         assert!(push_seconds(&mut vad, 0.001, 1.1).is_empty());
 
+        // Krótka pauza, która się przeciągnęła ponad sekundę, też kończy zdanie.
+        push_seconds(&mut vad, 0.08, 3.0);
+        assert_eq!(push_seconds(&mut vad, 0.001, 0.4).len(), 1);
+        push_seconds(&mut vad, 0.001, 1.0);
+        push_seconds(&mut vad, 0.08, 0.3);
+        assert!(push_seconds(&mut vad, 0.001, 1.1).is_empty());
+
         // Pojedyncza ramka tuż po zdaniu też jest trzaskiem.
         push_seconds(&mut vad, 0.08, 3.0);
         assert_eq!(push_seconds(&mut vad, 0.001, 0.4).len(), 1);
