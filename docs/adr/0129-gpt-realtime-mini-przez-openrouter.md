@@ -50,6 +50,17 @@ Ten sam 345-sekundowy fragment mszy, od mikrofonu do strumienia słuchacza, 2026
 
 W OpenRouter model Qwen ma tylko jednego dostawcę, Alibaba, więc nie da się wybrać innego filtra. Filtra nie obchodzimy.
 
+### Powtórka dla Qwen, 2026-12-25
+
+| Fragment mszy | Wynik |
+| --- | --- |
+| Kazanie, ten sam początek co wcześniej | znów zerwanie w tym samym miejscu (84. sekunda) |
+| 15 minut ze środka: modlitwa wiernych, organy, modlitwa eucharystyczna | zerwanie w 377. sekundzie, podczas organów, ok. 4,5 s bez połączenia; przyczyny usługa nie podała |
+
+Przy śpiewie Qwen czytał też słuchaczom własny opis, np. „Śpiew liturgiczny w języku łacińskim”.
+Nie znaleźliśmy udokumentowanego wyłącznika filtra. **Właściciel wykreślił Qwen 3.8 Omni Flash Realtime z puli modeli**:
+aplikacja służy wydarzeniom religijnym, więc model musi na nich działać bez przerw.
+
 ## Rekomendacja
 
 1. Domyślnie GPT-Realtime 2.1 mini: nic nie zgubił i przeszedł próbę bez zerwania. Jest droższy od Qwen, ale działa na kazaniu.
@@ -90,7 +101,7 @@ Zapisane ustawienia się nie zmieniają.
 
 | Alternatywa | Dlaczego odrzucona |
 | --- | --- |
-| Qwen 3.8 Omni Flash Realtime | Tańszy (1,17 USD/h), ale filtr treści dostawcy przerywa kazanie. |
+| Qwen 3.8 Omni Flash Realtime | Wykreślony z puli. Tańszy (1,17 USD/h), ale filtr treści dostawcy przerywa kazanie, a przy śpiewie model mówi od siebie. |
 | Fish Realtime-1 mini | Zgubił 4 z 24 fragmentów. |
 | ElevenLabs v1 Max, Muse | Zgubiły 10 i 20 z 24 fragmentów. |
 | Seamless M4T v2 jako jedyny tryb | Wymaga karty NVIDIA. Jest domyślny w trybie lokalnym (ADR-0130). |
