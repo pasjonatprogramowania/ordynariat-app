@@ -1,8 +1,8 @@
 # ADR-0133: Lokalny tłumacz dopisuje dalszy ciąg przerwanego zdania
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-25
-- **Decydenci:** właściciel (zgoda na wdrożenie w trybie lokalnym), agent (sposób wdrożenia, do akceptacji w PR)
+- **Decydenci:** właściciel (zgoda na wdrożenie w trybie lokalnym), agent (sposób wdrożenia, zaakceptowany 2026-12-25)
 - **Dotyczy:** `apps/broadcaster`, issue #672
 - **Zmienia:** punkt [ADR-0130](0130-lokalny-tor-trzech-modeli-z-filtrem.md) „Model nie dostaje poprzednich zdań”
 

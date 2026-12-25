@@ -19,6 +19,8 @@ cpal = "0.15"
 # #665: NFKD tekstu dla Chatterbox Multilingual (std nie ma tablic Unicode; MIT/Apache-2.0).
 unicode-normalization = "0.1"
 # ADR-0130: sieć filtra szumu (ONNX) w czystym Ruście (MIT/Apache-2.0).
+# Ta sama wersja co `tract-onnx`; wielowątkowość dla głosu na procesorze (ADR-0134).
+tract-linalg = { version = "0.23.12", features = ["multithread-mm"] }
 tract-onnx = "0.23.12"
 # ADR-0115: TLS źródła Icecasta (native-tls już w Cargo.lock przez ureq 3.6).
 native-tls = "0.2"
@@ -28,7 +30,7 @@ keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync
 
 [target.'cfg(windows)'.dependencies]
 # #687: Job Object zamykający procesy potomne razem z aplikacją (MIT/Apache-2.0).
-windows-sys = { version = "0.60.2", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_Security"] }
+windows-sys = { version = "0.60.2", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_Security"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # #687: PR_SET_PDEATHSIG dla procesów potomnych na Linuksie (MIT/Apache-2.0).
