@@ -10,8 +10,8 @@
 
 Tryb lokalny składa się dziś z trzech modeli: rozpoznawania, tłumaczenia i syntezy. W pomiarze z [ADR-0129](0129-gpt-realtime-mini-przez-openrouter.md)
 `facebook/seamless-m4t-v2-large` nie zgubił żadnego z 24 fragmentów kazania. Karta RTX 3070 Ti 8 GB potrzebowała
-3,6 GB pamięci. Pierwszy pomiar dał 2,5 s od końca wypowiedzi do głosu, ale kartę zajmował wtedy inny proces. Po jego zamknięciu
-dwa przebiegi dały medianę 1,4 i 1,7 s.
+3,6 GB pamięci. Od końca wypowiedzi do głosu mijało
+1,4 i 1,7 s (mediany z dwóch przebiegów). Najgorszy wcześniejszy przebieg dał 2,5 s, najpewniej przez inne obciążenie komputera.
 
 Sprawdziliśmy też, czy da się przyspieszyć model bez utraty jakości. Każdy wariant oceniono na tych samych 24 fragmentach:
 
