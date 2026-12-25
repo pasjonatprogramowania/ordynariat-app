@@ -14,7 +14,7 @@ use broadcaster::pipeline::{
     EngineError, Engines, Languages, Mode, Pipeline, SpeechTranslation, SpeechTranslator, Step,
     Stt, Translator, Tts,
 };
-use broadcaster::sink::{MemorySink, Sink, SinkError};
+use broadcaster::sink::{MemorySink, OUTPUT_SAMPLE_RATE, Sink, SinkError};
 use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
@@ -1699,26 +1699,26 @@ fn error_midway_keeps_played_audio_and_continues_with_the_next_sentence() {
 
 #[test]
 fn small_chunks_are_buffered_and_silence_flows_while_waiting() {
-    let mut t = Streaming::new(Some(Pacer::new(SAMPLE_RATE, 10)));
+    let mut t = Streaming::new(Some(Pacer::new(OUTPUT_SAMPLE_RATE, 10)));
     t.begin_sentence(1.0);
     // 100 ms to za mało na start: drobna przerwa w sieci rozcięłaby słowo.
-    t.cue(Cue::Chunk(vec![0.1; 1600]));
+    t.cue(Cue::Chunk(vec![0.1; 2400]));
     for _ in 0..20 {
-        assert_eq!(t.next_frame(), [0.0; 160], "cisza keep-alive");
+        assert_eq!(t.next_frame(), [0.0; 240], "cisza keep-alive");
     }
-    t.cue(Cue::Chunk(vec![0.1; 1600]));
-    assert_eq!(t.first_speech(), [0.1; 160]);
+    t.cue(Cue::Chunk(vec![0.1; 2400]));
+    assert_eq!(t.first_speech(), [0.1; 240]);
     for _ in 1..20 {
-        assert_eq!(t.next_frame(), [0.1; 160], "mowa bez dziur");
+        assert_eq!(t.next_frame(), [0.1; 240], "mowa bez dziur");
     }
     // Synteza stoi: cisza płynie dalej, a następny fragment nadal należy do zdania.
     for _ in 0..5 {
-        assert_eq!(t.next_frame(), [0.0; 160], "cisza keep-alive");
+        assert_eq!(t.next_frame(), [0.0; 240], "cisza keep-alive");
     }
-    t.cue(Cue::Chunk(vec![0.2; 160]));
-    assert_eq!(t.first_speech(), [0.2; 160]);
+    t.cue(Cue::Chunk(vec![0.2; 240]));
+    assert_eq!(t.first_speech(), [0.2; 240]);
     t.cue(Cue::Done);
-    assert!(matches!(t.step(), Step::Sent(sent) if sent.samples == 3360));
+    assert!(matches!(t.step(), Step::Sent(sent) if sent.samples == 5040));
     t.pipeline.stop();
 }
 

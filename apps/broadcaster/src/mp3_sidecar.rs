@@ -4,7 +4,7 @@
 //! `s16le` na stdin, a gotowy strumień MP3 wraca przez stdout czytany w osobnym wątku.
 //! Zero `unsafe`, tylko `std`.
 
-use crate::sink::SinkError;
+use crate::sink::{OUTPUT_SAMPLE_RATE, SinkError};
 use crate::tunnel::Mp3Encoder;
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -16,9 +16,6 @@ use std::time::{Duration, Instant};
 
 /// Domyślna przepływność strumienia MP3 w kb/s.
 pub const DEFAULT_MP3_BITRATE_KBPS: u32 = 64;
-
-/// Domyślna częstotliwość próbkowania wejścia PCM w Hz.
-pub const DEFAULT_SAMPLE_RATE: u32 = 16_000;
 
 /// Maksymalna długość komunikatu błędu stderr w [`SinkError::Io`].
 const MAX_STDERR_CHARS: usize = 500;
@@ -62,12 +59,12 @@ pub struct Mp3SidecarConfig {
 }
 
 impl Mp3SidecarConfig {
-    /// Konfiguracja z domyślnymi parametrami strumienia (16 kHz, 64 kb/s).
+    /// Konfiguracja z domyślnymi parametrami strumienia (24 kHz, 64 kb/s).
     pub fn new(binary: PathBuf, kind: EncoderKind) -> Self {
         Self {
             binary,
             kind,
-            sample_rate: DEFAULT_SAMPLE_RATE,
+            sample_rate: OUTPUT_SAMPLE_RATE,
             bitrate_kbps: DEFAULT_MP3_BITRATE_KBPS,
             extra_args: Vec::new(),
         }
@@ -427,7 +424,7 @@ mod tests {
                 "-f",
                 "s16le",
                 "-ar",
-                "16000",
+                "24000",
                 "-ac",
                 "1",
                 "-probesize",

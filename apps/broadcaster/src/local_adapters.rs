@@ -8,6 +8,7 @@
 use crate::capture::Resampler;
 use crate::glossary::matching_terms;
 use crate::pipeline::{EngineError, Stt, Translator, Tts};
+use crate::sink::OUTPUT_SAMPLE_RATE;
 use crate::wav;
 use serde::{Deserialize, Serialize};
 use std::net::TcpListener;
@@ -787,16 +788,16 @@ impl Tts for CodecTtsServer {
         let bytes = read_bytes(response)?;
         let mono = wav::parse_pcm16_mono(&bytes)
             .map_err(|error| EngineError::Failed(format!("nieprawidłowy WAV z TTS: {error}")))?;
-        resample_to_16k(mono)
+        to_output_rate(mono)
     }
 }
 
-/// Sprowadza dźwięk TTS (codec.cpp zwraca 24 kHz) do 16 kHz potoku.
-fn resample_to_16k(mono: wav::Mono) -> Result<Vec<f32>, EngineError> {
-    if mono.sample_rate == 16_000 {
+/// Sprowadza dźwięk TTS do częstotliwości wyjścia (codec.cpp zwraca już 24 kHz).
+fn to_output_rate(mono: wav::Mono) -> Result<Vec<f32>, EngineError> {
+    if mono.sample_rate == OUTPUT_SAMPLE_RATE {
         return Ok(mono.samples);
     }
-    let mut resampler = Resampler::new(mono.sample_rate, 1)
+    let mut resampler = Resampler::to_rate(mono.sample_rate, 1, OUTPUT_SAMPLE_RATE)
         .map_err(|error| EngineError::Failed(format!("resampling TTS: {error}")))?;
     let mut out = Vec::new();
     resampler.process_f32(&mono.samples, &mut out);

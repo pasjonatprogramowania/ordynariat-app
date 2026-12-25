@@ -282,7 +282,7 @@ impl Fixture {
         let built = Arc::clone(&self.engines_built);
         Backends {
             devices: Arc::new(Vec::<InputDeviceInfo>::new),
-            source: Arc::new(move |_device: Option<String>| {
+            source: Arc::new(move |_device: Option<String>, _rate: u32| {
                 if fail_source.load(Ordering::SeqCst) {
                     return Err("test: wejście niedostępne".to_string());
                 }
@@ -601,7 +601,7 @@ fn preview_shows_the_input_level() {
 fn preview_shows_the_texts_of_the_engines() {
     let script = utterance();
     let controller = controller_with(Backends {
-        source: Arc::new(move |_device: Option<String>| {
+        source: Arc::new(move |_device: Option<String>, _rate: u32| {
             Ok(Box::new(ScriptedSource {
                 data: script.clone(),
                 position: 0,
@@ -688,7 +688,7 @@ fn a_broadcast_that_ends_by_itself_clears_the_translation_pause() {
     let controller = controller_with(Backends {
         source: {
             let ready = Arc::clone(&ready);
-            Arc::new(move |_device: Option<String>| {
+            Arc::new(move |_device: Option<String>, _rate: u32| {
                 Ok(Box::new(GatedDyingSource {
                     reads: 0,
                     ready: Arc::clone(&ready),
@@ -759,7 +759,7 @@ fn a_broadcast_that_ends_after_reaping_does_not_keep_an_ignored_pause() {
         source: {
             let ready_first = Arc::clone(&ready_first);
             let second = Arc::new(AtomicBool::new(false));
-            Arc::new(move |_device: Option<String>| {
+            Arc::new(move |_device: Option<String>, _rate: u32| {
                 if !second.swap(true, Ordering::SeqCst) {
                     Ok(Box::new(GatedDyingSource {
                         reads: 0,
@@ -943,7 +943,7 @@ fn warning_shows_while_the_output_fails_and_disappears_after_recovery() {
 #[test]
 fn a_source_that_ends_without_stop_becomes_an_error_and_frees_the_slot() {
     let controller = controller_with(Backends {
-        source: Arc::new(|_device: Option<String>| {
+        source: Arc::new(|_device: Option<String>, _rate: u32| {
             Ok(Box::new(DyingSource { reads: 0 }) as Box<dyn PcmSource>)
         }),
         ..Fixture::default().backends()
@@ -971,7 +971,7 @@ fn a_source_that_ends_without_stop_becomes_an_error_and_frees_the_slot() {
 fn distribution_switch_during_a_broadcast_replaces_the_output_and_keeps_the_engines() {
     let fixture = Fixture::default();
     let controller = controller_with(Backends {
-        source: Arc::new(|_device: Option<String>| {
+        source: Arc::new(|_device: Option<String>, _rate: u32| {
             Ok(Box::new(ScriptedSource {
                 data: utterance(),
                 position: 0,
@@ -1170,7 +1170,7 @@ fn a_dead_tunnel_is_reported_in_the_status_warning_and_the_broadcast_stays_live(
 fn accept_failure_warns_but_the_broadcast_stays_live_and_chunks_are_not_failures() {
     let script = utterance();
     let controller = controller_with(Backends {
-        source: Arc::new(move |_device: Option<String>| {
+        source: Arc::new(move |_device: Option<String>, _rate: u32| {
             Ok(Box::new(ScriptedSource {
                 data: script.clone(),
                 position: 0,
@@ -1760,7 +1760,7 @@ fn a_microphone_that_does_not_open_in_time_ends_in_error_and_the_next_start_work
     let slow = Arc::new(AtomicBool::new(true));
     let slow_in = Arc::clone(&slow);
     let controller = controller_with(Backends {
-        source: Arc::new(move |_device: Option<String>| {
+        source: Arc::new(move |_device: Option<String>, _rate: u32| {
             if slow_in.load(Ordering::SeqCst) {
                 std::thread::sleep(Duration::from_secs(13));
                 return Err("spóźnione otwarcie".to_string());
@@ -1805,7 +1805,7 @@ fn a_dead_tunnel_warning_wins_over_a_recovered_engine_error() {
     let calls = Arc::new(AtomicUsize::new(0));
     let fixture = Fixture::default();
     let controller = controller_with(Backends {
-        source: Arc::new(|_device: Option<String>| {
+        source: Arc::new(|_device: Option<String>, _rate: u32| {
             let mut data = Vec::new();
             for _ in 0..12 {
                 data.extend(utterance());
@@ -1866,7 +1866,9 @@ impl PcmSource for RwMute {
 fn a_dead_tunnel_warning_wins_over_a_silent_microphone_warning() {
     let fixture = Fixture::default();
     let controller = controller_with(Backends {
-        source: Arc::new(|_device: Option<String>| Ok(Box::new(RwMute) as Box<dyn PcmSource>)),
+        source: Arc::new(|_device: Option<String>, _rate: u32| {
+            Ok(Box::new(RwMute) as Box<dyn PcmSource>)
+        }),
         ..fixture.backends()
     });
     controller
@@ -1957,7 +1959,7 @@ struct HeldToneSource {
 impl PcmSource for HeldToneSource {
     fn read(&mut self, max: usize) -> Vec<f32> {
         self.reads.fetch_add(1, Ordering::SeqCst);
-        let end = (self.position + max.min(1600)).min(self.data.len());
+        let end = (self.position + max.min(2400)).min(self.data.len());
         let samples = self.data[self.position..end].to_vec();
         self.position = end;
         if samples.is_empty() {
@@ -1998,9 +2000,9 @@ fn pausing_and_resuming_while_the_encoder_is_blocked_discards_the_old_speech() {
         source: {
             let reads = Arc::clone(&reads);
             let hold = Arc::clone(&hold);
-            Arc::new(move |_device: Option<String>| {
+            Arc::new(move |_device: Option<String>, _rate: u32| {
                 Ok(Box::new(HeldToneSource {
-                    data: tone(0.3, 6 * 1600),
+                    data: tone(0.3, 6 * 2400),
                     position: 0,
                     reads: Arc::clone(&reads),
                     hold: Arc::clone(&hold),
@@ -2049,6 +2051,41 @@ fn pausing_and_resuming_while_the_encoder_is_blocked_discards_the_old_speech() {
     hold.store(false, Ordering::SeqCst);
     controller.stop();
     wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn only_the_interpreter_voice_is_captured_at_the_listener_rate() {
+    for (translation, expected) in [
+        (TranslationMode::Voice, 24_000),
+        (TranslationMode::MachineOnline, 16_000),
+    ] {
+        let rates = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&rates);
+        let controller = controller_with(Backends {
+            source: Arc::new(move |_device: Option<String>, rate: u32| {
+                lock(&seen).push(rate);
+                Ok(Box::new(PacedTone::default()) as Box<dyn PcmSource>)
+            }),
+            ..Fixture::default().backends()
+        });
+        controller
+            .set_secret("gemini_api_key", "klucz-testowy")
+            .expect("klucz");
+        let settings = Settings {
+            translation,
+            online: OnlineStages {
+                preset: OnlinePreset::Gemini,
+                ..OnlineStages::default()
+            },
+            ..tunnel_voice_settings()
+        };
+        controller
+            .start(Distribution::Tunnel, None, &settings)
+            .expect("start");
+        assert_eq!(*lock(&rates), [expected], "{translation:?}");
+        controller.stop();
+        wait_until("zamknięcie transmisji", || !controller.is_live());
+    }
 }
 
 /// Znacznik procesu silnika unikalny w systemie: marker testu i PID procesu testowego.

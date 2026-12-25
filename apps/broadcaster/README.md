@@ -24,7 +24,7 @@ Jest rdzeń w Rust (zależności w `Cargo.toml`), z testami:
 | `pacer.rs`             | pacing trybu maszynowego: TTS w tempie 1× real-time i cisza keep-alive w przerwach                                                                       |
 | `cloudflared.rs`       | uruchomienie quick tunnel `cloudflared`, odczyt adresu HTTPS, timeout i zatrzymanie procesu potomnego                                                    |
 
-`capture.rs` resample’uje dźwięk do 16 kHz; przy decymacji (48 / 44,1 kHz) przed interpolacją działa kaskada biquadów Butterwortha 4. rzędu z odcięciem 0,45 × 16 kHz, więc wysokie składowe nie aliasują się do pasma mowy (#670).
+`capture.rs` resample’uje dźwięk do 16 kHz, a w trybie głosu tłumacza do 24 kHz, bo tyle dostaje słuchacz ([ADR-0131](../../docs/adr/0131-dzwiek-24-khz-do-sluchacza.md)); przy decymacji (48 / 44,1 kHz) przed interpolacją działa kaskada biquadów Butterwortha 4. rzędu z odcięciem 0,45 × częstotliwość docelowa, więc wysokie składowe nie aliasują się do pasma mowy (#670).
 
 ## Transport źródła (ADR-0115)
 
@@ -74,7 +74,7 @@ z magazynu systemu):
   a odniesienie bez znanego zasobu wygasa. Domyślny model: `stt-async-v6`.
 - **Inworld TTS** — `POST /tts/v1/voice`, `Authorization: Basic <klucz>` (klucz
   z panelu jest już base64, przekazywany bez zmian), odpowiedź JSON z
-  `audioContent` (base64, WAV `LINEAR16` 16 kHz).
+  `audioContent` (base64, WAV `LINEAR16` 24 kHz).
 - **Workers AI MT** — oficjalne REST Cloudflare
   (`/client/v4/accounts/{account_id}/ai/run/@cf/meta/m2m100-1.2b`), bez
   pośrednictwa naszego serwera.

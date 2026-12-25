@@ -20,7 +20,6 @@
 //! sekundę; dłużej zablokowane wywołanie (HTTP z ponowieniami) zostaje odłączone,
 //! a jego wynik jest odrzucany.
 
-use crate::chunking::SAMPLE_RATE;
 use crate::clock::{Clock, SystemClock};
 use crate::pacer::Pacer;
 use crate::pipeline::{
@@ -29,7 +28,7 @@ use crate::pipeline::{
 };
 use crate::queue::DropOldestQueue;
 use crate::session::{AlreadyLive, BroadcastGuard, BroadcastSlot};
-use crate::sink::Sink;
+use crate::sink::{OUTPUT_SAMPLE_RATE, Sink};
 use crate::transcript_filter::is_meaningful_transcript;
 use std::ops::ControlFlow;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -47,7 +46,7 @@ const ENGINE_JOIN_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// Zapas dźwięku przed początkiem zdania (200 ms): drobna przerwa między fragmentami
 /// TTS nie rozcina wtedy słowa ciszą.
-const PREBUFFER_SAMPLES: usize = SAMPLE_RATE as usize / 5;
+const PREBUFFER_SAMPLES: usize = OUTPUT_SAMPLE_RATE as usize / 5;
 
 /// Najdłużej tyle gotowe zdanie czeka na odtworzenie (ADR-0127): przy trwałym zatorze
 /// starsze wypada w całości. Limit w czasie, a nie w liczbie zdań, przepuszcza

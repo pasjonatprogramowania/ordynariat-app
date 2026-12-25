@@ -2,6 +2,7 @@
 //! powyżej pasma docelowego, przepuszczanie pasma mowy i ciągłość między blokami.
 
 use broadcaster::capture::{Resampler, TARGET_SAMPLE_RATE};
+use broadcaster::sink::OUTPUT_SAMPLE_RATE;
 use std::f32::consts::PI;
 
 fn sine(rate: u32, freq: f32, amplitude: f32, seconds: f32) -> Vec<f32> {
@@ -78,4 +79,27 @@ fn upsampling_source_is_not_filtered() {
         loss_db >= -1.0,
         "tłumienie 1 kHz przy 8 kHz: {loss_db:.2} dB"
     );
+}
+
+#[test]
+fn listener_rate_keeps_nine_khz_and_the_duration() {
+    // ADR-0131: głos tłumacza idzie do słuchacza w 24 kHz, więc „s” i „sz” zostają.
+    let to_listener = |input: &[f32], rate: u32| {
+        let mut resampler = Resampler::to_rate(rate, 1, OUTPUT_SAMPLE_RATE).expect("resampler");
+        let mut out = Vec::new();
+        resampler.process_f32(input, &mut out);
+        out
+    };
+    let input = sine(48_000, 9_000.0, 0.5, 1.0);
+    let output = to_listener(&input, 48_000);
+    assert_eq!(output.len(), 24_000);
+    let loss_db = 20.0 * (rms(&output) / rms(&input)).log10();
+    assert!(loss_db >= -2.0, "strata 9 kHz: {loss_db:.1} dB");
+    let raised = to_listener(&sine(16_000, 1_000.0, 0.5, 1.0), 16_000);
+    assert!(
+        (23_998..=24_000).contains(&raised.len()),
+        "{}",
+        raised.len()
+    );
+    assert!(Resampler::to_rate(48_000, 1, 0).is_err());
 }

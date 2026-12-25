@@ -12,7 +12,7 @@ use crate::{
     SecretStoreInfo, Settings, TranslationMode, is_allowed_secret_key, pairing_payload,
     render_qr_svg, start_problem, updater, validate_server_url,
 };
-use broadcaster::capture::{CpalCapture, InputDeviceInfo, list_input_devices};
+use broadcaster::capture::{CpalCapture, InputDeviceInfo, TARGET_SAMPLE_RATE, list_input_devices};
 use broadcaster::cloudflared::Cloudflared;
 use broadcaster::denoise::{DenoisedSource, Denoiser};
 use broadcaster::live::{LiveBroadcast, LiveMode, PcmSource, SOURCE_OPEN_TIMEOUT};
@@ -29,7 +29,7 @@ use broadcaster::server_sink::{
     ServerSink, ServerSinkConfig,
 };
 use broadcaster::session::BroadcastSlot;
-use broadcaster::sink::{Sink, SinkError, StreamMode};
+use broadcaster::sink::{OUTPUT_SAMPLE_RATE, Sink, SinkError, StreamMode};
 use broadcaster::tunnel::{Mp3Encoder, TunnelServer};
 use broadcaster::voice::VoiceConfig;
 use serde::Serialize;
@@ -57,7 +57,7 @@ const TUNNEL_MAX_LISTENERS: usize = 200;
 /// Czas, w którym cloudflared ma podać publiczny adres.
 const TUNNEL_TIMEOUT: Duration = Duration::from_secs(15);
 /// Bufor wejścia na żywo: zapas na przerwy w oddawaniu próbek przez system.
-const LIVE_BUFFER_SAMPLES: usize = 16_000 * 30;
+const LIVE_BUFFER_SECONDS: usize = 30;
 /// Jak długo start czeka na zamknięcie poprzedniej transmisji.
 ///
 /// Wyraźnie dłużej niż jedna zablokowana operacja sieciowa ([`SERVER_TIMEOUT`]):
@@ -148,9 +148,10 @@ pub fn level_to_ratio(dbfs: f32) -> f32 {
 
 /// Źródło PCM dla wybranego urządzenia (`None` = domyślne wejście systemu).
 ///
-/// Wywoływane w wątku przechwytywania, bo strumień `cpal` nie jest `Send`.
+/// Drugi argument to częstotliwość próbek. Wywoływane w wątku przechwytywania, bo strumień
+/// `cpal` nie jest `Send`.
 pub type SourceFactory =
-    Arc<dyn Fn(Option<String>) -> Result<Box<dyn PcmSource>, String> + Send + Sync>;
+    Arc<dyn Fn(Option<String>, u32) -> Result<Box<dyn PcmSource>, String> + Send + Sync>;
 
 /// Lista wejść audio; test podaje pustą, żeby nie dotykać sprzętu.
 pub type DeviceLister = Arc<dyn Fn() -> Vec<InputDeviceInfo> + Send + Sync>;
@@ -206,8 +207,8 @@ impl Default for Backends {
     fn default() -> Self {
         Self {
             devices: Arc::new(|| list_input_devices().unwrap_or_default()),
-            source: Arc::new(|device| {
-                CpalCapture::start(device.as_deref(), LIVE_BUFFER_SAMPLES)
+            source: Arc::new(|device, rate| {
+                CpalCapture::start(device.as_deref(), rate, rate as usize * LIVE_BUFFER_SECONDS)
                     .map(|capture| Box::new(capture) as Box<dyn PcmSource>)
                     .map_err(|error| error.to_string())
             }),
@@ -899,6 +900,11 @@ impl BroadcastController {
         checkpoint(cancel)?;
         let (live_mode, stream_mode) = self.live_mode(settings)?;
         let denoiser = self.local_denoiser(settings)?;
+        // Głos tłumacza idzie wprost do słuchacza, reszta do rozpoznawania mowy (ADR-0131).
+        let rate = match live_mode {
+            LiveMode::Voice(_) => OUTPUT_SAMPLE_RATE,
+            LiveMode::Machine { .. } | LiveMode::Speech(_) => TARGET_SAMPLE_RATE,
+        };
         checkpoint(cancel)?;
         let (sink, output) = self.build_output(
             mode,
@@ -915,7 +921,7 @@ impl BroadcastController {
         let live = LiveBroadcast::start_with_timeout(
             &self.slot,
             move || {
-                let source = factory(device)?;
+                let source = factory(device, rate)?;
                 Ok(match denoiser {
                     Some(filter) => Box::new(DenoisedSource::new(source, filter)),
                     None => source,

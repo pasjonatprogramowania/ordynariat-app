@@ -181,8 +181,8 @@ fn translated_speech_reaches_listeners_at_normal_speed_and_texts_the_window() {
         .deliver(TranslateEvent::OutputText("Good evening".into()));
     kit.fake.speak(TRANSLATION, Duration::from_secs(1));
     let samples = kit.wait_for_translation();
-    // 1 s z 24 kHz to 1 s w 16 kHz (z zapasem na brzegi filtra).
-    assert!((15_500..=16_500).contains(&samples), "próbek: {samples}");
+    // 1 s tłumaczenia w 24 kHz dochodzi bez zmian.
+    assert_eq!(samples, 24_000);
     let snapshot = kit.snapshot();
     assert_eq!(snapshot.last_text.as_deref(), Some("Dobry wieczór"));
     assert_eq!(snapshot.last_translation.as_deref(), Some("Good evening"));

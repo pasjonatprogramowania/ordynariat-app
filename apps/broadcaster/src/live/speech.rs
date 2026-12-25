@@ -8,17 +8,18 @@
 use super::{
     InputWatch, LiveState, POLL_INTERVAL, PcmSource, READ_SAMPLES, ThreadDone, TranslatorFactory,
 };
-use crate::capture::Resampler;
 use crate::gemini_translate::{OUTPUT_RATE, TranslateEvent};
 use crate::pacer::Pacer;
 use crate::parallel::PauseControl;
-use crate::sink::Sink;
-use crate::voice::SAMPLE_RATE;
+use crate::sink::{OUTPUT_SAMPLE_RATE, Sink};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+
+/// Tłumaczenie idzie do słuchacza bez przeliczania.
+const _: () = assert!(OUTPUT_RATE == OUTPUT_SAMPLE_RATE);
 
 /// Długość porcji wyjścia; w takich porcjach okno liczy też pominięty dźwięk.
 const FRAME_MS: u32 = 100;
@@ -39,7 +40,7 @@ const UNAVAILABLE_WARNING: &str =
 pub(super) type Speaker = Arc<Mutex<Pacer>>;
 
 pub(super) fn new_speaker() -> Speaker {
-    Arc::new(Mutex::new(Pacer::new(SAMPLE_RATE, FRAME_MS)))
+    Arc::new(Mutex::new(Pacer::new(OUTPUT_SAMPLE_RATE, FRAME_MS)))
 }
 
 fn lock(speaker: &Speaker) -> MutexGuard<'_, Pacer> {
@@ -70,14 +71,10 @@ pub(super) fn spawn_capture(
         let _done = ThreadDone {
             state: Arc::clone(&state),
         };
-        let opened = source().and_then(|source| {
-            let resampler = Resampler::new(OUTPUT_RATE, 1).map_err(|error| error.to_string())?;
-            Ok((source, resampler))
-        });
-        let (mut source, mut resampler) = match opened {
-            Ok(opened) => {
+        let mut source = match source() {
+            Ok(source) => {
                 let _ = ready.send(Ok(()));
-                opened
+                source
             }
             Err(error) => {
                 let _ = ready.send(Err(error));
@@ -123,9 +120,7 @@ pub(super) fn spawn_capture(
                     TranslateEvent::Audio(pcm) => {
                         state.clear_engine_error();
                         if !muted {
-                            let mut resampled = Vec::new();
-                            resampler.process_f32(&pcm, &mut resampled);
-                            lock(&speaker).feed(&resampled);
+                            lock(&speaker).feed(&pcm);
                         }
                     }
                     TranslateEvent::InputText(text) => append_preview(&mut heard, &text),
@@ -146,7 +141,8 @@ pub(super) fn spawn_capture(
                 state.set_texts(heard.clone(), spoken.clone());
             }
             let lost_samples = lock(&speaker).dropped_samples().saturating_sub(withdrawn);
-            let lost_ms = translator.dropped_ms() + lost_samples * 1000 / u64::from(SAMPLE_RATE);
+            let lost_ms =
+                translator.dropped_ms() + lost_samples * 1000 / u64::from(OUTPUT_SAMPLE_RATE);
             state.set_dropped(lost_ms.div_ceil(u64::from(FRAME_MS)));
             if samples.is_empty() {
                 thread::sleep(POLL_INTERVAL);

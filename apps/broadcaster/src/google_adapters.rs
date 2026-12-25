@@ -9,6 +9,7 @@ use crate::chunking::SAMPLE_RATE;
 use crate::http_retry::{backoff_delay, retry_after_exceeds_ceiling};
 use crate::online_adapters::{ApiKey, CONTEXT_CLOSE, CONTEXT_OPEN, clean_sentence, context_block};
 use crate::pipeline::{EngineError, SpeechTranslation, SpeechTranslator, Stt, Translator, Tts};
+use crate::sink::OUTPUT_SAMPLE_RATE;
 use crate::wav::{Mono, encode_pcm16_mono, parse_pcm16_mono};
 use std::io::BufRead;
 use std::ops::ControlFlow;
@@ -345,8 +346,8 @@ fn decode_pcm(bytes: &[u8], raw_sample_rate: u32) -> Result<Mono, EngineError> {
     })
 }
 
-/// Sprowadza audio TTS do 16 kHz mono, zerując próbki nie-skończone (NaN/Inf).
-fn to_pipeline_rate(audio: Mono) -> Result<Vec<f32>, EngineError> {
+/// Sprowadza audio TTS do częstotliwości wyjścia, zerując próbki nie-skończone (NaN/Inf).
+pub(crate) fn to_output_rate(audio: Mono) -> Result<Vec<f32>, EngineError> {
     let Mono {
         sample_rate,
         samples,
@@ -355,10 +356,10 @@ fn to_pipeline_rate(audio: Mono) -> Result<Vec<f32>, EngineError> {
         .into_iter()
         .map(|sample| if sample.is_finite() { sample } else { 0.0 })
         .collect();
-    if sample_rate == SAMPLE_RATE {
+    if sample_rate == OUTPUT_SAMPLE_RATE {
         return Ok(cleaned);
     }
-    let mut resampler = Resampler::new(sample_rate, 1)
+    let mut resampler = Resampler::to_rate(sample_rate, 1, OUTPUT_SAMPLE_RATE)
         .map_err(|error| EngineError::Failed(format!("błąd resamplingu TTS: {error}")))?;
     let mut out = Vec::new();
     resampler.process_f32(&cleaned, &mut out);
@@ -502,7 +503,7 @@ impl GoogleCloudTtsConfig {
             base_url: GOOGLE_CLOUD_TTS_URL.to_string(),
             api_key,
             voice_name: GOOGLE_CLOUD_TTS_VOICE.to_string(),
-            sample_rate_hz: SAMPLE_RATE,
+            sample_rate_hz: OUTPUT_SAMPLE_RATE,
             timeout: Duration::from_secs(10),
             max_retries: 2,
         }
@@ -630,7 +631,7 @@ impl Tts for GoogleCloudTts {
                 EngineError::Failed(format!("nieprawidłowy base64 TTS: {error}"))
             })?;
             let mono = decode_pcm(&audio, self.config.sample_rate_hz)?;
-            out.extend(to_pipeline_rate(mono)?);
+            out.extend(to_output_rate(mono)?);
         }
         if out.is_empty() {
             return Err(EngineError::Failed("pusta odpowiedź TTS".into()));
@@ -1107,10 +1108,10 @@ impl PcmStream {
                 .split(';')
                 .find_map(|field| field.trim().strip_prefix("rate=")?.parse().ok())
                 .unwrap_or(GEMINI_TTS_SAMPLE_RATE);
-            if rate != SAMPLE_RATE {
-                self.resampler = Some(Resampler::new(rate, 1).map_err(|error| {
-                    EngineError::Failed(format!("błąd resamplingu TTS: {error}"))
-                })?);
+            if rate != OUTPUT_SAMPLE_RATE {
+                self.resampler = Some(Resampler::to_rate(rate, 1, OUTPUT_SAMPLE_RATE).map_err(
+                    |error| EngineError::Failed(format!("błąd resamplingu TTS: {error}")),
+                )?);
             }
             self.started = true;
         }
@@ -1135,7 +1136,7 @@ impl PcmStream {
     }
 }
 
-/// TTS Gemini: strumień SSE z surowym PCM 24 kHz, resampling do 16 kHz (ADR-0127).
+/// TTS Gemini: strumień SSE z surowym PCM 24 kHz (ADR-0127), bez przeliczania (ADR-0131).
 pub struct GeminiTts {
     config: GeminiConfig,
     agent: ureq::Agent,
