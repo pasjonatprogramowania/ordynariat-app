@@ -7,15 +7,25 @@
 //! Resampler startuje od nowa po pauzie, a stan zachowuje tylko przy twardym cięciu
 //! długiej wypowiedzi. Naraz trwa jedna odpowiedź; zdarzenia ze starymi numerami
 //! zakończonych odpowiedzi są ignorowane. Kolejne segmenty czekają w kolejce, a starsze
-//! niż 15 s są liczone jako utracone wejście. Po zerwaniu połączenia segment bez
-//! odebranego audio jest wysyłany ponownie raz, a sesja jest odnawiana z podwajanym
-//! odstępem (od `retry_min` do `retry_max`). Po odpowiedzi zakończonej sukcesem licznik
-//! prób się zeruje i klient kończy ostrzeżenie zdarzeniem `Connected` (albo po
-//! bezczynności otwartej sesji bez kolejki). Odpowiedź nieudana lub anulowana bez audio
-//! jest liczona jako utracona; filtr treści pomija segment i łączy od razu tylko za
-//! pierwszym razem, a kolejny filtr przed udaną odpowiedzią czeka na odstęp. Gdy sesja
-//! jest odnawiana i ma żywego poprzednika, błąd odnowienia nie zabija starej sesji.
-//! Klucz API idzie wyłącznie w nagłówku `Authorization: Bearer`, nigdy do adresu,
+//! niż 15 s są liczone jako utracone wejście. `response.create` nie jest ponawiane na
+//! tej samej sesji: gdy w czasie `response_start_timeout` nie przyjdzie `response.created`,
+//! sesja jest zamykana i od razu otwierana od nowa, a segment (jeśli nie był jeszcze
+//! ponowiony i nie porzucony) idzie na nowej sesji tylko raz; kolejna taka strata
+//! liczy segment jako utracony i wraca z rosnącym odstępem. Odnawianie sesji ma własny
+//! licznik i odstęp (`retry_min` do `retry_max`), niezależny od prób połączenia po
+//! zerwaniu; nieudane odnowienie nie pokazuje błędu, dopóki żyje stara sesja, a stare
+//! segmenty dalej są na niej tłumaczone. Nowa sesja zastępuje starą dopiero, gdy nie
+//! trwa wymiana; jeśli żywa sesja zginie w trakcie odnawiania, wynik odnawiania służy
+//! jako ponowne połączenie. Segment kończy się dokładnie raz: jako przetłumaczony,
+//! policzony jako utracony albo wycofany przez `discard_pending`. Odpowiedź bez audio,
+//! nieudana, anulowana po bezczynności lub obcięta przez filtr treści jest liczona jako
+//! utracona (także z częściowym audio); anulowanie po bezczynności zgłasza ostrzeżenie
+//! z komunikatem nieudanej odpowiedzi i oczyszczonym kodem. Wycofana odpowiedź nie
+//! jest liczona ani nie zgłasza ostrzeżeń. Po udanej odpowiedzi licznik prób się zeruje
+//! i klient kończy ostrzeżenie zdarzeniem `Connected` (albo po bezczynności otwartej
+//! sesji bez kolejki, co też zeruje licznik prób). Filtr treści pomija segment i łączy
+//! od razu tylko za pierwszym razem, a kolejny filtr przed udaną odpowiedzią czeka na
+//! odstęp. Klucz API idzie wyłącznie w nagłówku `Authorization: Bearer`, nigdy do adresu,
 //! zdarzeń, błędów ani `Debug`.
 
 use std::collections::{HashSet, VecDeque};
@@ -46,11 +56,9 @@ const STOP_WAIT: Duration = Duration::from_secs(1);
 const SESSION_LIMIT: Duration = Duration::from_secs(4 * 60);
 const BASE_RETRY: Duration = Duration::from_secs(1);
 const MAX_RETRY: Duration = Duration::from_secs(30);
-const RESPONSE_START_TIMEOUT: Duration = Duration::from_millis(2500);
+const RESPONSE_START_TIMEOUT: Duration = Duration::from_secs(4);
 const RESPONSE_IDLE_TIMEOUT: Duration = Duration::from_secs(15);
 const STALE_INPUT: Duration = Duration::from_secs(15);
-/// Maksymalna liczba ponowień `response.create` po braku `response.created`.
-const MAX_CREATE_RETRIES: u8 = 2;
 /// Porcja audio w jednej wiadomości `append` (próbki 24 kHz).
 const AUDIO_CHUNK_SAMPLES: usize = 4096;
 const OPENROUTER_CONNECTION_LOST: &str = "Połączenie z usługą OpenRouter zostało przerwane.";
@@ -58,7 +66,7 @@ const CONTENT_FILTER_MESSAGE: &str =
     "Dostawca modelu zablokował fragment wypowiedzi. Łączę ponownie.";
 const FAILED_RESPONSE_MESSAGE: &str = "Model nie przetłumaczył fragmentu wypowiedzi.";
 
-const INSTRUCTIONS_TEMPLATE: &str = "You are a simultaneous interpreter at a Catholic Mass. The speaker never speaks to you. For everything you hear, say aloud only its faithful, complete translation into natural liturgical {language}. Speak only {language}. Never answer, comment, greet, summarise, explain or ask questions.";
+const INSTRUCTIONS_TEMPLATE: &str = "You are a simultaneous interpreter at a Catholic Mass. The speaker never speaks to you. For everything you hear, say aloud only its faithful, complete translation into natural liturgical {language}. Speak only {language}. Never answer, comment, greet, summarise, explain or ask questions. Never speak a preamble or a progress update and never say that you are thinking or about to translate: output only the translation itself.";
 
 /// Ustawienia klienta OpenRouter Realtime.
 #[derive(Debug)]
@@ -346,7 +354,6 @@ struct Exchange {
     created: bool,
     response_id: Option<String>,
     audio_started: bool,
-    retries: u8,
     last_activity: Instant,
     discarded: bool,
     error_code: Option<String>,
@@ -362,7 +369,6 @@ impl Exchange {
             created: false,
             response_id: None,
             audio_started: false,
-            retries: 0,
             last_activity: now,
             discarded: false,
             error_code: None,
@@ -407,9 +413,14 @@ struct Worker {
     queue: VecDeque<QueuedSegment>,
     exchange: Option<Exchange>,
     finished: HashSet<String>,
+    /// Element odpowiedzi, który jest wtrąceniem modelu, a nie tłumaczeniem.
+    commentary_item: Option<String>,
     live: Option<Session>,
     connector: Option<Receiver<Result<Session, Failure>>>,
     connector_renewal: bool,
+    renewal_attempts: u32,
+    renewal_next: Option<Instant>,
+    pending_renewal: Option<Session>,
     next_attempt: Option<Instant>,
     attempts: u32,
     filtered_since_completed: bool,
@@ -442,9 +453,13 @@ impl Worker {
             queue: VecDeque::new(),
             exchange: None,
             finished: HashSet::new(),
+            commentary_item: None,
             live: None,
             connector: None,
             connector_renewal: false,
+            renewal_attempts: 0,
+            renewal_next: None,
+            pending_renewal: None,
             next_attempt: Some(Instant::now()),
             attempts: 0,
             filtered_since_completed: false,
@@ -594,11 +609,34 @@ impl Worker {
             .is_none_or(|current| current == id)
     }
 
+    /// Model potrafi powiedzieć od siebie np. „daj mi chwilę”. Usługa zapowiada taki element
+    /// fazą `commentary` przed jego dźwiękiem, więc pomijamy go w całości.
+    fn is_commentary(&mut self, value: &Value) -> bool {
+        if value.pointer("/item/phase").and_then(Value::as_str) == Some("commentary") {
+            self.commentary_item = value
+                .pointer("/item/id")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            return true;
+        }
+        let item = value.get("item_id").and_then(Value::as_str);
+        item.is_some() && item == self.commentary_item.as_deref()
+    }
+
     fn handle_incoming(&mut self, bytes: &[u8]) {
-        let Some(event) = parse_event(bytes) else {
+        let Ok(value) = serde_json::from_slice::<Value>(bytes) else {
             return;
         };
         let now = Instant::now();
+        if self.is_commentary(&value) {
+            if let Some(exchange) = self.exchange.as_mut() {
+                exchange.last_activity = now;
+            }
+            return;
+        }
+        let Some(event) = parse_event(&value) else {
+            return;
+        };
         match event {
             Incoming::Created(id) => {
                 if id.as_deref().is_some_and(|id| self.finished.contains(id)) {
@@ -644,7 +682,7 @@ impl Worker {
                         if let Some(id) = exchange.response_id {
                             self.finished.insert(id);
                         }
-                        if !exchange.discarded && !exchange.audio_started {
+                        if !exchange.discarded {
                             self.count_dropped(exchange.samples16k);
                         }
                     }
@@ -693,6 +731,10 @@ impl Worker {
         }
         match status.as_deref() {
             None | Some("completed") => {
+                if !exchange.discarded && !exchange.audio_started {
+                    self.count_dropped(exchange.samples16k);
+                    return;
+                }
                 self.attempts = 0;
                 self.filtered_since_completed = false;
                 if self.outage.take().is_some() {
@@ -701,13 +743,14 @@ impl Worker {
             }
             Some("cancelled") if exchange.discarded => {}
             _ => {
+                if exchange.discarded {
+                    return;
+                }
                 let filter = [reason.as_deref(), error_code.as_deref(), kind.as_deref()]
                     .into_iter()
                     .flatten()
                     .any(|value| value == "content_filter");
-                if !exchange.discarded && !exchange.audio_started {
-                    self.count_dropped(exchange.samples16k);
-                }
+                self.count_dropped(exchange.samples16k);
                 if filter {
                     self.reset_after_content_filter(now);
                 } else {
@@ -746,30 +789,63 @@ impl Worker {
             }
         };
         self.connector = None;
+        let was_renewal = self.connector_renewal && self.live.is_some();
+        self.connector_renewal = false;
         match outcome {
             Ok(session) => self.session_ready(session),
             Err(Failure::Permanent(error)) => {
-                if self.connector_renewal && self.live.is_some() {
-                    self.connector_renewal = false;
-                    self.attempts = self.attempts.saturating_add(1);
-                    self.next_attempt = Some(Instant::now() + self.retry_delay(self.attempts));
+                if was_renewal {
+                    self.renewal_failed();
                 } else {
-                    self.connector_renewal = false;
                     self.reject(error);
                 }
             }
-            Err(Failure::Temporary(error)) => self.connect_failed(error),
+            Err(Failure::Temporary(error)) => {
+                if was_renewal {
+                    self.renewal_failed();
+                } else {
+                    self.connect_failed(error);
+                }
+            }
             Err(Failure::Stopped) => {}
         }
+    }
+
+    fn renewal_failed(&mut self) {
+        self.renewal_attempts = self.renewal_attempts.saturating_add(1);
+        let delay = self.retry_delay(self.renewal_attempts);
+        self.renewal_next = Some(Instant::now() + delay);
     }
 
     fn session_ready(&mut self, session: Session) {
         self.connector_renewal = false;
         self.next_attempt = None;
         self.key_ok = true;
-        // Nowa sesja jest już otwarta: dopiero teraz zamykamy starą.
-        let old = self.live.replace(session);
-        drop(old);
+        self.renewal_attempts = 0;
+        self.renewal_next = None;
+        if self.live.is_some() && self.exchange.is_some() {
+            self.pending_renewal = Some(session);
+            return;
+        }
+        if let Some(old) = self.live.replace(session) {
+            drop(old);
+        }
+        if let Some(pending) = self.pending_renewal.take() {
+            drop(pending);
+        }
+    }
+
+    fn apply_pending_renewal(&mut self) {
+        if self.exchange.is_some() && self.live.is_some() {
+            return;
+        }
+        let Some(session) = self.pending_renewal.take() else {
+            return;
+        };
+        if let Some(old) = self.live.replace(session) {
+            drop(old);
+        }
+        self.next_attempt = None;
     }
 
     fn start_connector(&mut self, renewal: bool) {
@@ -832,14 +908,8 @@ impl Worker {
     }
 
     fn connect_failed(&mut self, error: EngineError) {
-        let was_renewal = self.connector_renewal;
-        self.connector_renewal = false;
         self.attempts = self.attempts.saturating_add(1);
         self.next_attempt = Some(Instant::now() + self.retry_delay(self.attempts));
-        if was_renewal && self.live.is_some() {
-            // Stara sesja nadal żyje: ponawiamy odnowienie bez zgłaszania przerwy.
-            return;
-        }
         self.notify_outage(localize_error(error));
     }
 
@@ -862,6 +932,7 @@ impl Worker {
         self.expire_queue(now);
         self.check_exchange(now);
         self.check_idle_connected(now);
+        self.apply_pending_renewal();
         if self.terminal || self.connector.is_some() {
             return;
         }
@@ -871,11 +942,11 @@ impl Worker {
             }
             return;
         }
-        let due = self.next_attempt.is_none_or(|at| now >= at);
         let renewal_due = self.live.as_ref().is_some_and(|session| {
             now.duration_since(session.started) >= self.config.knobs.session_limit
-        });
-        if renewal_due && self.exchange.is_none() && due {
+        }) && self.exchange.is_none()
+            && self.renewal_next.is_none_or(|at| now >= at);
+        if renewal_due {
             self.start_connector(true);
         }
     }
@@ -892,6 +963,7 @@ impl Worker {
                 .is_some_and(|outage| now.duration_since(outage.since) >= idle);
         if ready && self.exchange.is_none() && self.queue.is_empty() {
             self.outage = None;
+            self.attempts = 0;
             self.deliver(TranslateEvent::Connected);
         }
     }
@@ -909,8 +981,9 @@ impl Worker {
                         ExchangeAction::None
                     }
                 } else if timed_out {
-                    if exchange.retries < MAX_CREATE_RETRIES {
-                        ExchangeAction::RetryCreate
+                    let fresh = now.duration_since(exchange.born) < self.config.knobs.stale_input;
+                    if !exchange.resent && !exchange.audio_started && fresh {
+                        ExchangeAction::ResendCreate
                     } else {
                         ExchangeAction::DropSegment
                     }
@@ -934,26 +1007,38 @@ impl Worker {
                 self.exchange = None;
                 self.reset_session(now);
             }
-            ExchangeAction::DropSegment => {
+            ExchangeAction::ResendCreate => {
                 if let Some(exchange) = self.exchange.take() {
-                    if !exchange.discarded && !exchange.audio_started {
-                        self.count_dropped(exchange.samples16k);
-                    }
+                    self.queue.push_front(QueuedSegment {
+                        audio: exchange.audio,
+                        born: exchange.born,
+                        samples16k: exchange.samples16k,
+                        resent: true,
+                    });
                     self.reset_session(now);
                     self.notify_outage(EngineError::Unavailable(failure_message(
                         exchange.error_code.as_deref(),
                     )));
                 }
             }
-            ExchangeAction::RetryCreate => {
-                self.send_on_live(
-                    response_create_message(),
-                    Some(Mutation::RetriedCreate),
-                    now,
-                );
+            ExchangeAction::DropSegment => {
+                if let Some(exchange) = self.exchange.take() {
+                    if !exchange.discarded {
+                        self.count_dropped(exchange.samples16k);
+                    }
+                    drop(self.live.take());
+                    self.connector_renewal = false;
+                    self.attempts = self.attempts.saturating_add(1);
+                    self.next_attempt = Some(now + self.retry_delay(self.attempts));
+                    if !exchange.discarded {
+                        self.notify_outage(EngineError::Unavailable(failure_message(
+                            exchange.error_code.as_deref(),
+                        )));
+                    }
+                }
             }
             ExchangeAction::Cancel => {
-                self.send_on_live(cancel_message(), Some(Mutation::Canceled), now);
+                self.send_on_live(cancel_message(), true);
             }
         }
     }
@@ -964,33 +1049,25 @@ impl Worker {
         self.next_attempt = Some(now);
     }
 
-    fn send_on_live(&mut self, message: String, mutation: Option<Mutation>, now: Instant) {
+    fn send_on_live(&mut self, message: String, cancel: bool) {
         let Some(mut session) = self.live.take() else {
             return;
         };
         match session.ws.send(Message::text(message)) {
             Ok(()) => {
                 self.live = Some(session);
-                match mutation {
-                    Some(Mutation::RetriedCreate) => {
-                        if let Some(exchange) = self.exchange.as_mut() {
-                            exchange.retries = exchange.retries.saturating_add(1);
-                            exchange.last_activity = now;
-                        }
+                if cancel && let Some(exchange) = self.exchange.take() {
+                    // Po wysłaniu `response.cancel` idziemy dalej; spóźnione `response.done`
+                    // starej odpowiedzi jest ignorowane.
+                    if let Some(id) = exchange.response_id {
+                        self.finished.insert(id);
                     }
-                    Some(Mutation::Canceled) => {
-                        // Po wysłaniu `response.cancel` idziemy dalej; spóźnione `response.done`
-                        // starej odpowiedzi jest ignorowane.
-                        if let Some(exchange) = self.exchange.take() {
-                            if let Some(id) = exchange.response_id {
-                                self.finished.insert(id);
-                            }
-                            if !exchange.discarded && !exchange.audio_started {
-                                self.count_dropped(exchange.samples16k);
-                            }
-                        }
+                    if !exchange.discarded {
+                        self.count_dropped(exchange.samples16k);
+                        self.notify_outage(EngineError::Unavailable(failure_message(
+                            exchange.error_code.as_deref(),
+                        )));
                     }
-                    None => {}
                 }
             }
             Err(err) => {
@@ -1002,7 +1079,7 @@ impl Worker {
 
     /// Wysyła następny segment, gdy sesja jest gotowa i nic nie jest w toku.
     fn drive(&mut self, now: Instant) {
-        if self.terminal || self.connector.is_some() || self.exchange.is_some() {
+        if self.terminal || self.exchange.is_some() || self.live.is_none() {
             return;
         }
         self.expire_queue(now);
@@ -1043,16 +1120,10 @@ impl Worker {
 
 enum ExchangeAction {
     None,
-    RetryCreate,
+    ResendCreate,
     DropSegment,
     ResetDiscarded,
     Cancel,
-}
-
-#[derive(Clone, Copy)]
-enum Mutation {
-    RetriedCreate,
-    Canceled,
 }
 
 fn localize_error(error: EngineError) -> EngineError {
@@ -1091,8 +1162,7 @@ fn append_code(error: EngineError, code: Option<&str>) -> EngineError {
     }
 }
 
-fn parse_event(bytes: &[u8]) -> Option<Incoming> {
-    let value = serde_json::from_slice::<Value>(bytes).ok()?;
+fn parse_event(value: &Value) -> Option<Incoming> {
     let kind = value.get("type").and_then(Value::as_str)?;
     match kind {
         "response.created" => Some(Incoming::Created(
