@@ -33,6 +33,11 @@ Pasmo głosu kończyło się przy ok. 7 kHz, więc głoski „s”, „ś” i �
 
 - Test mikrofonu w ustawieniach zostaje przy 16 kHz.
 
+## Pomiar
+
+Próba 5 minut mszy z modelami lokalnymi (RTX 3070 Ti 8 GB): 52 wypowiedzi, 0 zgubionych, 0 błędów. Mediany: rozpoznanie 0,38 s,
+tłumaczenie 0,19 s, głos 0,73 s, czyli podobnie jak przed zmianą. Poziom dźwięku powyżej 9 kHz wzrósł z −61 dB do −53 dB.
+
 ## Rozważone alternatywy
 
 | Alternatywa | Dlaczego odrzucona |

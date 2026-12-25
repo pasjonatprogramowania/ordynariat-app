@@ -31,7 +31,7 @@ use std::time::{Duration, Instant};
 
 mod speech;
 
-/// Maksymalna porcja czytana ze źródła w jednym odczycie (200 ms).
+/// Maksymalna porcja czytana ze źródła w jednym odczycie (200 ms przy 16 kHz).
 const READ_SAMPLES: usize = 3200;
 /// Odstęp odpytania źródła, gdy nic nie jest gotowe.
 const POLL_INTERVAL: Duration = Duration::from_millis(5);

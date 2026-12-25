@@ -11,7 +11,7 @@
 //! Klucz nie trafia do komunikatów błędów ani do `Debug` / `Display`.
 
 use crate::chunking::SAMPLE_RATE;
-use crate::google_adapters::base64_decode;
+use crate::google_adapters::{base64_decode, to_output_rate};
 use crate::http_retry::{backoff_delay, retry_after_exceeds_ceiling};
 use crate::pipeline::{EngineError, Stt, Translator, Tts};
 use crate::sink::OUTPUT_SAMPLE_RATE;
@@ -1642,7 +1642,7 @@ impl Tts for InworldTts {
         let audio = parse_pcm16_mono(&decoded).map_err(|error| {
             EngineError::Failed(format!("nieprawidłowa odpowiedź TTS: {error}"))
         })?;
-        Ok(audio.samples)
+        to_output_rate(audio)
     }
 }
 

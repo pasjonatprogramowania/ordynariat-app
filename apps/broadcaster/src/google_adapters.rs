@@ -347,7 +347,7 @@ fn decode_pcm(bytes: &[u8], raw_sample_rate: u32) -> Result<Mono, EngineError> {
 }
 
 /// Sprowadza audio TTS do częstotliwości wyjścia, zerując próbki nie-skończone (NaN/Inf).
-fn to_pipeline_rate(audio: Mono) -> Result<Vec<f32>, EngineError> {
+pub(crate) fn to_output_rate(audio: Mono) -> Result<Vec<f32>, EngineError> {
     let Mono {
         sample_rate,
         samples,
@@ -631,7 +631,7 @@ impl Tts for GoogleCloudTts {
                 EngineError::Failed(format!("nieprawidłowy base64 TTS: {error}"))
             })?;
             let mono = decode_pcm(&audio, self.config.sample_rate_hz)?;
-            out.extend(to_pipeline_rate(mono)?);
+            out.extend(to_output_rate(mono)?);
         }
         if out.is_empty() {
             return Err(EngineError::Failed("pusta odpowiedź TTS".into()));

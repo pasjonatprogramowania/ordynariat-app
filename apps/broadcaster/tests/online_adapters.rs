@@ -1174,7 +1174,7 @@ fn workers_ai_translator_calls_official_cloudflare_rest() {
 #[test]
 fn inworld_tts_uses_basic_auth_and_decodes_audio_content() {
     let audio = Mono {
-        sample_rate: SAMPLE_RATE,
+        sample_rate: OUTPUT_SAMPLE_RATE,
         samples: vec![0.25, -0.25, 0.5],
     };
     let audio_content = base64_encode(&encode_pcm16_mono(&audio));
@@ -1215,6 +1215,26 @@ fn inworld_tts_uses_basic_auth_and_decodes_audio_content() {
         json["audioConfig"]["sampleRateHertz"],
         serde_json::json!(OUTPUT_SAMPLE_RATE)
     );
+}
+
+#[test]
+fn inworld_tts_converts_audio_with_another_rate() {
+    let audio_content = base64_encode(&encode_pcm16_mono(&Mono {
+        sample_rate: SAMPLE_RATE,
+        samples: vec![0.25; 1600],
+    }));
+    let response = format!(r#"{{"audioContent":"{audio_content}"}}"#);
+    let server = MockServer::start(vec![Some(MockResponse::json(200, &response))]);
+    let mut tts = InworldTts::new(
+        OnlineClientConfig {
+            api_key: ApiKey::new(INWORLD_KEY),
+            ..config(&server)
+        },
+        "voice-1",
+    );
+    let samples = tts.synthesize("Witaj", "pl").expect("synteza");
+    // 100 ms zostaje 100 ms, inaczej głos grałby 1,5 raza za szybko.
+    assert!((2398..=2400).contains(&samples.len()), "{}", samples.len());
 }
 
 #[test]
