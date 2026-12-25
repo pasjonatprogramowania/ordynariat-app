@@ -156,6 +156,7 @@ Dlatego cofamy się najwyżej o dwa fragmenty i tylko w obrębie jednego zdania.
 
 Potem sprawdziliśmy gotowy kod na dwóch pięciominutowych fragmentach (czytanie od 27:00 i kazanie od 33:00). Tłumaczenie trwało średnio 0,23–0,24 s zamiast 0,19–0,21 s i żadne zdanie nie zginęło.
 Próba ujawniła błąd: po „przyszedł do nas” model dopisał „zego spotkania”, czyli końcówkę słowa „naszego”. Teraz taki wynik odrzucamy.
+Właściciel porównał nagrania 2,5 min kazania i uznał wersję z dopisywaniem za zdecydowanie lepszą.
 
 ### Czego to nie naprawi
 
@@ -198,7 +199,7 @@ Realny cel bez zmiany serwera to **ok. 9–10 s zamiast 15 s** (kroki 1 i 2). Po
 
 ### Kolejność prac
 
-1. Dopisywanie dalszego ciągu: odsłuch właściciela na kilku fragmentach mszy.
+1. Dopisywanie dalszego ciągu: gotowe, zaakceptowane po odsłuchu kazania.
 2. Odtwarzacz z mniejszym zapasem (#866), z pomiarem na iPhonie i Androidzie przez sieć komórkową.
 3. Krótsze fragmenty, porównane na tych samych nagraniach.
 4. Decyzja właściciela o gotowych przekładach stałych tekstów mszy.
