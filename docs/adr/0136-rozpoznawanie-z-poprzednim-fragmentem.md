@@ -14,8 +14,9 @@ Filtr szumu nie jest przyczyną: bez niego błędów jest tyle samo.
 ## Decyzja
 
 1. Whisper dostaje dźwięk poprzedniego fragmentu razem z nowym. Do tłumaczenia idą tylko słowa, które doszły.
-2. Granicę znajdujemy, dopasowując poprzedni tekst do początku nowego (odległość edycyjna na słowach). Gdy różni się więcej niż 34% słów albo nic nie doszło, rozpoznajemy sam nowy fragment, tak jak dotąd.
+2. Granicę znajdujemy, dopasowując poprzedni tekst do początku nowego (odległość edycyjna na słowach). Gdy różni się więcej niż 34% słów, granica jest niejednoznaczna albo nic nie doszło, rozpoznajemy sam nowy fragment, tak jak dotąd.
 3. Dokładamy tylko jeden fragment, najwyżej do 25 s razem, i tylko gdy przerwa w mowie trwała do 2 s. Po błędzie zaczynamy od nowa.
+4. Gdy Whisper pracuje na procesorze, rozpoznajemy same fragmenty, tak jak dotąd: słucha tam oknem ok. 10 s (ADR-0134) i dłuższy dźwięk uciąłby bez ostrzeżenia.
 
 ## Konsekwencje
 
@@ -26,8 +27,10 @@ Filtr szumu nie jest przyczyną: bez niego błędów jest tyle samo.
 
 ### Negatywne / koszty
 
-- Rozpoznanie trwa średnio o ok. 0,1 s dłużej. Gdy granica jest niepewna, liczymy dwa razy (2 z ok. 220 fragmentów).
+- Rozpoznanie trwa średnio o ok. 0,1 s dłużej. Gdy granica jest niepewna, liczymy dwa razy (2 z 236 fragmentów).
 - Pojedyncze słowa na granicy mogą się powtórzyć albo zginąć. Kilka zdań wychodzi gorzej niż dotąd.
+- Rozpoznany wspólnie fragment częściej zaczyna się małą literą, więc tłumacz częściej uznaje go za dalszy ciąg zdania (ADR-0133).
+- Komputer bez karty graficznej nic nie zyskuje.
 - Poprzedniego, już wypowiedzianego tłumaczenia to nie poprawia.
 
 ## Rozważone alternatywy

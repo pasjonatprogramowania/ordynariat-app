@@ -1065,25 +1065,40 @@ impl WhisperServerStt {
         Ok(parsed.text)
     }
 
-    /// Nowe słowa z rozpoznania razem z poprzednim fragmentem; `None`, gdy to niemożliwe.
+    fn on_cpu(&self) -> bool {
+        self.engine.as_ref().is_some_and(EngineHandle::moved_to_cpu)
+    }
+
+    /// Czy fragment wolno rozpoznać razem z poprzednim. Na procesorze nie: Whisper słucha tam
+    /// oknem ok. 10 s i dłuższy dźwięk po cichu ucina.
+    fn can_join(&self, previous: &HeardFragment, pcm: &[f32], elapsed: Duration) -> bool {
+        !pcm.is_empty()
+            && previous.pcm.len() + pcm.len() <= MAX_CONTEXT_SAMPLES
+            && previous.text.chars().any(char::is_alphanumeric)
+            && follows_closely(elapsed, pcm.len())
+            && !self.on_cpu()
+    }
+
+    /// Nowe słowa z rozpoznania razem z poprzednim fragmentem; `None`, gdy trzeba rozpoznać
+    /// sam nowy fragment.
     fn recognize_after(
         &self,
         previous: &HeardFragment,
         pcm: &[f32],
         lang: &str,
-        received: Instant,
+        elapsed: Duration,
     ) -> Result<Option<String>, EngineError> {
-        let samples = previous.pcm.len() + pcm.len();
-        if pcm.is_empty()
-            || samples > MAX_CONTEXT_SAMPLES
-            || !previous.text.chars().any(char::is_alphanumeric)
-            || !follows_closely(received - previous.received, pcm.len())
-        {
+        if !self.can_join(previous, pcm, elapsed) {
             return Ok(None);
         }
         let both = [previous.pcm.as_slice(), pcm].concat();
-        let combined = self.recognize(&both, lang)?;
-        Ok(new_words(&previous.text, &combined))
+        match self.recognize(&both, lang) {
+            // Silnik mógł przejść na procesor w trakcie tego żądania.
+            Ok(combined) if !self.on_cpu() => Ok(new_words(&previous.text, &combined)),
+            // Druga próba po przekroczonym czasie podwoiłaby opóźnienie.
+            Err(EngineError::Timeout) => Err(EngineError::Timeout),
+            _ => Ok(None),
+        }
     }
 }
 
@@ -1092,7 +1107,9 @@ impl Stt for WhisperServerStt {
         let received = Instant::now();
         // Po błędzie następny fragment zaczyna od nowa.
         let text = match self.previous.take() {
-            Some(previous) => self.recognize_after(&previous, pcm, lang, received)?,
+            Some(previous) => {
+                self.recognize_after(&previous, pcm, lang, received - previous.received)?
+            }
             None => None,
         };
         let text = match text {
@@ -1617,6 +1634,17 @@ mod tests {
         engines.set_restart("stt", plan(true));
         assert_eq!(engines.moved_stages(), ["rozpoznawanie mowy"]);
         assert!(!engines.placement().unwrap().stt_on_gpu);
+
+        // Whisper na procesorze ma krótkie okno, więc nie dostaje poprzedniego fragmentu.
+        let stt = WhisperServerStt::reviving(engines.engine("stt").unwrap().clone());
+        let previous = HeardFragment {
+            pcm: vec![0.1; 160],
+            text: "Bonjour".to_string(),
+            received: Instant::now(),
+        };
+        assert!(!stt.can_join(&previous, &[0.1; 80], Duration::ZERO));
+        engines.set_restart("stt", plan(false));
+        assert!(stt.can_join(&previous, &[0.1; 80], Duration::ZERO));
     }
 
     #[cfg(any(windows, target_os = "linux"))]

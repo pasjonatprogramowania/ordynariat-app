@@ -173,6 +173,15 @@ fn whisper_repeats_the_fragment_alone_when_the_boundary_is_unclear() {
 }
 
 #[test]
+fn whisper_error_on_the_joint_audio_does_not_lose_the_fragment() {
+    // Zepsuta odpowiedź na wspólny dźwięk, dobra na sam fragment.
+    let (mut stt, handle) = whisper_answering(&["Bonjour", "\"", "à tous"]);
+    stt.transcribe(&[0.1; 160], "fr").unwrap();
+    assert_eq!(stt.transcribe(&[0.1; 80], "fr").unwrap(), "à tous");
+    assert_eq!(handle.join().unwrap(), [160, 240, 80]);
+}
+
+#[test]
 fn whisper_ignores_a_previous_fragment_without_words() {
     let (mut stt, handle) = whisper_answering(&["♪", "Frères et sœurs"]);
     stt.transcribe(&[0.1; 160], "fr").unwrap();

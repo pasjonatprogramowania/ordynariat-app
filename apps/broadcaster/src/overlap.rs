@@ -34,13 +34,14 @@ pub fn new_words(previous: &str, combined: &str) -> Option<String> {
             row[j + 1] = replaced.min(diagonal + 1).min(row[j] + 1);
         }
     }
+    let cost = row.iter().copied().min()?;
+    let earliest = row.iter().position(|&other| other == cost)?;
     // Przy remisie późniejsza granica: ostatnie słowo, usłyszane teraz inaczej, nie wraca drugi raz.
-    let (end, cost) = row
-        .iter()
-        .copied()
-        .enumerate()
-        .rev()
-        .min_by_key(|&(_, cost)| cost)?;
+    let end = row.iter().rposition(|&other| other == cost)?;
+    // Większy rozrzut znaczy, że koniec starego tekstu zniknął: nie wiadomo, co jest nowe.
+    if end - earliest > 1 {
+        return None;
+    }
     if cost as f32 > old.len() as f32 * MAX_MISMATCH {
         return None;
     }
@@ -99,6 +100,14 @@ mod tests {
         let previous = "Aujourd'hui vous aimez un Sauveur";
         assert_eq!(new_words(previous, "Il fait nuit dans les champs"), None);
         assert_eq!(new_words(previous, previous), None);
+        // Koniec poprzedniego tekstu był zmyślony, więc nie zabieramy za niego nowych słów.
+        assert_eq!(
+            new_words(
+                "Le Seigneur soit avec vous tous. Merci à tous.",
+                "Le Seigneur soit avec vous tous. Ne craignez pas la lumière de Noël."
+            ),
+            None
+        );
         assert_eq!(new_words(previous, ""), None);
         assert_eq!(new_words("", "Frères et sœurs"), None);
         assert_eq!(new_words("♪ …", "Frères et sœurs"), None);
