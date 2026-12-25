@@ -450,6 +450,14 @@ fn fake_engines() -> Engines {
     engines_with(FakeStt, FakeTranslator, FakeTts)
 }
 
+/// Strumień jest tylko w trybie online, a ten ma inny podział na wypowiedzi niż lokalny.
+fn online(engines: Engines) -> Engines {
+    Engines {
+        mode: Mode::Online,
+        ..engines
+    }
+}
+
 fn languages() -> Languages {
     Languages {
         source: "fr".into(),
@@ -1915,7 +1923,7 @@ fn continuous_speech_ends_streaming_utterances_at_vad_segments() {
         &slot,
         || Ok(Box::new(ToneSource::new(12 * SAMPLE_RATE as usize))),
         LiveMode::Machine {
-            engines: fake_engines(),
+            engines: online(fake_engines()),
             languages: languages(),
             streaming: kit.take(),
         },
@@ -2218,7 +2226,11 @@ fn start_gated(slot: &BroadcastSlot, kit: &mut StreamingKit, first: Vec<f32>) ->
             }) as Box<dyn PcmSource>)
         },
         LiveMode::Machine {
-            engines: engines_with(LengthStt(Arc::clone(&lengths)), FakeTranslator, FakeTts),
+            engines: online(engines_with(
+                LengthStt(Arc::clone(&lengths)),
+                FakeTranslator,
+                FakeTts,
+            )),
             languages: languages(),
             streaming: kit.take(),
         },
