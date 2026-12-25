@@ -887,9 +887,8 @@ fn spawn_machine_capture(
         if state.stop.load(Ordering::SeqCst) {
             return;
         }
-        // Silniki lokalne dostają takie same wypowiedzi jak tryb mowa na mowę (ADR-0130).
         let vad_options = match engines.mode {
-            Mode::Local => VadOptions::whole_phrases(),
+            Mode::Local => VadOptions::local(),
             Mode::Online => VadOptions::default(),
         };
         let mut pipeline = ParallelPipeline::new(engines, sink, languages, MACHINE_QUEUE_CAPACITY)

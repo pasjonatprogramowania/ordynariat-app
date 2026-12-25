@@ -27,6 +27,10 @@ pub struct VadOptions {
     pub noise_multiplier: f32,
     /// Cisza kończąca segment (ms).
     pub silence_hold_ms: u32,
+    /// Segment z krótszą mową (ms) czeka na dłuższą ciszę; 0 wyłącza tę regułę.
+    pub short_speech_ms: u32,
+    /// Cisza kończąca segment krótszy niż `short_speech_ms` (ms).
+    pub short_silence_hold_ms: u32,
     /// Najkrótszy segment, który warto transkrybować (ms).
     pub min_speech_ms: u32,
     /// Twardy limit długości segmentu (ms) — chroni opóźnienie kolejki.
@@ -43,6 +47,8 @@ impl Default for VadOptions {
             speech_threshold: 0.012,
             noise_multiplier: 2.5,
             silence_hold_ms: 400,
+            short_speech_ms: 0,
+            short_silence_hold_ms: 0,
             min_speech_ms: 500,
             max_segment_ms: 5000,
             pre_roll_ms: 300,
@@ -52,13 +58,26 @@ impl Default for VadOptions {
 }
 
 impl VadOptions {
-    /// Podział na dłuższe wypowiedzi: po 9 s mowy albo 300 ms ciszy (ADR-0129, ADR-0130).
-    pub fn whole_phrases() -> Self {
+    /// Podział dla silników lokalnych (ADR-0130): mówca robi pauzy w środku zdania,
+    /// a strzępy po kilka słów tłumaczą się źle, więc krótki fragment czeka dłużej.
+    pub fn local() -> Self {
         Self {
             max_segment_ms: 9000,
             silence_hold_ms: 300,
+            short_speech_ms: 4000,
+            short_silence_hold_ms: 1000,
             ..Self::default()
         }
+    }
+
+    /// Cisza (w próbkach), która kończy segment z podaną ilością mowy.
+    fn silence_hold(&self, speech_samples: usize) -> usize {
+        let hold = if speech_samples < ms_to_samples(self.short_speech_ms) {
+            self.short_silence_hold_ms
+        } else {
+            self.silence_hold_ms
+        };
+        ms_to_samples(hold)
     }
 }
 
@@ -260,7 +279,7 @@ impl Vad {
             self.silence_samples += frame.len();
         }
 
-        if self.silence_samples >= ms_to_samples(self.options.silence_hold_ms) {
+        if self.silence_samples >= self.options.silence_hold(self.speech_samples) {
             return self.emit_segment().into_iter().collect();
         }
         Vec::new()
@@ -296,6 +315,23 @@ mod tests {
 
     fn secs(segment: &[f32]) -> f32 {
         segment.len() as f32 / SAMPLE_RATE as f32
+    }
+
+    #[test]
+    fn short_phrase_waits_for_a_longer_pause_and_a_long_one_does_not() {
+        let mut vad = Vad::new(VadOptions::local());
+        // Mówca urywa po 1,5 s, milczy 0,8 s i kończy zdanie: to jedna wypowiedź.
+        assert!(push_seconds(&mut vad, 0.08, 1.5).is_empty());
+        assert!(push_seconds(&mut vad, 0.001, 0.8).is_empty());
+        assert!(push_seconds(&mut vad, 0.08, 3.0).is_empty());
+        let joined = push_seconds(&mut vad, 0.001, 0.4);
+        assert_eq!(joined.len(), 1);
+        assert!(secs(&joined[0]) > 5.0, "{}", secs(&joined[0]));
+
+        // Krótka odpowiedź wychodzi po sekundzie ciszy.
+        assert!(push_seconds(&mut vad, 0.08, 1.0).is_empty());
+        assert!(push_seconds(&mut vad, 0.001, 0.9).is_empty());
+        assert_eq!(push_seconds(&mut vad, 0.001, 0.2).len(), 1);
     }
 
     #[test]

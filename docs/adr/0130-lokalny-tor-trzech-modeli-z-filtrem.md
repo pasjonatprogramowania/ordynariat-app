@@ -36,7 +36,8 @@ Tryb lokalny to zawsze: filtr DPDFNet, Whisper, Hy-MT2 1,8B i Chatterbox. Seamle
 3. **Słowniczek.** Zwroty francusko-polskie leżą w `apps/broadcaster/data/glossary-fr-pl.tsv`. Gdy wypowiedź zawiera zwrot ze słowniczka,
    do modelu idzie tylko on, w układzie polecenia zalecanym przez autorów Hy-MT2. Bez trafienia polecenie się nie zmienia.
    Model nie dostaje poprzednich zdań. W próbie 5 minut mszy zamiast bieżącego zdania często tłumaczył poprzednie.
-4. **Podział na wypowiedzi.** Po 9 s mowy albo po 300 ms ciszy, tak jak w trybie online.
+4. **Podział na wypowiedzi.** Po 300 ms ciszy, a gdy mowy było mniej niż 4 s, dopiero po 1 s ciszy. Najdłuższa wypowiedź ma 9 s.
+   Ksiądz robi pauzy w środku zdań. Samo 300 ms dało w 5 minutach mszy 91 strzępów po ok. 2,4 s, które tłumacz musiał zgadywać.
 5. Wszystkie pliki mają przypiętą wersję i sumę SHA-256 i pobierają się przy pierwszym użyciu ([ADR-0106](0106-zrodlo-modeli-nadawcy.md)).
 
 ## Konsekwencje
