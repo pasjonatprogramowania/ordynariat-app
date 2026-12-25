@@ -9,22 +9,37 @@
 ## Kontekst
 
 Tryb lokalny składa się dziś z trzech modeli: rozpoznawania, tłumaczenia i syntezy. W pomiarze z [ADR-0129](0129-gpt-realtime-mini-przez-openrouter.md)
-`facebook/seamless-m4t-v2-large` nie zgubił żadnego z 24 fragmentów kazania. Od końca wypowiedzi do głosu mijało 2,5 s (mediana),
-a karta RTX 3070 Ti 8 GB potrzebowała 3,6 GB pamięci i 0,44 s obliczeń na sekundę nagrania.
+`facebook/seamless-m4t-v2-large` nie zgubił żadnego z 24 fragmentów kazania. Karta RTX 3070 Ti 8 GB potrzebowała
+3,6 GB pamięci. Pierwszy pomiar dał 2,5 s od końca wypowiedzi do głosu, ale kartę zajmował wtedy inny proces. Po jego zamknięciu
+dwa przebiegi dały medianę 1,4 i 1,7 s.
+
+Sprawdziliśmy też, czy da się przyspieszyć model bez utraty jakości. Każdy wariant oceniono na tych samych 24 fragmentach:
+
+| Ustawienie | Od końca wypowiedzi do głosu | Zgubione | Słabsze |
+| --- | --- | --- | --- |
+| Wypowiedź do 9 s, cisza 300 ms (wybrane) | 1,4–1,7 s | 0 | 3 |
+| Wypowiedź do 6 s | 1,3 s | 1 | 4 |
+| Cisza 200 ms | 1,3–2,3 s | 1 | 2 |
+| Oba skrócenia naraz | 1,2–1,9 s | 2 | 2 |
+| Szukanie trzech wersji zdania zamiast jednej | 1,6 s (jeden przebieg) | 3 | 2 |
+
+Rozrzut między powtórkami jest większy niż zysk, a każdy inny wariant coś zgubił. Najwięcej czasu (62%) zajmuje pisanie
+tłumaczenia przez model, nie synteza głosu.
 
 ## Decyzja
 
 Przyjmujemy Seamless M4T v2 large jako domyślny model trybu lokalnego dla nowych instalacji.
 
-1. Dotychczasowy zestaw trzech modeli zostaje do wyboru ręcznego. Zapisane ustawienia się nie zmieniają.
-2. Model działa w osobnym procesie na `127.0.0.1`, tak jak obecne silniki lokalne, i jest zatrzymywany razem z nadawaniem.
-3. Proces to nasz mały serwer w Pythonie z PyTorch, w odizolowanym środowisku z przypiętymi wersjami. Instalator go nie zawiera:
+1. Wypowiedź dzielimy po 9 s mowy albo po 300 ms ciszy, tak jak w trybie online.
+2. Dotychczasowy zestaw trzech modeli zostaje do wyboru ręcznego. Zapisane ustawienia się nie zmieniają.
+3. Model działa w osobnym procesie na `127.0.0.1`, tak jak obecne silniki lokalne, i jest zatrzymywany razem z nadawaniem.
+4. Proces to nasz mały serwer w Pythonie z PyTorch, w odizolowanym środowisku z przypiętymi wersjami. Instalator go nie zawiera:
    pobiera się przy pierwszym użyciu, a okno pokazuje wcześniej rozmiar.
-4. Wagi mają przypiętą rewizję i sumę SHA-256, a pobieranie działa jak w [ADR-0106](0106-zrodlo-modeli-nadawcy.md).
-5. Folder na model i środowisko da się wybrać, także na innym dysku. Przed pobraniem aplikacja sprawdza wolne miejsce i gdy go brakuje,
+5. Wagi mają przypiętą rewizję i sumę SHA-256, a pobieranie działa jak w [ADR-0106](0106-zrodlo-modeli-nadawcy.md).
+6. Folder na model i środowisko da się wybrać, także na innym dysku. Przed pobraniem aplikacja sprawdza wolne miejsce i gdy go brakuje,
    nie zaczyna pobierania.
-6. Bez karty NVIDIA z co najmniej 6 GB pamięci tryb się nie uruchamia i proponuje tryb online.
-7. Okno informuje, że licencja modelu (CC BY-NC 4.0) dopuszcza tylko użytek niekomercyjny.
+7. Bez karty NVIDIA z co najmniej 6 GB pamięci tryb się nie uruchamia i proponuje tryb online.
+8. Okno informuje, że licencja modelu (CC BY-NC 4.0) dopuszcza tylko użytek niekomercyjny.
 
 ## Konsekwencje
 
