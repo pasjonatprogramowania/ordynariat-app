@@ -5,11 +5,11 @@
 // (Icecast na 127.0.0.1:18000) i zmiennej E2E_ICECAST_URL — lokalnie bez niej
 // są pomijane z czytelnym powodem, w CI to błąd konfiguracji.
 //
-// Źródło testowe: `fixtures/live-mass-silence.mp3` (10 s ciszy, 24 kb/s, bez ID3,
-// wygenerowane ffmpegiem — bez praw autorskich). Test wysyła je do Icecasta
+// Źródło testowe: `fixtures/live-mass-silence.mp3` (10 s ciszy, 24 kb/s, 24 kHz mono jak
+// u nadawcy, bez ID3, wygenerowane ffmpegiem — bez praw autorskich). Test wysyła je do Icecasta
 // w tempie strumienia i może zerwać połączenie w połowie (scenariusz „słaby zasięg").
 import { readFileSync } from 'node:fs'
-import { request as httpRequest, type ClientRequest } from 'node:http'
+import { get as httpGet, request as httpRequest, type ClientRequest } from 'node:http'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
@@ -36,8 +36,11 @@ interface Source {
   stop: () => void
 }
 
-/** Wysyła źródło MP3 do Icecasta tokenem nadawcy z API (stream_auth). */
-const startSource = (token: string): Promise<Source> =>
+/**
+ * Wysyła źródło MP3 do Icecasta tokenem nadawcy z API (stream_auth).
+ * `preload` wysyła od razu cały plik, żeby Icecast miał zapas dla słuchacza.
+ */
+const startSource = (token: string, preload = false): Promise<Source> =>
   new Promise((resolve, reject) => {
     const url = new URL('/msza.mp3', ICECAST_URL)
     const req: ClientRequest = httpRequest({
@@ -60,6 +63,7 @@ const startSource = (token: string): Promise<Source> =>
         reject(new Error(`Icecast odrzucił źródło: HTTP ${res.statusCode}`))
         return
       }
+      if (preload) req.write(fixture)
       let offset = 0
       const timer = setInterval(() => {
         const end = Math.min(offset + slice, fixture.length)
@@ -226,6 +230,43 @@ test.describe('Msza na żywo — odtwarzanie z Icecasta', () => {
 
       await page.getByTestId('live-mass-listen').click()
       await expect.poll(async () => (await audioState(page))?.paused, { timeout: 10_000 }).toBe(true)
+    } finally {
+      source.stop()
+    }
+  })
+
+  test('nowy słuchacz dostaje najpierw pełne ramki ciszy, potem zapas (ADR-0135)', async ({ request }) => {
+    const intro = readFileSync(fileURLToPath(new URL('../../infra/icecast/msza-intro.mp3', import.meta.url)))
+    // Cały plik minus blok zastąpiony wstępem i niepełny blok na końcu (po 1400 B).
+    // Icecast bez zapasu wysyła tu tylko 3 kB/s, więc nie zdąży w limicie 3 s.
+    const wanted = intro.length + fixture.length - 2 * 1400
+    const admin = await apiLogin(request, ADMIN_EMAIL)
+    const source = await startSource(await broadcasterToken(request, admin), true)
+    try {
+      await expectLive(request, true)
+      const pilgrim = await apiLogin(request, uniqueEmail('e2e-msza-start'))
+      const ticket = await request.post('/api/ordynariat/live-mass/ticket', {
+        headers: { Authorization: pilgrim.token },
+      })
+      expect(ticket.status(), await ticket.text()).toBe(200)
+      const { streamUrl } = (await ticket.json()) as { streamUrl: string }
+      const start = await new Promise<Buffer>((resolve, reject) => {
+        const parts: Buffer[] = []
+        const url = new URL(streamUrl, test.info().project.use.baseURL)
+        const req = httpGet(url, { signal: AbortSignal.timeout(3000) }, (res) => {
+          if (res.statusCode !== 200) reject(new Error(`Strumień: HTTP ${res.statusCode}`))
+          res.on('error', reject)
+          res.on('data', (part: Buffer) => {
+            parts.push(part)
+            const all = Buffer.concat(parts)
+            if (all.length < wanted) return
+            resolve(all)
+            req.destroy()
+          })
+        })
+        req.on('error', reject)
+      })
+      expect(start.subarray(0, intro.length).equals(intro)).toBe(true)
     } finally {
       source.stop()
     }

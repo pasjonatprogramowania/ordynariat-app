@@ -181,6 +181,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0132](0132-nadrabianie-opoznienia-szybszym-mowieniem.md) | Nadrabianie opóźnienia szybszym mówieniem | Zatwierdzony | 2026-12-25 |
 | [0133](0133-dopisywanie-dalszego-ciagu-zdania.md) | Lokalny tłumacz dopisuje dalszy ciąg przerwanego zdania | Zatwierdzony | 2026-12-25 |
 | [0134](0134-tryb-lokalny-bez-karty-graficznej.md) | Tryb lokalny bez karty graficznej i na małej karcie | Zatwierdzony | 2026-12-25 |
+| [0135](0135-start-strumienia-od-pelnej-ramki.md) | Strumień dla słuchacza zaczyna się od pełnej ramki, z zapasem 5 s | Zatwierdzony | 2026-12-25 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
