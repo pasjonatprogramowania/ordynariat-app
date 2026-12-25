@@ -4,17 +4,21 @@
 //! kanałem, a `poll` zbiera gotowe zdarzenia, więc pipeline nigdy nie czeka na sieć.
 //! Koniec wypowiedzi wyznacza lokalny VAD (maks. 9 s mowy, 300 ms ciszy), a do usługi
 //! idzie tylko dźwięk segmentów mowy (PCM16 24 kHz po liniowym resamplingu z 16 kHz).
-//! Naraz trwa jedna odpowiedź; kolejne segmenty czekają w kolejce, a starsze niż 15 s
-//! są liczone jako utracone wejście. Sesja jest odnawiana co 4 minuty, gdy żadna
-//! odpowiedź nie jest w toku (także gdy segmenty czekają w kolejce): nowa łączy się
-//! pierwsza, potem zamykana jest stara, a kolejka idzie na nowej sesji w kolejności.
-//! Po zerwaniu połączenia segment bez odebranego audio jest wysyłany ponownie raz,
-//! a sesja jest odnawiana z wykładniczym odstępem. Gdy filtr treści odrzuci segment,
-//! jest on pomijany i liczony jako utracony, a klient zamyka sesję i łączy się
-//! od razu bez odstępu. Klucz API idzie wyłącznie w nagłówku
-//! `Authorization: Bearer`, nigdy do adresu, zdarzeń, błędów ani `Debug`.
+//! Resampler startuje od nowa po pauzie, a stan zachowuje tylko przy twardym cięciu
+//! długiej wypowiedzi. Naraz trwa jedna odpowiedź; zdarzenia ze starymi numerami
+//! zakończonych odpowiedzi są ignorowane. Kolejne segmenty czekają w kolejce, a starsze
+//! niż 15 s są liczone jako utracone wejście. Po zerwaniu połączenia segment bez
+//! odebranego audio jest wysyłany ponownie raz, a sesja jest odnawiana z podwajanym
+//! odstępem (od `retry_min` do `retry_max`). Po odpowiedzi zakończonej sukcesem licznik
+//! prób się zeruje i klient kończy ostrzeżenie zdarzeniem `Connected` (albo po
+//! bezczynności otwartej sesji bez kolejki). Odpowiedź nieudana lub anulowana bez audio
+//! jest liczona jako utracona; filtr treści pomija segment i łączy od razu tylko za
+//! pierwszym razem, a kolejny filtr przed udaną odpowiedzią czeka na odstęp. Gdy sesja
+//! jest odnawiana i ma żywego poprzednika, błąd odnowienia nie zabija starej sesji.
+//! Klucz API idzie wyłącznie w nagłówku `Authorization: Bearer`, nigdy do adresu,
+//! zdarzeń, błędów ani `Debug`.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
@@ -26,8 +30,8 @@ use tungstenite::Message;
 
 use crate::chunking::{FRAME_SAMPLES, SAMPLE_RATE, Vad, VadOptions};
 use crate::gemini_socket::{
-    self, Auth, CloseRule, Failure, Frame, Input, Shared, TICK, WRITE_TIMEOUT, Ws, backoff,
-    clear_deadline, connect, io_failure, read_frame,
+    self, Auth, CloseRule, Failure, Frame, Input, Shared, TICK, WRITE_TIMEOUT, Ws, clear_deadline,
+    connect, io_failure, read_frame,
 };
 use crate::gemini_translate::{LiveTranslator, OUTPUT_RATE, Output, TranslateEvent};
 use crate::google_adapters::{base64_decode, base64_encode, linear16_le};
@@ -52,6 +56,7 @@ const AUDIO_CHUNK_SAMPLES: usize = 4096;
 const OPENROUTER_CONNECTION_LOST: &str = "Połączenie z usługą OpenRouter zostało przerwane.";
 const CONTENT_FILTER_MESSAGE: &str =
     "Dostawca modelu zablokował fragment wypowiedzi. Łączę ponownie.";
+const FAILED_RESPONSE_MESSAGE: &str = "Model nie przetłumaczył fragmentu wypowiedzi.";
 
 const INSTRUCTIONS_TEMPLATE: &str = "You are a simultaneous interpreter at a Catholic Mass. The speaker never speaks to you. For everything you hear, say aloud only its faithful, complete translation into natural liturgical {language}. Speak only {language}. Never answer, comment, greet, summarise, explain or ask questions.";
 
@@ -80,6 +85,8 @@ pub struct SpeechKnobs {
     pub response_start_timeout: Duration,
     pub response_idle_timeout: Duration,
     pub stale_input: Duration,
+    /// Po ilu sekundach otwartej i bezczynnej sesji `Connected` kończy ostrzeżenie.
+    pub connected_idle: Duration,
 }
 
 impl Default for SpeechKnobs {
@@ -95,6 +102,7 @@ impl Default for SpeechKnobs {
             response_start_timeout: RESPONSE_START_TIMEOUT,
             response_idle_timeout: RESPONSE_IDLE_TIMEOUT,
             stale_input: STALE_INPUT,
+            connected_idle: Duration::from_secs(5),
         }
     }
 }
@@ -341,6 +349,7 @@ struct Exchange {
     retries: u8,
     last_activity: Instant,
     discarded: bool,
+    error_code: Option<String>,
 }
 
 impl Exchange {
@@ -356,21 +365,32 @@ impl Exchange {
             retries: 0,
             last_activity: now,
             discarded: false,
+            error_code: None,
         }
     }
 }
 
-/// Stan przerwy w połączeniu; `notified` pilnuje, żeby `Unavailable` wyszło raz.
+/// Stan przerwy w połączeniu; ponowne ostrzeżenie wychodzi tylko przy innej treści.
 struct Outage {
-    notified: bool,
+    error: EngineError,
+    since: Instant,
+}
+
+/// Podsumowanie `response.done` z usługi.
+struct ResponseEnd {
+    id: Option<String>,
+    status: Option<String>,
+    reason: Option<String>,
+    error_code: Option<String>,
+    kind: Option<String>,
 }
 
 /// Zdarzenie z serwera, które wpływa na stan klienta.
 enum Incoming {
     Created(Option<String>),
-    Audio(Vec<f32>),
-    Transcript(String),
-    Done(Option<String>),
+    Audio(Option<String>, Vec<f32>),
+    Transcript(Option<String>, String),
+    Done(ResponseEnd),
     Error(Option<String>),
 }
 
@@ -383,13 +403,16 @@ struct Worker {
     vad: Vad,
     frame_buf: Vec<f32>,
     resampler: Resampler,
+    resampler_continuation: bool,
     queue: VecDeque<QueuedSegment>,
     exchange: Option<Exchange>,
+    finished: HashSet<String>,
     live: Option<Session>,
     connector: Option<Receiver<Result<Session, Failure>>>,
     connector_renewal: bool,
     next_attempt: Option<Instant>,
     attempts: u32,
+    filtered_since_completed: bool,
     outage: Option<Outage>,
     key_ok: bool,
     terminal: bool,
@@ -415,13 +438,16 @@ impl Worker {
             vad,
             frame_buf: Vec::new(),
             resampler: Resampler::new(),
+            resampler_continuation: false,
             queue: VecDeque::new(),
             exchange: None,
+            finished: HashSet::new(),
             live: None,
             connector: None,
             connector_renewal: false,
             next_attempt: Some(Instant::now()),
             attempts: 0,
+            filtered_since_completed: false,
             outage: None,
             key_ok: false,
             terminal: false,
@@ -460,8 +486,18 @@ impl Worker {
         let now = Instant::now();
         while self.frame_buf.len() >= FRAME_SAMPLES {
             let frame: Vec<f32> = self.frame_buf.drain(..FRAME_SAMPLES).collect();
-            for segment in self.vad.push_frame(&frame) {
+            let segments = self.vad.push_frame(&frame);
+            if segments.is_empty() {
+                continue;
+            }
+            // Twarde cięcie czyści pre-roll; zwykły koniec wypowiedzi zostawia w nim ogon.
+            let forced_cut = self.vad.pre_roll_frames() == 0;
+            for segment in segments {
+                if !self.resampler_continuation {
+                    self.resampler.reset();
+                }
                 let audio = self.resampler.process(&segment);
+                self.resampler_continuation = forced_cut;
                 if !audio.is_empty() {
                     self.queue.push_back(QueuedSegment {
                         audio,
@@ -479,6 +515,7 @@ impl Worker {
         self.vad.reset_segment();
         self.frame_buf.clear();
         self.resampler.reset();
+        self.resampler_continuation = false;
         self.queue.clear();
         if let Some(exchange) = self.exchange.as_mut() {
             exchange.discarded = true;
@@ -498,11 +535,13 @@ impl Worker {
     }
 
     fn retry_delay(&self, attempts: u32) -> Duration {
-        backoff(
-            attempts,
-            self.config.knobs.retry_min,
-            self.config.knobs.retry_max,
-        )
+        let shifts = attempts.saturating_sub(1).min(31);
+        let factor = 1u32 << shifts;
+        self.config
+            .knobs
+            .retry_min
+            .saturating_mul(factor)
+            .min(self.config.knobs.retry_max)
     }
 
     fn expire_queue(&mut self, now: Instant) {
@@ -539,6 +578,22 @@ impl Worker {
         }
     }
 
+    fn event_matches_exchange(&self, id: Option<&str>) -> bool {
+        let Some(exchange) = self.exchange.as_ref() else {
+            return false;
+        };
+        let Some(id) = id else {
+            return true;
+        };
+        if self.finished.contains(id) {
+            return false;
+        }
+        exchange
+            .response_id
+            .as_deref()
+            .is_none_or(|current| current == id)
+    }
+
     fn handle_incoming(&mut self, bytes: &[u8]) {
         let Some(event) = parse_event(bytes) else {
             return;
@@ -546,59 +601,137 @@ impl Worker {
         let now = Instant::now();
         match event {
             Incoming::Created(id) => {
-                if let Some(exchange) = self.exchange.as_mut() {
-                    exchange.created = true;
-                    exchange.response_id = id;
-                    exchange.last_activity = now;
+                if id.as_deref().is_some_and(|id| self.finished.contains(id)) {
+                    return;
+                }
+                let Some(exchange) = self.exchange.as_mut() else {
+                    return;
+                };
+                if exchange.created {
+                    return;
+                }
+                exchange.created = true;
+                exchange.response_id = id;
+                exchange.last_activity = now;
+            }
+            Incoming::Audio(id, samples) => {
+                if !self.event_matches_exchange(id.as_deref()) {
+                    return;
+                }
+                let Some(exchange) = self.exchange.as_mut() else {
+                    return;
+                };
+                exchange.audio_started = true;
+                exchange.last_activity = now;
+                if !samples.is_empty() {
+                    self.deliver(TranslateEvent::Audio(samples));
                 }
             }
-            Incoming::Audio(samples) => {
-                if let Some(exchange) = self.exchange.as_mut() {
-                    exchange.audio_started = true;
-                    exchange.last_activity = now;
-                    if !samples.is_empty() {
-                        self.deliver(TranslateEvent::Audio(samples));
-                    }
+            Incoming::Transcript(id, text) => {
+                if !self.event_matches_exchange(id.as_deref()) {
+                    return;
                 }
+                let Some(exchange) = self.exchange.as_mut() else {
+                    return;
+                };
+                exchange.last_activity = now;
+                self.deliver(TranslateEvent::OutputText(text));
             }
-            Incoming::Transcript(text) => {
-                if let Some(exchange) = self.exchange.as_mut() {
-                    exchange.last_activity = now;
-                    self.deliver(TranslateEvent::OutputText(text));
-                }
-            }
-            Incoming::Done(id) => {
-                let stale = self.exchange.as_ref().is_some_and(|exchange| {
-                    if !exchange.created {
-                        // Spóźnione `response.done` po anulowaniu nie może ruszyć nowej wymiany.
-                        return true;
-                    }
-                    match (&exchange.response_id, &id) {
-                        (Some(current), Some(done)) => current != done,
-                        _ => false,
-                    }
-                });
-                if !stale && self.exchange.is_some() {
-                    self.exchange = None;
-                }
-            }
+            Incoming::Done(done) => self.handle_done(done, now),
             Incoming::Error(code) => {
                 if code.as_deref() == Some("content_filter") {
-                    if let Some(exchange) = self.exchange.take()
-                        && !exchange.discarded
-                    {
-                        self.count_dropped(exchange.samples16k);
+                    if let Some(exchange) = self.exchange.take() {
+                        if let Some(id) = exchange.response_id {
+                            self.finished.insert(id);
+                        }
+                        if !exchange.discarded && !exchange.audio_started {
+                            self.count_dropped(exchange.samples16k);
+                        }
                     }
-                    // Nie czekamy, aż usługa sama zamknie rozmowę: po filtrze i tak ją kończy.
-                    drop(self.live.take());
-                    self.attempts = 0;
-                    self.next_attempt = Some(now);
-                    self.notify_outage(EngineError::Unavailable(CONTENT_FILTER_MESSAGE.to_owned()));
+                    self.reset_after_content_filter(now);
                 } else if let Some(exchange) = self.exchange.as_mut() {
                     exchange.last_activity = now;
+                    if let Some(code) = sanitize_code(code.as_deref()) {
+                        exchange.error_code = Some(code);
+                    }
                 }
             }
         }
+    }
+
+    fn handle_done(&mut self, done: ResponseEnd, now: Instant) {
+        let ResponseEnd {
+            id,
+            status,
+            reason,
+            error_code,
+            kind,
+        } = done;
+        let Some(exchange) = self.exchange.as_ref() else {
+            return;
+        };
+        if !exchange.created {
+            return;
+        }
+        if id.as_deref().is_some_and(|id| self.finished.contains(id)) {
+            return;
+        }
+        if let (Some(current), Some(done_id)) = (exchange.response_id.as_deref(), id.as_deref())
+            && current != done_id
+        {
+            return;
+        }
+        let current_id = exchange.response_id.clone();
+        let Some(exchange) = self.exchange.take() else {
+            return;
+        };
+        if let Some(id) = current_id {
+            self.finished.insert(id);
+        }
+        if let Some(id) = id {
+            self.finished.insert(id);
+        }
+        match status.as_deref() {
+            None | Some("completed") => {
+                self.attempts = 0;
+                self.filtered_since_completed = false;
+                if self.outage.take().is_some() {
+                    self.deliver(TranslateEvent::Connected);
+                }
+            }
+            Some("cancelled") if exchange.discarded => {}
+            _ => {
+                let filter = [reason.as_deref(), error_code.as_deref(), kind.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .any(|value| value == "content_filter");
+                if !exchange.discarded && !exchange.audio_started {
+                    self.count_dropped(exchange.samples16k);
+                }
+                if filter {
+                    self.reset_after_content_filter(now);
+                } else {
+                    let code = sanitize_code(error_code.as_deref())
+                        .or_else(|| sanitize_code(reason.as_deref()));
+                    self.notify_outage(EngineError::Unavailable(failure_message(code.as_deref())));
+                }
+            }
+        }
+    }
+
+    fn reset_after_content_filter(&mut self, now: Instant) {
+        // Nie czekamy, aż usługa sama zamknie rozmowę: po filtrze i tak ją kończy.
+        drop(self.live.take());
+        self.connector_renewal = false;
+        self.attempts = self.attempts.saturating_add(1);
+        let delay = if self.filtered_since_completed {
+            self.retry_delay(self.attempts)
+        } else {
+            Duration::ZERO
+        };
+        self.filtered_since_completed = true;
+        self.next_attempt = Some(now + delay);
+        self.notify_outage(EngineError::Unavailable(CONTENT_FILTER_MESSAGE.to_owned()));
     }
 
     fn poll_connector(&mut self) {
@@ -615,7 +748,16 @@ impl Worker {
         self.connector = None;
         match outcome {
             Ok(session) => self.session_ready(session),
-            Err(Failure::Permanent(error)) => self.reject(error),
+            Err(Failure::Permanent(error)) => {
+                if self.connector_renewal && self.live.is_some() {
+                    self.connector_renewal = false;
+                    self.attempts = self.attempts.saturating_add(1);
+                    self.next_attempt = Some(Instant::now() + self.retry_delay(self.attempts));
+                } else {
+                    self.connector_renewal = false;
+                    self.reject(error);
+                }
+            }
             Err(Failure::Temporary(error)) => self.connect_failed(error),
             Err(Failure::Stopped) => {}
         }
@@ -624,22 +766,19 @@ impl Worker {
     fn session_ready(&mut self, session: Session) {
         self.connector_renewal = false;
         self.next_attempt = None;
-        self.attempts = 0;
         self.key_ok = true;
         // Nowa sesja jest już otwarta: dopiero teraz zamykamy starą.
         let old = self.live.replace(session);
         drop(old);
-        if self.outage.take().is_some_and(|outage| outage.notified) {
-            self.deliver(TranslateEvent::Connected);
-        }
     }
 
     fn start_connector(&mut self, renewal: bool) {
         let (outcome_tx, outcome_rx) = mpsc::channel();
         let config = Arc::clone(&self.config);
         let shared = Arc::clone(&self.shared);
+        let key_ok = self.key_ok;
         thread::spawn(move || {
-            let outcome = connect_session(&config, &shared);
+            let outcome = connect_session(&config, &shared, key_ok);
             let _ = outcome_tx.send(outcome);
         });
         self.connector = Some(outcome_rx);
@@ -647,22 +786,16 @@ impl Worker {
     }
 
     fn notify_outage(&mut self, error: EngineError) {
-        let should_notify = match self.outage.as_mut() {
-            Some(outage) => {
-                if outage.notified {
-                    false
-                } else {
-                    outage.notified = true;
-                    true
-                }
-            }
-            None => {
-                self.outage = Some(Outage { notified: true });
-                true
-            }
-        };
+        let should_notify = self
+            .outage
+            .as_ref()
+            .is_none_or(|outage| outage.error != error);
         if should_notify {
-            self.deliver(TranslateEvent::Unavailable(error));
+            self.deliver(TranslateEvent::Unavailable(error.clone()));
+            self.outage = Some(Outage {
+                error,
+                since: Instant::now(),
+            });
         }
     }
 
@@ -676,9 +809,10 @@ impl Worker {
 
     /// Nieoczekiwane zerwanie żywej sesji: ewentualny segment bez audio wraca raz do kolejki.
     fn live_lost(&mut self, error: EngineError) {
-        self.key_ok = false;
         let now = Instant::now();
+        let mut code = None;
         if let Some(exchange) = self.exchange.take() {
+            code = exchange.error_code;
             let fresh = now.duration_since(exchange.born) < self.config.knobs.stale_input;
             if !exchange.audio_started && !exchange.resent && fresh && !exchange.discarded {
                 self.queue.push_front(QueuedSegment {
@@ -694,7 +828,7 @@ impl Worker {
         self.attempts = self.attempts.saturating_add(1);
         self.next_attempt = Some(now + self.retry_delay(self.attempts));
         self.connector_renewal = false;
-        self.notify_outage(localize_error(error));
+        self.notify_outage(append_code(localize_error(error), code.as_deref()));
     }
 
     fn connect_failed(&mut self, error: EngineError) {
@@ -727,6 +861,7 @@ impl Worker {
     fn run_timers(&mut self, now: Instant) {
         self.expire_queue(now);
         self.check_exchange(now);
+        self.check_idle_connected(now);
         if self.terminal || self.connector.is_some() {
             return;
         }
@@ -745,13 +880,35 @@ impl Worker {
         }
     }
 
+    fn check_idle_connected(&mut self, now: Instant) {
+        let idle = self.config.knobs.connected_idle;
+        let ready = self
+            .live
+            .as_ref()
+            .is_some_and(|session| now.duration_since(session.started) >= idle)
+            && self
+                .outage
+                .as_ref()
+                .is_some_and(|outage| now.duration_since(outage.since) >= idle);
+        if ready && self.exchange.is_none() && self.queue.is_empty() {
+            self.outage = None;
+            self.deliver(TranslateEvent::Connected);
+        }
+    }
+
     fn check_exchange(&mut self, now: Instant) {
         let action = match self.exchange.as_ref() {
             None => ExchangeAction::None,
             Some(exchange) if !exchange.created => {
-                if now.duration_since(exchange.last_activity)
-                    >= self.config.knobs.response_start_timeout
-                {
+                let timed_out = now.duration_since(exchange.last_activity)
+                    >= self.config.knobs.response_start_timeout;
+                if exchange.discarded {
+                    if timed_out {
+                        ExchangeAction::ResetDiscarded
+                    } else {
+                        ExchangeAction::None
+                    }
+                } else if timed_out {
                     if exchange.retries < MAX_CREATE_RETRIES {
                         ExchangeAction::RetryCreate
                     } else {
@@ -773,11 +930,19 @@ impl Worker {
         };
         match action {
             ExchangeAction::None => {}
+            ExchangeAction::ResetDiscarded => {
+                self.exchange = None;
+                self.reset_session(now);
+            }
             ExchangeAction::DropSegment => {
-                if let Some(exchange) = self.exchange.take()
-                    && !exchange.discarded
-                {
-                    self.count_dropped(exchange.samples16k);
+                if let Some(exchange) = self.exchange.take() {
+                    if !exchange.discarded && !exchange.audio_started {
+                        self.count_dropped(exchange.samples16k);
+                    }
+                    self.reset_session(now);
+                    self.notify_outage(EngineError::Unavailable(failure_message(
+                        exchange.error_code.as_deref(),
+                    )));
                 }
             }
             ExchangeAction::RetryCreate => {
@@ -791,6 +956,12 @@ impl Worker {
                 self.send_on_live(cancel_message(), Some(Mutation::Canceled), now);
             }
         }
+    }
+
+    fn reset_session(&mut self, now: Instant) {
+        drop(self.live.take());
+        self.connector_renewal = false;
+        self.next_attempt = Some(now);
     }
 
     fn send_on_live(&mut self, message: String, mutation: Option<Mutation>, now: Instant) {
@@ -810,7 +981,14 @@ impl Worker {
                     Some(Mutation::Canceled) => {
                         // Po wysłaniu `response.cancel` idziemy dalej; spóźnione `response.done`
                         // starej odpowiedzi jest ignorowane.
-                        self.exchange = None;
+                        if let Some(exchange) = self.exchange.take() {
+                            if let Some(id) = exchange.response_id {
+                                self.finished.insert(id);
+                            }
+                            if !exchange.discarded && !exchange.audio_started {
+                                self.count_dropped(exchange.samples16k);
+                            }
+                        }
                     }
                     None => {}
                 }
@@ -867,6 +1045,7 @@ enum ExchangeAction {
     None,
     RetryCreate,
     DropSegment,
+    ResetDiscarded,
     Cancel,
 }
 
@@ -885,6 +1064,33 @@ fn localize_error(error: EngineError) -> EngineError {
     }
 }
 
+fn sanitize_code(code: Option<&str>) -> Option<String> {
+    code.filter(|code| {
+        !code.is_empty()
+            && code.len() <= 40
+            && code
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
+    })
+    .map(str::to_owned)
+}
+
+fn failure_message(code: Option<&str>) -> String {
+    match sanitize_code(code) {
+        Some(code) => format!("{FAILED_RESPONSE_MESSAGE} ({code})"),
+        None => FAILED_RESPONSE_MESSAGE.to_owned(),
+    }
+}
+
+fn append_code(error: EngineError, code: Option<&str>) -> EngineError {
+    match (error, sanitize_code(code)) {
+        (EngineError::Unavailable(message), Some(code)) => {
+            EngineError::Unavailable(format!("{message} ({code})"))
+        }
+        (other, _) => other,
+    }
+}
+
 fn parse_event(bytes: &[u8]) -> Option<Incoming> {
     let value = serde_json::from_slice::<Value>(bytes).ok()?;
     let kind = value.get("type").and_then(Value::as_str)?;
@@ -897,21 +1103,49 @@ fn parse_event(bytes: &[u8]) -> Option<Incoming> {
         )),
         "response.output_audio.delta" => {
             let delta = value.get("delta").and_then(Value::as_str)?;
-            Some(Incoming::Audio(decode_pcm16_base64(delta)))
+            let response_id = value
+                .get("response_id")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            Some(Incoming::Audio(response_id, decode_pcm16_base64(delta)))
         }
         "response.output_audio_transcript.done" => {
             let text = value
                 .get("transcript")
                 .and_then(Value::as_str)
                 .filter(|text| !text.trim().is_empty())?;
-            Some(Incoming::Transcript(text.to_owned()))
-        }
-        "response.done" => Some(Incoming::Done(
-            value
-                .pointer("/response/id")
+            let response_id = value
+                .get("response_id")
                 .and_then(Value::as_str)
-                .map(str::to_owned),
-        )),
+                .map(str::to_owned);
+            Some(Incoming::Transcript(response_id, text.to_owned()))
+        }
+        "response.done" => {
+            let response = value.get("response");
+            let details = response.and_then(|response| response.get("status_details"));
+            Some(Incoming::Done(ResponseEnd {
+                id: response
+                    .and_then(|response| response.get("id"))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                status: response
+                    .and_then(|response| response.get("status"))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                reason: details
+                    .and_then(|details| details.get("reason"))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                error_code: details
+                    .and_then(|details| details.pointer("/error/code"))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                kind: details
+                    .and_then(|details| details.get("type"))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+            }))
+        }
         "error" => Some(Incoming::Error(
             value
                 .pointer("/error/code")
@@ -985,6 +1219,7 @@ fn send_update_and_wait(
     update: &Value,
     deadline: Instant,
     shared: &Shared,
+    key_ok: bool,
 ) -> Result<(), Failure> {
     ws.send(Message::text(update.to_string()))
         .map_err(|err| io_failure(&err))?;
@@ -993,7 +1228,7 @@ fn send_update_and_wait(
             return Err(Failure::Stopped);
         }
         gemini_socket::time_left(deadline)?;
-        match read_frame(ws, CloseRule::OpenRouter { key_ok: false }) {
+        match read_frame(ws, CloseRule::OpenRouter { key_ok }) {
             Some(Ok(Frame::Data(bytes))) => {
                 if is_session_updated(&bytes) {
                     return Ok(());
@@ -1010,6 +1245,7 @@ fn send_update_and_wait(
 fn connect_session(
     config: &OpenRouterSpeechConfig,
     shared: &Arc<Shared>,
+    key_ok: bool,
 ) -> Result<Session, Failure> {
     let deadline = Instant::now() + config.knobs.connect_timeout;
     let endpoint = if config.knobs.endpoint.contains('?') {
@@ -1029,7 +1265,13 @@ fn connect_session(
         shared,
         config.knobs.write_timeout,
     )?;
-    send_update_and_wait(&mut ws, &session_update_message(config), deadline, shared)?;
+    send_update_and_wait(
+        &mut ws,
+        &session_update_message(config),
+        deadline,
+        shared,
+        key_ok,
+    )?;
     clear_deadline(&mut ws);
     Ok(Session {
         ws,

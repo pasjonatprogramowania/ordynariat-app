@@ -162,7 +162,7 @@ pub(crate) const OPENROUTER_TLS_FAILED: &str =
     "Nie udało się nawiązać bezpiecznego połączenia z usługą OpenRouter.";
 pub(crate) const OPENROUTER_SERVICE_CLOSED: &str = "Usługa OpenRouter zakończyła połączenie.";
 pub(crate) const OPENROUTER_BALANCE: &str =
-    "Saldo OpenRouter jest zbyt niskie. Doładuj konto OpenRouter.";
+    "Saldo albo limit klucza OpenRouter jest zbyt niski. Doładuj konto lub zwiększ limit klucza.";
 pub(crate) const OPENROUTER_REALTIME_BLOCKED: &str = "OpenRouter odmówił dostępu do Realtime API. Sprawdź dostęp klucza i region w ustawieniach OpenRouter.";
 
 /// Flaga zatrzymania i licznik prób TCP współdzielone ze wszystkimi strumieniami klienta.
@@ -604,6 +604,8 @@ fn handshake_failure(err: WsError, auth: Auth) -> Failure {
                 },
                 Auth::OpenRouter => match status {
                     401 => permanent(auth.key_rejected()),
+                    // OpenRouter rezerwuje środki na rozmowę; brak zapasu też zgłasza jako 403.
+                    403 if body.contains("budget") => temporary(OPENROUTER_BALANCE),
                     403 if body.contains("realtime") || body.contains("region") => {
                         permanent(OPENROUTER_REALTIME_BLOCKED)
                     }
