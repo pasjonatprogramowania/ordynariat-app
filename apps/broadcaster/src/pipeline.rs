@@ -11,6 +11,7 @@ use crate::queue::DropOldestQueue;
 use crate::session::{AlreadyLive, BroadcastGuard, BroadcastSlot};
 use crate::sink::{Sink, SinkError};
 use crate::transcript_filter::is_meaningful_transcript;
+use std::ops::ControlFlow;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -70,6 +71,21 @@ pub trait Translator {
 pub trait Tts {
     /// Próbki mono tłumaczenia.
     fn synthesize(&mut self, text: &str, lang: &str) -> Result<Vec<f32>, EngineError>;
+
+    /// Synteza oddawana fragmentami (ADR-0127); domyślnie jeden fragment z całym zdaniem.
+    ///
+    /// `ControlFlow::Break` z `emit` kończy syntezę wcześniej: silnik zwraca wtedy
+    /// `Ok(())`. Po błędzie oddane już fragmenty zostają u odbiorcy, więc silnik nie
+    /// może zaczynać zdania od nowa.
+    fn synthesize_streaming(
+        &mut self,
+        text: &str,
+        lang: &str,
+        emit: &mut dyn FnMut(Vec<f32>) -> ControlFlow<()>,
+    ) -> Result<(), EngineError> {
+        let _ = emit(self.synthesize(text, lang)?);
+        Ok(())
+    }
 }
 
 /// Wynik tłumaczenia mowy w jednym kroku (audio → oba teksty).
@@ -140,9 +156,9 @@ pub struct Utterance {
     pub stt_time: Duration,
     /// Czas tłumaczenia (MT).
     pub mt_time: Duration,
-    /// Czas syntezy mowy (TTS).
+    /// Czas syntezy mowy (TTS); w potoku równoległym do pierwszego fragmentu.
     pub tts_time: Duration,
-    /// Czas przetwarzania (od zdjęcia z kolejki do wysłania).
+    /// Czas przetwarzania (od zdjęcia z kolejki do wysłania pierwszego dźwięku).
     pub latency: Duration,
 }
 

@@ -173,6 +173,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0124](0124-tlumaczenie-mowa-na-mowe-gemini.md) | Eksperymentalne tłumaczenie mowa na mowę (Gemini Live Translate) | Proponowany | 2026-12-22 |
 | [0125](0125-usuniecie-pozostalosci-modeli-w-przegladarce.md) | Usunięcie pozostałości po modelach w przeglądarce | Proponowany | 2026-12-23 |
 | [0126](0126-testy-wlasnosci-fast-check.md) | Testy własności z fast-check | Zatwierdzony | 2026-12-23 |
+| [0127](0127-strumieniowa-synteza-mowy-gemini.md) | Strumieniowa synteza mowy Gemini | Zatwierdzony | 2026-12-24 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

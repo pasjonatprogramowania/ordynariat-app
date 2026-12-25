@@ -47,6 +47,7 @@ Tryb online może używać Google Cloud Speech-to-Text / Text-to-Speech albo Gem
 - `GEMINI_API_KEY` — klucz Gemini API (STT, MT, TTS).
 - `GEMINI_API_URL` — adres bazowy, domyślnie `https://generativelanguage.googleapis.com`.
 - `GEMINI_STT_MODEL` / `GEMINI_MT_MODEL` / `GEMINI_SPEECH_MODEL` / `GEMINI_TTS_MODEL` — modele (ADR-0122), domyślnie `gemini-transcribe-1` / `gemini-3.5-flash-lite` / `gemini-3.5-flash-lite` / `gemini-3.8-flash-lite-tts`.
+- TTS Gemini działa strumieniem (`streamGenerateContent`, ADR-0127): pierwszy dźwięk trafia do nadawania, zanim synteza zdania się skończy. Ponowienia są tylko przed pierwszym dźwiękiem; błąd w trakcie urywa zdanie, a potok przechodzi do następnego.
 - `GEMINI_TTS_VOICE` — głos TTS, domyślnie `Kore`; `GEMINI_GLOSSARY` — opcjonalny glosariusz tłumaczenia.
 
 Po wyczerpaniu darmowych pul (60 min STT i 1–4 mln znaków TTS miesięcznie w Cloud, limitowany Free Tier Gemini) wymagane jest konto billingowe i DPA (ADR-0110).

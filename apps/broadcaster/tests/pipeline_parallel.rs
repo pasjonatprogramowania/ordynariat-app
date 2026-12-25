@@ -15,6 +15,7 @@ use broadcaster::pipeline::{
     Stt, Translator, Tts,
 };
 use broadcaster::sink::{MemorySink, Sink, SinkError};
+use std::ops::ControlFlow;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
@@ -1469,20 +1470,400 @@ fn pause_switched_on_and_off_while_sink_blocked_discards_old_speech() {
     p.stop();
 }
 
+// ---------------------------------------------------------------------------
+// Strumieniowe TTS (issue #851, ADR-0127)
+// ---------------------------------------------------------------------------
+
+/// Polecenie testu dla [`ScriptedTts`].
+enum Cue {
+    Chunk(Vec<f32>),
+    Fail,
+    Done,
+}
+
+/// Zdarzenie zgłaszane testowi przez [`ScriptedTts`].
+#[derive(Debug, PartialEq)]
+enum TtsEvent {
+    Entered,
+    Interrupted,
+}
+
+/// TTS sterowany przez test: oddaje fragmenty dokładnie wtedy, gdy test je poda.
+struct ScriptedTts {
+    cues: mpsc::Receiver<Cue>,
+    events: mpsc::Sender<TtsEvent>,
+}
+
+impl Tts for ScriptedTts {
+    fn synthesize(&mut self, _: &str, _: &str) -> Result<Vec<f32>, EngineError> {
+        panic!("potok równoległy ma używać strumienia")
+    }
+
+    fn synthesize_streaming(
+        &mut self,
+        _: &str,
+        _: &str,
+        emit: &mut dyn FnMut(Vec<f32>) -> ControlFlow<()>,
+    ) -> Result<(), EngineError> {
+        let _ = self.events.send(TtsEvent::Entered);
+        loop {
+            match self.cues.recv() {
+                Ok(Cue::Chunk(pcm)) => {
+                    if emit(pcm).is_break() {
+                        let _ = self.events.send(TtsEvent::Interrupted);
+                        return Ok(());
+                    }
+                }
+                Ok(Cue::Fail) => return Err(EngineError::Timeout),
+                Ok(Cue::Done) | Err(_) => return Ok(()),
+            }
+        }
+    }
+}
+
+/// Potok ze sterowanym TTS i końcówki kanałów testu.
+struct Streaming {
+    pipeline: ParallelPipeline<ChannelSink>,
+    cues: mpsc::Sender<Cue>,
+    events: mpsc::Receiver<TtsEvent>,
+    frames: mpsc::Receiver<Vec<f32>>,
+    clock: Arc<ManualClock>,
+    pause: Arc<PauseControl>,
+}
+
+impl Streaming {
+    fn new(pacer: Option<Pacer>) -> Self {
+        let (cues, cues_rx) = mpsc::channel();
+        let (events_tx, events) = mpsc::channel();
+        let (frames_tx, frames) = mpsc::channel();
+        let clock = Arc::new(ManualClock::new());
+        let pause = Arc::new(PauseControl::new());
+        let tts = ScriptedTts {
+            cues: cues_rx,
+            events: events_tx,
+        };
+        let mut pipeline = ParallelPipeline::new(
+            engines(TagStt, PassTranslator, tts),
+            ChannelSink(frames_tx),
+            languages(),
+            4,
+        )
+        .with_clock(Box::new(Arc::clone(&clock)))
+        .with_pause_control(Arc::clone(&pause))
+        .with_tick_interval(Duration::from_millis(1));
+        if let Some(mut pacer) = pacer {
+            // Zegar zakotwiczony: od teraz każde 10 ms to dokładnie jedna porcja.
+            pacer.tick(Duration::ZERO);
+            pipeline = pipeline.with_pacer(pacer);
+        }
+        Self {
+            pipeline,
+            cues,
+            events,
+            frames,
+            clock,
+            pause,
+        }
+    }
+
+    /// Wysyła segment i czeka, aż TTS zacznie jego syntezę.
+    fn begin_sentence(&mut self, tag: f32) {
+        self.pipeline.push_segment(&segment(tag));
+        assert_eq!(self.event(), TtsEvent::Entered);
+    }
+
+    fn event(&self) -> TtsEvent {
+        self.events.recv_timeout(DEADLINE).expect("zdarzenie TTS")
+    }
+
+    fn cue(&self, cue: Cue) {
+        self.cues.send(cue).expect("polecenie TTS");
+    }
+
+    fn frame(&self) -> Vec<f32> {
+        self.frames.recv_timeout(DEADLINE).expect("porcja wyjścia")
+    }
+
+    fn step(&self) -> Step {
+        self.pipeline
+            .steps()
+            .recv_timeout(DEADLINE)
+            .expect("krok potoku")
+    }
+
+    /// Przesuwa zegar o jedną porcję pacera (10 ms) i zwraca tę porcję.
+    fn next_frame(&self) -> Vec<f32> {
+        self.clock.advance(Duration::from_millis(10));
+        self.frame()
+    }
+
+    /// Przewija ciszę aż do pierwszej porcji mowy.
+    fn first_speech(&self) -> Vec<f32> {
+        let deadline = Instant::now() + DEADLINE;
+        loop {
+            assert!(Instant::now() < deadline, "mowa nie dotarła");
+            let frame = self.next_frame();
+            if frame.iter().any(|sample| *sample != 0.0) {
+                return frame;
+            }
+        }
+    }
+}
+
 #[test]
-fn speech_that_does_not_fit_the_pacer_is_counted_as_lost() {
+fn first_chunk_is_sent_before_synthesis_ends_and_counts_as_one_sentence() {
+    let mut t = Streaming::new(None);
+    t.begin_sentence(1.0);
+    t.clock.advance(Duration::from_millis(700));
+    t.cue(Cue::Chunk(vec![0.1; 3]));
+    // Synteza trwa (brak `Done`), a pierwszy fragment jest już na wyjściu.
+    assert_eq!(t.frame(), [0.1; 3]);
+    t.clock.advance(Duration::from_millis(2500));
+    t.cue(Cue::Chunk(vec![0.2; 5]));
+    assert_eq!(t.frame(), [0.2; 5]);
+    assert_eq!(t.pipeline.stats().sent, 0, "zdanie jeszcze trwa");
+    t.cue(Cue::Done);
+    let Step::Sent(sent) = t.step() else {
+        panic!("oczekiwano wysłanego zdania")
+    };
+    assert_eq!((sent.seq, sent.samples), (1, 8));
+    assert_eq!(sent.source_text, "1");
+    assert_eq!(sent.latency, Duration::from_millis(700));
+    assert_eq!(sent.tts_time, Duration::from_millis(700));
+    assert!(
+        t.pipeline.steps().try_recv().is_err(),
+        "jeden krok na zdanie"
+    );
+    assert_eq!(t.pipeline.stop().sent, 1);
+}
+
+#[test]
+fn pause_during_synthesis_discards_the_rest_of_the_sentence() {
+    let mut t = Streaming::new(None);
+    t.begin_sentence(1.0);
+    t.cue(Cue::Chunk(vec![0.1; 3]));
+    assert_eq!(t.frame(), [0.1; 3]);
+
+    // Pauza zdjęta przed kolejnym fragmentem też wycofuje resztę zdania.
+    t.pause.set(true);
+    assert_eq!(
+        t.step(),
+        Step::Paused,
+        "zdanie wycofane bez czekania na TTS"
+    );
+    t.pause.set(false);
+    t.cue(Cue::Chunk(vec![0.2; 3]));
+    assert_eq!(t.event(), TtsEvent::Interrupted);
+
+    t.begin_sentence(2.0);
+    t.cue(Cue::Chunk(vec![0.3; 3]));
+    t.cue(Cue::Done);
+    assert_eq!(t.frame(), [0.3; 3], "stara mowa nie wraca");
+    assert!(matches!(t.step(), Step::Sent(sent) if sent.source_text == "2"));
+    let stats = t.pipeline.stop();
+    assert_eq!((stats.sent, stats.failed, stats.dropped), (1, 0, 0));
+}
+
+#[test]
+fn stop_during_synthesis_discards_the_rest_of_the_sentence() {
+    let mut t = Streaming::new(None);
+    t.begin_sentence(1.0);
+    t.cue(Cue::Chunk(vec![0.1; 3]));
+    assert_eq!(t.frame(), [0.1; 3]);
+    let stats = t.pipeline.stop();
+    assert_eq!(stats.sent, 0);
+    t.cues.send(Cue::Chunk(vec![0.2; 3])).expect("fragment");
+    assert_eq!(
+        t.events.recv_timeout(DEADLINE).expect("zdarzenie"),
+        TtsEvent::Interrupted
+    );
+    assert!(t.frames.recv().is_err(), "po stopie nic nie wychodzi");
+}
+
+#[test]
+fn error_midway_keeps_played_audio_and_continues_with_the_next_sentence() {
+    let mut t = Streaming::new(None);
+    t.begin_sentence(1.0);
+    t.cue(Cue::Chunk(vec![0.1; 3]));
+    t.cue(Cue::Fail);
+    assert_eq!(t.step(), Step::Skipped(EngineError::Timeout));
+    t.begin_sentence(2.0);
+    t.cue(Cue::Chunk(vec![0.2; 3]));
+    t.cue(Cue::Done);
+    assert!(matches!(t.step(), Step::Sent(sent) if sent.seq == 1 && sent.source_text == "2"));
+    let stats = t.pipeline.stop();
+    assert_eq!((stats.sent, stats.failed), (1, 1));
+    let frames: Vec<_> = t.frames.iter().collect();
+    assert_eq!(frames, [[0.1; 3], [0.2; 3]], "bez powtórki");
+}
+
+#[test]
+fn small_chunks_are_buffered_and_silence_flows_while_waiting() {
+    let mut t = Streaming::new(Some(Pacer::new(SAMPLE_RATE, 10)));
+    t.begin_sentence(1.0);
+    // 100 ms to za mało na start: drobna przerwa w sieci rozcięłaby słowo.
+    t.cue(Cue::Chunk(vec![0.1; 1600]));
+    for _ in 0..20 {
+        assert_eq!(t.next_frame(), [0.0; 160], "cisza keep-alive");
+    }
+    t.cue(Cue::Chunk(vec![0.1; 1600]));
+    assert_eq!(t.first_speech(), [0.1; 160]);
+    for _ in 1..20 {
+        assert_eq!(t.next_frame(), [0.1; 160], "mowa bez dziur");
+    }
+    // Synteza stoi: cisza płynie dalej, a następny fragment nadal należy do zdania.
+    for _ in 0..5 {
+        assert_eq!(t.next_frame(), [0.0; 160], "cisza keep-alive");
+    }
+    t.cue(Cue::Chunk(vec![0.2; 160]));
+    assert_eq!(t.first_speech(), [0.2; 160]);
+    t.cue(Cue::Done);
+    assert!(matches!(t.step(), Step::Sent(sent) if sent.samples == 3360));
+    t.pipeline.stop();
+}
+
+#[test]
+fn sentences_that_waited_too_long_are_dropped_whole() {
+    let mut t = Streaming::new(Some(Pacer::new(SAMPLE_RATE, 10).with_max_queue(4000)));
+    let sentence = |t: &mut Streaming, tag: f32| {
+        t.begin_sentence(tag);
+        t.cue(Cue::Chunk(vec![tag; 8000]));
+        t.cue(Cue::Done);
+    };
+    // Pierwsze zdanie już gra; potem zegar stoi, więc następne czekają.
+    sentence(&mut t, 1.0);
+    let mut heard = t.first_speech();
+    sentence(&mut t, 2.0);
+    sentence(&mut t, 3.0);
+    t.begin_sentence(4.0);
+    t.clock.advance(Duration::from_secs(16));
+    t.cue(Cue::Chunk(vec![4.0; 8000]));
+    t.cue(Cue::Done);
+    let deadline = Instant::now() + DEADLINE;
+    while !heard.contains(&4.0) {
+        assert!(Instant::now() < deadline, "świeże zdanie nie dotarło");
+        heard.extend(t.next_frame());
+    }
+    heard.retain(|sample| *sample != 0.0);
+    heard.dedup();
+    assert_eq!(heard, [1.0, 4.0]);
+    assert_eq!(t.pipeline.stop().dropped, 2);
+}
+
+#[test]
+fn a_burst_of_ready_sentences_is_played_whole() {
+    let mut t = Streaming::new(Some(Pacer::new(SAMPLE_RATE, 10).with_max_queue(4000)));
+    // Zegar stoi, więc zdania 2-4 czekają za pierwszym jak po powrocie z awarii.
+    for tag in 1..=4 {
+        t.begin_sentence(tag as f32);
+        t.cue(Cue::Chunk(vec![tag as f32; 8000]));
+        t.cue(Cue::Done);
+    }
+    let mut heard = t.first_speech();
+    while heard.len() < 4 * 8000 {
+        heard.extend(t.next_frame());
+    }
+    heard.dedup();
+    assert_eq!(heard, [1.0, 2.0, 3.0, 4.0]);
+    assert_eq!(t.pipeline.stop().dropped, 0);
+}
+
+#[test]
+fn next_sentence_waits_for_space_instead_of_cutting_the_previous_one() {
+    let mut t = Streaming::new(Some(Pacer::new(SAMPLE_RATE, 10).with_max_queue(4000)));
+    let speech: Vec<f32> = (1..=16_000).map(|n| n as f32).collect();
+    // Dwa zdania po 8000 próbek przy buforze na 4000: drugie zaczyna się przy pełnym buforze.
+    for (tag, sentence) in [1.0, 2.0].into_iter().zip(speech.chunks(8000)) {
+        t.begin_sentence(tag);
+        t.cue(Cue::Chunk(sentence.to_vec()));
+        t.cue(Cue::Done);
+    }
+    // Wejście w trzecie zdanie dowodzi, że oba poprzednie są już oddane.
+    t.begin_sentence(3.0);
+    let mut heard = t.first_speech();
+    while heard.len() < speech.len() {
+        heard.extend(t.next_frame());
+    }
+    assert!(heard == speech, "oba zdania w całości i w kolejności");
+    assert_eq!(t.pipeline.stop().pacer_dropped, 0);
+}
+
+#[test]
+fn long_streamed_sentence_does_not_lose_its_middle_in_the_pacer() {
+    let mut t = Streaming::new(Some(Pacer::new(SAMPLE_RATE, 10).with_max_queue(4000)));
+    t.begin_sentence(1.0);
+    let speech: Vec<f32> = (1..=16_000).map(|n| n as f32).collect();
+    for chunk in speech.chunks(1000) {
+        t.cue(Cue::Chunk(chunk.to_vec()));
+    }
+    t.cue(Cue::Done);
+    // Wejście w następne zdanie dowodzi, że wszystkie fragmenty są już oddane.
+    t.begin_sentence(2.0);
+    let mut heard = t.first_speech();
+    while heard.len() < speech.len() {
+        heard.extend(t.next_frame());
+    }
+    assert!(heard == speech, "całe zdanie w kolejności");
+    assert!(matches!(t.step(), Step::Sent(sent) if sent.samples == 16_000));
+    assert_eq!(t.pipeline.stop().pacer_dropped, 0);
+}
+
+/// TTS: dwa fragmenty na zdanie (wartość = numer zdania), koniec zgłaszany testowi.
+struct TwoChunkTts(mpsc::Sender<()>);
+
+impl Tts for TwoChunkTts {
+    fn synthesize(&mut self, _: &str, _: &str) -> Result<Vec<f32>, EngineError> {
+        panic!("potok równoległy ma używać strumienia")
+    }
+
+    fn synthesize_streaming(
+        &mut self,
+        text: &str,
+        _: &str,
+        emit: &mut dyn FnMut(Vec<f32>) -> ControlFlow<()>,
+    ) -> Result<(), EngineError> {
+        let tag: f32 = text.parse().expect("numer zdania");
+        let _ = emit(vec![tag; 2]);
+        let _ = emit(vec![tag; 3]);
+        let _ = self.0.send(());
+        Ok(())
+    }
+}
+
+#[test]
+fn overload_drops_whole_streamed_sentences_without_mixing_them() {
+    let (frames_tx, frames_rx) = mpsc::channel();
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let (done_tx, done_rx) = mpsc::channel();
     let mut p = ParallelPipeline::new(
-        engines(TagStt, PassTranslator, LongTts),
-        MemorySink::default(),
+        engines(TagStt, PassTranslator, TwoChunkTts(done_tx)),
+        RecordingBlockingSink {
+            frames: frames_tx,
+            entered: entered_tx,
+            release: release_rx,
+            blocked: false,
+        },
         languages(),
-        4,
-    )
-    .with_pacer(Pacer::new(SAMPLE_RATE, 10).with_max_queue(SAMPLE_RATE as usize))
-    .with_tick_interval(Duration::from_millis(1));
+        1,
+    );
     p.push_segment(&segment(1.0));
-    // 5 s mowy przy buforze 1 s: co najmniej 3 s wypada.
-    wait_until("zgubiona mowa w liczniku", || {
-        p.stats().pacer_lost >= u64::from(SAMPLE_RATE) * 3
-    });
+    entered_rx.recv_timeout(DEADLINE).expect("wyjście stoi");
+    done_rx.recv_timeout(DEADLINE).expect("synteza 1");
+    for tag in [2.0, 3.0] {
+        p.push_segment(&segment(tag));
+        done_rx.recv_timeout(DEADLINE).expect("synteza");
+    }
+    assert_eq!(p.stats().dropped, 1, "wypadło jedno całe zdanie");
+    release_tx.send(()).expect("zwolnienie wyjścia");
+    for expected in ["1", "3"] {
+        let step = p.steps().recv_timeout(DEADLINE).expect("krok");
+        assert!(matches!(step, Step::Sent(sent) if sent.source_text == expected));
+    }
     p.stop();
+    let frames: Vec<_> = frames_rx.iter().collect();
+    assert_eq!(
+        frames,
+        [vec![1.0; 2], vec![1.0; 3], vec![3.0; 2], vec![3.0; 3]]
+    );
 }

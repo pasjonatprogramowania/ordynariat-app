@@ -10,6 +10,8 @@ use crate::http_retry::{backoff_delay, retry_after_exceeds_ceiling};
 use crate::online_adapters::{ApiKey, CONTEXT_CLOSE, CONTEXT_OPEN, clean_sentence, context_block};
 use crate::pipeline::{EngineError, SpeechTranslation, SpeechTranslator, Stt, Translator, Tts};
 use crate::wav::{Mono, encode_pcm16_mono, parse_pcm16_mono};
+use std::io::BufRead;
+use std::ops::ControlFlow;
 use std::time::Duration;
 
 /// Limit długości tekstu jednego żądania TTS Google Cloud (bajty UTF-8).
@@ -17,6 +19,9 @@ const TTS_CHUNK_BYTES: usize = 4000;
 
 /// Domyślna częstotliwość odpowiedzi TTS Gemini (PCM 24 kHz).
 const GEMINI_TTS_SAMPLE_RATE: u32 = 24_000;
+
+/// Limit odpowiedzi strumieniowej TTS: ponad 2 minuty mowy w base64.
+const GEMINI_STREAM_LIMIT: u64 = 10 * 1024 * 1024;
 
 /// Domyślny adres Gemini API.
 const GEMINI_BASE_URL: &str = "https://generativelanguage.googleapis.com";
@@ -234,6 +239,31 @@ fn post_json(
     max_retries: usize,
     body: &[u8],
 ) -> Result<Vec<u8>, EngineError> {
+    open_json(
+        agent,
+        base_url,
+        path,
+        api_key,
+        key_header,
+        max_retries,
+        body,
+    )?
+    .read_to_vec()
+    .map_err(map_transport_error)
+}
+
+/// Jak [`post_json`], ale oddaje nieprzeczytane ciało odpowiedzi 2xx (strumień).
+///
+/// Ponowienia kończą się na statusie HTTP, czyli przed odczytem pierwszego bajtu.
+fn open_json(
+    agent: &ureq::Agent,
+    base_url: &str,
+    path: &str,
+    api_key: &ApiKey,
+    key_header: &str,
+    max_retries: usize,
+    body: &[u8],
+) -> Result<ureq::Body, EngineError> {
     if api_key.is_empty() {
         return Err(EngineError::Unavailable("brak klucza API".into()));
     }
@@ -251,12 +281,7 @@ fn post_json(
         };
         let status = response.status().as_u16();
         match status {
-            200..=299 => {
-                return response
-                    .into_body()
-                    .read_to_vec()
-                    .map_err(map_transport_error);
-            }
+            200..=299 => return Ok(response.into_body()),
             401 | 403 => return Err(EngineError::Unavailable("nieprawidłowy klucz API".into())),
             429 | 500..=599 if attempt < max_retries => {
                 let retry_after = response
@@ -1031,7 +1056,86 @@ impl SpeechTranslator for GeminiSpeechTranslator {
     }
 }
 
-/// TTS Gemini: audio w `inlineData`, PCM 24 kHz albo WAV, resampling do 16 kHz.
+/// Dane następnego zdarzenia SSE; `None` = koniec strumienia.
+///
+/// Rozmiar zdarzenia ogranicza limit całej odpowiedzi.
+fn next_sse_data(reader: &mut impl BufRead) -> Result<Option<Vec<u8>>, EngineError> {
+    let mut data = Vec::new();
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        let read = reader
+            .read_until(b'\n', &mut line)
+            .map_err(|error| map_transport_error(error.into()))?;
+        let text = line.trim_ascii_end();
+        if let Some(value) = text.strip_prefix(b"data:") {
+            data.extend_from_slice(value);
+        }
+        // Pusty wiersz zamyka zdarzenie; komentarze i inne pola pomijamy.
+        if (read == 0 || text.is_empty()) && !data.is_empty() {
+            return Ok(Some(data));
+        }
+        if read == 0 {
+            return Ok(None);
+        }
+    }
+}
+
+/// Składa fragmenty surowego `s16le` w ciągły dźwięk potoku.
+///
+/// Stan (połówka próbki, resampler) przechodzi między fragmentami, więc na ich
+/// granicach nie ma trzasków ani zgubionych próbek.
+#[derive(Default)]
+struct PcmStream {
+    started: bool,
+    /// Pierwszy bajt próbki rozciętej między fragmentami.
+    carry: Option<u8>,
+    /// `None` po starcie = źródło ma już częstotliwość potoku.
+    resampler: Option<Resampler>,
+}
+
+impl PcmStream {
+    fn push(&mut self, mime_type: &str, bytes: &[u8]) -> Result<Vec<f32>, EngineError> {
+        if !self.started {
+            // Strumień to PCM bez nagłówka (ADR-0127): nagłówek WAV zagrałby jako trzask.
+            if bytes.starts_with(b"RIFF") {
+                return Err(EngineError::Failed(
+                    "nieoczekiwany WAV w strumieniu TTS Gemini".into(),
+                ));
+            }
+            let rate = mime_type
+                .split(';')
+                .find_map(|field| field.trim().strip_prefix("rate=")?.parse().ok())
+                .unwrap_or(GEMINI_TTS_SAMPLE_RATE);
+            if rate != SAMPLE_RATE {
+                self.resampler = Some(Resampler::new(rate, 1).map_err(|error| {
+                    EngineError::Failed(format!("błąd resamplingu TTS: {error}"))
+                })?);
+            }
+            self.started = true;
+        }
+        let bytes: Vec<u8> = self
+            .carry
+            .take()
+            .into_iter()
+            .chain(bytes.iter().copied())
+            .collect();
+        let (pairs, rest) = bytes.as_chunks::<2>();
+        self.carry = rest.first().copied();
+        let samples: Vec<f32> = pairs
+            .iter()
+            .map(|pair| f32::from(i16::from_le_bytes(*pair)) / 32768.0)
+            .collect();
+        let Some(resampler) = &mut self.resampler else {
+            return Ok(samples);
+        };
+        let mut out = Vec::new();
+        resampler.process_f32(&samples, &mut out);
+        Ok(out)
+    }
+}
+
+/// TTS Gemini: strumień SSE z surowym PCM 24 kHz, resampling do 16 kHz (ADR-0127).
 pub struct GeminiTts {
     config: GeminiConfig,
     agent: ureq::Agent,
@@ -1054,7 +1158,21 @@ impl std::fmt::Debug for GeminiTts {
 }
 
 impl Tts for GeminiTts {
-    fn synthesize(&mut self, text: &str, _lang: &str) -> Result<Vec<f32>, EngineError> {
+    fn synthesize(&mut self, text: &str, lang: &str) -> Result<Vec<f32>, EngineError> {
+        let mut out = Vec::new();
+        self.synthesize_streaming(text, lang, &mut |pcm| {
+            out.extend(pcm);
+            ControlFlow::Continue(())
+        })?;
+        Ok(out)
+    }
+
+    fn synthesize_streaming(
+        &mut self,
+        text: &str,
+        _lang: &str,
+        emit: &mut dyn FnMut(Vec<f32>) -> ControlFlow<()>,
+    ) -> Result<(), EngineError> {
         if text.trim().is_empty() {
             return Err(EngineError::Failed("pusty tekst do syntezy".into()));
         }
@@ -1070,21 +1188,68 @@ impl Tts for GeminiTts {
                 },
             },
         });
-        let value = gemini_generate(&self.agent, &self.config, &request)?;
-        let encoded = value
-            .pointer("/candidates/0/content/parts/0/inlineData/data")
-            .and_then(serde_json::Value::as_str)
-            .ok_or_else(|| EngineError::Failed("brak audio w odpowiedzi silnika Gemini".into()))?;
-        if encoded.is_empty() {
+        let body = open_json(
+            &self.agent,
+            &self.config.base_url,
+            &format!(
+                "/v1beta/models/{}:streamGenerateContent?alt=sse",
+                self.config.model
+            ),
+            &self.config.api_key,
+            "x-goog-api-key",
+            self.config.max_retries,
+            &encode_request(&request)?,
+        )?;
+        let mut reader =
+            std::io::BufReader::new(body.into_with_config().limit(GEMINI_STREAM_LIMIT).reader());
+        let mut pcm = PcmStream::default();
+        let mut emitted = false;
+        while let Some(data) = next_sse_data(&mut reader)? {
+            let event = parse_json(&data, "Gemini")?;
+            if let Some(error) = event.get("error") {
+                // Bez treści komunikatu: może cytować żądanie.
+                let code = error.get("code").and_then(serde_json::Value::as_i64);
+                return Err(EngineError::Unavailable(format!(
+                    "błąd w strumieniu TTS Gemini (kod {})",
+                    code.unwrap_or_default()
+                )));
+            }
+            let parts = event
+                .pointer("/candidates/0/content/parts")
+                .and_then(serde_json::Value::as_array);
+            // Zdarzenie bez audio (np. końcowe) nie ma tu nic do oddania.
+            for audio in parts
+                .into_iter()
+                .flatten()
+                .filter_map(|part| part.get("inlineData"))
+            {
+                let field = |name| audio.get(name).and_then(serde_json::Value::as_str);
+                let bytes = base64_decode(field("data").unwrap_or_default()).map_err(|error| {
+                    EngineError::Failed(format!("nieprawidłowy base64 TTS: {error}"))
+                })?;
+                let samples = pcm.push(field("mimeType").unwrap_or_default(), &bytes)?;
+                if samples.is_empty() {
+                    continue;
+                }
+                emitted = true;
+                if emit(samples).is_break() {
+                    return Ok(());
+                }
+            }
+            // Inny powód końca niż `STOP` (limit, filtr treści) oznacza ucięte zdanie.
+            if let Some(reason) = event
+                .pointer("/candidates/0/finishReason")
+                .and_then(serde_json::Value::as_str)
+                .filter(|reason| *reason != "STOP")
+            {
+                return Err(EngineError::Failed(format!(
+                    "TTS Gemini uciął zdanie ({reason})"
+                )));
+            }
+        }
+        if !emitted {
             return Err(EngineError::Failed("pusta odpowiedź TTS Gemini".into()));
         }
-        let bytes = base64_decode(encoded)
-            .map_err(|error| EngineError::Failed(format!("nieprawidłowy base64 TTS: {error}")))?;
-        let mono = decode_pcm(&bytes, GEMINI_TTS_SAMPLE_RATE)?;
-        let out = to_pipeline_rate(mono)?;
-        if out.is_empty() {
-            return Err(EngineError::Failed("pusta odpowiedź TTS Gemini".into()));
-        }
-        Ok(out)
+        Ok(())
     }
 }

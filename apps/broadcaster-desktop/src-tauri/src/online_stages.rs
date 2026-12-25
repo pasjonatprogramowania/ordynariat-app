@@ -1527,18 +1527,15 @@ mod tests {
         .to_string()
     }
 
-    /// Odpowiedź Gemini TTS z krótkim WAV 16 kHz.
+    /// Strumień SSE Gemini TTS z krótkim surowym PCM 24 kHz.
     fn gemini_audio() -> String {
-        let wav = encode_pcm16_mono(&Mono {
-            sample_rate: SAMPLE_RATE,
-            samples: vec![0.1; 320],
-        });
-        serde_json::json!({
+        let event = serde_json::json!({
             "candidates": [{ "content": { "parts": [{ "inlineData": {
-                "data": base64_encode(&wav),
+                "mimeType": "audio/l16;rate=24000",
+                "data": base64_encode(&[1; 960]),
             }}]}}],
-        })
-        .to_string()
+        });
+        format!("data: {event}\n\n")
     }
 
     #[test]
@@ -1842,7 +1839,7 @@ mod tests {
         assert_mentions(
             "Gemini TTS",
             request_line(&headers),
-            "/v1beta/models/gemini-3.8-flash-lite-tts:generateContent",
+            "/v1beta/models/gemini-3.8-flash-lite-tts:streamGenerateContent?alt=sse",
         );
         assert_header(&headers, "x-goog-api-key", SECRET);
         assert_mentions("Gemini TTS", &body, "Dzień dobry");

@@ -9,6 +9,10 @@
 //! porzuca go, gdy epoka się zmieniła. Reset kontekstu wynika z samej zmiany epoki,
 //! a nie z komunikatu w kolejce (komunikat mógłby wypaść przy przepełnieniu).
 //!
+//! TTS oddaje dźwięk fragmentami (ADR-0127). Elementem kolejki wyjścia jest całe zdanie
+//! z własnym kanałem fragmentów, więc przepełnienie odrzuca zdania w całości, a fragmenty
+//! dwóch zdań nie mogą się przeplatać.
+//!
 //! Ograniczenie: [`Sink`] nie ma anulowania, więc `stop()` czeka, aż zablokowane
 //! wywołanie `send` wróci (np. [`crate::server_sink::ServerSink`] ponawia połączenie
 //! przez nawet 30 s na próbę). Przed każdą kolejną porcją sprawdzany jest stop, więc
@@ -16,19 +20,21 @@
 //! sekundę; dłużej zablokowane wywołanie (HTTP z ponowieniami) zostaje odłączone,
 //! a jego wynik jest odrzucany.
 
+use crate::chunking::SAMPLE_RATE;
 use crate::clock::{Clock, SystemClock};
 use crate::pacer::Pacer;
 use crate::pipeline::{
-    CONTEXT_SENTENCES, Engines, Languages, Mode, SpeechTranslator, Stats, Step, Stt, Translator,
-    Tts, Utterance,
+    CONTEXT_SENTENCES, EngineError, Engines, Languages, Mode, SpeechTranslator, Stats, Step, Stt,
+    Translator, Tts, Utterance,
 };
 use crate::queue::DropOldestQueue;
 use crate::session::{AlreadyLive, BroadcastGuard, BroadcastSlot};
 use crate::sink::Sink;
 use crate::transcript_filter::is_meaningful_transcript;
+use std::ops::ControlFlow;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -38,6 +44,15 @@ const DEFAULT_TICK_INTERVAL: Duration = Duration::from_millis(25);
 /// Ile czekamy na zakończenie wątków silników po stopie. Dłużej zablokowane
 /// wywołanie (np. HTTP) zostaje odłączone, żeby stop nie czekał na jego limit.
 const ENGINE_JOIN_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// Zapas dźwięku przed początkiem zdania (200 ms): drobna przerwa między fragmentami
+/// TTS nie rozcina wtedy słowa ciszą.
+const PREBUFFER_SAMPLES: usize = SAMPLE_RATE as usize / 5;
+
+/// Najdłużej tyle gotowe zdanie czeka na odtworzenie (ADR-0127): przy trwałym zatorze
+/// starsze wypada w całości. Limit w czasie, a nie w liczbie zdań, przepuszcza
+/// krótkie zdania, które po awarii strumienia wracają naraz.
+const MAX_PLAYOUT_WAIT: Duration = Duration::from_secs(15);
 
 /// Stan kolejki współdzielonej między wątkami etapów.
 struct QueueState<T> {
@@ -389,16 +404,72 @@ struct MtOutput {
     epoch: u64,
 }
 
-/// Wynik TTS podany dalej do wątku wyjścia.
+/// Zdarzenie zdania w drodze z TTS do wyjścia; zamknięty kanał bez `End` = przerwane.
+enum ClipEvent {
+    Audio(Vec<f32>),
+    End(Result<(), EngineError>),
+}
+
+/// Zdanie podane do wątku wyjścia, gdy tylko powstał pierwszy fragment dźwięku.
 struct SinkInput {
     source_text: String,
     translated_text: String,
-    audio: Vec<f32>,
+    clip: Receiver<ClipEvent>,
     stt_time: Duration,
     mt_time: Duration,
     tts_time: Duration,
     started: Duration,
+    /// Chwila, w której zdanie weszło do kolejki wyjścia.
+    ready: Duration,
     epoch: u64,
+}
+
+/// Zdanie właśnie nadawane przez wątek wyjścia.
+struct Playing {
+    item: SinkInput,
+    /// Dźwięk odebrany z TTS, jeszcze nieoddany pacerowi.
+    pending: Vec<f32>,
+    /// Próbki oddane do wyjścia.
+    samples: usize,
+    /// Czas od wejścia zdania do pierwszego dźwięku na wyjściu.
+    latency: Option<Duration>,
+    /// Wynik syntezy; `None`, dopóki trwa.
+    end: Option<Result<(), EngineError>>,
+}
+
+impl Playing {
+    fn new(item: SinkInput) -> Self {
+        Self {
+            item,
+            pending: Vec::new(),
+            samples: 0,
+            latency: None,
+            end: None,
+        }
+    }
+
+    /// Zapisuje oddanie `samples` próbek; pierwsze oddanie wyznacza opóźnienie zdania.
+    fn mark_sent(&mut self, samples: usize, now: Duration) {
+        self.samples += samples;
+        self.latency
+            .get_or_insert_with(|| now.saturating_sub(self.item.started));
+    }
+
+    /// Oddaje pacerowi zebrany dźwięk: początek po zapasie i zawsze tylko tyle, ile jest
+    /// miejsca, żeby nowy dźwięk nie wypchnął z bufora niezagranej mowy.
+    fn feed(&mut self, pacer: &mut Pacer, now: Duration) {
+        let started = self.latency.is_some();
+        if !started && self.end.is_none() && self.pending.len() < PREBUFFER_SAMPLES {
+            return;
+        }
+        let count = self.pending.len().min(pacer.free_samples());
+        if count == 0 && !self.pending.is_empty() {
+            return;
+        }
+        pacer.feed(&self.pending[..count]);
+        self.pending.drain(..count);
+        self.mark_sent(count, now);
+    }
 }
 
 /// Uchwyty wątków i kolejki jednego uruchomionego potoku.
@@ -1000,7 +1071,7 @@ fn mt_worker(
     tts.close();
 }
 
-/// Wątek TTS: tłumaczenie → próbki mowy, potem kolejka wyjścia.
+/// Wątek TTS: tłumaczenie → fragmenty mowy; zdanie trafia do kolejki wyjścia z pierwszym.
 fn tts_worker(
     mut tts: Box<dyn Tts + Send>,
     tts_queue: Arc<SharedQueue<MtOutput>>,
@@ -1023,40 +1094,71 @@ fn tts_worker(
             continue;
         }
         let tts_start = shared.clock.now();
+        let withdrawn = || {
+            let now = shared.pause.observe();
+            now.paused || item.epoch != now.epoch
+        };
+        // Kanał zdania powstaje z pierwszym fragmentem; od tej chwili o wyniku
+        // zdania informuje wątek wyjścia, żeby każde miało dokładnie jeden krok.
+        let mut clip: Option<Sender<ClipEvent>> = None;
+        let mut emit = |pcm: Vec<f32>| {
+            if shared.stopped.load(Ordering::SeqCst) || withdrawn() {
+                return ControlFlow::Break(());
+            }
+            if let Some(clip) = &clip {
+                // Wyjście porzuciło zdanie: reszta syntezy jest zbędna.
+                return match clip.send(ClipEvent::Audio(pcm)) {
+                    Ok(()) => ControlFlow::Continue(()),
+                    Err(_) => ControlFlow::Break(()),
+                };
+            }
+            let (sender, receiver) = mpsc::channel();
+            let _ = sender.send(ClipEvent::Audio(pcm));
+            clip = Some(sender);
+            let ready = shared.clock.now();
+            let evicted = sink_queue.push(SinkInput {
+                source_text: item.source_text.clone(),
+                translated_text: item.translated_text.clone(),
+                clip: receiver,
+                stt_time: item.stt_time,
+                mt_time: item.mt_time,
+                tts_time: ready - tts_start,
+                started: item.started,
+                ready,
+                epoch: item.epoch,
+            });
+            if evicted.is_some() {
+                SharedStats::bump(&shared.stats.dropped);
+            }
+            ControlFlow::Continue(())
+        };
         let Some(result) = run_stage("TTS", &shared, || {
-            tts.synthesize(&item.translated_text, &target)
+            tts.synthesize_streaming(&item.translated_text, &target, &mut emit)
         }) else {
             break;
         };
         if shared.stopped.load(Ordering::SeqCst) {
             break;
         }
-        let tts_end = shared.clock.now();
-        let audio = match result {
-            Ok(audio) => audio,
-            Err(error) => {
+        match (clip, result) {
+            // Zdanie wycofane pauzą zostaje bez `End`: wyjście zgłosi `Paused`.
+            (Some(clip), result) => {
+                if !withdrawn() {
+                    let _ = clip.send(ClipEvent::End(result));
+                }
+            }
+            (None, Err(error)) => {
                 SharedStats::bump(&shared.stats.failed);
                 let _ = shared.steps.send(Step::Skipped(error));
-                continue;
             }
-        };
-        let pause_now = shared.pause.observe();
-        if pause_now.paused || item.epoch != pause_now.epoch {
-            let _ = shared.steps.send(Step::Paused);
-            continue;
-        }
-        let evicted = sink_queue.push(SinkInput {
-            source_text: item.source_text,
-            translated_text: item.translated_text,
-            audio,
-            stt_time: item.stt_time,
-            mt_time: item.mt_time,
-            tts_time: tts_end - tts_start,
-            started: item.started,
-            epoch: item.epoch,
-        });
-        if evicted.is_some() {
-            SharedStats::bump(&shared.stats.dropped);
+            (None, Ok(())) => {
+                let step = if withdrawn() {
+                    Step::Paused
+                } else {
+                    Step::Silent
+                };
+                let _ = shared.steps.send(step);
+            }
         }
     }
     sink_queue.close();
@@ -1109,24 +1211,19 @@ fn sink_worker<S: Sink>(
     shared: Shared,
 ) {
     /// Buduje krok wysłanej wypowiedzi z licznikiem `seq`.
-    fn sent_step(
-        stats: &SharedStats,
-        mode: Mode,
-        item: SinkInput,
-        samples: usize,
-        latency: Duration,
-    ) -> Step {
+    fn sent_step(stats: &SharedStats, mode: Mode, sentence: Playing) -> Step {
         let seq = stats.sent.fetch_add(1, Ordering::SeqCst) + 1;
+        let item = sentence.item;
         Step::Sent(Utterance {
             seq,
             mode,
             source_text: item.source_text,
             translated_text: item.translated_text,
-            samples,
+            samples: sentence.samples,
             stt_time: item.stt_time,
             mt_time: item.mt_time,
             tts_time: item.tts_time,
-            latency,
+            latency: sentence.latency.unwrap_or_default(),
         })
     }
 
@@ -1134,6 +1231,7 @@ fn sink_worker<S: Sink>(
         let mut pacer_epoch = shared.pause.current();
         // Próbki wycofane pauzą: pominięte celowo, więc nie są zgubioną mową.
         let mut withdrawn = 0u64;
+        let mut playing: Option<Playing> = None;
         loop {
             if shared.stopped.load(Ordering::SeqCst) {
                 break;
@@ -1147,82 +1245,26 @@ fn sink_worker<S: Sink>(
                 }
                 pacer_epoch = pause.epoch;
             }
-            match queue.pop_timeout(tick_interval) {
-                Pop::Item(item) => {
-                    // Ponowna kontrola po czekaniu w kolejce.
-                    let pause_now = shared.pause.observe();
-                    if pause_now.paused || item.epoch != pause_now.epoch {
-                        let _ = shared.steps.send(Step::Paused);
-                        continue;
-                    }
-                    let samples = item.audio.len();
-                    if let Some(pacer) = pacer.as_mut() {
-                        // Najpierw zaległe porcje zegara (cisza za czas pracy silników),
-                        // dopiero potem nowy klip.
-                        let frames = pacer.tick(shared.clock.now());
-                        if !send_frames(
-                            &mut sink,
-                            frames,
-                            &shared.stats,
-                            &shared.steps,
-                            &shared.stopped,
-                            &shared.pause,
-                            pause_now.epoch,
-                        ) {
-                            let _ = shared.steps.send(Step::Paused);
-                            continue;
-                        }
-                        if shared.stopped.load(Ordering::SeqCst) {
-                            break;
-                        }
-                        pacer.feed(&item.audio);
-                        shared.stats.store_pacer(pacer, withdrawn);
-                        let latency = shared.clock.now() - item.started;
-                        let step = sent_step(&shared.stats, mode, item, samples, latency);
-                        let _ = shared.steps.send(step);
-                    } else {
-                        if shared.stopped.load(Ordering::SeqCst) {
-                            break;
-                        }
-                        // Ostatnia kontrola tuż przed wysłaniem mowy.
-                        let pause_now = shared.pause.observe();
-                        if pause_now.paused || item.epoch != pause_now.epoch {
-                            let _ = shared.steps.send(Step::Paused);
-                            continue;
-                        }
-                        match sink.send(&item.audio) {
-                            Ok(()) => {
-                                let latency = shared.clock.now() - item.started;
-                                let step = sent_step(&shared.stats, mode, item, samples, latency);
-                                let _ = shared.steps.send(step);
-                            }
-                            Err(error) => {
-                                SharedStats::bump(&shared.stats.sink_errors);
-                                let _ = shared.steps.send(Step::SinkFailed(error));
-                            }
+            if let Some(sentence) = &playing
+                && (pause.paused || sentence.item.epoch != pause.epoch)
+            {
+                let _ = shared.steps.send(Step::Paused);
+                playing = None;
+            }
+            let Some(sentence) = playing.as_mut() else {
+                match queue.pop_timeout(tick_interval) {
+                    Pop::Item(item) => {
+                        let waited = shared.clock.now().saturating_sub(item.ready);
+                        // Mowę sprzed pauzy zgłosi początek pętli: to nie jest zguba.
+                        let current = !pause.paused && item.epoch == pause.epoch;
+                        if pacer.is_some() && current && waited > MAX_PLAYOUT_WAIT {
+                            SharedStats::bump(&shared.stats.dropped);
+                        } else {
+                            playing = Some(Playing::new(item));
                         }
                     }
-                }
-                Pop::Timeout => {
-                    if let Some(pacer) = pacer.as_mut() {
-                        let frames = pacer.tick(shared.clock.now());
-                        let _ = send_frames(
-                            &mut sink,
-                            frames,
-                            &shared.stats,
-                            &shared.steps,
-                            &shared.stopped,
-                            &shared.pause,
-                            pacer_epoch,
-                        );
-                        shared.stats.store_pacer(pacer, withdrawn);
-                    }
-                }
-                Pop::Closed => {
-                    match pacer.as_mut() {
-                        // Kolejka zamknięta, ale wyjście ma zostać otwarte: dalej tykamy
-                        // ciszę keep-alive i dopełniamy bufor TTS, aż do stop().
-                        Some(pacer) => {
+                    Pop::Timeout => {
+                        if let Some(pacer) = pacer.as_mut() {
                             let frames = pacer.tick(shared.clock.now());
                             let _ = send_frames(
                                 &mut sink,
@@ -1233,10 +1275,107 @@ fn sink_worker<S: Sink>(
                                 &shared.pause,
                                 pacer_epoch,
                             );
-                            queue.wait_timeout(tick_interval);
+                            shared.stats.store_pacer(pacer, withdrawn);
                         }
-                        None => break,
                     }
+                    Pop::Closed => {
+                        match pacer.as_mut() {
+                            // Kolejka zamknięta, ale wyjście ma zostać otwarte: dalej tykamy
+                            // ciszę keep-alive i dopełniamy bufor TTS, aż do stop().
+                            Some(pacer) => {
+                                let frames = pacer.tick(shared.clock.now());
+                                let _ = send_frames(
+                                    &mut sink,
+                                    frames,
+                                    &shared.stats,
+                                    &shared.steps,
+                                    &shared.stopped,
+                                    &shared.pause,
+                                    pacer_epoch,
+                                );
+                                queue.wait_timeout(tick_interval);
+                            }
+                            None => break,
+                        }
+                    }
+                }
+                continue;
+            };
+            // Najwyżej jedno tyknięcie czekania: cisza keep-alive płynie też między
+            // fragmentami, a po końcu syntezy reszta czeka tylko na miejsce w pacerze.
+            let event = if sentence.end.is_some() {
+                queue.wait_timeout(tick_interval);
+                Err(RecvTimeoutError::Timeout)
+            } else {
+                sentence.item.clip.recv_timeout(tick_interval)
+            };
+            match event {
+                Ok(ClipEvent::Audio(pcm)) => sentence.pending.extend(pcm),
+                Ok(ClipEvent::End(result)) => sentence.end = Some(result),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => {
+                    // TTS przerwał zdanie: pauza albo stop (stop nie jest pauzą).
+                    if !shared.stopped.load(Ordering::SeqCst) {
+                        let _ = shared.steps.send(Step::Paused);
+                    }
+                    playing = None;
+                    continue;
+                }
+            }
+            if let Some(pacer) = pacer.as_mut() {
+                // Najpierw zaległe porcje zegara (cisza za czas pracy silników),
+                // dopiero potem nowy dźwięk.
+                let frames = pacer.tick(shared.clock.now());
+                if !send_frames(
+                    &mut sink,
+                    frames,
+                    &shared.stats,
+                    &shared.steps,
+                    &shared.stopped,
+                    &shared.pause,
+                    pacer_epoch,
+                ) {
+                    // Pauza: początek pętli wycofa zdanie i bufor pacera.
+                    continue;
+                }
+                if shared.stopped.load(Ordering::SeqCst) {
+                    break;
+                }
+                sentence.feed(pacer, shared.clock.now());
+                shared.stats.store_pacer(pacer, withdrawn);
+            } else if !sentence.pending.is_empty() {
+                if shared.stopped.load(Ordering::SeqCst) {
+                    break;
+                }
+                // Ostatnia kontrola tuż przed wysłaniem mowy.
+                let pause_now = shared.pause.observe();
+                if pause_now.paused || sentence.item.epoch != pause_now.epoch {
+                    continue;
+                }
+                let chunk = std::mem::take(&mut sentence.pending);
+                if let Err(error) = sink.send(&chunk) {
+                    SharedStats::bump(&shared.stats.sink_errors);
+                    let _ = shared.steps.send(Step::SinkFailed(error));
+                    playing = None;
+                    continue;
+                }
+                sentence.mark_sent(chunk.len(), shared.clock.now());
+            }
+            if !sentence.pending.is_empty() {
+                continue;
+            }
+            match sentence.end.take() {
+                None => {}
+                Some(Ok(())) => {
+                    if let Some(sentence) = playing.take() {
+                        let _ = shared.steps.send(sent_step(&shared.stats, mode, sentence));
+                    }
+                }
+                // Nadany początek zdania zostaje; reszta przepadła, bez powtórki.
+                Some(Err(error)) => {
+                    SharedStats::bump(&shared.stats.failed);
+                    let _ = shared.steps.send(Step::Skipped(error));
+                    playing = None;
                 }
             }
         }
