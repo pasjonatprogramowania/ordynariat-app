@@ -35,6 +35,7 @@ Tryb lokalny to zawsze: filtr DPDFNet, Whisper, Hy-MT2 1,8B i Chatterbox. Seamle
    To uchyla punkt 7 z ADR-0116 dla Windows. Na Linuksie zostaje mały model na procesorze, bo wydanie nie ma tam wersji na kartę.
 3. **Słowniczek.** Zwroty francusko-polskie leżą w `apps/broadcaster/data/glossary-fr-pl.tsv`. Gdy wypowiedź zawiera zwrot ze słowniczka,
    do modelu idzie tylko on, w układzie polecenia zalecanym przez autorów Hy-MT2. Bez trafienia polecenie się nie zmienia.
+   Model nie dostaje poprzednich zdań. W próbie 5 minut mszy zamiast bieżącego zdania często tłumaczył poprzednie.
 4. **Podział na wypowiedzi.** Po 9 s mowy albo po 300 ms ciszy, tak jak w trybie online.
 5. Wszystkie pliki mają przypiętą wersję i sumę SHA-256 i pobierają się przy pierwszym użyciu ([ADR-0106](0106-zrodlo-modeli-nadawcy.md)).
 
@@ -53,7 +54,7 @@ Tryb lokalny to zawsze: filtr DPDFNet, Whisper, Hy-MT2 1,8B i Chatterbox. Seamle
 - Filtr zajmuje ok. jednej czwartej jednego rdzenia procesora i dodaje 20 ms opóźnienia.
 - Nowa zależność `tract-onnx` wydłuża kompilację i powiększa program.
 - Śpiew po łacinie nie jest tłumaczony.
-- Słowniczek działa tylko dla francuskiego i polskiego. Model czasem wstawia zwrot bez odmiany, dlatego wpisujemy całe zwroty, a nie pojedyncze słowa.
+- Słowniczek działa tylko dla francuskiego i polskiego. Model przepisuje zwrot dosłownie, dlatego wpisujemy go w odmianie pasującej do zdania i bez przyimka.
 
 ### Neutralne
 

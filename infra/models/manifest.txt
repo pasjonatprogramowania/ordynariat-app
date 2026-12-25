@@ -1,5 +1,7 @@
 # Lustro modeli aplikacji nadawcy (ADR-0106, ADR-0125): <repozytorium Hugging Face> <plik> [rewizja, domyślnie main].
-# Nadawca transmisji (ADR-0106, ADR-0116), STT whisper small, reszta Q8_0. Rewizje przypięte do commitów HF, SHA-256 i rozmiary w apps/broadcaster/src/models.rs.
+# Nadawca transmisji (ADR-0106, ADR-0116), filtr DPDFNet, STT whisper large-v3-turbo (Linux: small), reszta Q8_0. Rewizje przypięte do commitów HF, SHA-256 i rozmiary w apps/broadcaster/src/models.rs.
+Ceva-IP/DPDFNet onnx/dpdfnet4.onnx dd6818d00f50c836fed43a6243ebe49116de5964
+ggerganov/whisper.cpp ggml-large-v3-turbo-q5_0.bin 5359861c739e955e79d9a303bcbc70fb988958b1
 ggerganov/whisper.cpp ggml-small.bin 5359861c739e955e79d9a303bcbc70fb988958b1
 tencent/Hy-MT2-1.8B-GGUF Hy-MT2-1.8B-Q8_0.gguf 6c541cd9ceb0f6ae60efb2c29fb597a498203db1
 BricksDisplay/Chatterbox-Multilingual-TTS-GGUF chatterbox-mtl-q8_0.gguf fe6b7d973a511d869b2a11ccd1d06d3d2483f0b3

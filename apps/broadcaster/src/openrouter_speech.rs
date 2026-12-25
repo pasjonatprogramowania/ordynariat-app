@@ -436,11 +436,7 @@ impl Worker {
         output: Arc<Mutex<Output>>,
         dropped_input: Arc<AtomicU64>,
     ) -> Self {
-        let vad = Vad::new(VadOptions {
-            max_segment_ms: 9000,
-            silence_hold_ms: 300,
-            ..VadOptions::default()
-        });
+        let vad = Vad::new(VadOptions::whole_phrases());
         Self {
             config,
             shared,

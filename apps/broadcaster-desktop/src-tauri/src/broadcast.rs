@@ -14,6 +14,7 @@ use crate::{
 };
 use broadcaster::capture::{CpalCapture, InputDeviceInfo, list_input_devices};
 use broadcaster::cloudflared::Cloudflared;
+use broadcaster::denoise::{DenoisedSource, Denoiser};
 use broadcaster::live::{LiveBroadcast, LiveMode, PcmSource, SOURCE_OPEN_TIMEOUT};
 use broadcaster::local_adapters::{
     CodecTtsServer, LlamaServerTranslator, LocalEndpointConfig, LocalEngines, WhisperServerStt,
@@ -897,6 +898,7 @@ impl BroadcastController {
         )?;
         checkpoint(cancel)?;
         let (live_mode, stream_mode) = self.live_mode(settings)?;
+        let denoiser = self.local_denoiser(settings)?;
         checkpoint(cancel)?;
         let (sink, output) = self.build_output(
             mode,
@@ -912,7 +914,13 @@ impl BroadcastController {
         let factory = Arc::clone(&self.backends.source);
         let live = LiveBroadcast::start_with_timeout(
             &self.slot,
-            move || factory(device),
+            move || {
+                let source = factory(device)?;
+                Ok(match denoiser {
+                    Some(filter) => Box::new(DenoisedSource::new(source, filter)),
+                    None => source,
+                })
+            },
             live_mode,
             OutputSwitch {
                 cell: Arc::clone(&cell),
@@ -1255,6 +1263,17 @@ impl BroadcastController {
                 &self.backends.endpoints,
             )
         }
+    }
+
+    /// Filtr szumu trybu lokalnego (ADR-0130); inne tryby dostają dźwięk bez zmian.
+    fn local_denoiser(&self, settings: &Settings) -> Result<Option<Denoiser>, String> {
+        if settings.translation != TranslationMode::MachineLocal {
+            return Ok(None);
+        }
+        let path = lock(&self.local_engines)
+            .as_ref()
+            .and_then(|engines| engines.denoiser().map(Path::to_path_buf));
+        path.map(|path| Denoiser::load(&path)).transpose()
     }
 
     /// Adaptery HTTP wskazujące na działające silniki lokalne (`stt`, `mt`, `tts`).

@@ -147,6 +147,7 @@ fn start_requires_gpu_before_spawning() {
         tts: PathBuf::from("tts-server"),
     };
     let models = EngineModels {
+        denoiser: PathBuf::from("dpdfnet4.onnx"),
         stt: PathBuf::from("ggml-small.bin"),
         mt: PathBuf::from("mt.gguf"),
         tts: PathBuf::from("tts.gguf"),

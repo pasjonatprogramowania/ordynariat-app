@@ -97,11 +97,18 @@ Klucze idą wyłącznie w nagłówkach `Authorization`, nigdy w URL ani logach;
 
 `openrouter_speech.rs` tłumaczy mowę na mowę modelem `openai/gpt-realtime-2.1-mini` przez OpenRouter. Wystarczy jeden klucz OpenRouter. Tryb kosztuje około 2 USD za godzinę mszy. Sesja jest odnawiana co 4 minuty, gdy żadna odpowiedź nie jest w toku. OpenRouter rezerwuje środki na każdą rozmowę, więc przed mszą zostaw na koncie i w limicie klucza co najmniej 2 USD ponad koszt transmisji.
 
-## Modele (ADR-0106, ADR-0116)
+## Modele (ADR-0106, ADR-0116, ADR-0130)
 
-Tryb lokalny potrzebuje czterech plików (ok. 3,25 GB): modelu STT whisper.cpp `ggml-small.bin`,
+Tryb lokalny potrzebuje pięciu plików (ok. 3,4 GB): filtra szumu `dpdfnet4.onnx`, modelu STT
+whisper.cpp `ggml-large-v3-turbo-q5_0.bin` (na Linuksie `ggml-small.bin`, bo tam liczy procesor),
 modelu tłumaczenia `Hy-MT2-1.8B-Q8_0.gguf` oraz pary TTS Chatterbox (`chatterbox-mtl-q8_0.gguf` i
 `codec-q8_0.gguf`).
+
+Filtr (`denoise.rs`) działa w procesie nadawcy i czyści dźwięk przed rozpoznawaniem mowy. Wskaźnik
+poziomu pokazuje dźwięk sprzed filtra. Tłumacz dostaje też zwroty ze słowniczka
+`data/glossary-fr-pl.tsv`, które padły w wypowiedzi. Nowy zwrot dopisz jako wiersz
+`francuski<TAB>polski`, w odmianie, w jakiej ma się pojawić w zdaniu.
+
 Nadawca pobiera je z **naszego lustra** (`/models` serwera albo Cloudflare R2), a przy błędzie
 lub timeout z **Hugging Face**. Plik częściowy to `<plik>.part`; nazwę docelową dostaje dopiero po
 weryfikacji SHA-256, więc silnik nigdy nie wczyta połowy.
@@ -123,8 +130,8 @@ Jak dodać plik modelu:
 2. Dopisz wpis do `MODELS` w `src/models.rs` (rola, repo, rewizja, plik, rozmiar, SHA-256).
 3. Dopisz wiersz `<repo> <plik> <rewizja>` do `infra/models/manifest.txt` (sekcja nadawcy), żeby
    lustro `/models` miało plik. Wgranie do R2 robi właściciel: pliki do 315 MB przez
-   `infra/scripts/sync-models-r2.mjs` (`wrangler r2 object put`), większe (wszystkie 4 pliki
-   nadawcy) multipartem S3 API R2 (`rclone`). Do czasu wgrania do R2 źródłem jest `/models` serwera.
+   `infra/scripts/sync-models-r2.mjs` (`wrangler r2 object put`), większe (wszystkie pliki
+   nadawcy poza filtrem szumu) multipartem S3 API R2 (`rclone`). Do czasu wgrania do R2 źródłem jest `/models` serwera.
 
 Przechwytywanie `cpal` (`capture.rs`) i enkoder MP3 (interfejs `Mp3Encoder`) są połączone w silniku
 transmisji na żywo `live.rs` (wycinek 1 z #661). W trybie maszynowym `live.rs` może korzystać ze

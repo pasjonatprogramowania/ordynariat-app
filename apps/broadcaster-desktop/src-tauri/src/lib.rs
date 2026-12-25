@@ -875,6 +875,7 @@ fn resolve_engine_paths(
         platform_engine("tts")?,
     );
     let models = EngineModels {
+        denoiser: model_file(models_dir, "denoiser")?,
         stt: model_file(models_dir, "asr")?,
         mt: model_file(models_dir, "mt")?,
         tts: model_file(models_dir, "tts")?,
@@ -1849,8 +1850,9 @@ mod tests {
         assert!(empty.models.iter().all(|model| !model.downloaded));
         assert!(!empty.downloading);
 
-        fs::create_dir_all(&dir).unwrap();
         let first = &MODELS[0];
+        // Filtr szumu leży w podkatalogu, jak w swoim repozytorium.
+        fs::create_dir_all(dir.join(first.file).parent().unwrap()).unwrap();
         fs::write(dir.join(first.file), vec![0u8; 10]).unwrap();
         let second = &MODELS[1];
         fs::write(dir.join(format!("{}.part", second.file)), vec![0u8; 5]).unwrap();

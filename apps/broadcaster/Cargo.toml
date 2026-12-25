@@ -18,6 +18,8 @@ serde_json = "1.0"
 cpal = "0.15"
 # #665: NFKD tekstu dla Chatterbox Multilingual (std nie ma tablic Unicode; MIT/Apache-2.0).
 unicode-normalization = "0.1"
+# ADR-0130: sieć filtra szumu (ONNX) w czystym Ruście (MIT/Apache-2.0).
+tract-onnx = "0.23.12"
 # ADR-0115: TLS źródła Icecasta (native-tls już w Cargo.lock przez ureq 3.6).
 native-tls = "0.2"
 # ADR-0123: klient WebSocket Gemini Live, synchroniczny (MIT/Apache-2.0), TLS przez native-tls.

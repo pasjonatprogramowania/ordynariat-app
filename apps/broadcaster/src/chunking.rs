@@ -51,6 +51,17 @@ impl Default for VadOptions {
     }
 }
 
+impl VadOptions {
+    /// Podział na dłuższe wypowiedzi: po 9 s mowy albo 300 ms ciszy (ADR-0129, ADR-0130).
+    pub fn whole_phrases() -> Self {
+        Self {
+            max_segment_ms: 9000,
+            silence_hold_ms: 300,
+            ..Self::default()
+        }
+    }
+}
+
 fn ms_to_samples(ms: u32) -> usize {
     (f64::from(ms) / 1000.0 * f64::from(SAMPLE_RATE)).round() as usize
 }

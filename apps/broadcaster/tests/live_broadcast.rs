@@ -485,6 +485,56 @@ fn voice_mode_sends_bytes_to_listener() {
     live.stop();
 }
 
+/// Skrypt za cichy dla VAD; dopiero oczyszczanie robi z niego mowę.
+struct CleanedSource(ScriptedSource);
+
+impl PcmSource for CleanedSource {
+    fn read(&mut self, max: usize) -> Vec<f32> {
+        self.0.read(max)
+    }
+
+    fn error(&self) -> Option<String> {
+        self.0.error()
+    }
+
+    fn clean(&mut self, samples: &mut [f32]) {
+        for sample in samples {
+            *sample *= 1000.0;
+        }
+    }
+}
+
+#[test]
+fn machine_mode_recognizes_cleaned_sound_and_meters_the_raw_input() {
+    let quiet: Vec<f32> = utterance().iter().map(|sample| sample / 1000.0).collect();
+    let slot = BroadcastSlot::new();
+    let live = LiveBroadcast::start(
+        &slot,
+        || Ok(Box::new(CleanedSource(ScriptedSource::new(quiet)))),
+        LiveMode::Machine {
+            engines: fake_engines(),
+            languages: languages(),
+            streaming: None,
+        },
+        MemorySink::default(),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji maszynowej");
+
+    let mut loudest = 0.0f32;
+    wait_until("tekst z oczyszczonego dźwięku", || {
+        let snapshot = live.snapshot();
+        loudest = loudest.max(snapshot.input_rms);
+        snapshot.last_text.as_deref() == Some("Ave Maria")
+    });
+    assert!(
+        loudest < 0.001,
+        "wskaźnik pokazuje dźwięk po filtrze: {loudest}"
+    );
+    live.stop();
+}
+
 #[test]
 fn machine_mode_sends_bytes_and_shows_text() {
     let server = Arc::new(TunnelServer::start("tok-machine", 2).expect("serwer tunelu"));

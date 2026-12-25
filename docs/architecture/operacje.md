@@ -1324,20 +1324,20 @@ serwerze albo Cloudflare R2.
    `<repo>@<rewizja>/<plik>`:
 
    ```bash
-   KLUCZ=ggerganov/whisper.cpp@5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.bin
+   KLUCZ=ggerganov/whisper.cpp@5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin
    rclone copyto "infra/models/data/$KLUCZ" "r2:ordynariat-models/$KLUCZ" \
      --header-upload "Cache-Control: public, max-age=31536000, immutable"
    ```
 
-   Skrypt `infra/scripts/sync-models-r2.mjs` nie wgra tych plików: używa `wrangler`, który przyjmuje
-   najwyżej 315 MB na plik, a wszystkie cztery modele są większe. Skrypt pomija je z ostrzeżeniem
-   i kończy się kodem 0. Przyda się dopiero dla mniejszych plików w manifeście.
+   Skrypt `infra/scripts/sync-models-r2.mjs` wgra tylko filtr szumu (`dpdfnet4.onnx`, 12 MB): używa
+   `wrangler`, który przyjmuje najwyżej 315 MB na plik. Pozostałe modele są większe, więc skrypt
+   pomija je z ostrzeżeniem i kończy się kodem 0.
 5. Sprawdź pobieranie z R2 (pełny plik i zakres Range):
 
    ```bash
    LUSTRO=https://models.example.org/ggerganov/whisper.cpp@5359861c739e955e79d9a303bcbc70fb988958b1
-   curl -sI "$LUSTRO/ggml-small.bin"
-   curl -s -r 0-1023 -o /dev/null -w '%{http_code}\n' "$LUSTRO/ggml-small.bin"
+   curl -sI "$LUSTRO/ggml-large-v3-turbo-q5_0.bin"
+   curl -s -r 0-1023 -o /dev/null -w '%{http_code}\n' "$LUSTRO/ggml-large-v3-turbo-q5_0.bin"
    ```
 
    Oczekiwane: `200`/`206` oraz `Cache-Control: public, max-age=31536000, immutable`.
