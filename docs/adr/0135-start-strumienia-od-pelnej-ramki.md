@@ -1,8 +1,8 @@
 # ADR-0135: Strumień dla słuchacza zaczyna się od pełnej ramki, z zapasem 5 s
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-25
-- **Decydenci:** właściciel (cel: mniejsze opóźnienie odtwarzacza), agent (sposób, do akceptacji w PR)
+- **Decydenci:** właściciel (akceptacja 2026-12-25), agent (sposób wdrożenia)
 - **Dotyczy:** `infra/icecast`, `apps/broadcaster/src/tunnel.rs`, issue #866
 - **Rozszerza:** [ADR-0105](0105-transmisja-tlumaczenia-mszy.md), [ADR-0109](0109-aplikacja-nadawcy-tauri-i-tryby-dystrybucji.md), [ADR-0131](0131-dzwiek-24-khz-do-sluchacza.md)
 
