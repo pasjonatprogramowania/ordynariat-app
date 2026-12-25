@@ -120,7 +120,7 @@ Zapisane ustawienia się nie zmieniają.
 | Qwen 3.8 Omni Flash Realtime | Wykreślony z puli. Tańszy (1,17 USD/h), ale filtr treści dostawcy przerywa kazanie, a przy śpiewie model mówi od siebie. |
 | Fish Realtime-1 mini | Zgubił 4 z 24 fragmentów. |
 | ElevenLabs v1 Max, Muse | Zgubiły 10 i 20 z 24 fragmentów. |
-| Seamless M4T v2 jako jedyny tryb | Wymaga karty NVIDIA. Jest domyślny w trybie lokalnym (ADR-0130). |
+| Seamless M4T v2 jako jedyny tryb | Wymaga karty NVIDIA i gubi co czwarte zdanie na długiej mszy (ADR-0130). |
 
 ## Powiązane
 

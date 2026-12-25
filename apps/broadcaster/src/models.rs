@@ -30,15 +30,43 @@ pub struct ModelSpec {
     pub sha256: &'static str,
 }
 
+/// Filtr szumu DPDFNet (ADR-0130).
+const DENOISER: ModelSpec = ModelSpec {
+    key: "denoiser",
+    repo: "Ceva-IP/DPDFNet",
+    revision: "dd6818d00f50c836fed43a6243ebe49116de5964",
+    file: "onnx/dpdfnet4.onnx",
+    size: 11_633_337,
+    sha256: "42a386d3601922f474c4309927e1f471cce422e9bd8e3fd3967bb943bac36c01",
+};
+
+/// Whisper large-v3-turbo dla silnika liczącego na karcie graficznej (ADR-0130).
+const WHISPER_TURBO: ModelSpec = ModelSpec {
+    key: "asr",
+    repo: "ggerganov/whisper.cpp",
+    revision: "5359861c739e955e79d9a303bcbc70fb988958b1",
+    file: "ggml-large-v3-turbo-q5_0.bin",
+    size: 574_041_195,
+    sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
+};
+
+/// Whisper small dla Linuksa: tamtejsze wydanie liczy tylko na procesorze.
+const WHISPER_SMALL: ModelSpec = ModelSpec {
+    key: "asr",
+    repo: "ggerganov/whisper.cpp",
+    revision: "5359861c739e955e79d9a303bcbc70fb988958b1",
+    file: "ggml-small.bin",
+    size: 487_601_967,
+    sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+};
+
 /// Komplet modeli trybu lokalnego (ADR-0105, ADR-0116) w Q8_0.
-pub const MODELS: [ModelSpec; 4] = [
-    ModelSpec {
-        key: "asr",
-        repo: "ggerganov/whisper.cpp",
-        revision: "5359861c739e955e79d9a303bcbc70fb988958b1",
-        file: "ggml-small.bin",
-        size: 487_601_967,
-        sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+pub const MODELS: [ModelSpec; 5] = [
+    DENOISER,
+    if cfg!(target_os = "linux") {
+        WHISPER_SMALL
+    } else {
+        WHISPER_TURBO
     },
     ModelSpec {
         key: "mt",
@@ -101,17 +129,18 @@ pub struct EngineSpec {
     pub format: ArchiveFormat,
 }
 
-/// Silniki dla Windows x64: whisper.cpp (STT), llama.cpp Vulkan (MT), codec.cpp Vulkan (TTS).
+/// Silniki dla Windows x64: whisper.cpp CUDA (STT), llama.cpp Vulkan (MT), codec.cpp Vulkan (TTS).
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 pub const ENGINES: &[EngineSpec] = &[
     EngineSpec {
         key: "stt",
-        version: "b5907",
+        // Osobna nazwa katalogu: wcześniejsza instalacja `stt-b5907` liczy na procesorze.
+        version: "b5907-cuda12.4",
         license: "MIT",
-        url: "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip",
-        archive: "whisper-bin-x64.zip",
-        size: 9_168_428,
-        sha256: "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b",
+        url: "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-win-cuda-12.4.0-x64.zip",
+        archive: "whisper-bin-win-cuda-12.4.0-x64.zip",
+        size: 735_571_214,
+        sha256: "34f872ce724ca1ff0a4afca481853e5ee74250f8cb22153e499f953562846039",
         binary: "whisper-server",
         format: ArchiveFormat::Zip,
     },
@@ -363,7 +392,8 @@ pub fn download_model(
     if target.exists() {
         return Ok(target);
     }
-    fs::create_dir_all(dest_dir).map_err(local)?;
+    // `spec.file` może zawierać podkatalog z repozytorium (`onnx/…`).
+    fs::create_dir_all(target.parent().unwrap_or(dest_dir)).map_err(local)?;
     let part = dest_dir.join(format!("{}.part", spec.file));
 
     let mut errors = Vec::new();
@@ -972,6 +1002,23 @@ mod tests {
     }
 
     #[test]
+    fn file_in_a_repository_folder_lands_in_the_same_folder() {
+        let body = data(5_000);
+        let spec = spec_for("onnx/model.onnx", &body);
+        let hf = TestServer::start(Behavior::Serve(body.clone()));
+        let dir = temp_dir();
+        let sources = Sources {
+            mirror: None,
+            hf: hf.base.clone(),
+            timeouts: fast(),
+        };
+        let path =
+            download_model(spec, &dir, &sources, &AtomicBool::new(false), &mut noop).unwrap();
+        assert_eq!(path, dir.join("onnx").join("model.onnx"));
+        assert_eq!(fs::read(&path).unwrap(), body);
+    }
+
+    #[test]
     fn mirror_timeout_falls_back_to_hf() {
         let body = data(50_000);
         let spec = spec_for("model.gguf", &body);
@@ -1349,10 +1396,14 @@ mod tests {
             .lines()
             .filter(|line| !line.is_empty() && !line.starts_with('#'))
             .collect();
-        let expected: Vec<String> = MODELS
+        // Lustro ma oba modele Whispera, bo wybór zależy od systemu nadawcy.
+        let mut expected: Vec<String> = MODELS
             .iter()
+            .chain(&[WHISPER_SMALL, WHISPER_TURBO])
             .map(|spec| format!("{} {} {}", spec.repo, spec.file, spec.revision))
             .collect();
+        expected.sort();
+        expected.dedup();
         let mut expected: Vec<&str> = expected.iter().map(String::as_str).collect();
         listed.sort_unstable();
         expected.sort_unstable();

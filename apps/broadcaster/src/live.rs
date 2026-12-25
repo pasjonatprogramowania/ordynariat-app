@@ -12,12 +12,12 @@
 //! nie są logowane ani pokazywane w `Debug`.
 
 use crate::capture::CpalCapture;
-use crate::chunking::{FRAME_SAMPLES, Vad};
+use crate::chunking::{FRAME_SAMPLES, Vad, VadOptions};
 use crate::gemini_live::{StreamingStt, TranscriptEvent};
 use crate::gemini_translate::LiveTranslator;
 use crate::pacer::Pacer;
 use crate::parallel::{ParallelPipeline, PauseControl};
-use crate::pipeline::{Engines, Languages, Step};
+use crate::pipeline::{Engines, Languages, Mode, Step};
 use crate::session::{BroadcastGuard, BroadcastSlot};
 use crate::sink::{Sink, SinkError};
 use crate::voice::{SAMPLE_RATE, VoiceConfig, VoicePipeline};
@@ -78,6 +78,8 @@ pub trait PcmSource {
     fn read(&mut self, max: usize) -> Vec<f32>;
     /// Trwały błąd urządzenia (utrata urządzenia, zerwany strumień).
     fn error(&self) -> Option<String>;
+    /// Oczyszcza próbki przed rozpoznawaniem mowy (ADR-0130); domyślnie nic nie zmienia.
+    fn clean(&mut self, _samples: &mut [f32]) {}
 }
 
 impl PcmSource for CpalCapture {
@@ -885,6 +887,10 @@ fn spawn_machine_capture(
         if state.stop.load(Ordering::SeqCst) {
             return;
         }
+        let vad_options = match engines.mode {
+            Mode::Local => VadOptions::local(),
+            Mode::Online => VadOptions::default(),
+        };
         let mut pipeline = ParallelPipeline::new(engines, sink, languages, MACHINE_QUEUE_CAPACITY)
             .with_pacer(Pacer::new(SAMPLE_RATE, 100))
             .with_pause_control(Arc::clone(&pause));
@@ -909,11 +915,11 @@ fn spawn_machine_capture(
         let mut quiet_in_pause = 0usize;
         let mut was_paused = false;
         let mut stale_text_until: Option<Instant> = None;
-        let mut vad = Vad::default();
+        let mut vad = Vad::new(vad_options);
         let mut pending: Vec<f32> = Vec::new();
         let mut watch = InputWatch::new();
         while !state.stop.load(Ordering::SeqCst) {
-            let samples = source.read(READ_SAMPLES);
+            let mut samples = source.read(READ_SAMPLES);
             if let Some(error) = source.error() {
                 // Utrata urządzenia zatrzymuje też ponawianie w wyjściu (wspólna flaga).
                 state.set_device_error(error);
@@ -921,6 +927,7 @@ fn spawn_machine_capture(
                 break;
             }
             watch.observe(&samples, &state);
+            source.clean(&mut samples);
             let epoch = pause.epoch();
             let paused = pause.is_paused();
             if epoch != last_epoch {

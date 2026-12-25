@@ -64,10 +64,10 @@ fn tone(rms: f32, samples: usize) -> Vec<f32> {
         .collect()
 }
 
-/// Jedna wypowiedź: 1 s mowy + 0,7 s ciszy (VAD emituje jeden segment).
+/// Jedna wypowiedź: 1 s mowy + 1,2 s ciszy (VAD emituje jeden segment).
 fn utterance() -> Vec<f32> {
     let mut samples = tone(0.08, SAMPLE_RATE as usize);
-    samples.extend(tone(0.001, (0.7 * SAMPLE_RATE as f32) as usize));
+    samples.extend(tone(0.001, (1.2 * SAMPLE_RATE as f32) as usize));
     samples
 }
 
@@ -450,6 +450,14 @@ fn fake_engines() -> Engines {
     engines_with(FakeStt, FakeTranslator, FakeTts)
 }
 
+/// Strumień jest tylko w trybie online, a ten ma inny podział na wypowiedzi niż lokalny.
+fn online(engines: Engines) -> Engines {
+    Engines {
+        mode: Mode::Online,
+        ..engines
+    }
+}
+
 fn languages() -> Languages {
     Languages {
         source: "fr".into(),
@@ -482,6 +490,56 @@ fn voice_mode_sends_bytes_to_listener() {
     wait_until("poziom wejścia w migawce", || {
         live.snapshot().input_rms > 0.0
     });
+    live.stop();
+}
+
+/// Skrypt za cichy dla VAD; dopiero oczyszczanie robi z niego mowę.
+struct CleanedSource(ScriptedSource);
+
+impl PcmSource for CleanedSource {
+    fn read(&mut self, max: usize) -> Vec<f32> {
+        self.0.read(max)
+    }
+
+    fn error(&self) -> Option<String> {
+        self.0.error()
+    }
+
+    fn clean(&mut self, samples: &mut [f32]) {
+        for sample in samples {
+            *sample *= 1000.0;
+        }
+    }
+}
+
+#[test]
+fn machine_mode_recognizes_cleaned_sound_and_meters_the_raw_input() {
+    let quiet: Vec<f32> = utterance().iter().map(|sample| sample / 1000.0).collect();
+    let slot = BroadcastSlot::new();
+    let live = LiveBroadcast::start(
+        &slot,
+        || Ok(Box::new(CleanedSource(ScriptedSource::new(quiet)))),
+        LiveMode::Machine {
+            engines: fake_engines(),
+            languages: languages(),
+            streaming: None,
+        },
+        MemorySink::default(),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji maszynowej");
+
+    let mut loudest = 0.0f32;
+    wait_until("tekst z oczyszczonego dźwięku", || {
+        let snapshot = live.snapshot();
+        loudest = loudest.max(snapshot.input_rms);
+        snapshot.last_text.as_deref() == Some("Ave Maria")
+    });
+    assert!(
+        loudest < 0.001,
+        "wskaźnik pokazuje dźwięk po filtrze: {loudest}"
+    );
     live.stop();
 }
 
@@ -1865,7 +1923,7 @@ fn continuous_speech_ends_streaming_utterances_at_vad_segments() {
         &slot,
         || Ok(Box::new(ToneSource::new(12 * SAMPLE_RATE as usize))),
         LiveMode::Machine {
-            engines: fake_engines(),
+            engines: online(fake_engines()),
             languages: languages(),
             streaming: kit.take(),
         },
@@ -2143,7 +2201,7 @@ impl Stt for LengthStt {
 /// Mowa o podanej długości i cisza, po której VAD zamyka segment.
 fn speech(seconds: usize) -> Vec<f32> {
     let mut samples = tone(0.08, seconds * SAMPLE_RATE as usize);
-    samples.extend(tone(0.001, (0.7 * SAMPLE_RATE as f32) as usize));
+    samples.extend(tone(0.001, (1.2 * SAMPLE_RATE as f32) as usize));
     samples
 }
 
@@ -2168,7 +2226,11 @@ fn start_gated(slot: &BroadcastSlot, kit: &mut StreamingKit, first: Vec<f32>) ->
             }) as Box<dyn PcmSource>)
         },
         LiveMode::Machine {
-            engines: engines_with(LengthStt(Arc::clone(&lengths)), FakeTranslator, FakeTts),
+            engines: online(engines_with(
+                LengthStt(Arc::clone(&lengths)),
+                FakeTranslator,
+                FakeTts,
+            )),
             languages: languages(),
             streaming: kit.take(),
         },

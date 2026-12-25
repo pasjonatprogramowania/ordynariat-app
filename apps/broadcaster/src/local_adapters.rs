@@ -6,7 +6,7 @@
 //! transmisji, a `LocalEngines` uruchamia cały zestaw „wszystko albo nic”.
 
 use crate::capture::Resampler;
-use crate::online_adapters::{CONTEXT_CLOSE, CONTEXT_OPEN, clean_sentence, context_block};
+use crate::glossary::matching_terms;
 use crate::pipeline::{EngineError, Stt, Translator, Tts};
 use crate::wav;
 use serde::{Deserialize, Serialize};
@@ -233,7 +233,9 @@ pub struct EnginePaths {
 /// Ścieżki modeli trzech silników lokalnych.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EngineModels {
-    /// Model whisper.cpp (`ggml-small.bin`).
+    /// Filtr szumu, liczony w procesie nadawcy.
+    pub denoiser: PathBuf,
+    /// Model whisper.cpp.
     pub stt: PathBuf,
     /// Model tłumaczenia dla `llama-server`.
     pub mt: PathBuf,
@@ -251,6 +253,7 @@ pub const LOCAL_ENGINE_TIMEOUT_SECS: u64 = 30;
 pub struct LocalEngines {
     endpoints: Vec<(&'static str, LocalEndpointConfig)>,
     processes: Vec<SidecarProcess>,
+    denoiser: Option<PathBuf>,
 }
 
 impl LocalEngines {
@@ -264,12 +267,14 @@ impl LocalEngines {
     ) -> Result<Self, EngineError> {
         require_gpu(gpu)?;
         let commands = engine_commands(paths, models)?;
-        Self::launch(
+        let mut engines = Self::launch(
             commands,
             WaitPolicy::default(),
             cancel,
             &mut |process, config, policy| process.wait_ready(&config.base_url, policy, cancel),
-        )
+        )?;
+        engines.denoiser = Some(models.denoiser.clone());
+        Ok(engines)
     }
 
     /// Uruchamia podane silniki po kolei; `wait` decyduje, kiedy silnik jest gotowy.
@@ -288,6 +293,7 @@ impl LocalEngines {
         let mut engines = Self {
             endpoints: Vec::new(),
             processes: Vec::new(),
+            denoiser: None,
         };
         for command in commands {
             if cancel.load(Ordering::SeqCst) {
@@ -316,6 +322,11 @@ impl LocalEngines {
             .iter()
             .find(|(engine, _)| *engine == name)
             .map(|(_, config)| config)
+    }
+
+    /// Plik filtra szumu (ADR-0130); `None`, gdy zestaw powstał bez niego (testy).
+    pub fn denoiser(&self) -> Option<&Path> {
+        self.denoiser.as_deref()
     }
 
     /// Czy wszystkie uruchomione silniki nadal działają (np. sterownik GPU ich nie ubił).
@@ -654,34 +665,34 @@ impl LlamaServerTranslator {
     }
 }
 
-impl LlamaServerTranslator {
-    /// Wspólne tłumaczenie; `previous` to kontekst poprzednich zdań źródłowych.
-    fn translate_prompt(
-        &mut self,
-        text: &str,
-        to: &str,
-        previous: &[String],
-    ) -> Result<String, EngineError> {
-        let mut content = format!(
-            "Translate the following text into {}. Note that you should only output \
-             the translated result without any additional explanation:",
-            language_name(to)
-        );
-        match context_block(previous) {
-            Some(block) => {
-                content.push('\n');
-                content.push_str(&block);
-                content.push_str(
-                    "\n\nTranslate ONLY the sentence below and return only its translation:\n",
-                );
-                content.push_str(CONTEXT_OPEN);
-                content.push('\n');
-                content.push_str(&clean_sentence(text));
-                content.push('\n');
-                content.push_str(CONTEXT_CLOSE);
-            }
-            None => content.push_str(&format!("\n\n{text}")),
-        }
+/// Polecenie ze słowniczkiem w układzie z karty Hy-MT2 („użyj poniższych tłumaczeń…”).
+///
+/// Po chińsku, bo po angielsku model 1,8B pomija słowniczek (ADR-0130). Słowniczek jest
+/// tylko francusko-polski, stąd stała nazwa języka (波兰语 = polski).
+fn glossary_prompt(text: &str, terms: &[(&str, &str)]) -> String {
+    let list: String = terms
+        .iter()
+        .map(|(source, target)| format!("{source} 翻译成 {target}\n"))
+        .collect();
+    format!(
+        "参考下面的翻译：\n{list}\n将以下文本翻译为波兰语，注意只需要输出翻译后的结果，不要额外解释：\n\n{text}"
+    )
+}
+
+/// Zdania poprzednie (`translate_with_context`) są pomijane: Hy-MT2 1,8B zamiast bieżącej
+/// wypowiedzi tłumaczył kontekst i słuchacz słyszał to samo zdanie drugi raz (ADR-0130).
+impl Translator for LlamaServerTranslator {
+    fn translate(&mut self, text: &str, from: &str, to: &str) -> Result<String, EngineError> {
+        let terms = matching_terms(text, from, to);
+        let content = if terms.is_empty() {
+            format!(
+                "Translate the following text into {}. Note that you should only output \
+                 the translated result without any additional explanation:\n\n{text}",
+                language_name(to)
+            )
+        } else {
+            glossary_prompt(text, &terms)
+        };
         let request = ChatRequest {
             model: self.model.clone(),
             // Szablon z karty modelu Hy-MT2 (bez promptu systemowego).
@@ -710,22 +721,6 @@ impl LlamaServerTranslator {
             .next()
             .map(|choice| choice.message.content)
             .ok_or_else(|| EngineError::Failed("odpowiedź MT bez wyborów".to_string()))
-    }
-}
-
-impl Translator for LlamaServerTranslator {
-    fn translate(&mut self, text: &str, _from: &str, to: &str) -> Result<String, EngineError> {
-        self.translate_prompt(text, to, &[])
-    }
-
-    fn translate_with_context(
-        &mut self,
-        text: &str,
-        _from: &str,
-        to: &str,
-        previous: &[String],
-    ) -> Result<String, EngineError> {
-        self.translate_prompt(text, to, previous)
     }
 }
 
@@ -864,6 +859,7 @@ mod tests {
             tts: "tts".into(),
         };
         let models = EngineModels {
+            denoiser: PathBuf::from("dpdfnet4.onnx"),
             stt: "a".into(),
             mt: "b".into(),
             tts: "c".into(),

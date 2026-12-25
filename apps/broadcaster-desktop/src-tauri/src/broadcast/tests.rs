@@ -23,10 +23,10 @@ fn tone(rms: f32, samples: usize) -> Vec<f32> {
         .collect()
 }
 
-/// Jedna wypowiedź: 1 s mowy i 0,7 s ciszy (VAD emituje jeden segment).
+/// Jedna wypowiedź: 1 s mowy i 1,2 s ciszy (VAD emituje jeden segment).
 fn utterance() -> Vec<f32> {
     let mut samples = tone(0.08, SAMPLE_RATE as usize);
-    samples.extend(tone(0.001, (0.7 * SAMPLE_RATE as f32) as usize));
+    samples.extend(tone(0.001, (1.2 * SAMPLE_RATE as f32) as usize));
     samples
 }
 
