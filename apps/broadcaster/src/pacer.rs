@@ -17,12 +17,24 @@ const DEFAULT_MAX_QUEUE_SECONDS: usize = 10;
 /// a mieści się w kanale słuchacza tunelu (32 porcje, `tunnel.rs`).
 const MAX_CATCH_UP_FRAMES: u32 = 20;
 
+/// Zaległość (s), od której głos przyspiesza, i ta, przy której mówi najszybciej (ADR-0132).
+const SPEED_UP_FROM_SECONDS: f32 = 3.0;
+const FULL_SPEED_SECONDS: f32 = 7.0;
+/// Największe przyspieszenie: 0,25 = mowa o 25% szybsza.
+const MAX_SPEED_UP: f32 = 0.25;
+
 /// Wypuszcza PCM w tempie zegara: najpierw bufor TTS, potem cisza.
+///
+/// Przy dużej zaległości wycina z mowy krótkie kawałki, więc głos przyspiesza bez zmiany
+/// wysokości, zamiast tracić zdania.
 #[derive(Debug)]
 pub struct Pacer {
     frame_samples: usize,
     frame: Duration,
     max_queue: usize,
+    sample_rate: usize,
+    /// Ile próbek trzeba jeszcze wyciąć, żeby utrzymać tempo wynikające z zaległości.
+    to_skip: f32,
     next_at: Option<Duration>,
     queue: VecDeque<f32>,
     dropped: u64,
@@ -39,6 +51,8 @@ impl Pacer {
             frame_samples: ((u64::from(sample_rate) * u64::from(frame_ms)) / 1000).max(1) as usize,
             frame: Duration::from_millis(u64::from(frame_ms)),
             max_queue: sample_rate as usize * DEFAULT_MAX_QUEUE_SECONDS,
+            sample_rate: sample_rate as usize,
+            to_skip: 0.0,
             next_at: None,
             queue: VecDeque::new(),
             dropped: 0,
@@ -128,6 +142,7 @@ impl Pacer {
             let mut frame = Vec::with_capacity(self.frame_samples);
             let mut padded = false;
             for _ in 0..self.frame_samples {
+                self.speed_up();
                 match self.queue.pop_front() {
                     Some(sample) => frame.push(sample),
                     None => {
@@ -144,5 +159,54 @@ impl Pacer {
         }
         self.next_at = Some(at);
         frames
+    }
+
+    /// Wycina kawałek mowy, gdy uzbiera się go dość. Woła się przed każdą próbką i za każdym
+    /// razem liczy zaległość od nowa, więc tempo nadąża za nagłym przyrostem.
+    fn speed_up(&mut self) {
+        let waiting = self.queue.len() as f32 / self.sample_rate as f32;
+        let urgency =
+            (waiting - SPEED_UP_FROM_SECONDS) / (FULL_SPEED_SECONDS - SPEED_UP_FROM_SECONDS);
+        if urgency <= 0.0 {
+            self.to_skip = 0.0;
+            return;
+        }
+        self.to_skip += MAX_SPEED_UP * urgency.min(1.0);
+        if self.to_skip >= self.longest_splice() as f32 {
+            self.to_skip -= self.splice() as f32;
+        }
+    }
+
+    /// Najdłuższy wycinany kawałek: 20 ms.
+    fn longest_splice(&self) -> usize {
+        self.sample_rate / 50
+    }
+
+    /// Usuwa z początku kolejki 5-20 ms i łączy brzegi przejściem 10 ms. Długość dobiera tak,
+    /// żeby fala po obu stronach pasowała (wielokrotność okresu głosu), więc nie słychać trzasku.
+    fn splice(&mut self) -> usize {
+        let (shortest, longest) = (self.sample_rate / 200, self.longest_splice());
+        let overlap = self.sample_rate / 100;
+        let head: Vec<f32> = self.queue.iter().take(longest + overlap).copied().collect();
+        let similarity = |skip: usize| {
+            let next = &head[skip..skip + overlap];
+            let dot: f32 = head.iter().zip(next).map(|(a, b)| a * b).sum();
+            let energy: f32 = next.iter().map(|b| b * b).sum();
+            dot / (energy + 1e-9).sqrt()
+        };
+        let mut skip = longest;
+        let mut best = similarity(longest);
+        for candidate in shortest..longest {
+            let score = similarity(candidate);
+            if score > best {
+                (skip, best) = (candidate, score);
+            }
+        }
+        for (i, sample) in self.queue.iter_mut().skip(skip).take(overlap).enumerate() {
+            let fade = (i + 1) as f32 / (overlap + 1) as f32;
+            *sample = head[i] * (1.0 - fade) + *sample * fade;
+        }
+        self.queue.drain(..skip);
+        skip
     }
 }
