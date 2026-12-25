@@ -29,6 +29,7 @@ pub mod queue;
 pub mod server_sink;
 pub mod session;
 pub mod sink;
+pub mod supertonic;
 pub mod transcript_filter;
 pub mod tunnel;
 pub mod voice;

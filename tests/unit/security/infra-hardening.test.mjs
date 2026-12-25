@@ -251,3 +251,20 @@ test('Icecast transmisji mszy (ADR-0105): hasła tylko z env, bez nagrywania, Ca
   assert.match(caddy, /handle \/live\/msza\.mp3 \{[\s\S]*?reverse_proxy icecast:8000/)
   assert.match(caddy, /handle \/live\/\* \{\s*respond 404/)
 })
+
+test('Icecast (ADR-0135): słuchacz zaczyna od pełnych ramek MP3 i 5 s zapasu', () => {
+  const xml = read('infra/icecast/icecast.xml')
+  assert.match(xml, /<intro>\/msza-intro\.mp3<\/intro>/)
+  assert.match(xml, /<burst-size>42000<\/burst-size>/)
+  const compose = read('infra/docker/docker-compose.yml')
+  assert.match(compose, /icecast\/msza-intro\.mp3:\/usr\/share\/icecast\/web\/msza-intro\.mp3:ro/)
+  const intro = readFileSync(join(ROOT, 'infra/icecast/msza-intro.mp3'))
+  // Icecast 2.4.4 odejmuje długość wstępu od zapasu blokami po 1400 B; inna długość
+  // przekręca licznik bez znaku i słuchacz traci cały zapas.
+  assert.equal(intro.length, 1400)
+  // 7 ramek MPEG-2 Layer III, 64 kb/s, 24 kHz (192 B), mono - jak strumień nadawcy (ADR-0131).
+  for (let i = 0; i < 7; i += 1) {
+    const [sync, version, rate, channels] = intro.subarray(i * 192, i * 192 + 4)
+    assert.deepEqual([sync, version, rate, channels >> 6], [0xff, 0xf3, 0x84, 3])
+  }
+})

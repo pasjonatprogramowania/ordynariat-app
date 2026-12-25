@@ -18,7 +18,8 @@
     <client-timeout>30</client-timeout>
     <header-timeout>15</header-timeout>
     <source-timeout>10</source-timeout>
-    <burst-size>65535</burst-size>
+    <!-- 30 bloków po 1400 B, czyli ok. 5 s przy 64 kb/s (ADR-0135). -->
+    <burst-size>42000</burst-size>
   </limits>
   <authentication>
     <source-password>ustawiane-przez-ICECAST_SOURCE_PASSWORD</source-password>
@@ -40,6 +41,9 @@
     <public>0</public>
     <!-- Widoczny w status-json.xsl (odczyt statusu przez API); Caddy nie wystawia stron statusu. -->
     <hidden>0</hidden>
+    <!-- Pełne ramki ciszy na start: Icecast tnie strumień w środku ramki, a wtedy
+         przeglądarka zbiera ponad 8 s zapasu. Plik ma równo 1400 B (ADR-0135). -->
+    <intro>/msza-intro.mp3</intro>
     <stream-name>Msza na żywo - tłumaczenie</stream-name>
     <authentication type="url">
       <option name="stream_auth" value="http://api:8090/api/ordynariat/live-mass/icecast/source-auth" />

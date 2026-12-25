@@ -1096,7 +1096,7 @@ fn a_dead_local_engine_is_named_in_the_warning() {
         .expect("zapisanie silnika");
 
     let warning = controller
-        .dead_local_engine_warning()
+        .local_engine_warning()
         .expect("ostrzeżenie o martwym silniku");
     assert!(warning.contains("tłumaczenia"), "{warning}");
 }
@@ -1885,7 +1885,7 @@ fn a_dead_tunnel_warning_wins_over_a_silent_microphone_warning() {
 }
 
 #[test]
-fn a_dead_local_engine_warning_wins_over_an_output_error() {
+fn an_output_error_wins_over_a_dead_local_engine_that_restarts_itself() {
     let controller = controller_with(Backends {
         encoder: Arc::new(|| {
             Ok(Box::new(FailingEncoder {
@@ -1918,8 +1918,13 @@ fn a_dead_local_engine_warning_wins_over_an_output_error() {
         status
             .warning
             .as_deref()
-            .is_some_and(|warning| warning.contains("tłumaczenia")),
-        "martwy silnik jest ważniejszy od błędu wyjścia: {status:?}"
+            .is_some_and(|warning| !warning.contains("tłumaczenia")),
+        "błąd wyjścia jest ważniejszy od silnika, który wznowi się sam: {status:?}"
+    );
+    assert!(controller.local_engines_ready());
+    assert!(
+        lock(&controller.local_engines).is_some(),
+        "ponowny wybór trybu lokalnego nie zatrzymuje silników w trakcie transmisji"
     );
     controller.stop();
     wait_until("zamknięcie transmisji", || !controller.is_live());

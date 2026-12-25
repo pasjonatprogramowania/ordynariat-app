@@ -1352,13 +1352,15 @@ fn sink_worker<S: Sink>(
                     continue;
                 }
                 let chunk = std::mem::take(&mut sentence.pending);
+                // Czas sprzed wysłania: odbiorca może ruszyć dalej, zanim `send` wróci (#873).
+                let sent_at = shared.clock.now();
                 if let Err(error) = sink.send(&chunk) {
                     SharedStats::bump(&shared.stats.sink_errors);
                     let _ = shared.steps.send(Step::SinkFailed(error));
                     playing = None;
                     continue;
                 }
-                sentence.mark_sent(chunk.len(), shared.clock.now());
+                sentence.mark_sent(chunk.len(), sent_at);
             }
             if !sentence.pending.is_empty() {
                 continue;
