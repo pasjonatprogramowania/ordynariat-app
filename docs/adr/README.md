@@ -177,6 +177,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0128](0128-mowa-na-mowe-przez-openrouter.md) | Mowa na mowę jako podstawa tłumaczenia mszy, OpenRouter jako domyślny dostawca | Zatwierdzony | 2026-12-24 |
 | [0129](0129-gpt-realtime-mini-przez-openrouter.md) | GPT-Realtime 2.1 mini przez OpenRouter jako tryb mowa na mowę | Proponowany | 2026-12-24 |
 | [0130](0130-lokalny-tor-trzech-modeli-z-filtrem.md) | Tryb lokalny z trzech modeli, z filtrem szumu i słowniczkiem | Proponowany | 2026-12-25 |
+| [0131](0131-dzwiek-24-khz-do-sluchacza.md) | Dźwięk 24 kHz do słuchacza | Proponowany | 2026-12-25 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
