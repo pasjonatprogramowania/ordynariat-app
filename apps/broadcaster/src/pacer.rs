@@ -33,8 +33,8 @@ pub struct Pacer {
     frame: Duration,
     max_queue: usize,
     sample_rate: usize,
-    /// Próbki do wypuszczenia przed następnym wycięciem.
-    until_splice: usize,
+    /// Ile próbek trzeba jeszcze wyciąć, żeby utrzymać tempo wynikające z zaległości.
+    to_skip: f32,
     next_at: Option<Duration>,
     queue: VecDeque<f32>,
     dropped: u64,
@@ -52,7 +52,7 @@ impl Pacer {
             frame: Duration::from_millis(u64::from(frame_ms)),
             max_queue: sample_rate as usize * DEFAULT_MAX_QUEUE_SECONDS,
             sample_rate: sample_rate as usize,
-            until_splice: 0,
+            to_skip: 0.0,
             next_at: None,
             queue: VecDeque::new(),
             dropped: 0,
@@ -161,26 +161,31 @@ impl Pacer {
         frames
     }
 
-    /// Wycina kawałek mowy, gdy zaległość jest duża i minął odstęp od poprzedniego wycięcia.
+    /// Wycina kawałek mowy, gdy uzbiera się go dość. Woła się przed każdą próbką i za każdym
+    /// razem liczy zaległość od nowa, więc tempo nadąża za nagłym przyrostem.
     fn speed_up(&mut self) {
-        if self.until_splice > 0 {
-            self.until_splice -= 1;
-            return;
-        }
         let waiting = self.queue.len() as f32 / self.sample_rate as f32;
         let urgency =
             (waiting - SPEED_UP_FROM_SECONDS) / (FULL_SPEED_SECONDS - SPEED_UP_FROM_SECONDS);
         if urgency <= 0.0 {
+            self.to_skip = 0.0;
             return;
         }
-        let skipped = self.splice();
-        self.until_splice = (skipped as f32 / (MAX_SPEED_UP * urgency.min(1.0))) as usize;
+        self.to_skip += MAX_SPEED_UP * urgency.min(1.0);
+        if self.to_skip >= self.longest_splice() as f32 {
+            self.to_skip -= self.splice() as f32;
+        }
+    }
+
+    /// Najdłuższy wycinany kawałek: 20 ms.
+    fn longest_splice(&self) -> usize {
+        self.sample_rate / 50
     }
 
     /// Usuwa z początku kolejki 5-20 ms i łączy brzegi przejściem 10 ms. Długość dobiera tak,
     /// żeby fala po obu stronach pasowała (wielokrotność okresu głosu), więc nie słychać trzasku.
     fn splice(&mut self) -> usize {
-        let (shortest, longest) = (self.sample_rate / 200, self.sample_rate / 50);
+        let (shortest, longest) = (self.sample_rate / 200, self.longest_splice());
         let overlap = self.sample_rate / 100;
         let head: Vec<f32> = self.queue.iter().take(longest + overlap).copied().collect();
         let similarity = |skip: usize| {

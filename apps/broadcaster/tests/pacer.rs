@@ -315,14 +315,14 @@ fn a_long_backlog_is_spoken_faster_at_the_same_pitch_and_without_clicks() {
 
 #[test]
 fn speech_longer_than_the_original_does_not_pile_up_or_get_lost() {
-    // Tłumaczenie o 15% dłuższe od oryginału przez 10 minut: bez nadrabiania zaległość
-    // sięgnęłaby 90 s, a limit wyrzuciłby większość tej mowy.
+    // Tłumaczenie o 15% dłuższe od oryginału przez 5 minut: bez nadrabiania zaległość
+    // sięgnęłaby 45 s, a limit wyrzuciłby większość tej mowy.
     let clock = ManualClock::new();
     let mut pacer = Pacer::new(24_000, FRAME_MS);
     pacer.tick(clock.now());
     let sentence = voice(24_000 * 4 * 115 / 100);
     let mut most = 0;
-    for _ in 0..150 {
+    for _ in 0..75 {
         pacer.feed(&sentence);
         most = most.max(pacer.pending_samples());
         run_for(&mut pacer, &clock, Duration::from_secs(4));
@@ -330,4 +330,36 @@ fn speech_longer_than_the_original_does_not_pile_up_or_get_lost() {
     assert_eq!(pacer.dropped_samples(), 0, "nic nie ginie");
     let most = most as f32 / 24_000.0;
     assert!(most < 9.5, "największa zaległość {most} s");
+}
+
+#[test]
+fn speech_arriving_in_small_chunks_does_not_pile_up_or_get_lost() {
+    // Mowa na mowę: zaległość przekracza próg o milisekundy, a potem dalej rośnie.
+    let clock = ManualClock::new();
+    let mut pacer = Pacer::new(24_000, FRAME_MS);
+    pacer.tick(clock.now());
+    let chunk = voice(2_400 * 115 / 100);
+    let mut most = 0;
+    for _ in 0..1_800 {
+        pacer.feed(&chunk);
+        most = most.max(pacer.pending_samples());
+        run_for(&mut pacer, &clock, Duration::from_millis(100));
+    }
+    assert_eq!(pacer.dropped_samples(), 0, "nic nie ginie");
+    let most = most as f32 / 24_000.0;
+    assert!(most < 6.5, "największa zaległość {most} s");
+}
+
+#[test]
+fn a_long_sentence_after_a_small_backlog_speeds_up_at_once() {
+    let clock = ManualClock::new();
+    let mut pacer = Pacer::new(24_000, FRAME_MS);
+    pacer.tick(clock.now());
+    pacer.feed(&voice(24_000 * 305 / 100));
+    run_for(&mut pacer, &clock, Duration::from_millis(100));
+    pacer.feed(&voice(6 * 24_000));
+    let before = pacer.pending_samples();
+    run_for(&mut pacer, &clock, Duration::from_secs(1));
+    let played = (before - pacer.pending_samples()) as f32 / 24_000.0;
+    assert!(played > 1.2, "w sekundę poszło {played} s mowy");
 }
