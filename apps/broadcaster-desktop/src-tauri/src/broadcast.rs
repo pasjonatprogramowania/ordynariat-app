@@ -17,23 +17,23 @@ use broadcaster::cloudflared::Cloudflared;
 use broadcaster::denoise::{DenoisedSource, Denoiser};
 use broadcaster::live::{LiveBroadcast, LiveMode, PcmSource, SOURCE_OPEN_TIMEOUT};
 use broadcaster::local_adapters::{
-    CodecTtsServer, LlamaServerTranslator, LocalEndpointConfig, LocalEngines, WhisperServerStt,
+    BackupVoice, CodecTtsServer, LlamaServerTranslator, LocalEngines, Placement, WhisperServerStt,
 };
 use broadcaster::models::MODELS;
 use broadcaster::mp3_sidecar::{
     EncoderKind, Mp3SidecarConfig, SidecarMp3Encoder, generate_session_token,
 };
-use broadcaster::pipeline::{Engines, Languages, Mode};
+use broadcaster::pipeline::{Engines, Languages, Mode, Tts};
 use broadcaster::server_sink::{
     DEFAULT_KEYRING_SERVICE, MemorySecretStore, OsSecretStore, SecretStore, SecretString,
     ServerSink, ServerSinkConfig,
 };
 use broadcaster::session::BroadcastSlot;
 use broadcaster::sink::{OUTPUT_SAMPLE_RATE, Sink, SinkError, StreamMode};
+use broadcaster::supertonic::Supertonic;
 use broadcaster::tunnel::{Mp3Encoder, TunnelServer};
 use broadcaster::voice::VoiceConfig;
 use serde::Serialize;
-use std::net::{SocketAddr, TcpStream};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -84,14 +84,6 @@ const UPDATE_INSTALLING_MODELS: &str = "Nie można pobierać modeli podczas inst
 const UPDATE_INSTALLING_ENGINES: &str = "Nie można uruchomić silników lokalnych podczas instalacji aktualizacji. Poczekaj na zakończenie instalacji.";
 /// Co tyle wysyła się podgląd do okna, jeśli się zmienił.
 pub const PREVIEW_INTERVAL: Duration = Duration::from_millis(250);
-/// Silniki lokalne i ich nazwy w komunikatach dla osoby obsługującej transmisję.
-const LOCAL_ENGINE_ROLES: &[(&str, &str)] = &[
-    ("stt", "rozpoznawania mowy"),
-    ("mt", "tłumaczenia"),
-    ("tts", "syntezy mowy"),
-];
-/// Czas na odpowiedź silnika lokalnego przy sprawdzaniu, czy nadal żyje.
-const ENGINE_PROBE_TIMEOUT: Duration = Duration::from_millis(300);
 /// Ostrzeżenie, gdy proces tunelu przestał działać w trakcie transmisji.
 const TUNNEL_DEAD: &str = "Tunel przestał działać, słuchacze nie słyszą transmisji. Zatrzymaj i uruchom transmisję ponownie.";
 /// Ostrzeżenie, gdy serwer tunelu nie przyjmuje nowych słuchaczy.
@@ -603,21 +595,19 @@ impl BroadcastController {
             )
         };
         // Silniki sprawdzamy poza blokadą stanu: wolna kontrola nie opóźnia Stop.
-        // Kolejność wg wagi: martwy tunel, martwy silnik lokalny (z nazwą), błąd
-        // migawki, a na końcu nieświeża awaria accept (bez nowego nasłuchu mogła
-        // już nie opisywać bieżącego stanu).
+        // Kolejność wg wagi: martwy tunel, błąd migawki, nieświeża awaria accept (bez
+        // nowego nasłuchu mogła już nie opisywać bieżącego stanu), a na końcu silnik
+        // lokalny, bo wznawia się sam.
         let warning = if state == "live" {
             tunnel_dead
                 .then(|| TUNNEL_DEAD.to_string())
-                .or_else(|| {
-                    if translation == TranslationMode::MachineLocal {
-                        self.dead_local_engine_warning()
-                    } else {
-                        None
-                    }
-                })
                 .or(output_error)
                 .or_else(|| accept_failing.then(|| TUNNEL_ACCEPT_FAILING.to_string()))
+                .or_else(|| {
+                    (translation == TranslationMode::MachineLocal)
+                        .then(|| self.local_engine_warning())
+                        .flatten()
+                })
         } else {
             None
         };
@@ -1068,11 +1058,18 @@ impl BroadcastController {
     /// żeby następny start uruchomił go od nowa.
     pub(crate) fn local_engines_running(&self) -> bool {
         let mut slot = lock(&self.local_engines);
-        let running = slot.as_mut().is_some_and(LocalEngines::all_running);
+        let running = slot.as_mut().is_some_and(|engines| engines.all_running());
         if !running {
             *slot = None;
         }
         running
+    }
+
+    /// Podział działających silników między kartę i procesor; `None`, gdy nie działają.
+    pub(crate) fn local_placement(&self) -> Option<Placement> {
+        lock(&self.local_engines)
+            .as_ref()
+            .and_then(LocalEngines::placement)
     }
 
     /// Wyjście z trybu lokalnego w oknie. Trwająca transmisja korzystająca z silników
@@ -1099,39 +1096,30 @@ impl BroadcastController {
         }
     }
 
-    /// Nazwa silnika lokalnego, który przestał działać podczas transmisji (`None` = wszystko działa).
+    /// Informacja o silniku lokalnym, który padł albo po awarii pracuje na procesorze.
     ///
-    /// Procesy sprawdzamy `try_wait`, bez sieci: żywy proces nie ostrzega, nawet gdy port
-    /// milczy. Port wskazuje tylko, który silnik padł (martwy proces nie słucha) i jest
-    /// sprawdzany poza blokadą silników.
-    pub fn dead_local_engine_warning(&self) -> Option<String> {
-        let endpoints: Vec<(&str, LocalEndpointConfig)> = {
-            let mut slot = lock(&self.local_engines);
-            let engines = slot.as_mut()?;
-            if engines.all_running() {
-                return None;
-            }
-            LOCAL_ENGINE_ROLES
-                .iter()
-                .filter_map(|(name, _)| {
-                    engines.endpoint(name).map(|config| (*name, config.clone()))
-                })
-                .collect()
+    /// Rozpoznawanie i tłumaczenie wznawia ich adapter przy następnej wypowiedzi, a głos
+    /// ma zapas na procesorze (ADR-0134), więc transmisji nie trzeba zatrzymywać.
+    fn local_engine_warning(&self) -> Option<String> {
+        let slot = lock(&self.local_engines);
+        let engines = slot.as_ref()?;
+        let restarts = |role: &str| {
+            format!("Silnik {role} przestał działać. Uruchomi się sam przy następnej wypowiedzi.")
         };
-        let role = LOCAL_ENGINE_ROLES
-            .iter()
-            .find(|(name, _)| {
-                endpoints
-                    .iter()
-                    .any(|(endpoint, config)| endpoint == name && !engine_listening(config))
-            })
-            .map(|(_, role)| *role);
-        Some(match role {
-            Some(role) => format!(
-                "Silnik {role} przestał działać. Zatrzymaj transmisję i uruchom silniki lokalne ponownie."
-            ),
-            None => "Silnik lokalny przestał działać. Zatrzymaj transmisję i uruchom silniki lokalne ponownie."
-                .to_string(),
+        match engines.dead_engine() {
+            Some("stt") => return Some(restarts("rozpoznawania mowy")),
+            Some("mt") => return Some(restarts("tłumaczenia")),
+            Some(_) => {
+                return Some("Głos z karty przestał działać. Mówi głos zapasowy.".to_string());
+            }
+            None => {}
+        }
+        let moved = engines.moved_stages();
+        (!moved.is_empty()).then(|| {
+            format!(
+                "Po awarii na karcie procesor liczy teraz: {}. Opóźnienie może być większe.",
+                moved.join(", ")
+            )
         })
     }
 
@@ -1282,15 +1270,15 @@ impl BroadcastController {
         path.map(|path| Denoiser::load(&path)).transpose()
     }
 
-    /// Adaptery HTTP wskazujące na działające silniki lokalne (`stt`, `mt`, `tts`).
+    /// Adaptery działających silników lokalnych: serwery HTTP i głos liczony na procesorze.
     fn local_adapters(&self) -> Result<Engines, String> {
         let slot = lock(&self.local_engines);
         let engines = slot
             .as_ref()
             .ok_or_else(|| LOCAL_ENGINES_NOT_RUNNING.to_string())?;
-        let endpoint = |name: &str| {
+        let engine = |name: &str| {
             engines
-                .endpoint(name)
+                .engine(name)
                 .cloned()
                 .ok_or_else(|| LOCAL_ENGINES_NOT_RUNNING.to_string())
         };
@@ -1298,14 +1286,26 @@ impl BroadcastController {
             .iter()
             .find(|model| model.key == "mt")
             .map_or("mt", |model| model.file);
+        let voice_dir = engines.cpu_voice().map(Path::to_path_buf);
+        let load_voice = move || -> Result<Box<dyn Tts + Send>, String> {
+            let dir = voice_dir.as_ref().ok_or("Brak głosu na procesor.")?;
+            Ok(Box::new(Supertonic::load(dir)?))
+        };
+        let tts: Box<dyn Tts + Send> = match engines.endpoint("tts") {
+            Some(config) => Box::new(BackupVoice::new(
+                Box::new(CodecTtsServer::new(config.clone())),
+                Box::new(load_voice),
+            )),
+            None => load_voice()?,
+        };
         Ok(Engines {
             mode: Mode::Local,
-            stt: Box::new(WhisperServerStt::new(endpoint("stt")?)),
-            translator: Box::new(LlamaServerTranslator::new(
-                endpoint("mt")?,
+            stt: Box::new(WhisperServerStt::reviving(engine("stt")?)),
+            translator: Box::new(LlamaServerTranslator::reviving(
+                engine("mt")?,
                 translator_model,
             )),
-            tts: Box::new(CodecTtsServer::new(endpoint("tts")?)),
+            tts,
         })
     }
 
@@ -1456,23 +1456,6 @@ fn checkpoint(cancel: &AtomicBool) -> Result<(), String> {
         Err(START_CANCELLED.to_string())
     } else {
         Ok(())
-    }
-}
-
-/// Czy silnik lokalny nadal słucha na swoim porcie (proces żyje).
-fn engine_listening(config: &LocalEndpointConfig) -> bool {
-    let port = config
-        .base_url
-        .rsplit(':')
-        .next()
-        .and_then(|port| port.parse::<u16>().ok());
-    match port {
-        Some(port) => TcpStream::connect_timeout(
-            &SocketAddr::from(([127, 0, 0, 1], port)),
-            ENGINE_PROBE_TIMEOUT,
-        )
-        .is_ok(),
-        None => true,
     }
 }
 

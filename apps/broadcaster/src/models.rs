@@ -50,9 +50,9 @@ const WHISPER_TURBO: ModelSpec = ModelSpec {
     sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
 };
 
-/// Whisper small dla Linuksa: tamtejsze wydanie liczy tylko na procesorze.
+/// Whisper small dla silnika liczącego na procesorze (ADR-0134).
 const WHISPER_SMALL: ModelSpec = ModelSpec {
-    key: "asr",
+    key: "asr-cpu",
     repo: "ggerganov/whisper.cpp",
     revision: "5359861c739e955e79d9a303bcbc70fb988958b1",
     file: "ggml-small.bin",
@@ -60,14 +60,13 @@ const WHISPER_SMALL: ModelSpec = ModelSpec {
     sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
 };
 
-/// Komplet modeli trybu lokalnego (ADR-0105, ADR-0116) w Q8_0.
-pub const MODELS: [ModelSpec; 5] = [
+/// Komplet modeli trybu lokalnego (ADR-0105, ADR-0116), na kartę i na procesor (ADR-0134).
+pub const MODELS: &[ModelSpec] = &[
     DENOISER,
-    if cfg!(target_os = "linux") {
-        WHISPER_SMALL
-    } else {
-        WHISPER_TURBO
-    },
+    // Wydanie whisper.cpp dla Linuksa liczy tylko na procesorze.
+    #[cfg(not(target_os = "linux"))]
+    WHISPER_TURBO,
+    WHISPER_SMALL,
     ModelSpec {
         key: "mt",
         repo: "tencent/Hy-MT2-1.8B-GGUF",
@@ -91,6 +90,54 @@ pub const MODELS: [ModelSpec; 5] = [
         file: "codec-q8_0.gguf",
         size: 318_985_600,
         sha256: "b69fb014fd02275f65df6b06106efa1799880709dcc24f190e98b9ea60ee706a",
+    },
+    ModelSpec {
+        key: "cpu-voice-duration",
+        repo: "Supertone/supertonic-3",
+        revision: "724fb5abbf5502583fb520898d45929e62f02c0b",
+        file: "onnx/duration_predictor.onnx",
+        size: 3_700_147,
+        sha256: "c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db",
+    },
+    ModelSpec {
+        key: "cpu-voice-text",
+        repo: "Supertone/supertonic-3",
+        revision: "724fb5abbf5502583fb520898d45929e62f02c0b",
+        file: "onnx/text_encoder.onnx",
+        size: 36_416_150,
+        sha256: "c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff",
+    },
+    ModelSpec {
+        key: "cpu-voice-estimator",
+        repo: "Supertone/supertonic-3",
+        revision: "724fb5abbf5502583fb520898d45929e62f02c0b",
+        file: "onnx/vector_estimator.onnx",
+        size: 256_534_781,
+        sha256: "883ac868ea0275ef0e991524dc64f16b3c0376efd7c320af6b53f5b780d7c61c",
+    },
+    ModelSpec {
+        key: "cpu-voice-vocoder",
+        repo: "Supertone/supertonic-3",
+        revision: "724fb5abbf5502583fb520898d45929e62f02c0b",
+        file: "onnx/vocoder.onnx",
+        size: 101_424_195,
+        sha256: "085de76dd8e8d5836d6ca66826601f615939218f90e519f70ee8a36ed2a4c4ba",
+    },
+    ModelSpec {
+        key: "cpu-voice-characters",
+        repo: "Supertone/supertonic-3",
+        revision: "724fb5abbf5502583fb520898d45929e62f02c0b",
+        file: "onnx/unicode_indexer.json",
+        size: 277_676,
+        sha256: "9bf7346e43883a81f8645c81224f786d43c5b57f3641f6e7671a7d6c493cb24f",
+    },
+    ModelSpec {
+        key: "cpu-voice-style",
+        repo: "Supertone/supertonic-3",
+        revision: "724fb5abbf5502583fb520898d45929e62f02c0b",
+        file: "voice_styles/M1.json",
+        size: 291_748,
+        sha256: "e35604687f5d23694b8e91593a93eec0e4eca6c0b02bb8ed69139ab2ea6b0a5b",
     },
 ];
 
@@ -129,7 +176,7 @@ pub struct EngineSpec {
     pub format: ArchiveFormat,
 }
 
-/// Silniki dla Windows x64: whisper.cpp CUDA (STT), llama.cpp Vulkan (MT), codec.cpp Vulkan (TTS).
+/// Silniki dla Windows x64: whisper.cpp CUDA i na procesor (STT), llama.cpp Vulkan (MT), codec.cpp Vulkan (TTS).
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 pub const ENGINES: &[EngineSpec] = &[
     EngineSpec {
@@ -141,6 +188,17 @@ pub const ENGINES: &[EngineSpec] = &[
         archive: "whisper-bin-win-cuda-12.4.0-x64.zip",
         size: 735_571_214,
         sha256: "34f872ce724ca1ff0a4afca481853e5ee74250f8cb22153e499f953562846039",
+        binary: "whisper-server",
+        format: ArchiveFormat::Zip,
+    },
+    EngineSpec {
+        key: "stt-cpu",
+        version: "b5907",
+        license: "MIT",
+        url: "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip",
+        archive: "whisper-bin-x64.zip",
+        size: 9_168_428,
+        sha256: "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b",
         binary: "whisper-server",
         format: ArchiveFormat::Zip,
     },
@@ -172,7 +230,7 @@ pub const ENGINES: &[EngineSpec] = &[
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub const ENGINES: &[EngineSpec] = &[
     EngineSpec {
-        key: "stt",
+        key: "stt-cpu",
         version: "b5907",
         license: "MIT",
         url: "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-ubuntu-x64.tar.gz",

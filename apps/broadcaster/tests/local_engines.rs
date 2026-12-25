@@ -1,14 +1,15 @@
 //! Testy cyklu życia lokalnych silników (ADR-0116): bez sieci, z wstrzykiwanym zegarem.
 
 use broadcaster::local_adapters::{
-    EngineCommand, EngineModels, EnginePaths, GpuStatus, LocalEngines, SidecarProcess, WaitPolicy,
-    free_local_port,
+    BackupVoice, EngineCommand, GpuRestart, GpuStatus, LocalEngines, RestartPlan, SidecarProcess,
+    WaitPolicy, WhisperServerStt, free_local_port,
 };
-use broadcaster::pipeline::EngineError;
+use broadcaster::pipeline::{EngineError, Stt, Tts};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -132,32 +133,6 @@ fn wait_ready_reports_process_that_exited() {
         "{error:?}"
     );
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn start_requires_gpu_before_spawning() {
-    let missing = GpuStatus {
-        available: false,
-        name: None,
-        reason: "brak karty NVIDIA".to_string(),
-    };
-    let paths = EnginePaths {
-        stt: PathBuf::from("whisper-server"),
-        mt: PathBuf::from("llama-server"),
-        tts: PathBuf::from("tts-server"),
-    };
-    let models = EngineModels {
-        denoiser: PathBuf::from("dpdfnet4.onnx"),
-        stt: PathBuf::from("ggml-small.bin"),
-        mt: PathBuf::from("mt.gguf"),
-        tts: PathBuf::from("tts.gguf"),
-        tts_codec: PathBuf::from("codec.gguf"),
-    };
-    let error = LocalEngines::start(&paths, &models, &missing, &NEVER).unwrap_err();
-    assert!(
-        matches!(error, EngineError::Unavailable(ref why) if why.starts_with("brak GPU: brak karty NVIDIA")),
-        "{error:?}"
-    );
 }
 
 #[test]
@@ -366,6 +341,240 @@ fn all_running_notices_an_engine_that_died() {
     }
     engines.stop();
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Serwer rozpoznawania: `crashes` żądań urywa bez odpowiedzi, potem odpowiada tekstem.
+fn serve_stt_after_crashes(mut crashes: u32) -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    thread::spawn(move || {
+        while let Ok((mut stream, _)) = listener.accept() {
+            let mut data = Vec::new();
+            let mut buffer = [0u8; 4096];
+            let is_health = loop {
+                let read = stream.read(&mut buffer).unwrap_or(0);
+                data.extend_from_slice(&buffer[..read]);
+                let text = String::from_utf8_lossy(&data);
+                if text.starts_with("GET ") {
+                    break true;
+                }
+                // Koniec formularza: nazwa ostatniego pola i zamykająca granica.
+                if read == 0 || text.trim_end().ends_with("--") {
+                    break false;
+                }
+            };
+            if !is_health && crashes > 0 {
+                crashes -= 1;
+                continue;
+            }
+            let body = "{\"text\":\"Le Seigneur\"}";
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    port
+}
+
+fn free_card() -> GpuStatus {
+    GpuStatus {
+        available: true,
+        name: None,
+        reason: String::new(),
+        free_mib: Some(8_000),
+    }
+}
+
+fn full_card() -> GpuStatus {
+    GpuStatus {
+        free_mib: Some(1_200),
+        ..free_card()
+    }
+}
+
+/// Silnik, który padł, i zestaw z planem wznowienia; drugi element to pliki PID wersji
+/// na kartę i na procesor.
+fn crashed_stt(
+    dir: &Path,
+    crashes: u32,
+    gpu: fn() -> GpuStatus,
+) -> (LocalEngines, PathBuf, PathBuf) {
+    let port = serve_stt_after_crashes(crashes);
+    let (binary, args) = exiting_process();
+    let mut engines = LocalEngines::launch(
+        vec![EngineCommand {
+            name: "stt",
+            binary,
+            args,
+            port,
+        }],
+        WaitPolicy::default(),
+        &NEVER,
+        &mut |_, _, _| Ok(()),
+    )
+    .unwrap();
+    while engines.all_running() {
+        thread::yield_now();
+    }
+    let command = |name: &str| {
+        let folder = dir.join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        let pid = folder.join("pid");
+        let (binary, args) = fake_sidecar(&folder, &pid);
+        let command = EngineCommand {
+            name: "stt",
+            binary,
+            args,
+            port,
+        };
+        (command, pid)
+    };
+    let ((on_gpu, gpu_pid), (on_cpu, cpu_pid)) = (command("gpu"), command("cpu"));
+    engines.set_restart(
+        "stt",
+        RestartPlan {
+            on_gpu: Some(GpuRestart {
+                command: on_gpu,
+                needed_mib: 1_000,
+                gpu,
+            }),
+            on_cpu,
+            moved_to_cpu: false,
+        },
+    );
+    (engines, gpu_pid, cpu_pid)
+}
+
+fn wait_for_file(path: &Path) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !path.exists() {
+        assert!(Instant::now() < deadline, "nie wystartował: {path:?}");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn an_engine_that_died_starts_again_and_the_sentence_is_not_lost() {
+    let dir = temp_dir("revive-gpu");
+    let (mut engines, gpu_pid, cpu_pid) = crashed_stt(&dir, 1, free_card);
+    let mut stt = WhisperServerStt::reviving(engines.engine("stt").unwrap().clone());
+    assert_eq!(
+        stt.transcribe(&[0.1; 1600], "fr"),
+        Ok("Le Seigneur".to_string())
+    );
+    assert!(engines.all_running());
+    wait_for_file(&gpu_pid);
+    assert!(!cpu_pid.exists(), "karta ma miejsce");
+    engines.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_engine_moves_to_the_processor_when_the_card_is_full() {
+    let dir = temp_dir("revive-cpu");
+    let (mut engines, gpu_pid, cpu_pid) = crashed_stt(&dir, 1, full_card);
+    let mut stt = WhisperServerStt::reviving(engines.engine("stt").unwrap().clone());
+    assert_eq!(
+        stt.transcribe(&[0.1; 1600], "fr"),
+        Ok("Le Seigneur".to_string())
+    );
+    wait_for_file(&cpu_pid);
+    assert!(!gpu_pid.exists(), "karta jest pełna");
+    engines.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_second_crash_on_the_card_moves_the_engine_to_the_processor() {
+    let dir = temp_dir("revive-twice");
+    let (mut engines, gpu_pid, cpu_pid) = crashed_stt(&dir, 1, free_card);
+    let engine = engines.engine("stt").unwrap().clone();
+    assert!(engine.revive());
+    wait_for_file(&gpu_pid);
+    kill(std::fs::read_to_string(&gpu_pid).unwrap().trim());
+    while engines.all_running() {
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(engine.revive());
+    wait_for_file(&cpu_pid);
+    engines.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_stopped_set_does_not_come_back() {
+    let dir = temp_dir("revive-stopped");
+    let (mut engines, gpu_pid, cpu_pid) = crashed_stt(&dir, 1, free_card);
+    let engine = engines.engine("stt").unwrap().clone();
+    engines.stop();
+    assert!(!engine.revive());
+    assert!(!gpu_pid.exists() && !cpu_pid.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Głos, który zawodzi tyle razy, ile mu kazano, i liczy wywołania.
+struct Voice {
+    failures: u32,
+    sample: f32,
+    calls: Arc<AtomicU32>,
+}
+
+impl Tts for Voice {
+    fn synthesize(&mut self, _: &str, _: &str) -> Result<Vec<f32>, EngineError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        if self.failures > 0 {
+            self.failures -= 1;
+            return Err(EngineError::Failed("brak pamięci karty".to_string()));
+        }
+        Ok(vec![self.sample])
+    }
+}
+
+fn voice_failing(failures: u32) -> (BackupVoice, Arc<AtomicU32>) {
+    let calls = Arc::new(AtomicU32::new(0));
+    let main = Voice {
+        failures,
+        sample: 1.0,
+        calls: Arc::clone(&calls),
+    };
+    let load = || {
+        Ok(Box::new(Voice {
+            failures: 0,
+            sample: 2.0,
+            calls: Arc::default(),
+        }) as Box<dyn Tts + Send>)
+    };
+    (BackupVoice::new(Box::new(main), Box::new(load)), calls)
+}
+
+#[test]
+fn a_sentence_the_card_cannot_speak_is_spoken_by_the_processor() {
+    let (mut voice, _) = voice_failing(1);
+    assert_eq!(voice.synthesize("Pan z wami", "pl"), Ok(vec![2.0]));
+    assert_eq!(voice.synthesize("I z duchem", "pl"), Ok(vec![1.0]));
+}
+
+#[test]
+fn a_voice_that_keeps_failing_is_not_asked_again() {
+    let (mut voice, calls) = voice_failing(u32::MAX);
+    for _ in 0..4 {
+        assert_eq!(voice.synthesize("Pan z wami", "pl"), Ok(vec![2.0]));
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+fn kill(pid: &str) {
+    #[cfg(windows)]
+    let mut command = std::process::Command::new("taskkill");
+    #[cfg(windows)]
+    command.args(["/F", "/PID", pid]);
+    #[cfg(not(windows))]
+    let mut command = std::process::Command::new("kill");
+    #[cfg(not(windows))]
+    command.args(["-9", pid]);
+    assert!(command.status().unwrap().success());
 }
 
 fn temp_dir(name: &str) -> PathBuf {
