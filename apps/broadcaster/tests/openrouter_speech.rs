@@ -763,10 +763,6 @@ fn renewal_keeps_all_utterances_exactly_once() {
         }
     }
     assert!(second_accepted, "klient ma otworzyć nową sesję po limicie");
-    push_utterance(&mut translator, 2);
-    assert!(collect_until(&mut translator, &mut events, |ev| {
-        output_texts(ev).iter().any(|text| text == "odp1")
-    }));
     // Czekamy na zamknięcie starej sesji, żeby sprawdzić kolejność accept1 < close0.
     let deadline = Instant::now() + WAIT;
     while Instant::now() < deadline
@@ -776,6 +772,10 @@ fn renewal_keeps_all_utterances_exactly_once() {
     {
         thread::sleep(Duration::from_millis(5));
     }
+    push_utterance(&mut translator, 2);
+    assert!(collect_until(&mut translator, &mut events, |ev| {
+        output_texts(ev).iter().any(|text| text == "odp1")
+    }));
     let entries = log_entry(&log);
     let position = |index: usize, kind: &str| {
         entries

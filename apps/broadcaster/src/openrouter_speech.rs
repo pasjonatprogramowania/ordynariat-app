@@ -659,9 +659,9 @@ impl Worker {
                 let Some(exchange) = self.exchange.as_mut() else {
                     return;
                 };
-                exchange.audio_started = true;
                 exchange.last_activity = now;
                 if !samples.is_empty() {
+                    exchange.audio_started = true;
                     self.deliver(TranslateEvent::Audio(samples));
                 }
             }
@@ -868,11 +868,12 @@ impl Worker {
             .is_none_or(|outage| outage.error != error);
         if should_notify {
             self.deliver(TranslateEvent::Unavailable(error.clone()));
-            self.outage = Some(Outage {
-                error,
-                since: Instant::now(),
-            });
         }
+        // Każda kolejna awaria liczy spokój od nowa, więc `Connected` nie miga między nimi.
+        self.outage = Some(Outage {
+            error,
+            since: Instant::now(),
+        });
     }
 
     fn handle_failure(&mut self, failure: Failure) {
