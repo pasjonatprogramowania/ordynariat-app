@@ -38,12 +38,26 @@ export const GEMINI_VOICES = [
   'Sulafat',
 ]
 
-/** Zestawy usług; nieznany wraca do pierwszego, nigdy do droższego. */
-const PRESETS = ['gemini', 'custom', 'speech_to_speech']
+/** Zestawy usług; nieznany wraca do Gemini, nigdy do droższego trybu. */
+const PRESETS = ['openrouter_speech', 'gemini', 'custom', 'speech_to_speech']
 
 /** Koszt trybu mowa na mowę, pokazywany przed startem (ADR-0124). */
 export const SPEECH_COST =
   'Tłumaczenie mowa na mowę kosztuje około 2,2 USD za godzinę, także w czasie ciszy. Opłata idzie z konta Twojego klucza Gemini.'
+
+/** Koszt mowy na mowę przez OpenRouter, pokazywany przed startem (ADR-0129). */
+export const OPENROUTER_SPEECH_COST =
+  'Tłumaczenie mowa na mowę przez OpenRouter kosztuje około 2 USD za godzinę mszy. Opłata idzie z konta Twojego klucza OpenRouter.'
+
+/** Czy preset to któryś tryb mowa na mowę (płatny, z pytaniem przed startem). */
+export function isSpeechPreset(preset) {
+  return preset === 'openrouter_speech' || preset === 'speech_to_speech'
+}
+
+/** Tekst pytania o koszt dla wybranego trybu mowa na mowę. */
+export function speechCost(preset) {
+  return preset === 'openrouter_speech' ? OPENROUTER_SPEECH_COST : SPEECH_COST
+}
 
 /** Providerzy rozpoznawania mowy. */
 export const STT_PROVIDERS = ['gemini', 'google_cloud', 'soniox']
@@ -86,16 +100,20 @@ function normalizeVoices(voices = {}) {
 }
 
 /** Ustawienia z formularza z domyślnymi wartościami (także dla starego settings.json). */
-function normalize(values = {}) {
+function normalize(values) {
+  // Brak zapisanych ustawień (nowa instalacja) wybiera mowę na mowę OpenRouter.
+  // Stary zapis bez presetu albo z presetem „gemini” zostaje przy Gemini.
+  const preset = values == null ? 'openrouter_speech' : pick(PRESETS, values.preset, 'gemini')
+  const saved = values ?? {}
   return {
-    preset: pick(PRESETS, values.preset, 'gemini'),
-    stt: pick(STT_PROVIDERS, values.stt, 'gemini'),
-    mt: pick(MT_PROVIDERS, values.mt, 'gemini'),
-    tts: pick(TTS_PROVIDERS, values.tts, 'gemini'),
-    source_lang: pick(LANGUAGES, values.source_lang, 'fr'),
-    target_lang: pick(LANGUAGES, values.target_lang, 'pl'),
-    voices: normalizeVoices(values.voices),
-    workers_ai_account_id: String(values.workers_ai_account_id ?? ''),
+    preset,
+    stt: pick(STT_PROVIDERS, saved.stt, 'gemini'),
+    mt: pick(MT_PROVIDERS, saved.mt, 'gemini'),
+    tts: pick(TTS_PROVIDERS, saved.tts, 'gemini'),
+    source_lang: pick(LANGUAGES, saved.source_lang, 'fr'),
+    target_lang: pick(LANGUAGES, saved.target_lang, 'pl'),
+    voices: normalizeVoices(saved.voices),
+    workers_ai_account_id: String(saved.workers_ai_account_id ?? ''),
   }
 }
 
@@ -120,12 +138,14 @@ export function needsWorkersAccount(values) {
 
 /** Klucze sekretów potrzebne dla wyboru: bez powtórzeń, w kolejności etapów. */
 export function visibleKeyFields(values) {
+  if (normalize(values).preset === 'openrouter_speech') return ['openrouter_api_key']
   const stages = effectiveStages(values)
   return [...new Set([STT_KEYS[stages.stt], MT_KEYS[stages.mt], TTS_KEYS[stages.tts]])]
 }
 
 /** Pola głosu widoczne w oknie: tylko provider efektywnej syntezy mowy. */
 export function visibleVoiceFields(values) {
+  if (normalize(values).preset === 'openrouter_speech') return []
   const { tts } = effectiveStages(values)
   return TTS_PROVIDERS.filter((provider) => provider === tts)
 }

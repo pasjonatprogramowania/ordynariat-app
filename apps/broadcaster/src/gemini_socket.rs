@@ -28,6 +28,85 @@ use crate::pipeline::EngineError;
 pub(crate) const PRODUCTION_ENDPOINT: &str = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
 /// Nagłówek z kluczem API; nigdy w adresie.
 pub(crate) const KEY_HEADER: &str = "x-goog-api-key";
+
+/// Sposób uwierzytelnienia połączenia: Gemini i OpenRouter mają inne nagłówki i komunikaty.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Auth {
+    Google,
+    OpenRouter,
+}
+
+impl Auth {
+    fn key_missing(self) -> &'static str {
+        match self {
+            Self::Google => KEY_MISSING,
+            Self::OpenRouter => OPENROUTER_KEY_MISSING,
+        }
+    }
+
+    fn key_invalid(self) -> &'static str {
+        match self {
+            Self::Google => KEY_INVALID,
+            Self::OpenRouter => OPENROUTER_KEY_INVALID,
+        }
+    }
+
+    fn key_rejected(self) -> &'static str {
+        match self {
+            Self::Google => KEY_REJECTED,
+            Self::OpenRouter => OPENROUTER_KEY_REJECTED,
+        }
+    }
+
+    fn request_rejected(self) -> &'static str {
+        match self {
+            Self::Google => REQUEST_REJECTED,
+            Self::OpenRouter => OPENROUTER_REQUEST_REJECTED,
+        }
+    }
+
+    fn address_invalid(self) -> &'static str {
+        match self {
+            Self::Google => ADDRESS_INVALID,
+            Self::OpenRouter => OPENROUTER_ADDRESS_INVALID,
+        }
+    }
+
+    fn address_not_secure(self) -> &'static str {
+        match self {
+            Self::Google => ADDRESS_NOT_SECURE,
+            Self::OpenRouter => OPENROUTER_ADDRESS_NOT_SECURE,
+        }
+    }
+
+    fn unreachable(self) -> &'static str {
+        match self {
+            Self::Google => UNREACHABLE,
+            Self::OpenRouter => OPENROUTER_UNREACHABLE,
+        }
+    }
+
+    fn tls_failed(self) -> &'static str {
+        match self {
+            Self::Google => TLS_FAILED,
+            Self::OpenRouter => OPENROUTER_TLS_FAILED,
+        }
+    }
+
+    fn header_name(self) -> &'static str {
+        match self {
+            Self::Google => KEY_HEADER,
+            Self::OpenRouter => "authorization",
+        }
+    }
+
+    fn header_value(self, key: &str) -> String {
+        match self {
+            Self::Google => key.to_owned(),
+            Self::OpenRouter => format!("Bearer {key}"),
+        }
+    }
+}
 /// Wejście wątku roboczego. Jeden kanał trzyma kolejność: `Discard` dotyczy dokładnie dźwięku
 /// oddanego przed nim, także gdy wątek stoi w zapisie do gniazda.
 pub(crate) enum Input {
@@ -70,6 +149,23 @@ pub(crate) const TLS_FAILED: &str =
     "Nie udało się nawiązać bezpiecznego połączenia z usługą Gemini.";
 pub(crate) const CONNECTION_LOST: &str = "Połączenie z usługą Gemini zostało przerwane.";
 pub(crate) const SERVICE_CLOSED: &str = "Usługa Gemini zakończyła połączenie.";
+pub(crate) const OPENROUTER_KEY_REJECTED: &str =
+    "OpenRouter odrzucił klucz API. Sprawdź klucz w ustawieniach nadawcy.";
+pub(crate) const OPENROUTER_KEY_MISSING: &str =
+    "Brak klucza API OpenRouter. Wpisz klucz w ustawieniach nadawcy.";
+pub(crate) const OPENROUTER_KEY_INVALID: &str =
+    "Klucz API OpenRouter zawiera niedozwolone znaki. Sprawdź klucz w ustawieniach nadawcy.";
+pub(crate) const OPENROUTER_REQUEST_REJECTED: &str = "OpenRouter odrzucił żądanie połączenia.";
+pub(crate) const OPENROUTER_ADDRESS_INVALID: &str = "Nieprawidłowy adres usługi OpenRouter.";
+pub(crate) const OPENROUTER_ADDRESS_NOT_SECURE: &str =
+    "Adres usługi OpenRouter musi używać wss://.";
+pub(crate) const OPENROUTER_UNREACHABLE: &str = "Nie udało się połączyć z usługą OpenRouter.";
+pub(crate) const OPENROUTER_TLS_FAILED: &str =
+    "Nie udało się nawiązać bezpiecznego połączenia z usługą OpenRouter.";
+pub(crate) const OPENROUTER_SERVICE_CLOSED: &str = "Usługa OpenRouter zakończyła połączenie.";
+pub(crate) const OPENROUTER_BALANCE: &str =
+    "Saldo albo limit klucza OpenRouter jest zbyt niski. Doładuj konto lub zwiększ limit klucza.";
+pub(crate) const OPENROUTER_REALTIME_BLOCKED: &str = "OpenRouter odmówił dostępu do Realtime API. Sprawdź dostęp klucza i region w ustawieniach OpenRouter.";
 
 /// Flaga zatrzymania i licznik prób TCP współdzielone ze wszystkimi strumieniami klienta.
 #[derive(Default, Debug)]
@@ -194,6 +290,8 @@ pub(crate) enum CloseRule {
     Legacy { proven: bool },
     /// Zachowanie ADR-0124: liczy się to, czy klucz już działał.
     Renewal { key_ok: bool },
+    /// OpenRouter: własne komunikaty i brak mieszania z Gemini.
+    OpenRouter { key_ok: bool },
 }
 
 /// Czyta jedną ramkę: `None` = brak danych w tym kroku albo ramka pomijalna.
@@ -224,11 +322,12 @@ pub(crate) fn clear_deadline(ws: &mut Ws) {
 pub(crate) fn connect(
     endpoint: &str,
     api_key: &ApiKey,
+    auth: Auth,
     deadline: Instant,
     shared: &Arc<Shared>,
     write_timeout: Duration,
 ) -> Result<Ws, Failure> {
-    let invalid = || Failure::Permanent(EngineError::Failed(ADDRESS_INVALID.to_owned()));
+    let invalid = || Failure::Permanent(EngineError::Failed(auth.address_invalid().to_owned()));
     let uri = endpoint.parse::<Uri>().map_err(|_| invalid())?;
     let host = uri
         .host()
@@ -244,29 +343,30 @@ pub(crate) fn connect(
         Some("ws") if loopback => false,
         Some("ws") => {
             return Err(Failure::Permanent(EngineError::Failed(
-                ADDRESS_NOT_SECURE.to_owned(),
+                auth.address_not_secure().to_owned(),
             )));
         }
         _ => return Err(invalid()),
     };
     if api_key.is_empty() {
-        return Err(permanent(KEY_MISSING));
+        return Err(permanent(auth.key_missing()));
     }
     let port = uri.port_u16().unwrap_or(if tls { 443 } else { 80 });
     let mut request = uri.into_client_request().map_err(|_| invalid())?;
-    let value = HeaderValue::from_str(api_key.expose()).map_err(|_| permanent(KEY_INVALID))?;
-    request.headers_mut().insert(KEY_HEADER, value);
-    let tcp = open_tcp(&host, port, deadline, shared)?;
+    let header_value = auth.header_value(api_key.expose());
+    let value = HeaderValue::from_str(&header_value).map_err(|_| permanent(auth.key_invalid()))?;
+    request.headers_mut().insert(auth.header_name(), value);
+    let tcp = open_tcp(&host, port, deadline, shared, auth)?;
     tcp.set_nodelay(true)
         .and_then(|()| tcp.set_nonblocking(true))
-        .map_err(|_| temporary(UNREACHABLE))?;
+        .map_err(|_| temporary(auth.unreachable()))?;
     let stream = Stream {
         tcp,
         shared: Arc::clone(shared),
         deadline: Some(deadline),
         write_timeout,
     };
-    connect_ws(&host, tls, request, stream, deadline, shared)
+    connect_ws(&host, tls, request, stream, deadline, shared, auth)
 }
 
 /// Wiadomość kończąca strumień audio sesji.
@@ -335,6 +435,25 @@ fn close_failure(frame: Option<CloseFrame>, rule: CloseRule) -> Failure {
             }
             temporary(SERVICE_CLOSED)
         }
+        CloseRule::OpenRouter { key_ok } => {
+            if quota {
+                return temporary(OPENROUTER_SERVICE_CLOSED);
+            }
+            if matches!(code, 1007 | 1008) {
+                if key_words {
+                    return permanent(OPENROUTER_KEY_REJECTED);
+                }
+                if !key_ok {
+                    if speaks_about_model(&reason) {
+                        return permanent(OPENROUTER_REQUEST_REJECTED);
+                    }
+                    if code == 1008 {
+                        return permanent(OPENROUTER_KEY_REJECTED);
+                    }
+                }
+            }
+            temporary(OPENROUTER_SERVICE_CLOSED)
+        }
     }
 }
 
@@ -384,14 +503,15 @@ fn open_tcp(
     port: u16,
     deadline: Instant,
     shared: &Shared,
+    auth: Auth,
 ) -> Result<TcpStream, Failure> {
     // DNS nie da się przerwać: `to_socket_addrs` może trwać do odpowiedzi systemu.
     let addresses: Vec<_> = (host, port)
         .to_socket_addrs()
-        .map_err(|_| temporary(UNREACHABLE))?
+        .map_err(|_| temporary(auth.unreachable()))?
         .collect();
     if addresses.is_empty() {
-        return Err(temporary(UNREACHABLE));
+        return Err(temporary(auth.unreachable()));
     }
     // Odmowa zostaje w `last` nawet po późniejszym przekroczeniu czasu: to czytelniejszy błąd.
     let mut last: Option<io::Error> = None;
@@ -410,14 +530,14 @@ fn open_tcp(
             Err(err) => last = Some(err),
         }
     }
-    Err(connect_failure(last))
+    Err(connect_failure(last, auth))
 }
 
 /// Ostatni błąd adresów: przekroczenie czasu zostaje czasem, odmowa portu zostaje błędem sieci.
-fn connect_failure(last: Option<io::Error>) -> Failure {
+fn connect_failure(last: Option<io::Error>, auth: Auth) -> Failure {
     match last {
         Some(err) if is_timeout(&err) => Failure::Temporary(EngineError::Timeout),
-        _ => temporary(UNREACHABLE),
+        _ => temporary(auth.unreachable()),
     }
 }
 
@@ -439,13 +559,15 @@ fn connect_ws(
     stream: Stream,
     deadline: Instant,
     shared: &Shared,
+    auth: Auth,
 ) -> Result<Ws, Failure> {
     let stream = if tls {
-        let connector = native_tls::TlsConnector::new().map_err(|_| temporary(TLS_FAILED))?;
+        let connector =
+            native_tls::TlsConnector::new().map_err(|_| temporary(auth.tls_failed()))?;
         match connector.connect(host, stream) {
             Ok(stream) => MaybeTlsStream::NativeTls(stream),
             Err(TlsHandshakeError::WouldBlock(_)) | Err(TlsHandshakeError::Failure(_)) => {
-                return Err(handshake_stopped(shared, deadline, TLS_FAILED));
+                return Err(handshake_stopped(shared, deadline, auth.tls_failed()));
             }
         }
     } else {
@@ -457,17 +579,17 @@ fn connect_ws(
     match client_with_config(request, stream, Some(config)) {
         Ok((ws, _response)) => Ok(ws),
         Err(HandshakeError::Interrupted(_)) => {
-            Err(handshake_stopped(shared, deadline, UNREACHABLE))
+            Err(handshake_stopped(shared, deadline, auth.unreachable()))
         }
         Err(HandshakeError::Failure(err)) => Err(if shared.is_stopping() {
             Failure::Stopped
         } else {
-            handshake_failure(err)
+            handshake_failure(err, auth)
         }),
     }
 }
 
-fn handshake_failure(err: WsError) -> Failure {
+fn handshake_failure(err: WsError, auth: Auth) -> Failure {
     match err {
         WsError::Http(response) => {
             let status = response.status().as_u16();
@@ -476,14 +598,28 @@ fn handshake_failure(err: WsError) -> Failure {
                 .as_deref()
                 .map(|bytes| String::from_utf8_lossy(bytes).to_lowercase())
                 .unwrap_or_default();
-            match status {
-                401 | 403 if !speaks_about_quota(&body) => permanent(KEY_REJECTED),
-                400 => permanent(REQUEST_REJECTED),
-                code => temporary(&format!("Usługa Gemini jest niedostępna (kod {code}).")),
+            match auth {
+                Auth::Google => match status {
+                    401 | 403 if !speaks_about_quota(&body) => permanent(KEY_REJECTED),
+                    400 => permanent(REQUEST_REJECTED),
+                    code => temporary(&format!("Usługa Gemini jest niedostępna (kod {code}).")),
+                },
+                Auth::OpenRouter => match status {
+                    401 => permanent(auth.key_rejected()),
+                    // OpenRouter rezerwuje środki na rozmowę; brak zapasu też zgłasza jako 403.
+                    403 if body.contains("budget") => temporary(OPENROUTER_BALANCE),
+                    403 if body.contains("realtime") || body.contains("region") => {
+                        permanent(OPENROUTER_REALTIME_BLOCKED)
+                    }
+                    403 => permanent(auth.key_rejected()),
+                    402 => temporary(OPENROUTER_BALANCE),
+                    400 => permanent(auth.request_rejected()),
+                    code => temporary(&format!("Usługa OpenRouter jest niedostępna (kod {code}).")),
+                },
             }
         }
         WsError::Io(err) if is_timeout(&err) => Failure::Temporary(EngineError::Timeout),
-        _ => temporary(UNREACHABLE),
+        _ => temporary(auth.unreachable()),
     }
 }
 
@@ -543,6 +679,7 @@ mod tests {
             9,
             Instant::now() + Duration::from_secs(1),
             &shared,
+            Auth::Google,
         );
         assert!(
             matches!(outcome, Err(Failure::Stopped)),
@@ -553,7 +690,10 @@ mod tests {
     /// Odmowa portu to błąd sieci, nie przekroczenie czasu.
     #[test]
     fn refused_port_is_not_a_timeout() {
-        let refused = connect_failure(Some(io::Error::from(io::ErrorKind::ConnectionRefused)));
+        let refused = connect_failure(
+            Some(io::Error::from(io::ErrorKind::ConnectionRefused)),
+            Auth::Google,
+        );
         match refused {
             Failure::Temporary(EngineError::Unavailable(message)) => {
                 assert_eq!(message, UNREACHABLE)
@@ -563,12 +703,13 @@ mod tests {
             }
             _ => panic!("oczekiwano błędu sieci przy odmowie portu"),
         }
-        let timed_out = connect_failure(Some(io::Error::from(io::ErrorKind::TimedOut)));
+        let timed_out =
+            connect_failure(Some(io::Error::from(io::ErrorKind::TimedOut)), Auth::Google);
         assert!(matches!(
             timed_out,
             Failure::Temporary(EngineError::Timeout)
         ));
-        let none = connect_failure(None);
+        let none = connect_failure(None, Auth::Google);
         assert!(matches!(
             none,
             Failure::Temporary(EngineError::Unavailable(_))

@@ -102,9 +102,19 @@
           <fieldset class="stage-choice">
             <legend>Zestaw usług</legend>
             <label class="option">
-              <input type="radio" name="online_preset" value="gemini" checked />
+              <input type="radio" name="online_preset" value="openrouter_speech" checked />
               <span>
-                <strong>Gemini - wszystko jednym kluczem (zalecane)</strong>
+                <strong>Mowa na mowę (OpenRouter) (zalecane)</strong>
+                <small>
+                  Jeden model tłumaczy głos od razu na głos. Wystarczy klucz OpenRouter. Około 2 USD za
+                  godzinę mszy.
+                </small>
+              </span>
+            </label>
+            <label class="option">
+              <input type="radio" name="online_preset" value="gemini" />
+              <span>
+                <strong>Gemini - wszystko jednym kluczem</strong>
                 <small>Rozpoznawanie mowy, tłumaczenie i synteza mowy przez Gemini API.</small>
               </span>
             </label>
@@ -118,7 +128,7 @@
             <label class="option">
               <input type="radio" name="online_preset" value="speech_to_speech" />
               <span>
-                <strong>Mowa na mowę (eksperymentalne)</strong>
+                <strong>Mowa na mowę (Gemini)</strong>
                 <small>
                   Gemini tłumaczy głos od razu, z najkrótszym opóźnieniem. Około 2,2 USD za godzinę, także w
                   czasie ciszy. Śpiew i organy też może próbować tłumaczyć.

@@ -106,7 +106,7 @@ impl Default for Settings {
             translation: TranslationMode::MachineOnline,
             distribution: Distribution::Server,
             selected_device_id: None,
-            online: OnlineStages::default(),
+            online: OnlineStages::new_install(),
             app_url: None,
             server_url: None,
         }
@@ -1132,6 +1132,10 @@ mod tests {
     fn settings_with_server() -> Settings {
         Settings {
             server_url: Some("http://127.0.0.1:9".to_string()),
+            online: OnlineStages {
+                preset: online_stages::OnlinePreset::Gemini,
+                ..OnlineStages::default()
+            },
             ..Settings::default()
         }
     }
@@ -1641,7 +1645,7 @@ mod tests {
     #[test]
     fn online_start_without_keys_fails_and_the_next_start_works() {
         let controller = crate::broadcast::tests::controller();
-        let settings = Settings::default();
+        let settings = settings_with_server();
         let error = controller
             .start(Distribution::Tunnel, None, &settings)
             .unwrap_err();
