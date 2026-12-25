@@ -109,8 +109,10 @@ fn cancel_stops_waiting_for_the_url() {
         matches!(result, Err(CloudflaredError::Cancelled)),
         "{result:?}"
     );
+    // Czas obejmuje też start i zabicie procesu, na obciążonym Windows ponad 0,5 s. Skrypt żyje
+    // ok. 3 s, a samą szybkość reakcji sprawdza `wait_for_url_observes_cancel_within_half_a_second`.
     assert!(
-        began.elapsed() < Duration::from_millis(500),
+        began.elapsed() < Duration::from_secs(2),
         "anulowanie trwało {:?}",
         began.elapsed()
     );
