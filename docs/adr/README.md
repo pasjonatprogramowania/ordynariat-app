@@ -180,6 +180,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0131](0131-dzwiek-24-khz-do-sluchacza.md) | Dźwięk 24 kHz do słuchacza | Proponowany | 2026-12-25 |
 | [0132](0132-nadrabianie-opoznienia-szybszym-mowieniem.md) | Nadrabianie opóźnienia szybszym mówieniem | Proponowany | 2026-12-25 |
 | [0133](0133-dopisywanie-dalszego-ciagu-zdania.md) | Lokalny tłumacz dopisuje dalszy ciąg przerwanego zdania | Proponowany | 2026-12-25 |
+| [0135](0135-start-strumienia-od-pelnej-ramki.md) | Strumień dla słuchacza zaczyna się od pełnej ramki, z zapasem 5 s | Proponowany | 2026-12-25 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
