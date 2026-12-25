@@ -18,6 +18,8 @@ pub const FRAME_SAMPLES: usize = 1024;
 
 /// Ile ms przed twardym cięciem szukać najcichszej ramki.
 const FORCED_CUT_SEARCH_MS: u32 = 600;
+/// Najkrótsza mowa (ms), która tuż po krótkiej pauzie liczy się jako dalszy ciąg zdania.
+const MIN_CONTINUATION_MS: u32 = 150;
 
 /// Parametry detekcji mowy.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -65,7 +67,7 @@ impl VadOptions {
         Self {
             max_segment_ms: 9000,
             silence_hold_ms: 300,
-            short_speech_ms: 4000,
+            short_speech_ms: 2500,
             short_silence_hold_ms: 1000,
             ..Self::default()
         }
@@ -112,6 +114,11 @@ pub struct Vad {
     /// Reszta po twardym cięciu: kontynuacja zdania, której nie wolno zgubić
     /// przez `min_speech_ms`.
     carried: bool,
+    /// Ile próbek ciszy może jeszcze minąć, żeby następna mowa była dalszym ciągiem
+    /// zdania zamkniętego krótką pauzą.
+    continuation_window: usize,
+    /// Segment zaczął się w tym oknie, więc nawet jedno słowo trafia do STT.
+    continuation: bool,
 }
 
 impl Default for Vad {
@@ -133,6 +140,8 @@ impl Vad {
             speech_samples: 0,
             silence_samples: 0,
             carried: false,
+            continuation_window: 0,
+            continuation: false,
         }
     }
 
@@ -171,6 +180,8 @@ impl Vad {
         self.speech_samples = 0;
         self.silence_samples = 0;
         self.carried = false;
+        self.continuation_window = 0;
+        self.continuation = false;
         self.pre_roll.clear();
     }
 
@@ -183,7 +194,8 @@ impl Vad {
         // Reszta po twardym cięciu to kontynuacja zaakceptowanego zdania, ale tylko
         // gdy ma mowę: sama cisza nie idzie do STT.
         let worth = self.speech_samples >= ms_to_samples(self.options.min_speech_ms)
-            || (self.carried && self.speech_samples > 0);
+            || (self.carried && self.speech_samples > 0)
+            || (self.continuation && self.speech_samples >= ms_to_samples(MIN_CONTINUATION_MS));
         let segment = worth.then(|| {
             let mut out = Vec::with_capacity(total);
             for part in &self.parts {
@@ -202,7 +214,13 @@ impl Vad {
             .iter()
             .cloned()
             .collect();
+        let window = if segment.is_some() {
+            ms_to_samples(self.options.short_silence_hold_ms).saturating_sub(self.silence_samples)
+        } else {
+            0
+        };
         self.reset_segment();
+        self.continuation_window = window;
         self.pre_roll = tail;
         segment
     }
@@ -267,6 +285,7 @@ impl Vad {
 
         if !self.active {
             if rms < threshold {
+                self.continuation_window = self.continuation_window.saturating_sub(frame.len());
                 self.noise_floor = self.noise_floor * 0.92 + rms * 0.08;
                 self.pre_roll.push_back(frame.to_vec());
                 let max_pre_roll = frames_for(ms_to_samples(self.options.pre_roll_ms));
@@ -276,6 +295,7 @@ impl Vad {
                 return Vec::new();
             }
             self.active = true;
+            self.continuation = self.continuation_window > 0;
             self.parts = self.pre_roll.drain(..).collect();
             self.parts.push(frame.to_vec());
             self.samples = self.parts.iter().map(Vec::len).sum();
@@ -350,6 +370,45 @@ mod tests {
         assert!(push_seconds(&mut vad, 0.08, 1.0).is_empty());
         assert!(push_seconds(&mut vad, 0.001, 0.9).is_empty());
         assert_eq!(push_seconds(&mut vad, 0.001, 0.2).len(), 1);
+    }
+
+    #[test]
+    fn local_phrase_of_three_seconds_ends_at_a_short_pause() {
+        let mut vad = Vad::new(VadOptions::local());
+        assert!(push_seconds(&mut vad, 0.08, 3.0).is_empty());
+        assert_eq!(push_seconds(&mut vad, 0.001, 0.4).len(), 1);
+
+        // Przy 2,2 s mowy ta sama pauza jeszcze nie dzieli zdania.
+        assert!(push_seconds(&mut vad, 0.08, 2.2).is_empty());
+        assert!(push_seconds(&mut vad, 0.001, 0.4).is_empty());
+    }
+
+    #[test]
+    fn single_word_right_after_a_short_pause_is_not_lost() {
+        let mut vad = Vad::new(VadOptions::local());
+        push_seconds(&mut vad, 0.08, 3.0);
+        assert_eq!(push_seconds(&mut vad, 0.001, 0.4).len(), 1);
+        // Słowo 0,3 s tuż po pauzie kończy zdanie, choć samo jest krótsze niż 0,5 s.
+        assert!(push_seconds(&mut vad, 0.08, 0.3).is_empty());
+        assert_eq!(push_seconds(&mut vad, 0.001, 1.1).len(), 1);
+
+        // Ten sam dźwięk po dłuższej ciszy to trzask, tak jak dotąd.
+        push_seconds(&mut vad, 0.001, 2.0);
+        push_seconds(&mut vad, 0.08, 0.3);
+        assert!(push_seconds(&mut vad, 0.001, 1.1).is_empty());
+
+        // Krótka pauza, która się przeciągnęła ponad sekundę, też kończy zdanie.
+        push_seconds(&mut vad, 0.08, 3.0);
+        assert_eq!(push_seconds(&mut vad, 0.001, 0.4).len(), 1);
+        push_seconds(&mut vad, 0.001, 1.0);
+        push_seconds(&mut vad, 0.08, 0.3);
+        assert!(push_seconds(&mut vad, 0.001, 1.1).is_empty());
+
+        // Pojedyncza ramka tuż po zdaniu też jest trzaskiem.
+        push_seconds(&mut vad, 0.08, 3.0);
+        assert_eq!(push_seconds(&mut vad, 0.001, 0.4).len(), 1);
+        push_seconds(&mut vad, 0.08, 0.064);
+        assert!(push_seconds(&mut vad, 0.001, 1.1).is_empty());
     }
 
     #[test]

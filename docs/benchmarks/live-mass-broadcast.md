@@ -191,15 +191,35 @@ Sieć dokłada sam czas przesłania, zwykle ułamek sekundy (szacunek, nie pomia
 | Krok | Zysk | Stan i ryzyko |
 | --- | --- | --- |
 | 1. Odtwarzacz lekko przyspiesza po starcie, aż zapas spadnie do 3–4 s (#866) | ok. 4–5 s | Próba przy szybkości 1,25: z 8,7 do 4,0 s w 20 s, jedno krótkie zatrzymanie. Najmniejsza zmiana. iPhone niezmierzony. |
-| 2. Krótsze fragmenty (najwyżej 5 zamiast 9 s, krótsze czekanie na ciszę) | ok. 1 s (szacunek) | Ma sens dopiero z dopisywaniem dalszego ciągu, bo zdania będą częściej pocięte. |
+| 2. Krótsze fragmenty (próg krótkiej mowy 2,5 zamiast 4 s) | 0,9–1,4 s (pomiar) | Wdrożone, opis niżej. |
 | 3. Własny odtwarzacz, np. [icecast-metadata-player](https://github.com/eshaz/icecast-metadata-js) (domyślnie 1 s zapasu) | do ok. 7 s zamiast kroku 1 | Nowa zależność. Trzeba sprawdzić iPhone'a i dźwięk przy zgaszonym ekranie. |
 | 4. WebRTC zamiast Icecasta ([Cloudflare](https://blog.cloudflare.com/webrtc-whip-whep-cloudflare-stream) podaje poniżej 1 s) | do ok. 8 s zamiast kroku 1 | Nowy serwer i koszt. Odrzucone w ADR-0105, więc wymaga nowego ADR. |
 
 Realny cel bez zmiany serwera to **ok. 9–10 s zamiast 15 s** (kroki 1 i 2). Poniżej ok. 5 s w samej aplikacji nadawcy nie zejdziemy bez pogorszenia jakości: polskie zdanie wymaga usłyszenia choć części francuskiego.
 
+### Krótsze fragmenty: pomiar
+
+Krótki fragment czeka na 1 s ciszy, dłuższy kończy się już po 0,3 s. Zmienialiśmy próg, od którego fragment jest „dłuższy”.
+Każda próba trwała 5 minut, z całym torem na karcie graficznej. Czas liczymy od początku francuskiego fragmentu do początku polskiego głosu, bez odtwarzacza, a dłuższe fragmenty ważą więcej.
+Początek mowy wyznaczamy z długości fragmentu, z błędem do ok. 0,2 s średnio.
+Kolejkę głosu z przyspieszaniem (ADR-0132) odtworzyliśmy obliczeniem z czasów modeli.
+
+| Próg krótkiej mowy | Najdłuższy fragment | Czytanie od 27:00 | Kazanie od 33:00 |
+| --- | --- | --- | --- |
+| 4 s (dotąd) | 9 s | 6,6 s | 7,1 s |
+| 3 s | 9 s | 6,0 s | 6,1 s |
+| **2,5 s (wybrane)** | 9 s | **5,7 s** | **5,7 s** |
+| 2 s | 6 s | 4,9 s | 5,2 s |
+
+W żadnej próbie nie było błędu ani zgubionego zdania. Tłumaczenia porównał agent, czytając wyniki, więc potrzebny jest jeszcze odsłuch.
+
+- **2,5 s:** część zdań wychodzi lepiej („dla którego nie znaleziono żadnego miejsca”), część gorzej. Samotne słowo bywa źle usłyszane: „dignes” jako „dînia”, a „Ten, którego prorok Izajasz określał” wyszło jako „tym, który był prorokiem Izajaszem”.
+- **2 s i najwyżej 6 s:** odrzucone. Zdania są pocięte zbyt drobno, a Whisper częściej dopisuje fałszywe pytajniki.
+- **Cisza malejąca płynnie z długością mowy:** odrzucona. Przy tym samym skróceniu daje tyle samo krótkich fragmentów co zwykły próg.
+
 ### Kolejność prac
 
 1. Dopisywanie dalszego ciągu: gotowe, zaakceptowane po odsłuchu kazania.
 2. Odtwarzacz z mniejszym zapasem (#866), z pomiarem na iPhonie i Androidzie przez sieć komórkową.
-3. Krótsze fragmenty, porównane na tych samych nagraniach.
+3. Krótsze fragmenty: gotowe, czekają na odsłuch.
 4. Decyzja właściciela o gotowych przekładach stałych tekstów mszy.
