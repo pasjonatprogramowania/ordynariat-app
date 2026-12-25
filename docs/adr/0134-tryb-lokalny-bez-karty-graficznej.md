@@ -1,8 +1,8 @@
 # ADR-0134: Tryb lokalny bez karty graficznej i na małej karcie
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-25
-- **Decydenci:** właściciel (cel: tryb lokalny ma działać bez karty i na słabszej karcie), agent (sposób wdrożenia, do akceptacji w PR)
+- **Decydenci:** właściciel (cel: tryb lokalny ma działać bez karty i na słabszej karcie), agent (sposób wdrożenia, zaakceptowany 2026-12-25)
 - **Dotyczy:** `apps/broadcaster`, `apps/broadcaster-desktop`, issues #864, #867
 - **Rozszerza:** [ADR-0116](0116-lokalne-silniki-stt-mt-tts-nadawcy.md), [ADR-0130](0130-lokalny-tor-trzech-modeli-z-filtrem.md)
 
