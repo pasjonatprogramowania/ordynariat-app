@@ -112,6 +112,8 @@ impl Auth {
 pub(crate) enum Input {
     Audio(Vec<f32>),
     Discard,
+    /// Koniec fragmentu mowy; tłumacz mowa na mowę go nie wysyła.
+    EndUtterance,
 }
 
 /// Co ile sprawdzamy flagę zatrzymania i gniazdo.
