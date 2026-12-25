@@ -760,9 +760,7 @@ async function refreshGpuStatus() {
   if (!invoke) return
   try {
     const gpu = await invoke('check_gpu_status')
-    gpuStatus.textContent = gpu.available
-      ? `Karta graficzna: ${gpu.name ?? 'wykryta'}`
-      : `Karta graficzna niedostępna: ${gpu.reason}`
+    gpuStatus.textContent = gpu.summary
   } catch {
     gpuStatus.textContent = 'Nie udało się sprawdzić karty graficznej.'
   }

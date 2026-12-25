@@ -11,7 +11,7 @@ Okno Tauri 2 do ustawiania transmisji tłumaczenia mszy (ADR-0109, część E za
 - pole „Adres serwera nadawczego” (`server_url`, `https://`; `http://localhost` tylko do testów) zapisywane w `settings.json` i sprawdzane przy zapisie i starcie trybu Serwer (ADR-0115); token nadawcy nadal jest osobnym sekretem w magazynie systemu,
 - pauza tłumaczenia („Wycisz tłumaczenie (pieśń/cisza)”, #670): duży przełącznik widoczny w trybie maszynowym podczas transmisji i skrót klawisza `P` poza polem tekstowym; polecenie Tauri `set_translation_paused`. Fragmenty audio nie idą wtedy do STT/MT/TTS, a strumień dla słuchaczy trwa dalej,
 - instalatory dla Windows, Linux i macOS budowane po każdym merge do `master` (workflow `broadcaster-desktop-release.yml`, macOS bez podpisu),
-- bramka GPU i start/stop silników lokalnych (ADR-0116): wybór „Maszynowe — lokalne modele” sprawdza kartę graficzną (`require_gpu`) i uruchamia `whisper-server`, `llama-server` i `tts-server`; brak GPU pokazuje polski komunikat przy liście modeli, a wyjście z trybu zatrzymuje procesy. „Rozpocznij transmisję” w tym trybie najpierw podnosi silniki, jeśli nie działają (np. po ponownym otwarciu aplikacji).
+- start/stop silników lokalnych (ADR-0116, ADR-0134): wybór „Maszynowe — lokalne modele” sprawdza wolną pamięć karty graficznej i uruchamia `whisper-server`, `llama-server` i `tts-server`; co się nie mieści, liczy procesor (głos wtedy w procesie nadawcy), a okno mówi o tym przy liście modeli. Wyjście z trybu zatrzymuje procesy. „Rozpocznij transmisję” w tym trybie najpierw podnosi silniki, jeśli nie działają (np. po ponownym otwarciu aplikacji).
 
 ## Usługi chmurowe (tryb online)
 

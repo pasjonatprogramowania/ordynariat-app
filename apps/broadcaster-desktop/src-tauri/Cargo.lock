@@ -393,6 +393,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tract-linalg",
  "tract-onnx",
  "tungstenite",
  "unicode-normalization",
@@ -5036,6 +5037,7 @@ dependencies = [
  "minijinja",
  "num-traits",
  "pastey",
+ "rayon",
  "tract-data",
  "walkdir 3.1.1",
 ]

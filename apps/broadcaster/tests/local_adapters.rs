@@ -493,25 +493,56 @@ fn http_503_and_unreachable_map_to_unavailable() {
     );
 }
 
+/// Karta z podaną wolną pamięcią; `None` w `free_mib` to karta, która jej nie podaje.
+fn gpu(available: bool, free_mib: Option<u64>) -> local_adapters::GpuStatus {
+    local_adapters::GpuStatus {
+        available,
+        name: available.then(|| "RTX".to_string()),
+        reason: "test".to_string(),
+        free_mib,
+    }
+}
+
 #[test]
-fn require_gpu_rejects_missing_gpu_with_reason() {
-    let missing = local_adapters::GpuStatus {
-        available: false,
-        name: None,
-        reason: "brak sterownika CUDA".to_string(),
+fn engines_take_the_card_only_while_its_free_memory_lasts() {
+    let on_gpu = |available, free| {
+        let plan = local_adapters::Placement::for_gpu(&gpu(available, free));
+        [plan.stt_on_gpu, plan.tts_on_gpu, plan.mt_on_gpu]
     };
+    // Linux: rozpoznawanie zawsze na procesorze, bo tak zbudowano tamtejsze wydanie.
+    let stt = cfg!(not(target_os = "linux"));
+    assert_eq!(on_gpu(false, None), [false; 3], "brak karty");
+    assert_eq!(on_gpu(false, Some(8000)), [false; 3], "karta z błędem");
+    assert_eq!(on_gpu(true, Some(900)), [false; 3], "karta zajęta");
+    assert_eq!(on_gpu(true, Some(1900)), [false; 3], "2 GB: brak zapasu");
+    assert_eq!(on_gpu(true, Some(3700)), [stt, !stt, false], "4 GB");
+    assert_eq!(on_gpu(true, Some(5500)), [stt, true, !stt], "6 GB");
+    assert_eq!(on_gpu(true, Some(7200)), [stt, true, true], "8 GB");
+    assert_eq!(on_gpu(true, None), [stt, true, true], "Apple Silicon");
+}
+
+#[test]
+fn start_is_refused_only_when_processor_models_do_not_fit_in_ram() {
+    let all_cpu = local_adapters::Placement::for_gpu(&gpu(false, None));
+    let error = all_cpu.check_ram(Some(3_000)).unwrap_err().to_string();
+    assert!(error.contains("Zamknij inne programy"), "{error}");
+    assert_eq!(all_cpu.check_ram(Some(6_000)), Ok(()));
+    assert_eq!(all_cpu.check_ram(None), Ok(()), "nieznany RAM");
+    let all_gpu = local_adapters::Placement {
+        stt_on_gpu: true,
+        tts_on_gpu: true,
+        mt_on_gpu: true,
+    };
+    assert_eq!(all_gpu.check_ram(Some(100)), Ok(()), "wszystko na karcie");
+}
+
+#[test]
+fn plan_names_the_stages_left_to_the_processor() {
+    let none = local_adapters::Placement::for_gpu(&gpu(false, None));
     assert_eq!(
-        local_adapters::require_gpu(&missing),
-        Err(EngineError::Unavailable(
-            "brak GPU: brak sterownika CUDA".to_string()
-        ))
+        none.cpu_stages(),
+        ["rozpoznawanie mowy", "tłumaczenie", "głos"]
     );
-    let present = local_adapters::GpuStatus {
-        available: true,
-        name: Some("RTX 4060".to_string()),
-        reason: "wykryto kartę".to_string(),
-    };
-    assert_eq!(local_adapters::require_gpu(&present), Ok(()));
 }
 
 #[test]

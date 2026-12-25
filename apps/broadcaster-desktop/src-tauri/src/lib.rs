@@ -6,7 +6,7 @@
 use broadcast::{BroadcastController, BroadcastPreview, BroadcastStatus, PREVIEW_INTERVAL};
 use broadcaster::capture::{AudioDeviceKind, CaptureError, InputDeviceInfo, list_input_devices};
 use broadcaster::local_adapters::{
-    EngineModels, EnginePaths, GpuStatus, LocalEngines, hide_console,
+    EngineModels, EnginePaths, GpuStatus, LocalEngines, Placement, hide_console,
 };
 use broadcaster::models::{
     DownloadError, EngineSpec, MODELS, Progress, Sources, download_model, engine_spec,
@@ -331,18 +331,25 @@ pub struct ModelProgressDto {
 /// Stan karty graficznej dla UI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct GpuStatusDto {
-    pub available: bool,
-    pub name: Option<String>,
-    pub reason: String,
+    /// Zdanie dla nadawcy: jaka karta i co policzy procesor.
+    pub summary: String,
 }
 
-impl From<GpuStatus> for GpuStatusDto {
-    fn from(status: GpuStatus) -> Self {
-        Self {
-            available: status.available,
-            name: status.name,
-            reason: status.reason,
+impl GpuStatusDto {
+    fn new(status: &GpuStatus, placement: Placement) -> Self {
+        let card = match &status.name {
+            Some(name) => format!("Karta graficzna: {name}."),
+            None => format!("Karta graficzna niedostępna: {}.", status.reason),
+        };
+        let on_cpu = placement.cpu_stages();
+        let mut summary = card;
+        if !on_cpu.is_empty() {
+            summary += &format!(" Procesor policzy: {}.", on_cpu.join(", "));
         }
+        if !placement.tts_on_gpu {
+            summary += " Polski głos będzie inny niż na karcie.";
+        }
+        Self { summary }
     }
 }
 
@@ -386,6 +393,34 @@ pub fn inspect_local_models(models_dir: &Path, downloading: bool) -> LocalModels
     }
 }
 
+/// Stan bez karty graficznej z powodem.
+#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+fn no_gpu(reason: &str) -> GpuStatus {
+    GpuStatus {
+        available: false,
+        name: None,
+        reason: reason.to_string(),
+        free_mib: None,
+    }
+}
+
+/// Karta z odpowiedzi `nvidia-smi` w postaci „nazwa, wolne MiB”; bierze pierwszą.
+#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+fn parse_nvidia_smi(output: &str) -> GpuStatus {
+    let line = output.lines().next().unwrap_or_default();
+    let (name, free) = line.rsplit_once(',').unwrap_or((line, ""));
+    let name = name.trim();
+    if name.is_empty() {
+        return no_gpu("nvidia-smi nie zwrócił nazwy karty");
+    }
+    GpuStatus {
+        available: true,
+        name: Some(name.to_string()),
+        reason: "wykryto kartę NVIDIA".to_string(),
+        free_mib: free.trim().parse().ok(),
+    }
+}
+
 /// Wykrywa kartę graficzną: Apple Silicon (Metal) albo NVIDIA przez `nvidia-smi`.
 ///
 /// Brak narzędzia lub jego błąd to zwykły stan „brak GPU” z powodem, bez paniki.
@@ -396,44 +431,22 @@ pub fn detect_gpu_status() -> GpuStatus {
             available: true,
             name: Some("Apple Silicon (Metal)".to_string()),
             reason: "wykryto Apple Silicon".to_string(),
+            free_mib: None,
         };
     }
     #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
     match hide_console(&mut Command::new("nvidia-smi"))
-        .args(["--query-gpu=name", "--format=csv,noheader"])
+        .args([
+            "--query-gpu=name,memory.free",
+            "--format=csv,noheader,nounits",
+        ])
         .output()
     {
         Ok(output) if output.status.success() => {
-            let name = String::from_utf8_lossy(&output.stdout)
-                .lines()
-                .next()
-                .unwrap_or_default()
-                .trim()
-                .to_string();
-            if name.is_empty() {
-                GpuStatus {
-                    available: false,
-                    name: None,
-                    reason: "nvidia-smi nie zwrócił nazwy karty".to_string(),
-                }
-            } else {
-                GpuStatus {
-                    available: true,
-                    name: Some(name),
-                    reason: "wykryto kartę NVIDIA".to_string(),
-                }
-            }
+            parse_nvidia_smi(&String::from_utf8_lossy(&output.stdout))
         }
-        Ok(_) => GpuStatus {
-            available: false,
-            name: None,
-            reason: "nvidia-smi zgłosił błąd".to_string(),
-        },
-        Err(_) => GpuStatus {
-            available: false,
-            name: None,
-            reason: "brak karty NVIDIA (nvidia-smi nie jest dostępny)".to_string(),
-        },
+        Ok(_) => no_gpu("nvidia-smi zgłosił błąd"),
+        Err(_) => no_gpu("brak karty NVIDIA (nvidia-smi nie jest dostępny)"),
     }
 }
 
@@ -772,8 +785,13 @@ fn list_local_models(
 }
 
 #[tauri::command]
-fn check_gpu_status() -> GpuStatusDto {
-    detect_gpu_status().into()
+fn check_gpu_status(controller: tauri::State<BroadcastController>) -> GpuStatusDto {
+    let status = detect_gpu_status();
+    // Działające silniki same zajmują kartę, więc wolna pamięć nic już o nich nie mówi.
+    let placement = controller
+        .local_placement()
+        .unwrap_or_else(|| Placement::for_gpu(&status));
+    GpuStatusDto::new(&status, placement)
 }
 
 /// Komunikat startu porzuconego po wyjściu z trybu lokalnego.
@@ -801,15 +819,7 @@ fn model_file(models_dir: &Path, key: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// Czytelny komunikat przy braku GPU (blokuje start trybu lokalnego).
-fn gpu_gate(status: &GpuStatus) -> Result<(), String> {
-    broadcaster::local_adapters::require_gpu(status).map_err(|error| {
-        format!(
-            "{error}. Tryb lokalny wymaga karty graficznej (NVIDIA z CUDA/Vulkan albo Apple Silicon)."
-        )
-    })
-}
-
+/// Program silnika; brakujący pobiera i pokazuje postęp w oknie.
 fn engine_binary(
     spec: &'static EngineSpec,
     engines_dir: &Path,
@@ -865,31 +875,57 @@ fn platform_engine(key: &str) -> Result<&'static EngineSpec, String> {
 fn resolve_engine_paths(
     engines_dir: &Path,
     models_dir: &Path,
+    placement: Placement,
     cancel: &AtomicBool,
     handle: &tauri::AppHandle,
 ) -> Result<(EnginePaths, EngineModels), String> {
+    let (stt_engine, stt_model) = if placement.stt_on_gpu {
+        ("stt", "asr")
+    } else {
+        ("stt-cpu", "asr-cpu")
+    };
     // Najpierw to, czego nie da się pobrać: brak silnika na tę platformę, potem brak modeli.
-    let (stt, mt, tts) = (
-        platform_engine("stt")?,
+    let (stt, stt_cpu, mt, tts) = (
+        platform_engine(stt_engine)?,
+        platform_engine("stt-cpu")?,
         platform_engine("mt")?,
-        platform_engine("tts")?,
+        placement
+            .tts_on_gpu
+            .then(|| platform_engine("tts"))
+            .transpose()?,
     );
+    // Modele na procesor są potrzebne zawsze: przejmują pracę, gdy karta zawiedzie.
+    for spec in MODELS
+        .iter()
+        .filter(|spec| spec.key.starts_with("cpu-voice"))
+    {
+        model_file(models_dir, spec.key)?;
+    }
+    let gpu_voice_file = |key: &str| match tts {
+        Some(_) => model_file(models_dir, key),
+        None => Ok(PathBuf::new()),
+    };
     let models = EngineModels {
         denoiser: model_file(models_dir, "denoiser")?,
-        stt: model_file(models_dir, "asr")?,
+        stt: model_file(models_dir, stt_model)?,
+        stt_cpu: model_file(models_dir, "asr-cpu")?,
         mt: model_file(models_dir, "mt")?,
-        tts: model_file(models_dir, "tts")?,
-        tts_codec: model_file(models_dir, "tts-codec")?,
+        tts: gpu_voice_file("tts")?,
+        tts_codec: gpu_voice_file("tts-codec")?,
+        cpu_voice: models_dir.to_path_buf(),
     };
     let paths = EnginePaths {
         stt: engine_binary(stt, engines_dir, cancel, handle)?,
+        stt_cpu: engine_binary(stt_cpu, engines_dir, cancel, handle)?,
         mt: engine_binary(mt, engines_dir, cancel, handle)?,
-        tts: engine_binary(tts, engines_dir, cancel, handle)?,
+        tts: tts
+            .map(|tts| engine_binary(tts, engines_dir, cancel, handle))
+            .transpose()?,
     };
     Ok((paths, models))
 }
 
-/// Uruchamia silniki trybu lokalnego po sprawdzeniu GPU; pobiera brakujące
+/// Uruchamia silniki trybu lokalnego na karcie i procesorze (ADR-0134); pobiera brakujące
 /// binarki w tle, więc okno nie czeka na rozpakowanie archiwów.
 #[tauri::command]
 async fn start_local_engines(
@@ -918,13 +954,12 @@ async fn start_local_engines(
             return Err(ENGINE_START_CANCELLED.to_string());
         }
         controller.ensure_engines_allowed()?;
-        if controller.local_engines_running() {
+        if controller.local_engines_ready() {
             return Ok(());
         }
-        let gpu = detect_gpu_status();
-        gpu_gate(&gpu)?;
-        let (paths, models) = resolve_engine_paths(&engines, &models, &cancel, &handle)?;
-        let local = LocalEngines::start(&paths, &models, &gpu, &cancel)
+        let placement = Placement::for_gpu(&detect_gpu_status());
+        let (paths, models) = resolve_engine_paths(&engines, &models, placement, &cancel, &handle)?;
+        let local = LocalEngines::start(&paths, &models, placement, detect_gpu_status, &cancel)
             .map_err(|error| cancelled(error.to_string()))?;
         // Instalacja mogła ruszyć w trakcie startu; `local` zatrzymuje procesy przy porzuceniu.
         controller.ensure_engines_allowed()?;
@@ -2009,34 +2044,47 @@ mod tests {
         worker.join().unwrap();
     }
 
+    #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
     #[test]
-    fn gpu_gate_blocks_local_mode_without_gpu() {
-        let missing = GpuStatus {
-            available: false,
-            name: None,
-            reason: "brak karty NVIDIA".to_string(),
+    fn free_card_memory_is_read_from_nvidia_smi() {
+        let gpu = parse_nvidia_smi("NVIDIA GeForce RTX 4060, 7249\r\nInna, 100\r\n");
+        assert_eq!(gpu.name.as_deref(), Some("NVIDIA GeForce RTX 4060"));
+        assert_eq!(gpu.free_mib, Some(7249));
+        let unknown = parse_nvidia_smi("NVIDIA GeForce RTX 4060, [N/A]");
+        assert!(unknown.available);
+        assert_eq!(unknown.free_mib, None);
+        assert!(!parse_nvidia_smi("").available);
+    }
+
+    #[test]
+    fn window_says_what_the_processor_will_do() {
+        let placement = |on_gpu: bool| Placement {
+            stt_on_gpu: true,
+            tts_on_gpu: on_gpu,
+            mt_on_gpu: on_gpu,
         };
-        let error = gpu_gate(&missing).unwrap_err();
-        assert!(error.contains("brak GPU: brak karty NVIDIA"), "{error}");
-        assert!(error.contains("karty graficznej"), "{error}");
-        let present = GpuStatus {
+        let card = GpuStatus {
             available: true,
             name: Some("RTX 4060".to_string()),
             reason: "wykryto kartę NVIDIA".to_string(),
+            free_mib: Some(7000),
         };
-        assert_eq!(gpu_gate(&present), Ok(()));
+        assert_eq!(
+            GpuStatusDto::new(&card, placement(true)).summary,
+            "Karta graficzna: RTX 4060."
+        );
+        assert_eq!(
+            GpuStatusDto::new(&card, placement(false)).summary,
+            "Karta graficzna: RTX 4060. Procesor policzy: tłumaczenie, głos. \
+             Polski głos będzie inny niż na karcie."
+        );
     }
 
     #[test]
     fn gpu_detection_returns_a_status_without_panic() {
         let status = detect_gpu_status();
         assert!(!status.reason.is_empty());
-        if status.available {
-            assert!(status.name.as_deref().is_some_and(|name| !name.is_empty()));
-        }
-        let dto: GpuStatusDto = status.into();
-        assert!(!dto.reason.is_empty());
-        assert_eq!(dto.available, dto.name.is_some());
+        assert_eq!(status.available, status.name.is_some());
     }
 
     #[test]
