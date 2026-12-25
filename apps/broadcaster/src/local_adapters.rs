@@ -15,6 +15,7 @@ use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 use unicode_normalization::UnicodeNormalization;
 
@@ -27,17 +28,96 @@ pub struct GpuStatus {
     pub name: Option<String>,
     /// Opis wykrycia lub powód braku.
     pub reason: String,
+    /// Wolna pamięć karty w MiB; `None`, gdy sterownik jej nie podaje.
+    pub free_mib: Option<u64>,
 }
 
-/// Przerywa pracę z jasnym błędem, gdy GPU jest niedostępne.
-pub fn require_gpu(status: &GpuStatus) -> Result<(), EngineError> {
-    if !status.available {
-        return Err(EngineError::Unavailable(format!(
-            "brak GPU: {}",
-            status.reason
-        )));
+/// Pamięć karty na silnik podczas pracy, w MiB (pomiary w ADR-0134).
+const STT_GPU_MIB: u64 = 1_000;
+const TTS_GPU_MIB: u64 = 2_100;
+const MT_GPU_MIB: u64 = 2_250;
+/// RAM modeli liczonych na procesorze (MiB), z zapasem na bufory.
+const STT_RAM_MIB: u64 = 900;
+const TTS_RAM_MIB: u64 = 900;
+const MT_RAM_MIB: u64 = 2_300;
+/// RAM, który zostaje systemowi i innym programom.
+const RAM_RESERVE_MIB: u64 = 500;
+
+/// Zapas na inne programy i na pamięć, którą modele dobierają w trakcie pracy.
+const GPU_RESERVE_MIB: u64 = 1_000;
+
+/// Które silniki liczy karta graficzna; resztę liczy procesor (ADR-0134).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Placement {
+    /// Rozpoznawanie mowy.
+    pub stt_on_gpu: bool,
+    /// Głos.
+    pub tts_on_gpu: bool,
+    /// Tłumaczenie.
+    pub mt_on_gpu: bool,
+}
+
+impl Placement {
+    /// Obsadza kartę w kolejności: rozpoznawanie, głos, tłumaczenie.
+    ///
+    /// Tłumacz jest ostatni, bo na procesorze zwalnia najmniej. Gdy karta nie podaje
+    /// wolnej pamięci (Apple Silicon), wszystko idzie na kartę.
+    pub fn for_gpu(gpu: &GpuStatus) -> Self {
+        let mut free = match (gpu.available, gpu.free_mib) {
+            (false, _) => 0,
+            (true, None) => u64::MAX,
+            (true, Some(free)) => free,
+        };
+        // Wydanie whisper.cpp dla Linuksa liczy tylko na procesorze.
+        let mut fits = |needed: u64| {
+            let fits = free >= needed + GPU_RESERVE_MIB;
+            if fits {
+                free -= needed;
+            }
+            fits
+        };
+        Self {
+            stt_on_gpu: cfg!(not(target_os = "linux")) && fits(STT_GPU_MIB),
+            tts_on_gpu: fits(TTS_GPU_MIB),
+            mt_on_gpu: fits(MT_GPU_MIB),
+        }
     }
-    Ok(())
+
+    /// Błąd z radą dla użytkownika, gdy modele na procesorze nie zmieszczą się w wolnym RAM-ie.
+    /// Nieznana ilość wolnej pamięci nie blokuje startu.
+    pub fn check_ram(&self, free_mib: Option<u64>) -> Result<(), EngineError> {
+        let needed: u64 = [
+            (self.stt_on_gpu, STT_RAM_MIB),
+            (self.tts_on_gpu, TTS_RAM_MIB),
+            (self.mt_on_gpu, MT_RAM_MIB),
+        ]
+        .iter()
+        .filter(|(on_gpu, _)| !on_gpu)
+        .map(|(_, needed)| needed)
+        .sum();
+        match free_mib {
+            Some(free) if needed > 0 && free < needed + RAM_RESERVE_MIB => {
+                Err(EngineError::Unavailable(format!(
+                    "za mało wolnej pamięci RAM: potrzeba {:.1} GB, wolne {:.1} GB. Zamknij inne programy i spróbuj ponownie.",
+                    (needed + RAM_RESERVE_MIB) as f64 / 1024.0,
+                    free as f64 / 1024.0,
+                )))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Nazwy etapów, które liczy procesor.
+    pub fn cpu_stages(&self) -> Vec<&'static str> {
+        [
+            (self.stt_on_gpu, "rozpoznawanie mowy"),
+            (self.mt_on_gpu, "tłumaczenie"),
+            (self.tts_on_gpu, "głos"),
+        ]
+        .into_iter()
+        .filter_map(|(on_gpu, stage)| (!on_gpu).then_some(stage))
+        .collect()
+    }
 }
 
 /// Uruchamia narzędzie konsolowe bez migającego okna konsoli (Windows).
@@ -223,12 +303,14 @@ pub struct EngineCommand {
 /// Ścieżki binarek trzech silników lokalnych.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnginePaths {
-    /// `whisper-server`.
+    /// `whisper-server` dla wybranego podziału.
     pub stt: PathBuf,
+    /// `whisper-server` na procesor, na wypadek awarii karty.
+    pub stt_cpu: PathBuf,
     /// `llama-server`.
     pub mt: PathBuf,
-    /// `tts-server`.
-    pub tts: PathBuf,
+    /// `tts-server`; `None`, gdy głos liczy procesor w procesie nadawcy.
+    pub tts: Option<PathBuf>,
 }
 
 /// Ścieżki modeli trzech silników lokalnych.
@@ -236,14 +318,18 @@ pub struct EnginePaths {
 pub struct EngineModels {
     /// Filtr szumu, liczony w procesie nadawcy.
     pub denoiser: PathBuf,
-    /// Model whisper.cpp.
+    /// Model whisper.cpp dla wybranego podziału.
     pub stt: PathBuf,
+    /// Mniejszy model whisper.cpp na procesor.
+    pub stt_cpu: PathBuf,
     /// Model tłumaczenia dla `llama-server`.
     pub mt: PathBuf,
     /// Backbone TTS dla `tts-server`.
     pub tts: PathBuf,
     /// Codec TTS dla `tts-server`.
     pub tts_codec: PathBuf,
+    /// Katalog modeli z głosem na procesor ([`crate::supertonic`]).
+    pub cpu_voice: PathBuf,
 }
 
 /// Limit czasu żądania do lokalnego silnika (dłuższy niż domyślne 3 s dla chmury).
@@ -252,22 +338,27 @@ pub const LOCAL_ENGINE_TIMEOUT_SECS: u64 = 30;
 /// Uruchomione silniki lokalne: adresy HTTP i procesy potomne.
 #[derive(Debug)]
 pub struct LocalEngines {
-    endpoints: Vec<(&'static str, LocalEndpointConfig)>,
-    processes: Vec<SidecarProcess>,
+    engines: Vec<EngineHandle>,
+    stopping: Arc<AtomicBool>,
+    voice_moved: Arc<AtomicBool>,
     denoiser: Option<PathBuf>,
+    cpu_voice: Option<PathBuf>,
+    placement: Option<Placement>,
 }
 
 impl LocalEngines {
-    /// Uruchamia STT, MT i TTS; brak GPU lub błąd któregokolwiek silnika zatrzymuje
-    /// już uruchomione procesy i zwraca błąd. Tak samo działa ustawienie `cancel`.
+    /// Uruchamia STT, MT i TTS; błąd któregokolwiek silnika zatrzymuje już uruchomione
+    /// procesy i zwraca błąd. Tak samo działa ustawienie `cancel`.
     pub fn start(
         paths: &EnginePaths,
         models: &EngineModels,
-        gpu: &GpuStatus,
+        placement: Placement,
+        gpu: fn() -> GpuStatus,
         cancel: &AtomicBool,
     ) -> Result<Self, EngineError> {
-        require_gpu(gpu)?;
-        let commands = engine_commands(paths, models)?;
+        placement.check_ram(free_ram_mib())?;
+        let commands = engine_commands(paths, models, placement)?;
+        let backups = backup_plans(paths, models, placement, &commands, gpu);
         let mut engines = Self::launch(
             commands,
             WaitPolicy::default(),
@@ -275,6 +366,11 @@ impl LocalEngines {
             &mut |process, config, policy| process.wait_ready(&config.base_url, policy, cancel),
         )?;
         engines.denoiser = Some(models.denoiser.clone());
+        engines.cpu_voice = Some(models.cpu_voice.clone());
+        engines.placement = Some(placement);
+        for (name, plan) in backups {
+            engines.set_restart(name, plan);
+        }
         Ok(engines)
     }
 
@@ -292,9 +388,12 @@ impl LocalEngines {
         ) -> Result<(), EngineError>,
     ) -> Result<Self, EngineError> {
         let mut engines = Self {
-            endpoints: Vec::new(),
-            processes: Vec::new(),
+            engines: Vec::new(),
+            stopping: Arc::new(AtomicBool::new(false)),
+            voice_moved: Arc::default(),
             denoiser: None,
+            cpu_voice: None,
+            placement: None,
         };
         for command in commands {
             if cancel.load(Ordering::SeqCst) {
@@ -311,18 +410,35 @@ impl LocalEngines {
                     command.name
                 )));
             }
-            engines.endpoints.push((command.name, config));
-            engines.processes.push(process);
+            engines.engines.push(EngineHandle {
+                name: command.name,
+                config,
+                state: Arc::new(Mutex::new(EngineState {
+                    process,
+                    failures: 0,
+                    restart: None,
+                })),
+                stopping: Arc::clone(&engines.stopping),
+            });
         }
         Ok(engines)
     }
 
     /// Adres serwera o danej roli (`stt`, `mt`, `tts`).
     pub fn endpoint(&self, name: &str) -> Option<&LocalEndpointConfig> {
-        self.endpoints
-            .iter()
-            .find(|(engine, _)| *engine == name)
-            .map(|(_, config)| config)
+        self.engine(name).map(|engine| &engine.config)
+    }
+
+    /// Uchwyt silnika o danej roli; adapter wznawia nim silnik po awarii.
+    pub fn engine(&self, name: &str) -> Option<&EngineHandle> {
+        self.engines.iter().find(|engine| engine.name == name)
+    }
+
+    /// Ustala, jak wznowić silnik `name` po awarii.
+    pub fn set_restart(&mut self, name: &str, plan: RestartPlan) {
+        if let Some(engine) = self.engine(name) {
+            engine.lock().restart = Some(plan);
+        }
     }
 
     /// Plik filtra szumu (ADR-0130); `None`, gdy zestaw powstał bez niego (testy).
@@ -330,18 +446,237 @@ impl LocalEngines {
         self.denoiser.as_deref()
     }
 
-    /// Czy wszystkie uruchomione silniki nadal działają (np. sterownik GPU ich nie ubił).
-    pub fn all_running(&mut self) -> bool {
-        self.processes.iter_mut().all(SidecarProcess::is_running)
+    /// Katalog głosu liczonego na procesorze; `None`, gdy zestaw powstał bez niego (testy).
+    pub fn cpu_voice(&self) -> Option<&Path> {
+        self.cpu_voice.as_deref()
     }
 
-    /// Zatrzymuje wszystkie procesy silników.
+    /// Podział silników między kartę i procesor, także po awariach; `None`, gdy zestaw
+    /// powstał bez niego (testy).
+    pub fn placement(&self) -> Option<Placement> {
+        let moved = |name: &str| self.engine(name).is_some_and(EngineHandle::moved_to_cpu);
+        self.placement.map(|start| Placement {
+            stt_on_gpu: start.stt_on_gpu && !moved("stt"),
+            mt_on_gpu: start.mt_on_gpu && !moved("mt"),
+            tts_on_gpu: start.tts_on_gpu && !self.voice_moved.load(Ordering::SeqCst),
+        })
+    }
+
+    /// Znacznik, że mówi głos zapasowy; ustawia go [`BackupVoice`].
+    pub fn voice_moved(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.voice_moved)
+    }
+
+    /// Nazwy etapów, które po awarii przeszły z karty na procesor.
+    pub fn moved_stages(&self) -> Vec<&'static str> {
+        let (Some(start), Some(now)) = (self.placement, self.placement()) else {
+            return Vec::new();
+        };
+        let before = start.cpu_stages();
+        now.cpu_stages()
+            .into_iter()
+            .filter(|stage| !before.contains(stage))
+            .collect()
+    }
+
+    /// Czy wszystkie uruchomione silniki nadal działają (np. sterownik GPU ich nie ubił).
+    /// Silnik w trakcie wznawiania liczy się jako działający.
+    pub fn all_running(&self) -> bool {
+        self.dead_engine().is_none()
+    }
+
+    /// Nazwa pierwszego silnika, którego proces nie działa.
+    pub fn dead_engine(&self) -> Option<&'static str> {
+        let dead = |engine: &&EngineHandle| !engine.is_running();
+        self.engines.iter().find(dead).map(|engine| engine.name)
+    }
+
+    /// Zatrzymuje wszystkie procesy silników; przerywa też trwające wznawianie.
     pub fn stop(&mut self) {
-        for process in &mut self.processes {
+        self.stopping.store(true, Ordering::SeqCst);
+        for engine in &self.engines {
+            engine.lock().process.stop();
+        }
+        self.engines.clear();
+    }
+}
+
+/// Po tylu złych odpowiedziach z rzędu działający silnik jest uruchamiany od nowa.
+const ENGINE_FAILURES: u32 = 2;
+
+/// Limit czasu na odczyt stanu karty: sterownik po awarii potrafi się zawiesić.
+const GPU_STATUS_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Stan karty albo `None`, gdy nie przyszedł w [`GPU_STATUS_TIMEOUT`].
+fn gpu_status_in_time(gpu: fn() -> GpuStatus) -> Option<GpuStatus> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || sender.send(gpu()));
+    receiver.recv_timeout(GPU_STATUS_TIMEOUT).ok()
+}
+
+/// Ile czekać, aż silnik po nieudanym żądaniu odpowie albo jego proces zniknie.
+const FAILED_ENGINE_GRACE: Duration = Duration::from_secs(5);
+
+/// Jak wznowić silnik, który padł w trakcie transmisji (ADR-0134).
+#[derive(Debug, Clone)]
+pub struct RestartPlan {
+    /// Ponowna próba na karcie; po niej zostaje już tylko procesor.
+    pub on_gpu: Option<GpuRestart>,
+    /// Wersja silnika na procesor, na tym samym porcie.
+    pub on_cpu: EngineCommand,
+    /// Czy silnik pracuje już na procesorze.
+    pub moved_to_cpu: bool,
+}
+
+/// Jednorazowa próba wznowienia na karcie.
+#[derive(Debug, Clone)]
+pub struct GpuRestart {
+    /// Polecenie, którym silnik działał do awarii.
+    pub command: EngineCommand,
+    /// Pamięć karty, której potrzebuje (MiB).
+    pub needed_mib: u64,
+    /// Bieżący stan karty.
+    pub gpu: fn() -> GpuStatus,
+}
+
+#[derive(Debug)]
+struct EngineState {
+    process: SidecarProcess,
+    /// Błędy z rzędu, po których proces nadal działa.
+    failures: u32,
+    restart: Option<RestartPlan>,
+}
+
+/// Uchwyt jednego silnika, wspólny dla zestawu i adaptera.
+#[derive(Debug, Clone)]
+pub struct EngineHandle {
+    name: &'static str,
+    config: LocalEndpointConfig,
+    state: Arc<Mutex<EngineState>>,
+    stopping: Arc<AtomicBool>,
+}
+
+impl EngineHandle {
+    fn lock(&self) -> MutexGuard<'_, EngineState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Bez czekania: zajęty silnik właśnie się wznawia.
+    fn is_running(&self) -> bool {
+        match self.state.try_lock() {
+            Ok(mut state) => state.process.is_running(),
+            Err(TryLockError::Poisoned(state)) => state.into_inner().process.is_running(),
+            Err(TryLockError::WouldBlock) => true,
+        }
+    }
+
+    fn moved_to_cpu(&self) -> bool {
+        let moved = |state: &EngineState| {
+            state
+                .restart
+                .as_ref()
+                .is_some_and(|restart| restart.moved_to_cpu)
+        };
+        match self.state.try_lock() {
+            Ok(state) => moved(&state),
+            Err(_) => false,
+        }
+    }
+
+    /// Po nieudanym połączeniu doprowadza silnik do działania. `true` = warto powtórzyć żądanie.
+    ///
+    /// Trwa tyle, co wczytanie modelu; zatrzymanie zestawu przerywa czekanie.
+    pub fn revive(&self) -> bool {
+        self.restart(false)
+    }
+
+    /// Czy błąd działającego silnika wymaga uruchomienia go od nowa: zawieszenie od razu,
+    /// zła odpowiedź po [`ENGINE_FAILURES`] razach z rzędu.
+    fn is_broken(&self, error: &EngineError) -> bool {
+        let mut state = self.lock();
+        state.failures += 1;
+        matches!(error, EngineError::Timeout) || state.failures >= ENGINE_FAILURES
+    }
+
+    /// `force` = nie ufaj `/health`: silnik bez pamięci nadal zgłasza gotowość.
+    fn restart(&self, force: bool) -> bool {
+        let mut state = self.lock();
+        let EngineState {
+            process,
+            failures,
+            restart,
+        } = &mut *state;
+        *failures = 0;
+        let Some(plan) = restart else {
+            return false;
+        };
+        let wait = |process: &mut SidecarProcess, timeout: Duration| {
+            let policy = WaitPolicy {
+                timeout,
+                ..WaitPolicy::default()
+            };
+            process
+                .wait_ready(&self.config.base_url, policy, &self.stopping)
+                .is_ok()
+        };
+        // Serwer mógł odmówić tylko raz, a zabity proces znika z opóźnieniem.
+        if !force && wait(process, FAILED_ENGINE_GRACE) {
+            return true;
+        }
+        process.stop();
+        if self.stopping.load(Ordering::SeqCst) {
+            return false;
+        }
+        let retry = plan.on_gpu.take().filter(|retry| {
+            let Some(gpu) = gpu_status_in_time(retry.gpu) else {
+                return false;
+            };
+            gpu.available
+                && gpu
+                    .free_mib
+                    .is_none_or(|free| free >= retry.needed_mib + GPU_RESERVE_MIB)
+        });
+        let attempts = retry
+            .map(|retry| (retry.command, false))
+            .into_iter()
+            .chain([(plan.on_cpu.clone(), true)]);
+        for (command, on_cpu) in attempts {
+            if self.stopping.load(Ordering::SeqCst) {
+                return false;
+            }
+            plan.moved_to_cpu = on_cpu;
+            let Ok(started) = SidecarProcess::spawn(&command.binary, &command.args) else {
+                continue;
+            };
+            *process = started;
+            if wait(process, WaitPolicy::default().timeout) {
+                return true;
+            }
             process.stop();
         }
-        self.processes.clear();
-        self.endpoints.clear();
+        false
+    }
+}
+
+/// Wysyła żądanie; gdy silnik nie odpowiada, wznawia go i powtarza żądanie raz.
+fn with_revival<T>(
+    engine: Option<&EngineHandle>,
+    mut request: impl FnMut() -> Result<T, EngineError>,
+) -> Result<T, EngineError> {
+    match (request(), engine) {
+        (Err(EngineError::Unavailable(_)), Some(engine)) if engine.revive() => request(),
+        (Err(error), Some(engine))
+            if !matches!(error, EngineError::Unavailable(_))
+                && engine.is_broken(&error)
+                && engine.restart(true) =>
+        {
+            request()
+        }
+        (Ok(answer), Some(engine)) => {
+            engine.lock().failures = 0;
+            Ok(answer)
+        }
+        (result, _) => result,
     }
 }
 
@@ -378,44 +713,135 @@ fn model_argument(model: &Path, binary: &Path) -> PathBuf {
     relative
 }
 
-/// Polecenia trzech serwerów, każdy na własnym wolnym porcie.
+/// Polecenia serwerów, każdy na własnym wolnym porcie.
 fn engine_commands(
     paths: &EnginePaths,
     models: &EngineModels,
+    placement: Placement,
 ) -> Result<Vec<EngineCommand>, EngineError> {
     let stt_port = free_local_port()?;
     let mt_port = free_local_port()?;
-    let tts_port = free_local_port()?;
-    Ok(vec![
+    let mut commands = vec![
         EngineCommand {
             name: "stt",
             binary: paths.stt.clone(),
-            args: whisper_server_args(&model_argument(&models.stt, &paths.stt), stt_port),
+            args: whisper_server_args(
+                &model_argument(&models.stt, &paths.stt),
+                stt_port,
+                placement.stt_on_gpu,
+            ),
             port: stt_port,
         },
         EngineCommand {
             name: "mt",
             binary: paths.mt.clone(),
-            args: llama_server_args(&model_argument(&models.mt, &paths.mt), mt_port),
+            args: llama_server_args(
+                &model_argument(&models.mt, &paths.mt),
+                mt_port,
+                placement.mt_on_gpu,
+            ),
             port: mt_port,
         },
-        EngineCommand {
+    ];
+    if let Some(tts) = &paths.tts {
+        let port = free_local_port()?;
+        commands.push(EngineCommand {
             name: "tts",
-            binary: paths.tts.clone(),
+            binary: tts.clone(),
             args: codec_tts_server_args(
-                &model_argument(&models.tts, &paths.tts),
-                &model_argument(&models.tts_codec, &paths.tts),
-                tts_port,
+                &model_argument(&models.tts, tts),
+                &model_argument(&models.tts_codec, tts),
+                port,
             ),
-            port: tts_port,
-        },
-    ])
+            port,
+        });
+    }
+    Ok(commands)
 }
 
-fn whisper_server_args(model: &Path, port: u16) -> Vec<String> {
+/// Wolny RAM w MiB; `None`, gdy system go nie podaje.
+#[cfg(windows)]
+fn free_ram_mib() -> Option<u64> {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut status = MEMORYSTATUSEX {
+        dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: wskaźnik na poprawną strukturę z ustawionym rozmiarem, ważny przez całe wywołanie.
+    let known = unsafe { GlobalMemoryStatusEx(&mut status) } != 0;
+    known.then_some(status.ullAvailPhys >> 20)
+}
+
+/// Wolny RAM w MiB; `None`, gdy system go nie podaje.
+#[cfg(not(windows))]
+fn free_ram_mib() -> Option<u64> {
+    let info = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let line = info
+        .lines()
+        .find_map(|line| line.strip_prefix("MemAvailable:"))?;
+    let kib: u64 = line.split_whitespace().next()?.parse().ok()?;
+    Some(kib >> 10)
+}
+
+/// Jak wznowić rozpoznawanie i tłumaczenie po awarii. Głos ma zapas w adapterze ([`BackupVoice`]).
+fn backup_plans(
+    paths: &EnginePaths,
+    models: &EngineModels,
+    placement: Placement,
+    commands: &[EngineCommand],
+    gpu: fn() -> GpuStatus,
+) -> Vec<(&'static str, RestartPlan)> {
+    commands
+        .iter()
+        .filter_map(|command| {
+            let port = command.port;
+            let (on_gpu, needed_mib, binary, args) = match command.name {
+                "stt" => (
+                    placement.stt_on_gpu,
+                    STT_GPU_MIB,
+                    &paths.stt_cpu,
+                    whisper_server_args(
+                        &model_argument(&models.stt_cpu, &paths.stt_cpu),
+                        port,
+                        false,
+                    ),
+                ),
+                "mt" => (
+                    placement.mt_on_gpu,
+                    MT_GPU_MIB,
+                    &paths.mt,
+                    llama_server_args(&model_argument(&models.mt, &paths.mt), port, false),
+                ),
+                _ => return None,
+            };
+            let plan = RestartPlan {
+                on_gpu: on_gpu.then(|| GpuRestart {
+                    command: command.clone(),
+                    needed_mib,
+                    gpu,
+                }),
+                on_cpu: EngineCommand {
+                    name: command.name,
+                    binary: binary.clone(),
+                    args,
+                    port,
+                },
+                moved_to_cpu: !on_gpu,
+            };
+            Some((command.name, plan))
+        })
+        .collect()
+}
+
+/// Okno dźwięku Whispera na procesorze: 512 ramek to 10,2 s, a wypowiedź ma najwyżej 9,5 s.
+///
+/// Pełne okno 30 s trwa na procesorze prawie trzy razy dłużej.
+const CPU_AUDIO_FRAMES: &str = "512";
+
+fn whisper_server_args(model: &Path, port: u16, on_gpu: bool) -> Vec<String> {
     // Serwer domyślnie bierze 4 wątki; powyżej 8 zysk jest już znikomy.
     let threads = std::thread::available_parallelism().map_or(4, |cores| cores.get().min(8));
-    vec![
+    let mut args = vec![
         "--threads".to_string(),
         threads.to_string(),
         "-m".to_string(),
@@ -424,24 +850,34 @@ fn whisper_server_args(model: &Path, port: u16) -> Vec<String> {
         "127.0.0.1".to_string(),
         "--port".to_string(),
         port.to_string(),
-    ]
+    ];
+    if !on_gpu {
+        args.extend(["--audio-ctx", CPU_AUDIO_FRAMES].map(String::from));
+    }
+    args
 }
 
-fn llama_server_args(model: &Path, port: u16) -> Vec<String> {
-    vec![
+fn llama_server_args(model: &Path, port: u16, on_gpu: bool) -> Vec<String> {
+    let mut args = vec![
         "-m".to_string(),
         model.display().to_string(),
         "--host".to_string(),
         "127.0.0.1".to_string(),
         "--port".to_string(),
         port.to_string(),
-        "-ngl".to_string(),
-        "99".to_string(),
         "--ctx-size".to_string(),
         "4096".to_string(),
         "--parallel".to_string(),
         "1".to_string(),
-    ]
+    ];
+    let device: &[&str] = if on_gpu {
+        &["-ngl", "99"]
+    } else {
+        // `mlock` rezerwuje RAM na całą transmisję, więc system nie odłoży modelu na dysk.
+        &["-ngl", "0", "--device", "none", "--load-mode", "mlock"]
+    };
+    args.extend(device.iter().map(|arg| arg.to_string()));
+    args
 }
 
 fn codec_tts_server_args(backbone: &Path, codec: &Path, port: u16) -> Vec<String> {
@@ -499,17 +935,11 @@ fn check_status(status: u16) -> Result<(), EngineError> {
 }
 
 fn read_text(response: ureq::http::Response<ureq::Body>) -> Result<String, EngineError> {
-    response
-        .into_body()
-        .read_to_string()
-        .map_err(|error| EngineError::Failed(format!("odczyt odpowiedzi silnika: {error}")))
+    response.into_body().read_to_string().map_err(map_error)
 }
 
 fn read_bytes(response: ureq::http::Response<ureq::Body>) -> Result<Vec<u8>, EngineError> {
-    response
-        .into_body()
-        .read_to_vec()
-        .map_err(|error| EngineError::Failed(format!("odczyt odpowiedzi silnika: {error}")))
+    response.into_body().read_to_vec().map_err(map_error)
 }
 
 static NEXT_BOUNDARY: AtomicU64 = AtomicU64::new(0);
@@ -562,13 +992,36 @@ struct TranscribeResponse {
 pub struct WhisperServerStt {
     config: LocalEndpointConfig,
     agent: ureq::Agent,
+    engine: Option<EngineHandle>,
 }
 
 impl WhisperServerStt {
     /// Nowy adapter STT.
     pub fn new(config: LocalEndpointConfig) -> Self {
         let agent = agent(config.timeout);
-        Self { config, agent }
+        Self {
+            config,
+            agent,
+            engine: None,
+        }
+    }
+
+    /// Adapter silnika, który po awarii jest wznawiany (ADR-0134).
+    pub fn reviving(engine: EngineHandle) -> Self {
+        let mut stt = Self::new(engine.config.clone());
+        stt.engine = Some(engine);
+        stt
+    }
+
+    fn infer(&self, content_type: &str, body: &[u8]) -> Result<String, EngineError> {
+        let response = self
+            .agent
+            .post(format!("{}/inference", self.config.base_url))
+            .header("Content-Type", content_type)
+            .send(body)
+            .map_err(map_error)?;
+        check_status(response.status().as_u16())?;
+        read_text(response)
     }
 }
 
@@ -585,15 +1038,7 @@ impl Stt for WhisperServerStt {
         push_field(&mut body, &boundary, "response_format", "json");
         finish_multipart(&mut body, &boundary);
         let content_type = format!("multipart/form-data; boundary={boundary}");
-        let url = format!("{}/inference", self.config.base_url);
-        let response = self
-            .agent
-            .post(&url)
-            .header("Content-Type", &content_type)
-            .send(body)
-            .map_err(map_error)?;
-        check_status(response.status().as_u16())?;
-        let body = read_text(response)?;
+        let body = with_revival(self.engine.as_ref(), || self.infer(&content_type, &body))?;
         let parsed: TranscribeResponse = serde_json::from_str(&body).map_err(|error| {
             EngineError::Failed(format!("nieprawidłowa odpowiedź STT: {error}"))
         })?;
@@ -652,6 +1097,7 @@ pub struct LlamaServerTranslator {
     config: LocalEndpointConfig,
     model: String,
     agent: ureq::Agent,
+    engine: Option<EngineHandle>,
     /// Ostatnie wypowiedzi z tłumaczeniem, od najstarszej.
     spoken: Vec<Spoken>,
 }
@@ -674,13 +1120,25 @@ impl LlamaServerTranslator {
             config,
             model: model.into(),
             agent,
+            engine: None,
             spoken: Vec::new(),
         }
+    }
+
+    /// Adapter silnika, który po awarii jest wznawiany (ADR-0134).
+    pub fn reviving(engine: EngineHandle, model: impl Into<String>) -> Self {
+        let mut translator = Self::new(engine.config.clone(), model);
+        translator.engine = Some(engine);
+        translator
     }
 
     fn post(&self, path: &str, request: &impl Serialize) -> Result<String, EngineError> {
         let body = serde_json::to_vec(request)
             .map_err(|error| EngineError::Failed(format!("serializacja MT: {error}")))?;
+        with_revival(self.engine.as_ref(), || self.send(path, &body))
+    }
+
+    fn send(&self, path: &str, body: &[u8]) -> Result<String, EngineError> {
         let response = self
             .agent
             .post(format!("{}{path}", self.config.base_url))
@@ -871,6 +1329,68 @@ struct SpeechRequest<'a> {
     voice: Option<&'a str>,
 }
 
+/// Po tylu błędach z rzędu głos zapasowy mówi już do końca transmisji.
+const VOICE_FAILURES: u32 = 2;
+
+/// Wczytuje głos zapasowy.
+type LoadVoice = Box<dyn FnMut() -> Result<Box<dyn Tts + Send>, String> + Send>;
+
+/// Głos z karty z zapasem na procesorze: zdanie, którego karta nie wypowie, mówi zapas (ADR-0134).
+pub struct BackupVoice {
+    main: Box<dyn Tts + Send>,
+    load: LoadVoice,
+    backup: Option<Box<dyn Tts + Send>>,
+    failures: u32,
+    moved: Arc<AtomicBool>,
+}
+
+impl BackupVoice {
+    /// `load` wczytuje głos zapasowy dopiero, gdy jest potrzebny; `moved` mówi oknu, że
+    /// karta już nie mówi.
+    pub fn new(main: Box<dyn Tts + Send>, load: LoadVoice, moved: Arc<AtomicBool>) -> Self {
+        Self {
+            main,
+            load,
+            backup: None,
+            failures: 0,
+            moved,
+        }
+    }
+}
+
+impl Tts for BackupVoice {
+    fn synthesize(&mut self, text: &str, lang: &str) -> Result<Vec<f32>, EngineError> {
+        if self.failures < VOICE_FAILURES {
+            match self.main.synthesize(text, lang) {
+                Ok(audio) => {
+                    self.failures = 0;
+                    return Ok(audio);
+                }
+                Err(_) => self.failures += 1,
+            }
+        }
+        if self.backup.is_none() {
+            match (self.load)() {
+                Ok(voice) => self.backup = Some(voice),
+                Err(error) => {
+                    // Bez zapasu karta dostaje kolejną szansę przy następnym zdaniu.
+                    self.failures = 0;
+                    return Err(EngineError::Unavailable(error));
+                }
+            }
+        }
+        if self.failures >= VOICE_FAILURES {
+            self.moved.store(true, Ordering::SeqCst);
+        }
+        match &mut self.backup {
+            Some(backup) => backup.synthesize(text, lang),
+            None => Err(EngineError::Unavailable(
+                "brak głosu zapasowego".to_string(),
+            )),
+        }
+    }
+}
+
 /// Tekst dla Chatterboxa: prefiks języka, małe litery i NFKD, jak w karcie modelu.
 /// Tokenizer nie zna złożonych liter (`ś`, `ü`, `é`), tylko literę i znak łączący.
 fn speech_input(text: &str, lang: &str) -> String {
@@ -949,13 +1469,98 @@ mod tests {
     /// nie mieści się obok na karcie 8 GB: MT trwało 19 s zamiast 0,3 s.
     #[test]
     fn llama_server_context_is_bounded_to_one_utterance() {
-        let args = llama_server_args(Path::new("mt.gguf"), 8080);
+        let args = llama_server_args(Path::new("mt.gguf"), 8080, true);
         let value = |flag: &str| {
             let index = args.iter().position(|arg| arg == flag).expect(flag);
             args[index + 1].as_str()
         };
         assert_eq!(value("--ctx-size"), "4096");
         assert_eq!(value("--parallel"), "1");
+    }
+
+    #[test]
+    fn cpu_engines_stay_off_the_card_and_need_no_voice_server() {
+        let file = |name: &str| PathBuf::from(name);
+        let models = EngineModels {
+            denoiser: file("dpdfnet4.onnx"),
+            stt: file("ggml-small.bin"),
+            stt_cpu: file("ggml-small.bin"),
+            mt: file("mt.gguf"),
+            tts: file("tts.gguf"),
+            tts_codec: file("codec.gguf"),
+            cpu_voice: file("models"),
+        };
+        let commands = |tts: Option<PathBuf>, on_gpu: bool| {
+            let paths = EnginePaths {
+                stt: file("whisper-server"),
+                stt_cpu: file("whisper-server"),
+                mt: file("llama-server"),
+                tts,
+            };
+            let placement = Placement {
+                stt_on_gpu: on_gpu,
+                tts_on_gpu: on_gpu,
+                mt_on_gpu: on_gpu,
+            };
+            engine_commands(&paths, &models, placement).unwrap()
+        };
+        let cpu = commands(None, false);
+        assert_eq!(
+            cpu.iter().map(|c| c.name).collect::<Vec<_>>(),
+            ["stt", "mt"]
+        );
+        assert!(cpu[0].args.join(" ").contains("--audio-ctx 512"));
+        assert!(cpu[1].args.join(" ").contains("-ngl 0 --device none"));
+        let gpu = commands(Some(file("tts-server")), true);
+        assert_eq!(
+            gpu.iter().map(|c| c.name).collect::<Vec<_>>(),
+            ["stt", "mt", "tts"]
+        );
+        assert!(!gpu[0].args.join(" ").contains("--audio-ctx"));
+        assert!(gpu[1].args.join(" ").contains("-ngl 99"));
+        assert!(gpu[2].args.contains(&"--gpu".to_string()));
+    }
+
+    #[test]
+    fn placement_follows_an_engine_that_moved_to_the_processor() {
+        let command = |port: u16| EngineCommand {
+            name: "stt",
+            binary: if cfg!(windows) { "cmd" } else { "true" }.into(),
+            args: if cfg!(windows) {
+                vec!["/C".into(), "exit".into()]
+            } else {
+                Vec::new()
+            },
+            port,
+        };
+        let mut engines = LocalEngines::launch(
+            vec![command(1)],
+            WaitPolicy::default(),
+            &AtomicBool::new(false),
+            &mut |_, _, _| Ok(()),
+        )
+        .unwrap();
+        engines.placement = Some(Placement {
+            stt_on_gpu: true,
+            tts_on_gpu: true,
+            mt_on_gpu: false,
+        });
+        let plan = |moved_to_cpu| RestartPlan {
+            on_gpu: None,
+            on_cpu: command(1),
+            moved_to_cpu,
+        };
+        engines.set_restart("stt", plan(false));
+        assert!(engines.moved_stages().is_empty());
+        engines.set_restart("stt", plan(true));
+        assert_eq!(engines.moved_stages(), ["rozpoznawanie mowy"]);
+        assert!(!engines.placement().unwrap().stt_on_gpu);
+    }
+
+    #[cfg(any(windows, target_os = "linux"))]
+    #[test]
+    fn the_system_reports_free_ram() {
+        assert!(free_ram_mib().is_some_and(|free| free > 0));
     }
 
     #[cfg(windows)]
@@ -996,7 +1601,7 @@ mod tests {
 
     #[test]
     fn whisper_server_uses_more_than_its_default_four_threads_when_available() {
-        let args = whisper_server_args(Path::new("stt.bin"), 8080);
+        let args = whisper_server_args(Path::new("stt.bin"), 8080, true);
         let index = args
             .iter()
             .position(|arg| arg == "--threads")
@@ -1011,17 +1616,35 @@ mod tests {
     fn every_engine_listens_on_the_port_the_adapter_calls() {
         let paths = EnginePaths {
             stt: "stt".into(),
+            stt_cpu: "stt-cpu".into(),
             mt: "mt".into(),
-            tts: "tts".into(),
+            tts: Some("tts".into()),
         };
         let models = EngineModels {
             denoiser: PathBuf::from("dpdfnet4.onnx"),
             stt: "a".into(),
+            stt_cpu: "a-cpu".into(),
             mt: "b".into(),
             tts: "c".into(),
             tts_codec: "d".into(),
+            cpu_voice: "e".into(),
         };
-        for command in engine_commands(&paths, &models).unwrap() {
+        let placement = Placement {
+            stt_on_gpu: true,
+            tts_on_gpu: true,
+            mt_on_gpu: true,
+        };
+        let commands = engine_commands(&paths, &models, placement).unwrap();
+        assert_eq!(commands.len(), 3);
+        let no_gpu = || GpuStatus {
+            available: false,
+            name: None,
+            reason: String::new(),
+            free_mib: None,
+        };
+        let backups = backup_plans(&paths, &models, placement, &commands, no_gpu);
+        let on_cpu = backups.into_iter().map(|(_, plan)| plan.on_cpu);
+        for command in commands.into_iter().chain(on_cpu) {
             let flag = command.args.iter().position(|arg| arg == "--port").unwrap();
             assert_eq!(
                 command.args[flag + 1],

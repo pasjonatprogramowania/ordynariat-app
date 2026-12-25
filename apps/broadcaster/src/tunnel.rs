@@ -7,6 +7,7 @@
 //! jest rozłączany (issue #668).
 
 use crate::sink::{Sink, SinkError};
+use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,6 +24,11 @@ pub trait Mp3Encoder {
 
 /// Ile porcji MP3 może czekać na jednego słuchacza, zanim zostanie rozłączony.
 const CLIENT_BUFFER_CHUNKS: usize = 32;
+/// Pełne ramki ciszy na początek strumienia. Bez nich przeglądarka dostaje ramkę
+/// uciętą w połowie i zbiera ponad 8 s zapasu, zanim zagra (ADR-0135).
+const SILENT_INTRO: &[u8] = include_bytes!("../../../infra/icecast/msza-intro.mp3");
+/// Ile ostatnich bajtów dostaje nowy słuchacz: 5 s przy 64 kb/s (ADR-0135).
+const START_BYTES: usize = 40_000;
 /// Czas na całe żądanie HTTP (linia startowa i nagłówki razem).
 const REQUEST_DEADLINE: Duration = Duration::from_secs(2);
 /// Górny limit całego żądania HTTP: dłuższe jest odrzucane bez czytania dalej.
@@ -52,12 +58,36 @@ struct ClientHandle {
     stream: TcpStream,
 }
 
+/// Słuchacze i ostatnie bajty strumienia pod jedną blokadą: nowy słuchacz nie
+/// gubi ani nie powtarza dźwięku nadanego w chwili dołączania.
+#[derive(Debug, Default)]
+struct Listeners {
+    clients: Vec<ClientHandle>,
+    recent: VecDeque<u8>,
+}
+
+impl Listeners {
+    /// Zapamiętuje porcję i odrzuca bajty starsze niż [`START_BYTES`].
+    fn remember(&mut self, bytes: &[u8]) {
+        self.recent.extend(bytes);
+        let excess = self.recent.len().saturating_sub(START_BYTES);
+        self.recent.drain(..excess);
+    }
+
+    /// Początek dla nowego słuchacza; `None`, gdy nic jeszcze nie nadano
+    /// (wtedy strumień i tak zaczyna się od pełnej ramki).
+    fn start(&self) -> Option<Vec<u8>> {
+        (!self.recent.is_empty())
+            .then(|| SILENT_INTRO.iter().chain(&self.recent).copied().collect())
+    }
+}
+
 /// Wbudowany serwer HTTP strumienia MP3 (jeden token, limit słuchaczy).
 #[derive(Debug)]
 pub struct TunnelServer {
     addr: SocketAddr,
     path: String,
-    clients: Arc<Mutex<Vec<ClientHandle>>>,
+    listeners: Arc<Mutex<Listeners>>,
     shutdown: Arc<AtomicBool>,
     accept_thread: Option<thread::JoinHandle<()>>,
     /// Trwała awaria przyjmowania: seria błędów accept albo nieudanych wątków
@@ -74,11 +104,11 @@ impl TunnelServer {
         listener.set_nonblocking(true)?;
         let addr = listener.local_addr()?;
         let path = format!("/s/{token}/stream.mp3");
-        let clients: Arc<Mutex<Vec<ClientHandle>>> = Arc::new(Mutex::new(Vec::new()));
+        let listeners = Arc::new(Mutex::new(Listeners::default()));
         let shutdown = Arc::new(AtomicBool::new(false));
         let accept_failing = Arc::new(AtomicBool::new(false));
         let accept = {
-            let clients = Arc::clone(&clients);
+            let listeners = Arc::clone(&listeners);
             let shutdown = Arc::clone(&shutdown);
             let accept_failing = Arc::clone(&accept_failing);
             let path = path.clone();
@@ -91,12 +121,12 @@ impl TunnelServer {
                     |error| eprintln!("serwer tunelu nie przyjmuje połączeń: {error}"),
                     thread::sleep,
                     |stream| {
-                        let clients = Arc::clone(&clients);
+                        let listeners = Arc::clone(&listeners);
                         let shutdown = Arc::clone(&shutdown);
                         let path = path.clone();
                         thread::Builder::new()
                             .spawn(move || {
-                                handle_client(stream, &path, &clients, max_listeners, &shutdown)
+                                handle_client(stream, &path, &listeners, max_listeners, &shutdown)
                             })
                             .map(|_| ())
                     },
@@ -106,7 +136,7 @@ impl TunnelServer {
         Ok(Self {
             addr,
             path,
-            clients,
+            listeners,
             shutdown,
             accept_thread: Some(accept),
             accept_failing,
@@ -125,9 +155,10 @@ impl TunnelServer {
 
     /// Liczba aktualnie podłączonych słuchaczy.
     pub fn listener_count(&self) -> usize {
-        self.clients
+        self.listeners
             .lock()
             .unwrap_or_else(|error| error.into_inner())
+            .clients
             .len()
     }
 
@@ -158,18 +189,21 @@ impl TunnelServer {
         if bytes.is_empty() {
             return;
         }
-        let mut clients = self
-            .clients
+        let mut listeners = self
+            .listeners
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        clients.retain(|client| match client.sender.try_send(bytes.to_vec()) {
-            Ok(()) => true,
-            Err(TrySendError::Full(_)) => {
-                let _ = client.stream.shutdown(Shutdown::Both);
-                false
-            }
-            Err(TrySendError::Disconnected(_)) => false,
-        });
+        listeners.remember(bytes);
+        listeners
+            .clients
+            .retain(|client| match client.sender.try_send(bytes.to_vec()) {
+                Ok(()) => true,
+                Err(TrySendError::Full(_)) => {
+                    let _ = client.stream.shutdown(Shutdown::Both);
+                    false
+                }
+                Err(TrySendError::Disconnected(_)) => false,
+            });
     }
 }
 
@@ -257,21 +291,21 @@ impl Drop for TunnelServer {
         if let Some(handle) = self.accept_thread.take() {
             let _ = handle.join();
         }
-        let mut clients = self
-            .clients
+        let mut listeners = self
+            .listeners
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        for client in clients.iter() {
+        for client in &listeners.clients {
             let _ = client.stream.shutdown(Shutdown::Both);
         }
-        clients.clear();
+        listeners.clients.clear();
     }
 }
 
 fn handle_client(
     mut stream: TcpStream,
     expected_path: &str,
-    clients: &Mutex<Vec<ClientHandle>>,
+    listeners: &Mutex<Listeners>,
     max_listeners: usize,
     shutdown: &AtomicBool,
 ) {
@@ -295,14 +329,14 @@ fn handle_client(
         let _ = stream.write_all(HEAD_HEADERS);
         return;
     }
-    let mut list = clients.lock().unwrap_or_else(|error| error.into_inner());
+    let mut list = listeners.lock().unwrap_or_else(|error| error.into_inner());
     // Drop ustawia flagę przed wzięciem tej blokady, więc klient, który jeszcze
     // nie zdążył się zarejestrować, wychodzi tutaj i nie zostawia osieroconego
     // wpisu (jego wątek trzymałby wtedy własny nadawca kanału).
     if shutdown.load(Ordering::Acquire) {
         return;
     }
-    if list.len() >= max_listeners {
+    if list.clients.len() >= max_listeners {
         let _ = stream.write_all(BUSY);
         return;
     }
@@ -319,10 +353,14 @@ fn handle_client(
         return;
     };
     let (sender, receiver) = sync_channel(CLIENT_BUFFER_CHUNKS);
+    if let Some(start) = list.start() {
+        // Kolejka jest pusta, więc wysyłka się mieści i nie czeka.
+        let _ = sender.try_send(start);
+    }
     // Rejestracja przed pętlą zapisującą: każda porcja nadana po niej czeka
     // w kolejce tego słuchacza. Blokada listy jest zwalniana przed zapisem,
     // żeby wolny klient nie wstrzymywał broadcastu ani innych klientów.
-    list.push(ClientHandle {
+    list.clients.push(ClientHandle {
         sender,
         stream: control,
     });
@@ -759,7 +797,7 @@ mod tests {
             .write_all(b"GET /s/t/stream.mp3 HTTP/1.1\r\nHost: test\r\n\r\n")
             .expect("żądanie");
 
-        let clients = Arc::new(Mutex::new(Vec::new()));
+        let clients = Arc::new(Mutex::new(Listeners::default()));
         let finished = Arc::new(AtomicBool::new(false));
         let shutdown = AtomicBool::new(false);
         let worker = {
@@ -783,12 +821,12 @@ mod tests {
             headers.extend_from_slice(&line);
         }
         assert!(String::from_utf8_lossy(&headers).starts_with("HTTP/1.1 200 OK"));
-        while clients.lock().unwrap().is_empty() {
+        while clients.lock().unwrap().clients.is_empty() {
             thread::yield_now();
         }
 
         // Porcja trafia do gniazda, choć handle_client jeszcze nie wrócił.
-        clients.lock().unwrap()[0]
+        clients.lock().unwrap().clients[0]
             .sender
             .send(b"abc".to_vec())
             .expect("wysyłka");
@@ -801,7 +839,7 @@ mod tests {
         );
 
         // Zamknięcie kanału kończy pętlę zapisującą i wysyła porcję kończącą.
-        clients.lock().unwrap().clear();
+        clients.lock().unwrap().clients.clear();
         worker.join().expect("wątek klienta");
         let mut end = [0u8; 5];
         reader.read_exact(&mut end).expect("koniec strumienia");
@@ -821,12 +859,12 @@ mod tests {
             .write_all(b"GET /s/t/stream.mp3 HTTP/1.1\r\nHost: test\r\n\r\n")
             .expect("żądanie");
 
-        let clients = Arc::new(Mutex::new(Vec::new()));
+        let clients = Arc::new(Mutex::new(Listeners::default()));
         let shutdown = AtomicBool::new(true);
         handle_client(server, "/s/t/stream.mp3", &clients, 1, &shutdown);
 
         assert!(
-            clients.lock().unwrap().is_empty(),
+            clients.lock().unwrap().clients.is_empty(),
             "klient po stopie nie może się zarejestrować"
         );
         let mut buffer = [0u8; 8];

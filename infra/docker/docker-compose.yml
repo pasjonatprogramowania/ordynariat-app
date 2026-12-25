@@ -253,6 +253,7 @@ services:
         cp /config/icecast.xml /etc/icecast.xml && exec docker-entrypoint icecast -c /etc/icecast.xml
     volumes:
       - ../../infra/icecast/icecast.xml:/config/icecast.xml:ro
+      - ../../infra/icecast/msza-intro.mp3:/usr/share/icecast/web/msza-intro.mp3:ro
     mem_limit: 128m
     healthcheck:
       test: ['CMD', 'bash', '-c', 'exec 3<>/dev/tcp/127.0.0.1/8000']
