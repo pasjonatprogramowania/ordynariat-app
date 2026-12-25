@@ -834,23 +834,30 @@ impl Translator for LlamaServerTranslator {
         to: &str,
         previous: &[String],
     ) -> Result<String, EngineError> {
-        let parts = begun_parts(text, previous, &self.spoken, Instant::now());
-        let begun = &self.spoken[self.spoken.len() - parts..];
+        // Po błędzie pamięć zostaje pusta: nie doklejamy zdania ponad zgubionym kawałkiem.
+        let mut spoken = std::mem::take(&mut self.spoken);
+        let parts = begun_parts(text, previous, &spoken, Instant::now());
+        let begun = &spoken[spoken.len() - parts..];
         let mut translation = String::new();
         if !begun.is_empty() {
-            translation = self.finish_sentence(text, begun, from, to)?;
+            translation = match self.finish_sentence(text, begun, from, to) {
+                // Druga próba po przekroczonym czasie podwoiłaby opóźnienie.
+                Err(EngineError::Timeout) => return Err(EngineError::Timeout),
+                result => result.unwrap_or_default(),
+            };
         }
         if !translation.contains(char::is_alphanumeric) {
             translation = self.translate(text, from, to)?;
         }
-        if self.spoken.len() == CONTEXT_SENTENCES {
-            self.spoken.remove(0);
+        if spoken.len() == CONTEXT_SENTENCES {
+            spoken.remove(0);
         }
-        self.spoken.push(Spoken {
+        spoken.push(Spoken {
             source: text.to_string(),
             translation: translation.clone(),
             at: Instant::now(),
         });
+        self.spoken = spoken;
         Ok(translation)
     }
 }

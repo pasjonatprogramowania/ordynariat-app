@@ -309,6 +309,90 @@ fn llama_translates_the_fragment_alone_when_nothing_was_added() {
 }
 
 #[test]
+fn llama_finishes_a_sentence_split_into_three_parts() {
+    let (url, handle) = serve_each(vec![
+        chat_answer("Bóg chciał dzielić"),
+        completion_answer(" nasz ludzki los,"),
+        completion_answer(" w Betlejem."),
+    ]);
+    let mut translator =
+        local_adapters::LlamaServerTranslator::new(config(&url, Duration::from_secs(2)), "tiny");
+    let first = "Dieu a voulu partager".to_string();
+    let second = "notre condition humaine".to_string();
+    translator
+        .translate_with_context(&first, "fr", "pl", &[])
+        .unwrap();
+    translator
+        .translate_with_context(&second, "fr", "pl", std::slice::from_ref(&first))
+        .unwrap();
+    assert_eq!(
+        translator.translate_with_context("à Bethléem.", "fr", "pl", &[first, second]),
+        Ok("w Betlejem.".to_string())
+    );
+    let bodies = handle.join().unwrap();
+    let prompt = bodies[2]["prompt"].as_str().unwrap();
+    assert!(
+        prompt.ends_with(
+            "Dieu a voulu partager notre condition humaine à Bethléem.\
+             <｜hy_Assistant｜>Bóg chciał dzielić nasz ludzki los"
+        ),
+        "{prompt}"
+    );
+}
+
+#[test]
+fn llama_translates_the_fragment_alone_when_finishing_fails() {
+    let (url, handle) = serve_each(vec![
+        chat_answer("Porzucić"),
+        (
+            "/completion",
+            serde_json::json!({ "error": "zła odpowiedź" }),
+        ),
+        chat_answer("Ludzkość."),
+    ]);
+    let mut translator =
+        local_adapters::LlamaServerTranslator::new(config(&url, Duration::from_secs(2)), "tiny");
+    let first = "abandonner".to_string();
+    translator
+        .translate_with_context(&first, "fr", "pl", &[])
+        .unwrap();
+    assert_eq!(
+        translator.translate_with_context("l'humanité.", "fr", "pl", &[first]),
+        Ok("Ludzkość.".to_string())
+    );
+    handle.join().unwrap();
+}
+
+#[test]
+fn llama_does_not_continue_over_a_fragment_that_was_lost() {
+    let (url, handle) = serve_each(vec![
+        chat_answer("Początek"),
+        (
+            "/completion",
+            serde_json::json!({ "error": "zła odpowiedź" }),
+        ),
+        ("/v1/chat/completions", serde_json::json!({ "choices": [] })),
+        chat_answer("Koniec."),
+    ]);
+    let mut translator =
+        local_adapters::LlamaServerTranslator::new(config(&url, Duration::from_secs(2)), "tiny");
+    let first = "Le début".to_string();
+    translator
+        .translate_with_context(&first, "fr", "pl", &[])
+        .unwrap();
+    assert!(
+        translator
+            .translate_with_context("la suite", "fr", "pl", std::slice::from_ref(&first))
+            .is_err()
+    );
+    assert_eq!(
+        translator.translate_with_context("et la fin.", "fr", "pl", &[first]),
+        Ok("Koniec.".to_string())
+    );
+    handle.join().unwrap();
+}
+
+#[test]
 fn llama_never_speaks_the_ending_of_a_word_already_said() {
     // Z próby na mszy: „przyszedł do nas” + „zego spotkania” (naszego spotkania).
     let (url, handle) = serve_each(vec![

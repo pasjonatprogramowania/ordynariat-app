@@ -19,7 +19,7 @@ Pomaga za to sposób z [pracy Koshkina i in.](https://arxiv.org/abs/2406.13476):
 1. Gdy wypowiedź dokańcza poprzednią, model dostaje obie razem oraz gotowe tłumaczenie pierwszej jako początek swojej odpowiedzi. Do głosu idzie tylko dopisana reszta.
 2. Wypowiedź dokańcza poprzednią, gdy poprzednia nie skończyła się kropką, wielokropkiem, pytajnikiem ani wykrzyknikiem albo gdy nowa zaczyna się małą literą.
 3. Cofamy się najwyżej o dwie wypowiedzi i nie dalej niż do początku zdania.
-4. Po przerwie dłuższej niż 15 s i po pauzie transmisji zaczynamy od nowa.
+4. Zaczynamy od nowa po pauzie transmisji, po błędzie tłumaczenia i wtedy, gdy od poprzedniego tłumaczenia minęło ponad 15 s. Ten czas obejmuje też samą nową wypowiedź.
 5. Gdy model nic nie dopisze albo dopisze tylko końcówkę słowa już wypowiedzianego, tłumaczymy samą wypowiedź, tak jak dotąd.
 
 ## Konsekwencje
@@ -32,7 +32,8 @@ Pomaga za to sposób z [pracy Koshkina i in.](https://arxiv.org/abs/2406.13476):
 
 ### Negatywne / koszty
 
-- Błąd w jednym fragmencie może przejść na następny, najwyżej o dwie wypowiedzi.
+- Błąd w jednym fragmencie może przejść na następne, aż do końca zdania.
+- Gdy głos jednego fragmentu zginie, słuchacz usłyszy dalszy ciąg bez początku.
 - Źle usłyszanych słów to nie naprawia.
 
 ## Rozważone alternatywy
