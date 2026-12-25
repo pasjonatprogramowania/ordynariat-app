@@ -200,7 +200,8 @@ Realny cel bez zmiany serwera to **ok. 9–10 s zamiast 15 s** (kroki 1 i 2). Po
 ### Krótsze fragmenty: pomiar
 
 Krótki fragment czeka na 1 s ciszy, dłuższy kończy się już po 0,3 s. Zmienialiśmy próg, od którego fragment jest „dłuższy”.
-Każda próba trwała 5 minut, z całym torem na karcie graficznej. Czas liczymy od wypowiedzenia słowa do głosu po polsku, bez odtwarzacza.
+Każda próba trwała 5 minut, z całym torem na karcie graficznej. Czas liczymy od początku francuskiego fragmentu do początku polskiego głosu, bez odtwarzacza, a dłuższe fragmenty ważą więcej.
+Początek mowy wyznaczamy z długości fragmentu, z błędem do ok. 0,2 s średnio.
 Kolejkę głosu z przyspieszaniem (ADR-0132) odtworzyliśmy obliczeniem z czasów modeli.
 
 | Próg krótkiej mowy | Najdłuższy fragment | Czytanie od 27:00 | Kazanie od 33:00 |
