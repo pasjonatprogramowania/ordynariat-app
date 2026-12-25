@@ -1075,16 +1075,24 @@ impl BroadcastController {
     /// Wyjście z trybu lokalnego w oknie. Trwająca transmisja korzystająca z silników
     /// lokalnych musi je zatrzymać dopiero po swoim końcu.
     pub(crate) fn leave_local_mode(&self) {
-        let in_use = {
-            let session = lock(&self.session);
-            matches!(
-                session.state,
-                BroadcastState::Live | BroadcastState::Connecting
-            ) && session.translation == TranslationMode::MachineLocal
-        };
-        if !in_use {
+        if !self.local_broadcast_active() {
             self.stop_local_engines();
         }
+    }
+
+    /// Czy trwa transmisja korzystająca z silników lokalnych.
+    fn local_broadcast_active(&self) -> bool {
+        let session = lock(&self.session);
+        matches!(
+            session.state,
+            BroadcastState::Live | BroadcastState::Connecting
+        ) && session.translation == TranslationMode::MachineLocal
+    }
+
+    /// Czy start silników jest zbędny. W trakcie transmisji zestaw zostaje nawet z martwym
+    /// procesem: adaptery same go wznawiają, a nowy zestaw miałby inne porty.
+    pub(crate) fn local_engines_ready(&self) -> bool {
+        self.local_broadcast_active() || self.local_engines_running()
     }
 
     /// Zatrzymuje silniki lokalne; brak silników nie jest błędem.
@@ -1109,10 +1117,8 @@ impl BroadcastController {
         match engines.dead_engine() {
             Some("stt") => return Some(restarts("rozpoznawania mowy")),
             Some("mt") => return Some(restarts("tłumaczenia")),
-            Some(_) => {
-                return Some("Głos z karty przestał działać. Mówi głos zapasowy.".to_string());
-            }
-            None => {}
+            // Martwy głos z karty zgłasza `moved_stages`, gdy zapas już mówi.
+            _ => {}
         }
         let moved = engines.moved_stages();
         (!moved.is_empty()).then(|| {
@@ -1295,6 +1301,7 @@ impl BroadcastController {
             Some(config) => Box::new(BackupVoice::new(
                 Box::new(CodecTtsServer::new(config.clone())),
                 Box::new(load_voice),
+                engines.voice_moved(),
             )),
             None => load_voice()?,
         };

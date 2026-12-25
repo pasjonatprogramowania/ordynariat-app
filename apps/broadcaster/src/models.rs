@@ -41,6 +41,7 @@ const DENOISER: ModelSpec = ModelSpec {
 };
 
 /// Whisper large-v3-turbo dla silnika liczącego na karcie graficznej (ADR-0130).
+#[cfg(any(test, not(target_os = "linux")))]
 const WHISPER_TURBO: ModelSpec = ModelSpec {
     key: "asr",
     repo: "ggerganov/whisper.cpp",

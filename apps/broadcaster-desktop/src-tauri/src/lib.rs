@@ -819,7 +819,7 @@ fn model_file(models_dir: &Path, key: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// Czytelny komunikat przy braku GPU (blokuje start trybu lokalnego).
+/// Program silnika; brakujący pobiera i pokazuje postęp w oknie.
 fn engine_binary(
     spec: &'static EngineSpec,
     engines_dir: &Path,
@@ -954,7 +954,7 @@ async fn start_local_engines(
             return Err(ENGINE_START_CANCELLED.to_string());
         }
         controller.ensure_engines_allowed()?;
-        if controller.local_engines_running() {
+        if controller.local_engines_ready() {
             return Ok(());
         }
         let placement = Placement::for_gpu(&detect_gpu_status());

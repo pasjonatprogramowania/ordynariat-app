@@ -340,6 +340,7 @@ pub const LOCAL_ENGINE_TIMEOUT_SECS: u64 = 30;
 pub struct LocalEngines {
     engines: Vec<EngineHandle>,
     stopping: Arc<AtomicBool>,
+    voice_moved: Arc<AtomicBool>,
     denoiser: Option<PathBuf>,
     cpu_voice: Option<PathBuf>,
     placement: Option<Placement>,
@@ -389,6 +390,7 @@ impl LocalEngines {
         let mut engines = Self {
             engines: Vec::new(),
             stopping: Arc::new(AtomicBool::new(false)),
+            voice_moved: Arc::default(),
             denoiser: None,
             cpu_voice: None,
             placement: None,
@@ -413,6 +415,7 @@ impl LocalEngines {
                 config,
                 state: Arc::new(Mutex::new(EngineState {
                     process,
+                    failures: 0,
                     restart: None,
                 })),
                 stopping: Arc::clone(&engines.stopping),
@@ -455,8 +458,13 @@ impl LocalEngines {
         self.placement.map(|start| Placement {
             stt_on_gpu: start.stt_on_gpu && !moved("stt"),
             mt_on_gpu: start.mt_on_gpu && !moved("mt"),
-            ..start
+            tts_on_gpu: start.tts_on_gpu && !self.voice_moved.load(Ordering::SeqCst),
         })
+    }
+
+    /// Znacznik, że mówi głos zapasowy; ustawia go [`BackupVoice`].
+    pub fn voice_moved(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.voice_moved)
     }
 
     /// Nazwy etapów, które po awarii przeszły z karty na procesor.
@@ -493,6 +501,19 @@ impl LocalEngines {
     }
 }
 
+/// Po tylu złych odpowiedziach z rzędu działający silnik jest uruchamiany od nowa.
+const ENGINE_FAILURES: u32 = 2;
+
+/// Limit czasu na odczyt stanu karty: sterownik po awarii potrafi się zawiesić.
+const GPU_STATUS_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Stan karty albo `None`, gdy nie przyszedł w [`GPU_STATUS_TIMEOUT`].
+fn gpu_status_in_time(gpu: fn() -> GpuStatus) -> Option<GpuStatus> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || sender.send(gpu()));
+    receiver.recv_timeout(GPU_STATUS_TIMEOUT).ok()
+}
+
 /// Ile czekać, aż silnik po nieudanym żądaniu odpowie albo jego proces zniknie.
 const FAILED_ENGINE_GRACE: Duration = Duration::from_secs(5);
 
@@ -521,6 +542,8 @@ pub struct GpuRestart {
 #[derive(Debug)]
 struct EngineState {
     process: SidecarProcess,
+    /// Błędy z rzędu, po których proces nadal działa.
+    failures: u32,
     restart: Option<RestartPlan>,
 }
 
@@ -564,8 +587,26 @@ impl EngineHandle {
     ///
     /// Trwa tyle, co wczytanie modelu; zatrzymanie zestawu przerywa czekanie.
     pub fn revive(&self) -> bool {
+        self.restart(false)
+    }
+
+    /// Czy błąd działającego silnika wymaga uruchomienia go od nowa: zawieszenie od razu,
+    /// zła odpowiedź po [`ENGINE_FAILURES`] razach z rzędu.
+    fn is_broken(&self, error: &EngineError) -> bool {
         let mut state = self.lock();
-        let EngineState { process, restart } = &mut *state;
+        state.failures += 1;
+        matches!(error, EngineError::Timeout) || state.failures >= ENGINE_FAILURES
+    }
+
+    /// `force` = nie ufaj `/health`: silnik bez pamięci nadal zgłasza gotowość.
+    fn restart(&self, force: bool) -> bool {
+        let mut state = self.lock();
+        let EngineState {
+            process,
+            failures,
+            restart,
+        } = &mut *state;
+        *failures = 0;
         let Some(plan) = restart else {
             return false;
         };
@@ -579,12 +620,17 @@ impl EngineHandle {
                 .is_ok()
         };
         // Serwer mógł odmówić tylko raz, a zabity proces znika z opóźnieniem.
-        if wait(process, FAILED_ENGINE_GRACE) {
+        if !force && wait(process, FAILED_ENGINE_GRACE) {
             return true;
         }
         process.stop();
+        if self.stopping.load(Ordering::SeqCst) {
+            return false;
+        }
         let retry = plan.on_gpu.take().filter(|retry| {
-            let gpu = (retry.gpu)();
+            let Some(gpu) = gpu_status_in_time(retry.gpu) else {
+                return false;
+            };
             gpu.available
                 && gpu
                     .free_mib
@@ -619,6 +665,17 @@ fn with_revival<T>(
 ) -> Result<T, EngineError> {
     match (request(), engine) {
         (Err(EngineError::Unavailable(_)), Some(engine)) if engine.revive() => request(),
+        (Err(error), Some(engine))
+            if !matches!(error, EngineError::Unavailable(_))
+                && engine.is_broken(&error)
+                && engine.restart(true) =>
+        {
+            request()
+        }
+        (Ok(answer), Some(engine)) => {
+            engine.lock().failures = 0;
+            Ok(answer)
+        }
         (result, _) => result,
     }
 }
@@ -1284,16 +1341,19 @@ pub struct BackupVoice {
     load: LoadVoice,
     backup: Option<Box<dyn Tts + Send>>,
     failures: u32,
+    moved: Arc<AtomicBool>,
 }
 
 impl BackupVoice {
-    /// `load` wczytuje głos zapasowy dopiero, gdy jest potrzebny.
-    pub fn new(main: Box<dyn Tts + Send>, load: LoadVoice) -> Self {
+    /// `load` wczytuje głos zapasowy dopiero, gdy jest potrzebny; `moved` mówi oknu, że
+    /// karta już nie mówi.
+    pub fn new(main: Box<dyn Tts + Send>, load: LoadVoice, moved: Arc<AtomicBool>) -> Self {
         Self {
             main,
             load,
             backup: None,
             failures: 0,
+            moved,
         }
     }
 }
@@ -1310,7 +1370,17 @@ impl Tts for BackupVoice {
             }
         }
         if self.backup.is_none() {
-            self.backup = Some((self.load)().map_err(EngineError::Unavailable)?);
+            match (self.load)() {
+                Ok(voice) => self.backup = Some(voice),
+                Err(error) => {
+                    // Bez zapasu karta dostaje kolejną szansę przy następnym zdaniu.
+                    self.failures = 0;
+                    return Err(EngineError::Unavailable(error));
+                }
+            }
+        }
+        if self.failures >= VOICE_FAILURES {
+            self.moved.store(true, Ordering::SeqCst);
         }
         match &mut self.backup {
             Some(backup) => backup.synthesize(text, lang),

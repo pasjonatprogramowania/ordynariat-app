@@ -43,6 +43,7 @@ W próbie z celowo zabijanymi silnikami rozpoznawanie wróciło po 3,4 s na kart
 4. Aplikacja pobiera wszystkie modele, także te na procesor (dodatkowo ok. 0,9 GB). Wolna pamięć karty zmienia się między uruchomieniami, a brak pliku tuż przed mszą byłby gorszy.
 5. Gdy serwer rozpoznawania albo tłumaczenia padnie w trakcie transmisji, nadawca sam uruchamia go ponownie i powtarza wypowiedź, na której padł.
    Raz próbuje na karcie, jeśli jest na niej miejsce z zapasem. Potem zostaje przy procesorze.
+   To samo robi z serwerem, który działa, ale się zawiesił albo dwa razy z rzędu zwrócił błąd.
 6. Gdy zawiedzie głos z karty, zdanie mówi Supertonic. Po dwóch błędach z rzędu mówi już do końca transmisji.
 7. Okno pokazuje, co policzy karta, a co procesor, i mówi o przeniesieniu w trakcie transmisji.
 8. Karty AMD i Intel traktujemy na razie jak brak karty: nie mamy na czym ich sprawdzić.
