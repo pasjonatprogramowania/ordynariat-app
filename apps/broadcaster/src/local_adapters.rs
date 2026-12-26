@@ -58,8 +58,18 @@ const LARGE_MT_RESERVE_MIB: u64 = 400;
 /// Najdłuższa wypowiedź głosu: 40 s (25 klatek na sekundę). Bez limitu silnik przy długim
 /// zdaniu dobierał 0,5 GB karty i odbierał ją rozpoznawaniu mowy.
 const MAX_VOICE_FRAMES: u32 = 1_000;
-/// Rozpoznawanie na karcie trwa poniżej sekundy; dłuższe czekanie to zawieszony silnik.
+/// Na karcie NVIDIA rozpoznawanie trwa poniżej sekundy; dłuższe czekanie to zawieszony silnik.
 const CARD_STT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Ile czekać na rozpoznanie. Krócej tylko na Windows: na Macu pierwsze zdanie potrafi
+/// trwać ponad 10 s, a procesor bywa wolny wszędzie.
+fn stt_timeout(on_card: bool, configured: Duration) -> Duration {
+    if on_card && cfg!(windows) {
+        configured.min(CARD_STT_TIMEOUT)
+    } else {
+        configured
+    }
+}
 
 /// Które silniki liczy karta graficzna; resztę liczy procesor (ADR-0134).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1099,8 +1109,6 @@ fn spoken_language<'a>(chances: &HashMap<String, f32>, main: &'a str) -> &'a str
 pub struct WhisperServerStt {
     config: LocalEndpointConfig,
     agent: ureq::Agent,
-    /// Krótszy limit, dopóki silnik pracuje na karcie ([`CARD_STT_TIMEOUT`]).
-    card_agent: ureq::Agent,
     engine: Option<EngineHandle>,
     previous: Option<HeardFragment>,
 }
@@ -1126,12 +1134,10 @@ fn follows_closely(elapsed: Duration, samples: usize) -> bool {
 impl WhisperServerStt {
     /// Nowy adapter STT.
     pub fn new(config: LocalEndpointConfig) -> Self {
-        let card_agent = agent(config.timeout.min(CARD_STT_TIMEOUT));
         let agent = agent(config.timeout);
         Self {
             config,
             agent,
-            card_agent,
             engine: None,
             previous: None,
         }
@@ -1146,13 +1152,15 @@ impl WhisperServerStt {
 
     fn infer(&self, content_type: &str, body: &[u8]) -> Result<String, EngineError> {
         let on_card = |engine: &EngineHandle| !engine.moved_to_cpu();
-        let agent = if self.engine.as_ref().is_some_and(on_card) {
-            &self.card_agent
-        } else {
-            &self.agent
-        };
-        let response = agent
+        let on_card = self.engine.as_ref().is_some_and(on_card);
+        let timeout = Some(stt_timeout(on_card, self.config.timeout));
+        let response = self
+            .agent
             .post(format!("{}/inference", self.config.base_url))
+            .config()
+            .timeout_recv_response(timeout)
+            .timeout_per_read(timeout)
+            .build()
             .header("Content-Type", content_type)
             .send(body)
             .map_err(map_error)?;
@@ -1850,6 +1858,11 @@ mod tests {
         assert!(cpu[1].args.join(" ").contains("-m mt-small.gguf"));
         assert!(cpu[1].args.join(" ").contains("--ctx-size 4096"));
         assert!(gpu[2].args.contains(&"--gpu".to_string()));
+        let limit = ["--max-frames".to_string(), "1000".to_string()];
+        assert!(
+            gpu[2].args.windows(2).any(|args| args == limit),
+            "limit pamięci głosu"
+        );
     }
 
     #[test]
@@ -1954,6 +1967,14 @@ mod tests {
         let cores = std::thread::available_parallelism().map_or(4, usize::from);
         assert!((1..=8).contains(&threads), "{threads}");
         assert!(threads <= cores, "{threads} > {cores}");
+    }
+
+    #[test]
+    fn only_a_windows_card_must_answer_quickly() {
+        let limit = |on_card, secs| stt_timeout(on_card, Duration::from_secs(secs)).as_secs();
+        assert_eq!(limit(true, 30), if cfg!(windows) { 10 } else { 30 });
+        assert_eq!(limit(true, 2), 2, "krótszy limit wywołującego zostaje");
+        assert_eq!(limit(false, 30), 30, "procesor");
     }
 
     #[test]

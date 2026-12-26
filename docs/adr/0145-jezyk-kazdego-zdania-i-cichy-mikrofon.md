@@ -22,7 +22,7 @@ Pierwsza próba na żywo z mikrofonem laptopa zgubiła prawie całą mszę. Przy
 5. **Opis dźwięku w nawiasie** („(singing in foreign language)”) i „choir sings” nie są mową i nie idą do lektora.
 6. **Modele Vulkan (tłumacz i lektor) leżą w całości w pamięci karty.** Silniki startują ze zmienną `GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM=1`. Bez niej silnik prosi o pamięć widoczną dla procesora, a Windows potrafi trzymać jej część w RAM-ie mimo wolnego miejsca na karcie.
 7. **Głos ma limit 40 s na wypowiedź** (`--max-frames 1000`). Bez limitu silnik głosu przy długim zdaniu dobierał pamięć karty i rozpoznawanie mowy kończyło się błędem „out of memory”. Zapas przy dużym tłumaczu rośnie ze 100 do 400 MB, a próg 7200 MB wolnej pamięci z ADR-0142 pkt 4 zostaje, bo głos zajmuje o 300 MB mniej.
-8. **Rozpoznawanie na karcie ma 10 s na odpowiedź** zamiast 30 s. Po awarii wraca na kartę, gdy jest na niej 1400 MB (dotąd 2000 MB, czyli nigdy obok dużego tłumacza).
+8. **Na Windows rozpoznawanie na karcie ma 10 s na odpowiedź** zamiast 30 s. Na Macu zostaje 30 s, bo pierwsze zdanie trwało tam w testach do 23 s. Obok dużego tłumacza rozpoznawanie wraca po awarii na kartę, gdy jest na niej 1400 MB (dotąd 2000 MB, czyli nigdy).
 9. Bez nowych ustawień w aplikacji.
 
 ## Pomiar
@@ -58,6 +58,8 @@ Ten sam model kilka godzin wcześniej pisał bez zmiennej 46–58 tokenów/s, wi
 **Pamięć karty** podczas pracy, w MB: rozpoznawanie 967, duży tłumacz 3930, głos przy zdaniu 241 znaków 2030 bez limitu i 1720 z limitem. Razem 6930 przed zmianą i 6620 po zmianie.
 
 W próbie w oknie programu, przed zmianą z pkt 7 i 8, brak pamięci karty zatrzymał rozpoznawanie na 54 s. Potem działało na procesorze, a tłumaczenie wychodziło z opóźnieniem 40–57 s aż do dłuższej ciszy.
+
+Po zmianie ta sama msza od tego samego miejsca, 9,5 minuty: 37 zdań nadanych, żadne nie zgubione. Od końca zdania do dźwięku mediana 2,0 s, najdłużej 3,4 s. Wolnej pamięci karty było najmniej 698 MB.
 
 ## Konsekwencje
 
