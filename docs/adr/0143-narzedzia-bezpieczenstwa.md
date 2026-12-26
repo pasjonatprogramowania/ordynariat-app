@@ -1,8 +1,8 @@
 # ADR-0143: Narzędzia bezpieczeństwa: Semgrep i Trivy w CI, bez Falco i Wazuh na serwerze
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-26
-- **Decydenci:** właściciel repozytorium (decyzja oczekuje)
+- **Decydenci:** właściciel repozytorium (zgoda w rozmowie 2026-12-26)
 - **Dotyczy:** `.github/workflows/security.yml`, `scripts/ci/semgrep.sh`, `.husky/pre-commit`, ADR-0002, ADR-0009
 
 ## Kontekst
