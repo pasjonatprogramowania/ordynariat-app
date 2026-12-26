@@ -270,6 +270,30 @@ Sprawdzone 2026-12-26 (ADR-0138). Do czystego nagrania mszy (2 minuty czytania i
 - Same organy i śpiew (dwa razy po 2 minuty): sam filtr nie przepuścił żadnej wypowiedzi. Domieszka nie zmienia tego, bo mowę wykrywa dźwięk po samym filtrze.
 - Udział oryginału od 20% do 50% daje podobne wyniki. Przy 10% i 100% jest wyraźnie gorzej w silnym wietrze.
 
+### Próba generalna: 45 minut całego toru
+
+Sprawdzone 2026-12-26 na komputerze z tabeli „Sprzęt”, wszystkie silniki na karcie. Nagranie mszy od 17:30 szło w tempie mówienia przez filtr, rozpoznanie, tłumaczenie i głos do publicznego adresu tunelu. Dwa programy słuchały przez całą próbę: jeden na tym samym komputerze, drugi przez internet. Do dźwięku dodaliśmy trzaski (minuty 6–14), średni wiatr (18–26) i lekki szum tłumu (34–42).
+
+| Co | Wynik |
+| --- | --- |
+| Wypowiedzi rozpoznane, przetłumaczone i wymówione | 295 z 295 |
+| Zgubione wypowiedzi, błędy, restarty silników | 0 |
+| Od słowa do głosu | mediana 6,1 s, 95% poniżej 8,4 s, najwięcej 10,9 s |
+| Pierwsze 5 minut / ostatnie 6 minut | mediana 6,3 s / 6,4 s |
+| Czekanie w kolejce głosu | mediana 0 s, najwięcej 4,1 s |
+| Rozpoznanie / tłumaczenie / głos (mediana) | 0,37 / 0,17 / 0,73 s |
+| Przerwy w dźwięku u słuchacza | 0 lokalnie, 0 przez internet |
+
+- Opóźnienie nie narasta. Zaległość rzadko się tworzyła, więc nadrabianie szybszym mówieniem prawie nie było potrzebne i ta próba go nie sprawdza.
+- „Od słowa do głosu” i kolejkę głosu policzyliśmy z czasów kolejnych kroków, tak jak w poprzednich pomiarach. Nie mierzyliśmy ich na wyjściu.
+- Poza 295 wypowiedziami rozpoznanie raz oddało samo „...” (początek śpiewanego Credo). Program słusznie to pominął.
+- Darmowy tunel oddaje pierwszy dźwięk dopiero po ok. 12 s, więc słuchacz przez internet ma ok. 18 s opóźnienia zamiast ok. 6 s (#878). Brak przerw policzyliśmy z czasu nadejścia danych, przy zapasie odtwarzacza 1–8 s.
+- Kazanie i modlitwa wiernych są w większości zrozumiałe. Czytania i Ewangelia mają zdania o zmienionym sensie (#882).
+- Słowa konsekracji nad chlebem zostały źle usłyszane i program nie użył całego oficjalnego tekstu (#884). Słowa nad kielichem były poprawne.
+- Śpiewane po łacinie Credo dało ciszę i jedno wymyślone zdanie.
+
+Czego próba nie sprawdza: prawdziwego mikrofonu i miksera, telefonu słuchacza, sieci komórkowej i wielu słuchaczy naraz.
+
 ### Kolejność prac
 
 1. Dopisywanie dalszego ciągu: gotowe, zaakceptowane po odsłuchu kazania.
