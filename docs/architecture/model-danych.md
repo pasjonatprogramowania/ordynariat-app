@@ -1671,7 +1671,7 @@ Reguły dostępu i uwagi bezpieczeństwa: patrz `reguly-dostepu.md`, [ADR-0048](
 
 ## 6. Migracja z prototypu
 
-| Prototyp (`legacy/pielgrzym-vue/src/data/`) | Kolekcja docelowa | Uwagi |
+| Prototyp (`apps/api/seed/data/prototype/`) | Kolekcja docelowa | Uwagi |
 | --- | --- | --- |
 | `songs.json` | `songs` | dodać `pilgrimage`, `slug`, `sort_order` |
 | `prayers.json` | `prayers` | pole `sub` → `subtitle`, `text` → `body` |

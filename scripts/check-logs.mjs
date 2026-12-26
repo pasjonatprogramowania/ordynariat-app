@@ -13,7 +13,6 @@ const EXCLUDED_DIRS = new Set([
   'dist',
   'coverage',
   '.git',
-  'legacy',
   'docs',
   'pb_data',
   '.vite-tmp',

@@ -60,10 +60,10 @@ describe('checkDocsLinks', () => {
     expect(exitCode).toBe(1)
   })
 
-  it('plik w legacy/ z martwym linkiem daje kod 0 (wyjątek historyczny)', () => {
+  it('plik w docs/recon/ z martwym linkiem daje kod 0 (wyjątek historyczny)', () => {
     const root = makeRoot()
-    mkdirSync(join(root, 'legacy'), { recursive: true })
-    const file = join(root, 'legacy', 'stary.md')
+    mkdirSync(join(root, 'docs', 'recon'), { recursive: true })
+    const file = join(root, 'docs', 'recon', 'stary.md')
     writeFileSync(file, '# Stary\n\nZobacz [gdzieś](nie-ma-takiego.md).\n')
     const { exitCode, issues } = checkDocsLinks({ root, files: [file] })
     expect(exitCode).toBe(0)

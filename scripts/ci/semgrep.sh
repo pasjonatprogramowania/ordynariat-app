@@ -50,7 +50,7 @@ fi
 
 args=(--metrics=off --disable-version-check --error --timeout 30 --severity ERROR --severity WARNING)
 # Testy nie trafiają na produkcję; katalogi tests/ pomija sam Semgrep.
-args+=(--exclude '*.md' --exclude '*.test.ts' --exclude '*.spec.ts' --exclude tests.rs --exclude legacy)
+args+=(--exclude '*.md' --exclude '*.test.ts' --exclude '*.spec.ts' --exclude tests.rs)
 for set in "${RULE_SETS[@]}"; do args+=(--config "/rules/$set"); done
 for rule in "${SKIPPED_RULES[@]}"; do args+=(--exclude-rule "rules.$rule"); done
 

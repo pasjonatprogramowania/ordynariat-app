@@ -14,12 +14,11 @@ export const DEFAULT_SKIP_DIRS = [
   '.claude/worktrees',
   'dist',
   'coverage',
-  'legacy',
   'docs/recon',
   'docs/superpowers',
 ]
 
-export const HISTORICAL_PATHS = ['legacy/', 'docs/recon/', 'docs/superpowers/']
+export const HISTORICAL_PATHS = ['docs/recon/', 'docs/superpowers/']
 
 export function walkMarkdown(dir = ROOT, { skipDirs = DEFAULT_SKIP_DIRS } = {}) {
   const out = []
