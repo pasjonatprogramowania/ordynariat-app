@@ -41,31 +41,67 @@
               <small>Kabel ze wzmacniacza do gniazda jack.</small>
             </span>
           </label>
-          <label class="field" for="audio-device">
-            <span>Urządzenie wejściowe</span>
-            <select id="audio-device"></select>
+          <label class="option">
+            <input type="radio" name="audio_source" value="file" />
+            <span>
+              <strong>Plik lub link</strong>
+              <small>Nagranie z dysku albo film z YouTube, do prób bez mikrofonu.</small>
+            </span>
           </label>
-          <div class="actions">
-            <button id="refresh-audio-devices" type="button" class="secondary">Odśwież listę urządzeń</button>
-            <span id="audio-devices-status" class="hint" role="status"></span>
-          </div>
-          <div class="audio-test">
+          <div id="device-source">
+            <label class="field" for="audio-device">
+              <span>Urządzenie wejściowe</span>
+              <select id="audio-device"></select>
+            </label>
             <div class="actions">
-              <button id="start-audio-test" type="button">Test mikrofonu (10 s)</button>
-              <button id="stop-audio-test" type="button" class="secondary" disabled>Zatrzymaj test</button>
-              <span id="audio-test-status" class="hint">Test nieuruchomiony.</span>
+              <button id="refresh-audio-devices" type="button" class="secondary">
+                Odśwież listę urządzeń
+              </button>
+              <span id="audio-devices-status" class="hint" role="status"></span>
             </div>
-            <div
-              id="audio-test-meter"
-              class="meter"
-              role="meter"
-              aria-label="Poziom sygnału testu mikrofonu"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              aria-valuenow="0"
-            >
-              <div id="audio-test-fill" class="meter-fill"></div>
+            <div class="audio-test">
+              <div class="actions">
+                <button id="start-audio-test" type="button">Test mikrofonu (10 s)</button>
+                <button id="stop-audio-test" type="button" class="secondary" disabled>Zatrzymaj test</button>
+                <span id="audio-test-status" class="hint">Test nieuruchomiony.</span>
+              </div>
+              <div
+                id="audio-test-meter"
+                class="meter"
+                role="meter"
+                aria-label="Poziom sygnału testu mikrofonu"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="0"
+              >
+                <div id="audio-test-fill" class="meter-fill"></div>
+              </div>
             </div>
+          </div>
+          <div id="file-source" hidden>
+            <label class="field" for="player-file">
+              <span>Plik z dysku</span>
+              <input id="player-file" type="file" accept="audio/*,video/*" />
+            </label>
+            <label class="field" for="player-link">
+              <span>Link do filmu</span>
+              <input
+                id="player-link"
+                type="url"
+                placeholder="https://www.youtube.com/watch?v=…"
+                autocomplete="off"
+              />
+            </label>
+            <div class="actions">
+              <button id="load-link" type="button" class="secondary">Pobierz dźwięk</button>
+              <span id="player-status" class="hint" role="status">Wybierz plik albo wklej link.</span>
+            </div>
+            <video id="player" class="player player-audio" controls playsinline></video>
+            <label class="field" for="player-volume">
+              <span>Głośność oryginału w głośnikach</span>
+              <input id="player-volume" type="range" min="0" max="100" value="30" />
+            </label>
+            <p class="hint">Suwak nie zmienia tego, co słyszy tłumacz. Nagranie rusza razem z transmisją.</p>
           </div>
         </fieldset>
 
@@ -502,6 +538,34 @@
             <span class="stat-chip">Błędy wysyłki <strong id="stat-failed">0</strong></span>
           </div>
         </section>
+
+        <details id="steps" class="steps">
+          <summary>Krok po kroku i dziennik sesji</summary>
+          <div class="preview-stats">
+            <span class="stat-chip">Rozpoznawanie <strong id="count-recognition">0</strong></span>
+            <span class="stat-chip">Tłumaczenie <strong id="count-translation">0</strong></span>
+            <span class="stat-chip">Głos <strong id="count-voice">0</strong></span>
+            <span class="stat-chip">Do nadania <strong id="count-output">0</strong></span>
+            <span class="stat-chip">Pominięte i błędy <strong id="count-lost">0</strong></span>
+          </div>
+          <p id="steps-empty" class="hint">Fragmenty pojawią się, gdy program usłyszy mowę.</p>
+          <ol id="steps-list" class="steps-list" tabindex="0" aria-label="Ostatnie fragmenty mowy"></ol>
+          <p class="hint">
+            Dziennik każdej transmisji zapisuje się sam w folderze:
+            <span id="log-folder" class="log-folder">—</span>
+          </p>
+          <p id="log-error" class="hint" role="status"></p>
+          <label class="option">
+            <input id="save-audio" type="checkbox" name="save_audio" form="settings" />
+            <span>
+              <strong>Zapisuj też dźwięk</strong>
+              <small>Ok. 115 MB na godzinę. Dźwięk zostaje na tym komputerze.</small>
+            </span>
+          </label>
+          <div class="actions">
+            <button id="open-log-folder" type="button" class="secondary">Otwórz folder</button>
+          </div>
+        </details>
       </section>
 
       <dialog id="pairing-dialog" class="pairing-dialog" aria-labelledby="pairing-dialog-title">

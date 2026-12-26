@@ -6,11 +6,13 @@
 //! więc zatrzymanie w trakcie startu nie czeka na nie.
 
 use crate::online_stages::{self, Endpoints};
+use crate::player::Player;
 use crate::sidecar::{check_program, pick_input_device, resolve_sidecar};
 use crate::{
-    ALLOWED_SECRET_KEYS, BROADCASTER_TOKEN, Distribution, ENGINE_START_CANCELLED, PairingDto,
-    SecretStoreInfo, Settings, TranslationMode, is_allowed_secret_key, pairing_payload,
-    render_qr_svg, start_problem, updater, validate_server_url,
+    ALLOWED_SECRET_KEYS, AudioSource, BROADCASTER_TOKEN, Distribution, ENGINE_START_CANCELLED,
+    PairingDto, SecretStoreInfo, Settings, TranslationMode, detect_gpu_status,
+    is_allowed_secret_key, pairing_payload, render_qr_svg, start_problem, updater,
+    validate_server_url,
 };
 use broadcaster::capture::{CpalCapture, InputDeviceInfo, TARGET_SAMPLE_RATE, list_input_devices};
 use broadcaster::cloudflared::Cloudflared;
@@ -29,12 +31,14 @@ use broadcaster::server_sink::{
     ServerSink, ServerSinkConfig,
 };
 use broadcaster::session::BroadcastSlot;
+use broadcaster::session_log;
 use broadcaster::sink::{OUTPUT_SAMPLE_RATE, Sink, SinkError, StreamMode};
 use broadcaster::supertonic::Supertonic;
 use broadcaster::tunnel::{Mp3Encoder, TunnelServer};
 use broadcaster::voice::VoiceConfig;
 use serde::Serialize;
-use std::path::Path;
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -464,6 +468,39 @@ pub struct BroadcastController {
     translation_paused: Arc<AtomicBool>,
     /// Bramka instalacji aktualizacji: wyklucza start transmisji i pobieranie modeli.
     install_gate: Mutex<InstallGate>,
+    /// Dźwięk ze źródła „Plik lub link”.
+    player: Player,
+    /// Folder, nazwa i wersja programu dla dziennika następnej transmisji.
+    log_plan: Mutex<Option<(PathBuf, String, String)>>,
+    log_error: Mutex<Option<String>>,
+}
+
+/// Pierwsza linia dziennika: czym i jak nadajemy, bez adresów (ADR-0146).
+fn log_header(
+    version: Option<&str>,
+    mode: Distribution,
+    settings: &Settings,
+    placement: Option<Placement>,
+) -> Value {
+    let mut shown = json!(settings);
+    if let Some(shown) = shown.as_object_mut() {
+        shown.remove("app_url");
+        shown.remove("server_url");
+    }
+    json!({
+        "app": version,
+        "system": std::env::consts::OS,
+        "distribution": mode,
+        "settings": shown,
+        "models_on_card": placement.map(|placement| json!({
+            "speech": placement.stt_on_gpu,
+            "translation": placement.mt_on_gpu,
+            "large_translation": placement.large_mt,
+            "voice": placement.tts_on_gpu,
+            // Ile karty zostało po wczytaniu modeli: brak zapasu kończy się awarią silnika.
+            "free_mib": detect_gpu_status().free_mib,
+        })),
+    })
 }
 
 impl Default for BroadcastController {
@@ -501,6 +538,9 @@ impl BroadcastController {
             engine_cancel: Mutex::new(Arc::new(AtomicBool::new(false))),
             translation_paused: Arc::new(AtomicBool::new(false)),
             install_gate: Mutex::new(InstallGate::Idle),
+            player: Player::default(),
+            log_plan: Mutex::new(None),
+            log_error: Mutex::new(None),
         }
     }
 
@@ -791,9 +831,14 @@ impl BroadcastController {
         settings: &Settings,
     ) -> Result<BroadcastStatus, String> {
         let (_gate, cancel, _starting) = self.begin_start(mode, settings)?;
+        self.open_session_log(mode, settings);
         let opened = match self.open_broadcast(mode, cloudflared_bin, settings, &cancel) {
             Ok(opened) => opened,
-            Err(message) => return Err(self.fail_start(&cancel, message)),
+            Err(message) => {
+                session_log::event("start_failed", json!({ "error": message }));
+                session_log::stop();
+                return Err(self.fail_start(&cancel, message));
+            }
         };
         let mut session = lock(&self.session);
         let ours = session
@@ -810,6 +855,7 @@ impl BroadcastController {
             live.request_stop();
             self.spawn_teardown(move || {
                 live.stop();
+                session_log::stop();
                 drop(output);
                 drop(cell);
             });
@@ -821,6 +867,37 @@ impl BroadcastController {
         session.cell = Some(opened.cell);
         drop(session);
         Ok(self.status())
+    }
+
+    /// Gdzie następna transmisja ma zapisać dziennik; `name` zaczyna się od daty.
+    pub fn plan_session_log(&self, folder: PathBuf, name: String, app_version: String) {
+        *lock(&self.log_plan) = Some((folder, name, app_version));
+    }
+
+    /// Zaczyna dziennik (ADR-0146). Poprzednia transmisja jest już zamknięta, więc nie
+    /// skończy go za nas. Kłopot z plikiem nie blokuje mszy: zostaje sam podgląd kroków.
+    fn open_session_log(&self, mode: Distribution, settings: &Settings) {
+        let plan = lock(&self.log_plan).take();
+        let placement = lock(&self.local_engines)
+            .as_ref()
+            .and_then(LocalEngines::placement);
+        let version = plan.as_ref().map(|(_, _, version)| version.as_str());
+        let header = log_header(version, mode, settings, placement);
+        let (folder, name) = plan.as_ref().map_or((None, ""), |(folder, name, _)| {
+            (Some(folder.as_path()), name)
+        });
+        let opened = session_log::start(folder, name, header);
+        *lock(&self.log_error) = opened.err().map(|error| error.to_string());
+    }
+
+    /// Dlaczego dziennik ostatniej transmisji nie zapisuje się na dysk.
+    pub fn log_error(&self) -> Option<String> {
+        lock(&self.log_error).clone()
+    }
+
+    /// Dźwięk z odtwarzacza w oknie.
+    pub fn player(&self) -> &Player {
+        &self.player
     }
 
     /// Sprawdza start, zajmuje bramkę i stan „łączenie”, czeka na poprzednie zamknięcie
@@ -881,12 +958,22 @@ impl BroadcastController {
         settings: &Settings,
         cancel: &Arc<AtomicBool>,
     ) -> Result<Opened, String> {
-        let devices = (self.backends.devices)();
-        let device = pick_input_device(
-            settings.selected_device_id.as_deref(),
-            settings.audio_source,
-            &devices,
-        )?;
+        let factory = if settings.audio_source == AudioSource::File {
+            let player = self.player.clone();
+            Arc::new(move |_, _| Ok(player.source())) as SourceFactory
+        } else {
+            Arc::clone(&self.backends.source)
+        };
+        let device = if settings.audio_source == AudioSource::File {
+            None
+        } else {
+            let devices = (self.backends.devices)();
+            pick_input_device(
+                settings.selected_device_id.as_deref(),
+                settings.audio_source,
+                &devices,
+            )?
+        };
         checkpoint(cancel)?;
         let (live_mode, stream_mode) = self.live_mode(settings)?;
         let denoiser = self.local_denoiser(settings)?;
@@ -905,9 +992,13 @@ impl BroadcastController {
             Arc::clone(cancel),
         )?;
         checkpoint(cancel)?;
+        if settings.save_audio
+            && let Err(error) = session_log::record_audio(rate)
+        {
+            session_log::event("audio_not_saved", json!({ "error": error.to_string() }));
+        }
         let cell = Arc::new(OutputCell::default());
         cell.install(sink);
-        let factory = Arc::clone(&self.backends.source);
         let live = LiveBroadcast::start_with_timeout(
             &self.slot,
             move || {
@@ -1413,6 +1504,7 @@ impl BroadcastController {
             if let Some(live) = live {
                 live.stop();
             }
+            session_log::stop();
         });
     }
 
@@ -1429,6 +1521,7 @@ impl BroadcastController {
         let message = snapshot
             .error
             .unwrap_or_else(|| "Transmisja zakończyła się nieoczekiwanie.".to_string());
+        session_log::event("broadcast_ended", json!({ "error": message }));
         session.state = BroadcastState::Error(message);
         // Okno zdejmuje pauzę przy każdym końcu transmisji. Zostawiona tutaj dałaby po
         // ponowieniu „Na żywo” z ciszą i bez śladu w oknie.

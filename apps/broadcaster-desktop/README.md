@@ -4,7 +4,7 @@ Okno Tauri 2 do ustawiania transmisji tłumaczenia mszy (ADR-0109, część E za
 
 ## Co jest teraz
 
-- okno z ustawieniami: źródło dźwięku (mikrofon / USB / jack), tłumaczenie (głos tłumacza / maszynowe lokalne / maszynowe online), dystrybucja (serwer / tunel Cloudflare),
+- okno z ustawieniami: źródło dźwięku (mikrofon / USB / jack / plik lub link), tłumaczenie (głos tłumacza / maszynowe lokalne / maszynowe online), dystrybucja (serwer / tunel Cloudflare),
 - ustawienia zapisywane w katalogu konfiguracji systemu (`settings.json`), walidowane enumami w Rust,
 - motyw jasny i ciemny jak w aplikacji webowej: start z ustawienia systemu, przełącznik „Ciemny motyw” w nagłówku zapamiętuje wybór na tym komputerze,
 - tryb Tunel: najwyżej 200 słuchaczy, a potrzebny upload to ok. 80 kb/s na osobę (100 osób = 8 Mb/s, ADR-0144); przy większej liczbie albo słabszym łączu użyj trybu Serwer,
@@ -13,6 +13,12 @@ Okno Tauri 2 do ustawiania transmisji tłumaczenia mszy (ADR-0109, część E za
 - pauza tłumaczenia („Wycisz tłumaczenie (pieśń/cisza)”, #670): duży przełącznik widoczny w trybie maszynowym podczas transmisji i skrót klawisza `P` poza polem tekstowym; polecenie Tauri `set_translation_paused`. Fragmenty audio nie idą wtedy do STT/MT/TTS, a strumień dla słuchaczy trwa dalej,
 - instalatory dla Windows, Linux i macOS budowane po każdym merge do `master` (workflow `broadcaster-desktop-release.yml`, macOS bez podpisu),
 - start/stop silników lokalnych (ADR-0116, ADR-0134): wybór „Maszynowe — lokalne modele” sprawdza wolną pamięć karty graficznej i uruchamia `whisper-server`, `llama-server` i `tts-server`; co się nie mieści, liczy procesor (głos wtedy w procesie nadawcy), a okno mówi o tym przy liście modeli. Karta nie jest konieczna: bez niej potrzeba ok. 4,5 GB wolnej pamięci RAM. Wyjście z trybu zatrzymuje procesy. „Rozpocznij transmisję” w tym trybie najpierw podnosi silniki, jeśli nie działają (np. po ponownym otwarciu aplikacji).
+
+## Próba bez mikrofonu i dziennik sesji
+
+Źródło „Plik lub link” (ADR-0146) odtwarza nagranie w oknie i podaje je tłumaczeniu tak jak mikrofon. Link (np. do filmu z YouTube) wymaga programu [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) w systemie; plik z dysku nie wymaga niczego.
+
+„Krok po kroku i dziennik sesji” pokazuje ostatnie fragmenty mowy: co program usłyszał, jak przetłumaczył, ile trwał każdy krok, co czeka w kolejce i co pominął. Te same dane zapisują się w trakcie każdej transmisji do pliku w folderze `sesje` w danych aplikacji. Pełną ścieżkę widać w oknie, a przycisk „Otwórz folder” ją otwiera. Zostaje 10 ostatnich sesji. Dziennik zawiera słowa mszy, także imiona z modlitw, więc nie wysyłaj go publicznie.
 
 ## Usługi chmurowe (tryb online)
 

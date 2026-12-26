@@ -82,6 +82,8 @@ pub fn pick_input_device(
         ));
     }
     let kind = match source {
+        // Odtwarzacz w oknie nie ma urządzenia; wywołujący go tu nie pyta.
+        AudioSource::File => return Ok(None),
         AudioSource::Microphone => AudioDeviceKind::Microphone,
         AudioSource::Usb => AudioDeviceKind::Usb,
         AudioSource::Jack => AudioDeviceKind::Jack,
@@ -93,7 +95,7 @@ pub fn pick_input_device(
     match of_kind.iter().find(|device| device.is_default).or(of_kind.first()) {
         Some(device) => Ok(Some(device.id.clone())),
         None => match source {
-            AudioSource::Microphone => Ok(None),
+            AudioSource::Microphone | AudioSource::File => Ok(None),
             AudioSource::Usb => Err(
                 "Nie znaleziono wejścia USB. Podłącz mikrofon USB albo wybierz inne wejście audio."
                     .to_string(),

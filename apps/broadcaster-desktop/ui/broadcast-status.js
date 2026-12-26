@@ -101,10 +101,12 @@ export function isBroadcastActive(status) {
  * - `saved` / `program`: start użyje `deviceId`,
  * - `system-default`: mikrofon bez swojego urządzenia; start weźmie domyślne wejście systemu,
  * - `saved-missing`: zapisane urządzenie zniknęło; start odmówi, dopóki nie wybierzesz innego,
+ * - `file`: dźwięk daje odtwarzacz w oknie, urządzenie jest niepotrzebne,
  * - `no-device`: brak urządzenia rodzaju USB/jack; start odmówi.
  */
 export function audioChoice(settings, devices = []) {
   const audioSource = text(settings?.audio_source) || 'microphone'
+  if (audioSource === 'file') return { deviceId: null, audioSource, reason: 'file' }
   // Rust porównuje zapisane id po obcięciu spacji (`str::trim`).
   const saved = text(settings?.selected_device_id).trim()
   if (saved && (devices.length === 0 || devices.some((device) => device.id === saved))) {

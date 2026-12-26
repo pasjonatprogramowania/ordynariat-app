@@ -2600,3 +2600,82 @@ fn openrouter_speech_sends_key_only_in_authorization_header_and_a_refused_key_en
         "ponowienie z odrzuconym kluczem albo przejście na inny tryb"
     );
 }
+
+#[test]
+fn a_file_is_broadcast_without_any_microphone_and_leaves_a_log() {
+    let fixture = Fixture::default();
+    // Wejście z urządzenia nie działa: dźwięk może dać tylko odtwarzacz.
+    fixture.fail_source.store(true, Ordering::SeqCst);
+    let controller = controller_with(fixture.backends());
+    controller
+        .set_secret("gemini_api_key", "klucz-testowy")
+        .expect("klucz");
+    let folder = std::env::temp_dir().join(format!("nadawca-sesje-{}", std::process::id()));
+    controller.plan_session_log(folder.clone(), "2026-01-02_03-04-05".into(), "9.9.9".into());
+    let settings = Settings {
+        audio_source: AudioSource::File,
+        translation: TranslationMode::MachineOnline,
+        distribution: Distribution::Tunnel,
+        online: OnlineStages {
+            preset: OnlinePreset::Gemini,
+            ..OnlineStages::default()
+        },
+        app_url: Some("https://tajny.example.com".into()),
+        ..Settings::default()
+    };
+    controller
+        .start(Distribution::Tunnel, None, &settings)
+        .expect("start");
+    let samples: Vec<u8> = [0.5f32; 1600]
+        .iter()
+        .flat_map(|sample| sample.to_le_bytes())
+        .collect();
+    wait_until("dźwięk z odtwarzacza", || {
+        controller.player().push(&samples);
+        controller.preview().level_ratio > 0.0
+    });
+    let log = std::fs::read_dir(&folder)
+        .unwrap()
+        .map(|file| file.unwrap().path())
+        .find(|path| path.to_string_lossy().contains("2026-01-02_03-04-05"))
+        .expect("plik dziennika");
+    let log = std::fs::read_to_string(log).unwrap();
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+    let _ = std::fs::remove_dir_all(&folder);
+    assert!(
+        log.contains("9.9.9") && log.contains("\"audio_source\":\"file\""),
+        "{log}"
+    );
+    assert!(!log.contains("tajny"), "adres w dzienniku: {log}");
+    assert_eq!(controller.log_error(), None);
+}
+
+#[test]
+fn an_interpreter_cannot_speak_from_a_file() {
+    let settings = Settings {
+        audio_source: AudioSource::File,
+        ..tunnel_voice_settings()
+    };
+    let error = controller()
+        .start(Distribution::Tunnel, None, &settings)
+        .unwrap_err();
+    assert!(error.contains("Plik lub link"), "{error}");
+}
+
+#[test]
+fn a_log_name_cannot_leave_its_folder() {
+    let name = crate::session_name;
+    assert_eq!(
+        name("2026-12-26_19-05-00").as_deref(),
+        Some("2026-12-26_19-05-00")
+    );
+    for bad in [
+        "",
+        "../../../../plik.txt",
+        "2026-12-26 19:05:00",
+        "2026-12-26_19-05-000",
+    ] {
+        assert_eq!(name(bad), None, "{bad}");
+    }
+}
