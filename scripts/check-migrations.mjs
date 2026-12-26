@@ -29,6 +29,8 @@ const BASE = `http://127.0.0.1:${PORT}`
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024
 
 function run(bin, args) {
+  // Bez powłoki; `bin` to ścieżka PocketBase z PB_BIN, a nie dane użytkownika.
+  // nosemgrep: javascript.lang.security.detect-child-process
   const r = spawnSync(bin, args, { encoding: 'utf8', maxBuffer: MAX_OUTPUT_BYTES })
   if (r.status !== 0) {
     const cause = r.error ? `\nPrzyczyna: ${r.error.code ?? r.error.message}` : ''
