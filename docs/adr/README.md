@@ -192,6 +192,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0143](0143-narzedzia-bezpieczenstwa.md) | Narzędzia bezpieczeństwa: Semgrep i Trivy w CI, bez Falco i Wazuh na serwerze | Proponowany | 2026-12-26 |
 | [0144](0144-tunel-krotkie-porcje-hls.md) | Tryb Tunel nadaje krótkie, zamknięte porcje (HLS) | Proponowany | 2026-12-26 |
 | [0145](0145-jezyk-kazdego-zdania-i-cichy-mikrofon.md) | Język każdego zdania i cichy mikrofon w trybie lokalnym | Proponowany | 2026-12-26 |
+| [0146](0146-dziennik-sesji-i-zrodlo-z-pliku.md) | Dziennik sesji, podgląd kroków i źródło z pliku lub linku | Proponowany | 2026-12-26 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
