@@ -28,8 +28,11 @@ export function parseBodySegments(text: string): ChatBodySegment[] {
       out.push({ type: 'text', value: text.slice(last, match.index) })
     }
     if (raw.startsWith('http://') || raw.startsWith('https://')) {
-      const clean = raw.replace(/[),.;!?]+$/g, '')
-      const trailing = raw.slice(clean.length)
+      // Pętla zamiast `+$`: długi ciąg interpunkcji nie może zawiesić czatu.
+      let end = raw.length
+      while ('),.;!?'.includes(raw.charAt(end - 1))) end -= 1
+      const clean = raw.slice(0, end)
+      const trailing = raw.slice(end)
       out.push({ type: 'link', value: clean, href: clean })
       if (trailing) out.push({ type: 'text', value: trailing })
     } else {

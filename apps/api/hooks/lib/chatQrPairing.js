@@ -9,11 +9,9 @@ var MIN_EPHEMERAL_PUB = 40
 var MAX_EPHEMERAL_PUB = 200
 var COLLECTION = 'chat_device_pairings'
 
-/** 4-cyfrowy kod weryfikacyjny. `randomDigitsFn` zwraca liczbę 0..9999 (wstrzykiwane w testach). */
+/** 4-cyfrowy kod weryfikacyjny. `randomDigitsFn` zwraca losową liczbę 0..9999 (na serwerze z `$security`). */
 function generateVerifyCode(randomDigitsFn) {
-  var value
-  if (typeof randomDigitsFn === 'function') value = Number(randomDigitsFn())
-  else value = Math.floor(Math.random() * 10000)
+  var value = Number(randomDigitsFn())
   if (!isFinite(value)) value = 0
   var n = Math.floor(Math.abs(value)) % 10000
   var out = String(n)

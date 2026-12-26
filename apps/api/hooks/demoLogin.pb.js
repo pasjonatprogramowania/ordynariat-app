@@ -99,7 +99,7 @@ if (demoEnabled()) {
           email: email,
           // Hasło jest losowe i nieużywane — logowanie odbywa się wyłącznie
           // przez token demo. Wymóg niepustego hasła w kolekcji auth.
-          password: 'demo-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e12).toString(36),
+          password: $security.randomString(40),
           role: role,
           is_superadmin: isSuperadmin,
           demo_all_pilgrimages: demoAllPilgrimages,

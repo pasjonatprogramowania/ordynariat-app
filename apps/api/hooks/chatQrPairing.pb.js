@@ -24,6 +24,7 @@ routerAdd('POST', '/api/ordynariat/chat/e2ee/pairings', (e) => {
     ephemeralPub: body.ephemeralPub,
     app: $app,
     nowMs: Date.now(),
+    generateCode: () => $security.randomStringWithAlphabet(4, '0123456789'),
   })
   return e.json(out.status, out.body)
 })

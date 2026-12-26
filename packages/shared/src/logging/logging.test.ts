@@ -20,6 +20,17 @@ describe('maskEmail', () => {
 })
 
 describe('redact', () => {
+  it('rozpoznaje e-mail po kropce w środku domeny i nie zwalnia na długim tekście', () => {
+    expect(redact('jan@example.com')).not.toContain('jan@')
+    for (const text of ['jan@example', 'jan@.pl', 'jan@example.', 'jan@a@b.pl', 'jan @example.com']) {
+      expect(redact(text)).toBe(text)
+    }
+    const long = `a@${'.'.repeat(100_000)}@`
+    const start = performance.now()
+    expect(redact(long)).toBe(long)
+    expect(performance.now() - start).toBeLessThan(1000)
+  })
+
   it('usuwa wrażliwe klucze i maskuje e-maile oraz kody', () => {
     const input = {
       password: 'tajne',
