@@ -243,7 +243,7 @@ Sprawdzone 2026-12-26 na rozpoznanym tekście z prób na żywo (ADR-0137).
 | Fragment mszy | Wypowiedzi z tekstem oficjalnym |
 | --- | --- |
 | Pozdrowienie i spowiedź powszechna (od 8:00) | 8 |
-| Modlitwa eucharystyczna i znak pokoju (od 54:30) | 12 |
+| Modlitwa eucharystyczna i znak pokoju i komunia (od 54:30) | 14 |
 | Ewangelia (od 27:00) | 2 |
 | Kazanie, w tym fragment od 33:00 | 0, czyli bez fałszywych dopasowań |
 

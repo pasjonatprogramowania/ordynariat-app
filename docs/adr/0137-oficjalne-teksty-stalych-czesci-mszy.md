@@ -13,12 +13,12 @@ Dialogi i modlitwy mszy mają w Polsce jedno zatwierdzone brzmienie, które wier
 ## Decyzja
 
 1. Plik `apps/broadcaster/data/mass-fr-pl.tsv` trzyma stałe części mszy wiersz po wierszu: francuski i polski.
-2. Każdy rozpoznany fragment porównujemy z tabelą, zanim trafi do modelu. Whisper czasem słyszy źle, więc na 8 słów wolno jedno inne (jedno pominięte zawsze), a w dalszym ciągu tej samej modlitwy 30%.
-3. Tekst oficjalny pada tylko wtedy, gdy to na pewno modlitwa. W razie wątpliwości tłumaczy model:
-   - fragment krótszy niż 6 słów musi być co do słowa całym wierszem albo dalszym ciągiem modlitwy sprzed najwyżej 15 s;
-   - liczba przeczeń musi się zgadzać („Pan **nie** jest z wami” to kazanie);
-   - na początku i na końcu może być najwyżej jedno obce słowo;
-   - dwie różne modlitwy pasujące tak samo dobrze to za mało, np. przy źle usłyszanym imieniu ewangelisty.
+2. Każdy rozpoznany fragment porównujemy z tabelą, zanim trafi do modelu. Whisper czasem słyszy źle, więc na 8 słów wolno jedną różnicę (jedno pominięte słowo zawsze), a w dalszym ciągu tej samej modlitwy 30%.
+3. W razie wątpliwości tłumaczy model. Tekst oficjalny pada tylko, gdy:
+   - fragment nie dodaje nic od siebie: każde słowo jest w modlitwie, w tej samej kolejności, a źle usłyszane ma co najmniej połowę liter zgodnych;
+   - liczba przeczeń się zgadza („Pan **nie** jest z wami” to kazanie);
+   - fragment krótszy niż 6 słów jest co do słowa całym wierszem albo dalszym ciągiem modlitwy sprzed najwyżej 15 s;
+   - nie pasują tak samo dobrze dwie różne modlitwy, np. gdy zabrakło imienia ewangelisty.
 4. Mówimy wiersze, które fragment obejmuje w ponad jednej trzeciej. Wiersz przecięty na dwa fragmenty pada raz.
 5. Czego nie ma w tabeli, tłumaczy model, tak jak dotąd. Po stałej części model zaczyna od nowego zdania (ADR-0133).
 6. W tabeli są tylko dialogi, modlitwy wiernych i słowa ustanowienia. Kolekt, prefacji i pozostałych słów modlitw eucharystycznych nie kopiujemy: przekłady są chronione prawem autorskim, a repozytorium jest publiczne.
@@ -38,7 +38,7 @@ Polskie wiersze sprawdzono 2026-12-26 z tekstem [Obrzędów Mszy świętej](http
 - Śpiewane części Whisper często słyszy zbyt źle, żeby je dopasować.
 - Wierny cytat modlitwy w kazaniu też dostanie tekst oficjalny.
 - Gdy fragment łączy modlitwę z czymś innym, całość tłumaczy model, więc modlitwa brzmi wtedy po staremu.
-- Pojedyncze słowo dodane na brzegu modlitwy może zginąć.
+- Słowo podobne w pisowni do słowa modlitwy uznajemy za przesłyszenie, choć mogło paść celowo.
 
 ## Rozważone alternatywy
 

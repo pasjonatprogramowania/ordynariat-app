@@ -152,8 +152,9 @@ fn say(words: &[String], place: Option<Place>, now: Instant) -> Option<(String, 
         (found, answer)
     });
     let (found, answer) = answers.next()?;
-    // Równie dobre, a inne teksty („selon saint Marque”: Mateusz czy Marek?) zostawiamy modelowi.
-    let ambiguous = found.cost > 0 && answers.any(|(_, (polish, _))| polish != answer.0);
+    // Równie dobre, a inne teksty („selon saint…” bez imienia) zostawiamy modelowi.
+    let ambiguous = (found.cost > 0 || words.len() >= MIN_LOOSE_WORDS)
+        && answers.any(|(_, (polish, _))| polish != answer.0);
     (!ambiguous).then_some(answer)
 }
 
@@ -204,7 +205,7 @@ fn find(words: &[String], place: Option<Place>) -> Vec<Match> {
             let allowed = if continues {
                 (words.len() as f32 * MISMATCH_INSIDE) as usize
             } else if words.len() >= MIN_LOOSE_WORDS {
-                // Jedno opuszczone słowo wolno zawsze: sprawdza to `is_faithful`.
+                // Jedno opuszczone słowo wolno zawsze.
                 (words.len() / WORDS_PER_MISMATCH).max(1)
             } else if is_whole_lines(prayer, start, end) {
                 0
@@ -219,7 +220,7 @@ fn find(words: &[String], place: Option<Place>) -> Vec<Match> {
                         || (key == old
                             && (continues || best.last().is_some_and(|last| last.prayer == index)))
                 })
-                || !is_faithful(words, &prayer.words[start..end], continues)
+                || !is_faithful(words, &prayer.words[start..end])
             {
                 continue;
             }
@@ -244,51 +245,36 @@ fn is_whole_lines(prayer: &Prayer, start: usize, end: usize) -> bool {
         && prayer.lines.iter().any(|line| line.end == end)
 }
 
-/// Czy różnice to pojedyncze źle usłyszane słowa, a nie dodana treść: przeczenie albo kilka
-/// słów pod rząd, których w modlitwie nie ma.
-fn is_faithful(words: &[String], prayer: &[String], continues: bool) -> bool {
+/// Czy fragment nie mówi nic ponad modlitwę: każde jego słowo stoi w niej w tej samej
+/// kolejności, najwyżej źle usłyszane, a przeczeń jest tyle samo.
+fn is_faithful(words: &[String], prayer: &[String]) -> bool {
     let negations = |words: &[String]| {
         words
             .iter()
             .filter(|word| NEGATIONS.contains(&word.as_str()))
             .count()
     };
-    if negations(words) != negations(prayer) {
-        return false;
-    }
-    // Najdłuższy wspólny podciąg wskazuje słowa, które się zgadzają.
-    let mut common = vec![vec![0usize; prayer.len() + 1]; words.len() + 1];
-    for (i, word) in words.iter().enumerate().rev() {
-        for (j, expected) in prayer.iter().enumerate().rev() {
-            common[i][j] = if word == expected {
-                common[i + 1][j + 1] + 1
-            } else {
-                common[i + 1][j].max(common[i][j + 1])
-            };
+    let mut expected = prayer.iter();
+    negations(words) == negations(prayer)
+        && words
+            .iter()
+            .all(|word| expected.any(|expected| sounds_like(word, expected)))
+}
+
+/// „livrer” to źle usłyszane „livré”, ale „croix” to już nie „foi”.
+fn sounds_like(heard: &str, expected: &str) -> bool {
+    let expected: Vec<char> = expected.chars().collect();
+    let mut row: Vec<usize> = (0..=expected.len()).collect();
+    for (i, letter) in heard.chars().enumerate() {
+        let mut diagonal = row[0];
+        row[0] = i + 1;
+        for (j, other) in expected.iter().enumerate() {
+            let replaced = diagonal + usize::from(letter != *other);
+            diagonal = row[j + 1];
+            row[j + 1] = replaced.min(diagonal + 1).min(row[j] + 1);
         }
     }
-    let foreign = words.len() - common[0][0];
-    if !continues && foreign > words.len() / WORDS_PER_MISMATCH {
-        return false;
-    }
-    let (mut i, mut j, mut strange) = (0, 0, 0);
-    while i < words.len() && j < prayer.len() {
-        if words[i] == prayer[j] {
-            strange = 0;
-            i += 1;
-            j += 1;
-        } else if common[i + 1][j] >= common[i][j + 1] {
-            strange += 1;
-            // Na początku fragmentu wystarczy dwa obce słowa, żeby to była inna treść.
-            if strange > 2 || (strange == 2 && i == 1) {
-                return false;
-            }
-            i += 1;
-        } else {
-            j += 1;
-        }
-    }
-    strange + (words.len() - i) <= 1
+    row[expected.len()] * 2 <= expected.len().max(heard.chars().count())
 }
 
 /// Dla każdego końca w modlitwie: najtańszy ciąg słów `(początek, koniec, różnice)`.
@@ -416,8 +402,13 @@ mod tests {
                 "il ne viendra pas juger les vivants et les morts",
                 "Saint Joseph, priez pour nous, pauvres pécheurs",
                 "Il est grand le mystère de Noël",
+                "Il est grand le mystère de la croix",
+                "Que la joie du Seigneur soit toujours avec vous.",
+                "Heureux les invités au repas des noces de Cana",
+                "il est assis à la gauche du Père",
+                "Je crois en l'Esprit Saint.",
             ]),
-            vec![None; 13]
+            vec![None; 18]
         );
     }
 
@@ -442,6 +433,17 @@ mod tests {
     }
 
     #[test]
+    fn other_words_after_a_prayer_are_not_taken_for_its_next_line() {
+        let prayer = "Notre Père, qui es aux cieux, que ton nom soit sanctifié.";
+        let own = "Que ton règne commence ici, que ta volonté soit faite dans la famille";
+        assert_eq!(say(&[prayer, own])[1], None);
+        assert_eq!(
+            say(&["La paix soit avec vous.", "Et avec votre famille."])[1],
+            None
+        );
+    }
+
+    #[test]
     fn a_call_repeated_in_one_fragment_is_said_twice() {
         assert_eq!(
             joined(&[
@@ -455,13 +457,10 @@ mod tests {
 
     #[test]
     fn an_unclear_evangelist_is_left_to_the_model() {
+        assert_eq!(say(&["Évangile de Jésus Christ selon saint"]), [None]);
         assert_eq!(
-            say(&["Évangile de Jésus Christ selon saint Marque."]),
-            [None]
-        );
-        assert_eq!(
-            joined(&["Évangile de Jésus Christ selon saint Luc."]),
-            "Słowa Ewangelii według świętego Łukasza."
+            joined(&["Évangile de Jésus Christ selon saint Marque."]),
+            "Słowa Ewangelii według świętego Marka."
         );
     }
 
