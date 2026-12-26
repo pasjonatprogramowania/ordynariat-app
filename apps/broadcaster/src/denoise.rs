@@ -32,16 +32,20 @@ const MAX_GAIN: f32 = 30.0;
 const SILENCE: f32 = 0.0012;
 /// Ramka pomiaru głośności (64 ms).
 const LEVEL_FRAME: usize = 1024;
-/// Jaką część różnicy nadrabia jedna ramka: głośniej prawie od razu, ciszej w ok. 20 s.
+/// Z ilu ostatnich ramek dźwięku (ok. 6 s) bierzemy głośność mowy.
+const LEVEL_WINDOW: usize = 96;
+/// Tyle pierwszych ramek (1 s) wyznacza głośność od razu.
+const FIRST_FRAMES: usize = 16;
+/// Jaką część różnicy nadrabia jedna ramka: głośniej prawie od razu, ciszej w ok. 1 s.
 const LOUDER: f32 = 0.25;
-const QUIETER: f32 = LEVEL_FRAME as f32 / (16_000.0 * 20.0);
+const QUIETER: f32 = LEVEL_FRAME as f32 / 16_000.0;
 
-/// Wolne wyrównanie głośności przed filtrem. Tylko wzmacnia; głośnego dźwięku nie zmienia.
+/// Wyrównanie głośności przed filtrem. Tylko wzmacnia; głośnego dźwięku nie zmienia.
 struct Leveler {
-    /// Zmierzona głośność mowy.
+    /// Głośność, do której dobrane jest wzmocnienie.
     level: f32,
-    /// Ile ramek ściszało już pomiar.
-    heard: f32,
+    /// Głośność ostatnich ramek z dźwiękiem.
+    recent: VecDeque<f32>,
     /// Wzmocnienie na początku i na końcu bieżącej ramki.
     from: f32,
     to: f32,
@@ -54,7 +58,7 @@ impl Default for Leveler {
     fn default() -> Self {
         Self {
             level: LEVEL,
-            heard: 0.0,
+            recent: VecDeque::with_capacity(LEVEL_WINDOW),
             from: 1.0,
             to: 1.0,
             energy: 0.0,
@@ -81,12 +85,23 @@ impl Leveler {
 
     fn end_frame(&mut self) {
         let loudness = (self.energy / LEVEL_FRAME as f32).sqrt();
-        if loudness > self.level {
-            self.level += (loudness - self.level) * LOUDER;
-        } else if loudness > SILENCE {
-            // Na początku średnia z tego, co już słychać: pierwsze słowa mszy nie mogą czekać.
-            self.heard += 1.0;
-            self.level += (loudness - self.level) * QUIETER.max(1.0 / self.heard);
+        if loudness > SILENCE {
+            if self.recent.len() == LEVEL_WINDOW {
+                self.recent.pop_front();
+            }
+            self.recent.push_back(loudness);
+            let mut sorted: Vec<f32> = self.recent.iter().copied().collect();
+            sorted.sort_by(f32::total_cmp);
+            // Trzy czwarte ramek jest cichszych: pojedynczy huk nie zmienia tej głośności.
+            let speech = sorted[sorted.len() * 3 / 4];
+            self.level = if self.recent.len() < FIRST_FRAMES {
+                // Pierwsze słowa mszy nie mogą czekać.
+                speech
+            } else if loudness > self.level {
+                self.level + (loudness - self.level) * LOUDER
+            } else {
+                self.level + (speech - self.level) * QUIETER
+            };
         }
         self.from = self.to;
         self.to = (LEVEL / self.level).clamp(1.0, MAX_GAIN);
@@ -376,6 +391,24 @@ mod tests {
         for second in [1, 39] {
             let loudness = rms(&raised[second * 16_000..(second + 1) * 16_000]);
             assert!((0.8 * LEVEL..1.2 * LEVEL).contains(&loudness), "{loudness}");
+        }
+    }
+
+    #[test]
+    fn a_quiet_microphone_is_heard_again_soon_after_a_loud_sound() {
+        let scaled = |level: f32, seconds: f32| -> Vec<f32> {
+            let tone = tone((seconds * 16_000.0) as usize);
+            let gain = level / rms(&tone);
+            tone.iter().map(|sample| sample * gain).collect()
+        };
+        // (głośny dźwięk, ile trwa, po ilu sekundach mowa ma być znów wyraźna)
+        for (loud, seconds, wait) in [(0.1, 0.3, 4), (0.3, 1.0, 5), (0.05, 120.0, 9)] {
+            let mut input = scaled(0.004, 20.0);
+            input.extend(scaled(loud, seconds));
+            let after = input.len() + wait * 16_000;
+            input.extend(scaled(0.004, 15.0));
+            let loudness = rms(&levelled(&input, 512)[after..after + 16_000]);
+            assert!(loudness > 0.7 * LEVEL, "{loud}, {seconds} s: {loudness}");
         }
     }
 

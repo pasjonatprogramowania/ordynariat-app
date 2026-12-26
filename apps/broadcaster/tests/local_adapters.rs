@@ -93,7 +93,7 @@ fn config(base_url: &str, timeout: Duration) -> local_adapters::LocalEndpointCon
 
 #[test]
 fn whisper_server_transcribes_wav_multipart_and_handles_empty_speech() {
-    let (url, handle) = serve_once(|request| {
+    let check = |request: &[u8]| {
         let head = String::from_utf8_lossy(request).to_ascii_lowercase();
         assert!(head.starts_with("post /inference"), "{head}");
         assert!(head.contains("multipart/form-data; boundary="), "{head}");
@@ -108,109 +108,148 @@ fn whisper_server_transcribes_wav_multipart_and_handles_empty_speech() {
         let audio = multipart_wav(body);
         assert_eq!(audio.sample_rate, 16_000);
         assert_eq!(audio.samples.len(), 160);
-        (200, "application/json", br#"{"text":"witaj"}"#.to_vec())
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    // Najpierw wykrycie języka, potem rozpoznanie.
+    let handle = thread::spawn(move || {
+        for _ in 0..2 {
+            let (mut stream, _) = listener.accept().unwrap();
+            check(&read_request(&mut stream));
+            let body = r#"{"text":"witaj"}"#;
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        }
     });
     let mut stt = local_adapters::WhisperServerStt::new(config(&url, Duration::from_secs(2)));
     assert_eq!(stt.transcribe(&[0.5; 160], "pl"), Ok("witaj".to_string()));
     handle.join().unwrap();
 
-    let (url, handle) = serve_once(|request| {
-        let audio = multipart_wav(request_body(request));
-        assert!(audio.samples.is_empty());
-        (200, "application/json", br#"{"text":""}"#.to_vec())
-    });
-    let mut stt = local_adapters::WhisperServerStt::new(config(&url, Duration::from_secs(2)));
+    let (mut stt, handle) = whisper_answering(&[""]);
     assert_eq!(stt.transcribe(&[], "pl"), Ok(String::new()));
-    handle.join().unwrap();
+    assert_eq!(handle.join().unwrap(), [0]);
 }
 
-/// Adapter Whispera na atrapie: kolejne odpowiedzi z `texts` i liczba próbek w każdym żądaniu.
-fn whisper_answering(
-    texts: &'static [&'static str],
-) -> (local_adapters::WhisperServerStt, JoinHandle<Vec<usize>>) {
+/// Odpowiada na kolejne żądania adaptera Whispera: wykrycie języka dostaje następne szanse
+/// z `languages` (po ostatnich zostają one same), rozpoznanie następną odpowiedź z `answers`.
+/// Oddaje język i liczbę próbek z każdego żądania rozpoznania.
+fn whisper(
+    languages: Vec<serde_json::Value>,
+    answers: Vec<String>,
+) -> (
+    local_adapters::WhisperServerStt,
+    JoinHandle<Vec<(String, usize)>>,
+) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let handle = thread::spawn(move || {
-        let answer = |text: &&str| {
+        let mut languages = languages.into_iter().peekable();
+        let mut asked = Vec::new();
+        while asked.len() < answers.len() {
             let (mut stream, _) = listener.accept().unwrap();
             let request = read_request(&mut stream);
-            let body = format!("{{\"text\":\"{text}\"}}");
+            let text = String::from_utf8_lossy(request_body(&request)).into_owned();
+            let body = if text.contains("name=\"detect_language\"") {
+                let chances = languages.next().unwrap();
+                if languages.peek().is_none() {
+                    languages = vec![chances.clone()].into_iter().peekable();
+                }
+                serde_json::json!({ "text": "", "language_probabilities": chances }).to_string()
+            } else {
+                let after = text.split("name=\"language\"\r\n\r\n").nth(1).unwrap();
+                asked.push((
+                    after.lines().next().unwrap().to_string(),
+                    multipart_wav(request_body(&request)).samples.len(),
+                ));
+                answers[asked.len() - 1].clone()
+            };
             write!(
                 stream,
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
             )
             .unwrap();
-            multipart_wav(request_body(&request)).samples.len()
-        };
-        texts.iter().map(answer).collect()
+        }
+        asked
     });
     let stt = local_adapters::WhisperServerStt::new(config(&url, Duration::from_secs(2)));
     (stt, handle)
 }
 
-/// Odpowiedź Whispera z wykrytym językiem; `chances` to pary kod i szansa.
-fn heard(text: &str, chances: &[(&str, f32)]) -> serde_json::Value {
-    let chances: serde_json::Map<_, _> = chances
+/// Adapter Whispera na francuskiej mszy: kolejne odpowiedzi z `texts` i liczba próbek
+/// w każdym żądaniu rozpoznania.
+fn whisper_answering(texts: &[&str]) -> (local_adapters::WhisperServerStt, JoinHandle<Vec<usize>>) {
+    let texts = texts
         .iter()
-        .map(|(code, chance)| (code.to_string(), (*chance).into()))
+        .map(|text| format!("{{\"text\":\"{text}\"}}"))
         .collect();
-    serde_json::json!({
-        "text": text,
-        "segments": [{ "text": text }],
-        "language_probabilities": chances,
-    })
+    let (stt, handle) = whisper(vec![serde_json::json!({ "fr": 1.0 })], texts);
+    let samples = move || {
+        let asked = handle.join().unwrap();
+        asked.into_iter().map(|(_, samples)| samples).collect()
+    };
+    (stt, thread::spawn(samples))
 }
 
-/// Rozpoznaje jeden fragment przy języku mszy `main`; oddaje tekst i języki z kolejnych żądań.
-fn languages_asked(main: &str, answers: Vec<serde_json::Value>) -> (String, Vec<String>) {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
-    let handle = thread::spawn(move || {
-        let answer = |body: &serde_json::Value| {
-            let (mut stream, _) = listener.accept().unwrap();
-            let request = read_request(&mut stream);
-            let text = String::from_utf8_lossy(request_body(&request)).into_owned();
-            let body = body.to_string();
-            write!(
-                stream,
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            )
-            .unwrap();
-            let after = text.split("name=\"language\"\r\n\r\n").nth(1).unwrap();
-            after.lines().next().unwrap().to_string()
-        };
-        answers.iter().map(answer).collect()
-    });
-    let mut stt = local_adapters::WhisperServerStt::new(config(&url, Duration::from_secs(2)));
-    let text = stt.transcribe(&[0.1; 160], main).unwrap();
-    (text, handle.join().unwrap())
+/// W jakim języku rozpoznawany jest fragment na mszy francuskiej przy takich szansach.
+fn language_used(chances: serde_json::Value) -> String {
+    let (mut stt, handle) = whisper(vec![chances], vec![r#"{"text":"x"}"#.to_string()]);
+    stt.transcribe(&[0.1; 160], "fr").unwrap();
+    handle.join().unwrap().remove(0).0
 }
 
 #[test]
 fn whisper_hears_italian_and_latin_in_a_french_mass() {
-    for (text, code) in [("Nel nome del Padre", "it"), ("Dominus vobiscum", "la")] {
-        let answer = heard(text, &[(code, 0.9), ("fr", 0.05)]);
-        assert_eq!(
-            languages_asked("fr", vec![answer]),
-            (text.to_string(), vec!["auto".to_string()])
-        );
-    }
+    assert_eq!(
+        language_used(serde_json::json!({ "it": 0.9, "fr": 0.05 })),
+        "it"
+    );
+    assert_eq!(
+        language_used(serde_json::json!({ "la": 0.9, "fr": 0.05 })),
+        "la"
+    );
 }
 
 #[test]
 fn an_unsure_or_unexpected_language_falls_back_to_the_language_of_the_mass() {
-    for chances in [&[("en", 0.5), ("fr", 0.3)], &[("ro", 0.6), ("fr", 0.1)]] {
-        let answers = vec![heard("We", chances), heard("Oui.", &[("fr", 1.0)])];
-        assert_eq!(
-            languages_asked("fr", answers),
-            (
-                "Oui.".to_string(),
-                vec!["auto".to_string(), "fr".to_string()]
-            )
-        );
-    }
+    assert_eq!(
+        language_used(serde_json::json!({ "en": 0.5, "fr": 0.3 })),
+        "fr"
+    );
+    assert_eq!(
+        language_used(serde_json::json!({ "ro": 0.6, "fr": 0.1 })),
+        "fr"
+    );
+    assert_eq!(language_used(serde_json::json!({})), "fr");
+}
+
+/// Wspólny dźwięk dwóch języków Whisper zapisuje w pierwszym z nich: włoskie słowa
+/// konsekracji wychodziły po francusku.
+#[test]
+fn a_fragment_in_another_language_is_recognised_alone() {
+    let (mut stt, handle) = whisper(
+        vec![
+            serde_json::json!({ "fr": 1.0 }),
+            serde_json::json!({ "it": 1.0 }),
+        ],
+        vec![
+            r#"{"text":"Prions le Seigneur"}"#.to_string(),
+            r#"{"text":"Prendete e mangiatene tutti"}"#.to_string(),
+        ],
+    );
+    stt.transcribe(&[0.1; 160], "fr").unwrap();
+    assert_eq!(
+        stt.transcribe(&[0.1; 80], "fr").unwrap(),
+        "Prendete e mangiatene tutti"
+    );
+    assert_eq!(
+        handle.join().unwrap(),
+        [("fr".to_string(), 160), ("it".to_string(), 80)]
+    );
 }
 
 #[test]
@@ -220,7 +259,14 @@ fn whisper_segments_do_not_break_words() {
         "segments": [{ "text": " la fid" }, { "text": "élité" }],
         "language_probabilities": { "fr": 1.0 },
     });
-    assert_eq!(languages_asked("fr", vec![answer]).0.trim(), "la fidélité");
+    let (mut stt, _handle) = whisper(
+        vec![answer["language_probabilities"].clone()],
+        vec![answer.to_string()],
+    );
+    assert_eq!(
+        stt.transcribe(&[0.1; 160], "fr").unwrap().trim(),
+        "la fidélité"
+    );
 }
 
 #[test]
