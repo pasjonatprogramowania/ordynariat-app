@@ -3,6 +3,7 @@
 //! Ustawienia są walidowane enumami i zapisywane w katalogu konfiguracji systemu;
 //! potok transmisji jest w bibliotece `apps/broadcaster`.
 
+use crate::sidecar::{check_program, resolve_sidecar};
 use broadcast::{BroadcastController, BroadcastPreview, BroadcastStatus, PREVIEW_INTERVAL};
 use broadcaster::capture::{AudioDeviceKind, CaptureError, InputDeviceInfo, list_input_devices};
 use broadcaster::local_adapters::{
@@ -867,9 +868,40 @@ fn engine_binary(
 
 /// Silnik dla tej platformy albo czytelny powód jego braku.
 fn platform_engine(key: &str) -> Result<&'static EngineSpec, String> {
-    engine_spec(key).ok_or_else(|| {
-        format!("Brak silnika {key} dla tej platformy. STT na macOS wymaga własnej kompilacji.")
-    })
+    engine_spec(key).ok_or_else(|| format!("Brak silnika {key} dla tej platformy."))
+}
+
+/// Skąd bierze się program silnika.
+enum EngineSource {
+    /// Pobierany przy pierwszym użyciu.
+    Download(&'static EngineSpec),
+    /// Dołączony do aplikacji.
+    Bundled(PathBuf),
+}
+
+impl EngineSource {
+    /// Program rozpoznawania mowy na macOS jest w paczce aplikacji (ADR-0140),
+    /// bo whisper.cpp go nie wydaje; pozostałe silniki są pobierane.
+    fn find(key: &str) -> Result<Self, String> {
+        if cfg!(target_os = "macos") && key.starts_with("stt") {
+            let program = resolve_sidecar("whisper-server", None);
+            check_program(&program, "whisper-server", "rozpoznaje mowę")?;
+            return Ok(Self::Bundled(program));
+        }
+        platform_engine(key).map(Self::Download)
+    }
+
+    fn binary(
+        self,
+        engines_dir: &Path,
+        cancel: &AtomicBool,
+        handle: &tauri::AppHandle,
+    ) -> Result<PathBuf, String> {
+        match self {
+            Self::Download(spec) => engine_binary(spec, engines_dir, cancel, handle),
+            Self::Bundled(program) => Ok(program),
+        }
+    }
 }
 
 fn resolve_engine_paths(
@@ -886,12 +918,12 @@ fn resolve_engine_paths(
     };
     // Najpierw to, czego nie da się pobrać: brak silnika na tę platformę, potem brak modeli.
     let (stt, stt_cpu, mt, tts) = (
-        platform_engine(stt_engine)?,
-        platform_engine("stt-cpu")?,
-        platform_engine("mt")?,
+        EngineSource::find(stt_engine)?,
+        EngineSource::find("stt-cpu")?,
+        EngineSource::find("mt")?,
         placement
             .tts_on_gpu
-            .then(|| platform_engine("tts"))
+            .then(|| EngineSource::find("tts"))
             .transpose()?,
     );
     // Modele na procesor są potrzebne zawsze: przejmują pracę, gdy karta zawiedzie.
@@ -915,11 +947,11 @@ fn resolve_engine_paths(
         cpu_voice: models_dir.to_path_buf(),
     };
     let paths = EnginePaths {
-        stt: engine_binary(stt, engines_dir, cancel, handle)?,
-        stt_cpu: engine_binary(stt_cpu, engines_dir, cancel, handle)?,
-        mt: engine_binary(mt, engines_dir, cancel, handle)?,
+        stt: stt.binary(engines_dir, cancel, handle)?,
+        stt_cpu: stt_cpu.binary(engines_dir, cancel, handle)?,
+        mt: mt.binary(engines_dir, cancel, handle)?,
         tts: tts
-            .map(|tts| engine_binary(tts, engines_dir, cancel, handle))
+            .map(|tts| tts.binary(engines_dir, cancel, handle))
             .transpose()?,
     };
     Ok((paths, models))

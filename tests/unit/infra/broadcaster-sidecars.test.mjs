@@ -185,8 +185,8 @@ test('workflow wydania: spójność z manifestem i brak obchodzenia ffmpeg na ma
   )
   assert.match(
     workflow,
-    /name:\s*macos[\s\S]*?tauri_config:\s*src-tauri\/tauri\.release\.conf\.json/,
-    'macOS powinien używać tauri.release.conf.json',
+    /name:\s*macos[\s\S]*?tauri_config:\s*src-tauri\/tauri\.release\.macos\.conf\.json/,
+    'macOS powinien używać tauri.release.macos.conf.json z silnikiem rozpoznawania mowy',
   )
 })
 

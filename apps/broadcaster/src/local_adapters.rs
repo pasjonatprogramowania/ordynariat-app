@@ -854,7 +854,8 @@ fn whisper_server_args(model: &Path, port: u16, on_gpu: bool) -> Vec<String> {
         port.to_string(),
     ];
     if !on_gpu {
-        args.extend(["--audio-ctx", CPU_AUDIO_FRAMES].map(String::from));
+        // Na macOS ten sam program liczy na karcie i na procesorze (ADR-0140).
+        args.extend(["--no-gpu", "--audio-ctx", CPU_AUDIO_FRAMES].map(String::from));
     }
     args
 }
@@ -1599,7 +1600,7 @@ mod tests {
             cpu.iter().map(|c| c.name).collect::<Vec<_>>(),
             ["stt", "mt"]
         );
-        assert!(cpu[0].args.join(" ").contains("--audio-ctx 512"));
+        assert!(cpu[0].args.join(" ").contains("--no-gpu --audio-ctx 512"));
         assert!(cpu[1].args.join(" ").contains("-ngl 0 --device none"));
         let gpu = commands(Some(file("tts-server")), true);
         assert_eq!(
@@ -1607,6 +1608,7 @@ mod tests {
             ["stt", "mt", "tts"]
         );
         assert!(!gpu[0].args.join(" ").contains("--audio-ctx"));
+        assert!(!gpu[0].args.contains(&"--no-gpu".to_string()));
         assert!(gpu[1].args.join(" ").contains("-ngl 99"));
         assert!(gpu[2].args.contains(&"--gpu".to_string()));
     }

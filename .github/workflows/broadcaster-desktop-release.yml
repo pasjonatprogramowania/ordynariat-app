@@ -10,6 +10,7 @@ on:
       - 'apps/broadcaster-desktop/**'
       - 'scripts/fetch-broadcaster-sidecars.mjs'
       - 'scripts/broadcaster-update-manifest.mjs'
+      - 'scripts/ci/build-whisper-server-macos.sh'
       - '.github/workflows/broadcaster-desktop-release.yml'
   workflow_dispatch:
 
@@ -49,7 +50,7 @@ jobs:
           - os: macos-latest
             name: macos
             target: aarch64-apple-darwin
-            tauri_config: src-tauri/tauri.release.conf.json
+            tauri_config: src-tauri/tauri.release.macos.conf.json
             sidecar_args: ''
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -90,6 +91,11 @@ jobs:
 
       - name: Sidecary (cloudflared, ffmpeg)
         run: node scripts/fetch-broadcaster-sidecars.mjs --target ${{ matrix.target }} ${{ matrix.sidecar_args }}
+
+      # whisper.cpp nie wydaje tego programu dla macOS (ADR-0140).
+      - name: Silnik rozpoznawania mowy (macOS)
+        if: runner.os == 'macOS'
+        run: scripts/ci/build-whisper-server-macos.sh apps/broadcaster-desktop/src-tauri/binaries/whisper-server-${{ matrix.target }}
 
       # Sekretów nie da się użyć w `if:`, więc obecność klucza sprawdzamy w skrypcie
       # i wystawiamy wynik jako output. Bez klucza build działa jak dotąd (ADR-0118 § 2).
