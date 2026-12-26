@@ -9,7 +9,15 @@ import YAML from 'yaml'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const read = (path) => readFileSync(join(ROOT, path), 'utf8')
-const { jobs } = YAML.parse(read('.github/workflows/security.yml'))
+const { on, jobs } = YAML.parse(read('.github/workflows/security.yml'))
+
+test('CodeQL działa na każdym PR i po scaleniu do master, a jego awaria jest widoczna', () => {
+  assert.ok('pull_request' in on)
+  // Skan master po scaleniu: punkt odniesienia dla PR-ów, zamyka też poprawione alerty.
+  assert.deepEqual(on.push, { branches: ['master'] })
+  assert.equal(jobs.codeql.if, undefined)
+  assert.equal(jobs.codeql['continue-on-error'], undefined)
+})
 
 test('Semgrep: przypięty obraz i reguły, bez sieci i telemetrii, blokuje', () => {
   const script = read('scripts/ci/semgrep.sh')
