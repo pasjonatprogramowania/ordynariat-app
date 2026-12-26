@@ -217,9 +217,28 @@ W żadnej próbie nie było błędu ani zgubionego zdania. Tłumaczenia porówna
 - **2 s i najwyżej 6 s:** odrzucone. Zdania są pocięte zbyt drobno, a Whisper częściej dopisuje fałszywe pytajniki.
 - **Cisza malejąca płynnie z długością mowy:** odrzucona. Przy tym samym skróceniu daje tyle samo krótkich fragmentów co zwykły próg.
 
+### Źle usłyszane słowa: pomiar
+
+Te same fragmenty mowy podaliśmy Whisperowi na kilka sposobów i porównaliśmy z napisami, poprawionymi ręcznie.
+Liczba to błędne słowa na ok. 2200: kazanie i Ewangelia (27:00–38:00), pierwsze czytanie, modlitwa eucharystyczna i podziękowania.
+Część błędów jest wspólna dla wszystkich sposobów: różnice pisowni i odpowiedzi śpiewane przez wiernych.
+
+| Sposób | Błędne słowa | Czas na fragment |
+| --- | --- | --- |
+| Sam fragment (dotąd) | 130 | 0,2 s |
+| **Razem z dźwiękiem poprzedniego (ADR-0136)** | **117** | 0,3 s |
+| Whisper large-v3, sam fragment | 145 | 0,5 s |
+| Whisper large-v3 razem z poprzednim | 128 | 0,7 s |
+
+Na samym kazaniu i Ewangelii sprawdziliśmy też: dźwięk bez filtra (37 błędów wobec 36), dokładniejsze szukanie (39), poprzedni tekst jako podpowiedź (38). Żaden nie pomógł.
+
+Po zmianie dobrze wychodzą m.in. „dignes”, „dans la salle commune”, „cet enfant” i „l'autel majeur”. Gorzej wychodzi kilka, np. „elle devait” jako „elles devaient”.
+
+W próbach na żywo (27:00 i 33:00, po 5 minut) nie zginęło żadne zdanie. Czas do polskiego głosu wzrósł o 0,1–0,2 s.
+
 ### Kolejność prac
 
 1. Dopisywanie dalszego ciągu: gotowe, zaakceptowane po odsłuchu kazania.
 2. Odtwarzacz z mniejszym zapasem (#866), z pomiarem na iPhonie i Androidzie przez sieć komórkową.
-3. Krótsze fragmenty: gotowe, czekają na odsłuch.
+3. Krótsze fragmenty: gotowe, zaakceptowane po odsłuchu.
 4. Decyzja właściciela o gotowych przekładach stałych tekstów mszy.

@@ -7,6 +7,7 @@
 
 use crate::capture::Resampler;
 use crate::glossary::matching_terms;
+use crate::overlap::new_words;
 use crate::pipeline::{CONTEXT_SENTENCES, EngineError, Stt, Translator, Tts};
 use crate::sink::OUTPUT_SAMPLE_RATE;
 use crate::wav;
@@ -993,6 +994,24 @@ pub struct WhisperServerStt {
     config: LocalEndpointConfig,
     agent: ureq::Agent,
     engine: Option<EngineHandle>,
+    previous: Option<HeardFragment>,
+}
+
+/// Ostatni rozpoznany fragment: dźwięk, który pomaga usłyszeć początek następnego (ADR-0136).
+struct HeardFragment {
+    pcm: Vec<f32>,
+    text: String,
+    received: Instant,
+}
+
+/// Najdłuższa przerwa między fragmentami, przy której rozpoznajemy je razem.
+const MAX_CONTEXT_GAP: Duration = Duration::from_secs(2);
+/// Najdłuższy wspólny dźwięk: Whisper słucha oknami po 30 s.
+const MAX_CONTEXT_SAMPLES: usize = 25 * 16_000;
+
+/// Czy fragment o `samples` próbkach zaczął się tuż po poprzednim, skoro przyszedł `elapsed` po nim.
+fn follows_closely(elapsed: Duration, samples: usize) -> bool {
+    elapsed.saturating_sub(Duration::from_secs_f32(samples as f32 / 16_000.0)) <= MAX_CONTEXT_GAP
 }
 
 impl WhisperServerStt {
@@ -1003,6 +1022,7 @@ impl WhisperServerStt {
             config,
             agent,
             engine: None,
+            previous: None,
         }
     }
 
@@ -1025,8 +1045,8 @@ impl WhisperServerStt {
     }
 }
 
-impl Stt for WhisperServerStt {
-    fn transcribe(&mut self, pcm: &[f32], lang: &str) -> Result<String, EngineError> {
+impl WhisperServerStt {
+    fn recognize(&self, pcm: &[f32], lang: &str) -> Result<String, EngineError> {
         let wav = wav::encode_pcm16_mono(&wav::Mono {
             sample_rate: 16_000,
             samples: pcm.to_vec(),
@@ -1043,6 +1063,65 @@ impl Stt for WhisperServerStt {
             EngineError::Failed(format!("nieprawidłowa odpowiedź STT: {error}"))
         })?;
         Ok(parsed.text)
+    }
+
+    fn on_cpu(&self) -> bool {
+        self.engine.as_ref().is_some_and(EngineHandle::moved_to_cpu)
+    }
+
+    /// Czy fragment wolno rozpoznać razem z poprzednim. Na procesorze nie: Whisper słucha tam
+    /// oknem ok. 10 s i dłuższy dźwięk po cichu ucina.
+    fn can_join(&self, previous: &HeardFragment, pcm: &[f32], elapsed: Duration) -> bool {
+        !pcm.is_empty()
+            && previous.pcm.len() + pcm.len() <= MAX_CONTEXT_SAMPLES
+            && previous.text.chars().any(char::is_alphanumeric)
+            && follows_closely(elapsed, pcm.len())
+            && !self.on_cpu()
+    }
+
+    /// Nowe słowa z rozpoznania razem z poprzednim fragmentem; `None`, gdy trzeba rozpoznać
+    /// sam nowy fragment.
+    fn recognize_after(
+        &self,
+        previous: &HeardFragment,
+        pcm: &[f32],
+        lang: &str,
+        elapsed: Duration,
+    ) -> Result<Option<String>, EngineError> {
+        if !self.can_join(previous, pcm, elapsed) {
+            return Ok(None);
+        }
+        let both = [previous.pcm.as_slice(), pcm].concat();
+        match self.recognize(&both, lang) {
+            // Silnik mógł przejść na procesor w trakcie tego żądania.
+            Ok(combined) if !self.on_cpu() => Ok(new_words(&previous.text, &combined)),
+            // Druga próba po przekroczonym czasie podwoiłaby opóźnienie.
+            Err(EngineError::Timeout) => Err(EngineError::Timeout),
+            _ => Ok(None),
+        }
+    }
+}
+
+impl Stt for WhisperServerStt {
+    fn transcribe(&mut self, pcm: &[f32], lang: &str) -> Result<String, EngineError> {
+        let received = Instant::now();
+        // Po błędzie następny fragment zaczyna od nowa.
+        let text = match self.previous.take() {
+            Some(previous) => {
+                self.recognize_after(&previous, pcm, lang, received - previous.received)?
+            }
+            None => None,
+        };
+        let text = match text {
+            Some(text) => text,
+            None => self.recognize(pcm, lang)?,
+        };
+        self.previous = Some(HeardFragment {
+            pcm: pcm.to_vec(),
+            text: text.clone(),
+            received,
+        });
+        Ok(text)
     }
 }
 
@@ -1555,6 +1634,17 @@ mod tests {
         engines.set_restart("stt", plan(true));
         assert_eq!(engines.moved_stages(), ["rozpoznawanie mowy"]);
         assert!(!engines.placement().unwrap().stt_on_gpu);
+
+        // Whisper na procesorze ma krótkie okno, więc nie dostaje poprzedniego fragmentu.
+        let stt = WhisperServerStt::reviving(engines.engine("stt").unwrap().clone());
+        let previous = HeardFragment {
+            pcm: vec![0.1; 160],
+            text: "Bonjour".to_string(),
+            received: Instant::now(),
+        };
+        assert!(!stt.can_join(&previous, &[0.1; 80], Duration::ZERO));
+        engines.set_restart("stt", plan(false));
+        assert!(stt.can_join(&previous, &[0.1; 80], Duration::ZERO));
     }
 
     #[cfg(any(windows, target_os = "linux"))]
@@ -1653,5 +1743,18 @@ mod tests {
                 command.name
             );
         }
+    }
+
+    #[test]
+    fn a_fragment_follows_closely_only_when_its_speech_began_within_two_seconds() {
+        let three_seconds = 3 * 16_000;
+        assert!(follows_closely(Duration::from_millis(3_300), three_seconds));
+        assert!(follows_closely(Duration::from_millis(4_900), three_seconds));
+        assert!(!follows_closely(
+            Duration::from_millis(5_100),
+            three_seconds
+        ));
+        // Zaległy fragment z kolejki przychodzi szybciej, niż trwa.
+        assert!(follows_closely(Duration::from_millis(200), three_seconds));
     }
 }
