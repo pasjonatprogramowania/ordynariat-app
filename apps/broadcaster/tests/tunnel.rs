@@ -283,3 +283,170 @@ fn client_sending_request_after_accept_is_served() {
     let headers = read_headers(&mut client);
     assert!(headers.starts_with("HTTP/1.1 200"), "{headers}");
 }
+
+// ---------------------------------------------------------------------------
+// Krótkie porcje HLS (ADR-0144, issue #878)
+// ---------------------------------------------------------------------------
+
+/// Pełna ramka MP3 w formacie strumienia: 24 kHz, 64 kb/s, mono (192 bajty, 24 ms).
+fn mp3_frame(fill: u8) -> Vec<u8> {
+    let mut frame = vec![fill; 192];
+    frame[..4].copy_from_slice(&[0xFF, 0xF3, 0x84, 0xC4]);
+    frame
+}
+
+/// Porcja HLS to 84 ramki, ok. 2 s.
+fn two_seconds(fill: u8) -> Vec<u8> {
+    mp3_frame(fill).repeat(84)
+}
+
+/// Wysyła żądanie w istniejącym połączeniu i czyta całą odpowiedź z `Content-Length`.
+fn exchange(stream: &mut TcpStream, path: &str) -> (String, Vec<u8>) {
+    write!(stream, "GET {path} HTTP/1.1\r\nHost: localhost\r\n\r\n").unwrap();
+    let headers = read_headers(stream);
+    let length = headers
+        .lines()
+        .find_map(|line| line.strip_prefix("Content-Length: "))
+        .expect("Content-Length")
+        .parse()
+        .expect("liczba");
+    let mut body = vec![0; length];
+    stream.read_exact(&mut body).expect("treść");
+    (headers, body)
+}
+
+fn connect(server: &TunnelServer) -> TcpStream {
+    let stream = TcpStream::connect(server.addr()).expect("połączenie");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    stream
+}
+
+fn playlist(stream: &mut TcpStream, path: &str) -> String {
+    let (headers, body) = exchange(stream, path);
+    assert!(headers.starts_with("HTTP/1.1 200"), "{headers}");
+    assert!(
+        headers.contains("Content-Type: application/vnd.apple.mpegurl"),
+        "{headers}"
+    );
+    assert!(headers.contains("Cache-Control: no-store"), "{headers}");
+    assert!(
+        headers.contains("Access-Control-Allow-Origin: *"),
+        "{headers}"
+    );
+    String::from_utf8(body).expect("UTF-8")
+}
+
+fn segment_names(playlist: &str) -> Vec<&str> {
+    playlist
+        .lines()
+        .filter(|line| line.ends_with(".ts"))
+        .collect()
+}
+
+#[test]
+fn hls_has_three_silent_segments_before_the_first_sound() {
+    let server = TunnelServer::start("tok-hls", 2).unwrap();
+    let mut client = connect(&server);
+    let list = playlist(&mut client, "/s/tok-hls/live.m3u8");
+    assert!(list.starts_with("#EXTM3U\n"), "{list}");
+    assert!(list.contains("#EXT-X-TARGETDURATION:2\n"), "{list}");
+    assert!(list.contains("#EXT-X-MEDIA-SEQUENCE:0\n"), "{list}");
+    assert!(!list.contains("ENDLIST"), "{list}");
+    assert_eq!(segment_names(&list), ["0.ts", "1.ts", "2.ts"]);
+}
+
+#[test]
+fn hls_window_moves_with_the_broadcast_and_serves_segments_on_one_connection() {
+    let server = TunnelServer::start("tok-hls", 2).unwrap();
+    // Enkoder oddaje bajty w dowolnych kawałkach, nie całymi ramkami.
+    for fill in 1..=5u8 {
+        for part in two_seconds(fill).chunks(1000) {
+            server.broadcast(part);
+        }
+    }
+    let mut client = connect(&server);
+    let list = playlist(&mut client, "/s/tok-hls/live.m3u8");
+    assert!(list.contains("#EXT-X-MEDIA-SEQUENCE:2\n"), "{list}");
+    assert_eq!(
+        segment_names(&list),
+        ["2.ts", "3.ts", "4.ts", "5.ts", "6.ts", "7.ts"]
+    );
+
+    let (headers, body) = exchange(&mut client, "/s/tok-hls/7.ts");
+    assert!(headers.starts_with("HTTP/1.1 200"), "{headers}");
+    assert!(headers.contains("Content-Type: video/mp2t"), "{headers}");
+    assert_eq!(body.len() % 188, 0);
+    assert!(body.chunks(188).all(|packet| packet[0] == 0x47));
+    assert!(body.iter().filter(|byte| **byte == 5).count() > 84 * 180);
+
+    // Porcja tuż spoza listy jest jeszcze dostępna dla spóźnionego odtwarzacza.
+    let (headers, _) = exchange(&mut client, "/s/tok-hls/1.ts");
+    assert!(headers.starts_with("HTTP/1.1 200"), "{headers}");
+    for missing in ["8.ts", "x.ts", ".ts", "99999999999999999999999.ts"] {
+        let (headers, _) = exchange(&mut client, &format!("/s/tok-hls/{missing}"));
+        assert!(headers.starts_with("HTTP/1.1 404"), "{missing}: {headers}");
+    }
+}
+
+#[test]
+fn hls_drops_old_segments() {
+    let server = TunnelServer::start("tok-hls", 2).unwrap();
+    for _ in 0..20 {
+        server.broadcast(&two_seconds(1));
+    }
+    let mut client = connect(&server);
+    let (headers, _) = exchange(&mut client, "/s/tok-hls/0.ts");
+    assert!(headers.starts_with("HTTP/1.1 404"), "{headers}");
+}
+
+#[test]
+fn hls_resumes_on_a_full_frame_after_the_encoder_restarts() {
+    let server = TunnelServer::start("tok-hls", 2).unwrap();
+    server.broadcast(&mp3_frame(1)[..100]);
+    server.broadcast(&two_seconds(9));
+    let mut client = connect(&server);
+    let list = playlist(&mut client, "/s/tok-hls/live.m3u8");
+    assert_eq!(segment_names(&list).last(), Some(&"3.ts"));
+}
+
+#[test]
+fn hls_requires_the_session_token() {
+    let server = TunnelServer::start("tok-hls", 2).unwrap();
+    for path in ["/s/inny/live.m3u8", "/s/inny/0.ts", "/live.m3u8", "/0.ts"] {
+        let headers = read_headers(&mut request(server.addr(), path));
+        assert!(headers.starts_with("HTTP/1.1 404"), "{path}: {headers}");
+    }
+    playlist(&mut connect(&server), "/s/tok-hls/live.m3u8");
+}
+
+#[test]
+fn hls_listeners_count_once_and_share_the_limit() {
+    let server = TunnelServer::start("tok-hls", 2).unwrap();
+    let mut client = connect(&server);
+    playlist(&mut client, "/s/tok-hls/live.m3u8?s=a");
+    playlist(&mut client, "/s/tok-hls/live.m3u8?s=a");
+    assert_eq!(server.listener_count(), 1);
+
+    let mut old_page = request(server.addr(), server.path());
+    assert!(read_headers(&mut old_page).starts_with("HTTP/1.1 200"));
+    wait_listeners(&server, 2);
+
+    let (headers, _) = exchange(&mut client, "/s/tok-hls/live.m3u8?s=b");
+    assert!(headers.starts_with("HTTP/1.1 503"), "{headers}");
+    // Kto już słucha, zostaje.
+    playlist(&mut client, "/s/tok-hls/live.m3u8?s=a");
+    let headers = read_headers(&mut request(server.addr(), server.path()));
+    assert!(headers.starts_with("HTTP/1.1 503"), "{headers}");
+}
+
+#[test]
+fn stop_closes_idle_hls_connections() {
+    let server = TunnelServer::start("tok-hls", 2).unwrap();
+    let mut client = connect(&server);
+    playlist(&mut client, "/s/tok-hls/live.m3u8");
+    drop(server);
+    let mut buf = [0u8; 1];
+    assert!(matches!(client.read(&mut buf), Ok(0)), "połączenie otwarte");
+}

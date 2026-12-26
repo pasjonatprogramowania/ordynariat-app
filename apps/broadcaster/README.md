@@ -19,7 +19,8 @@ Jest rdzeń w Rust (zależności w `Cargo.toml`), z testami:
 | `sink.rs`              | interfejs `Sink`, tryb `StreamMode` (`Ice-Genre`) i klient źródła Icecasta (`PUT` po TLS do hosta ingest, token nadawcy z API jako hasło; ADR-0115)      |
 | `voice.rs`             | tryb głosu żywego tłumacza: porcje 200 ms, filtr górnoprzepustowy, bramka szumu, normalizacja, pauza i poziom                                            |
 | `wav.rs`               | odczyt i zapis WAV PCM16 mono                                                                                                                            |
-| `tunnel.rs`            | wbudowany serwer HTTP MP3 na `127.0.0.1`: token sesji w ścieżce, limit słuchaczy, nieblokujący fan-out per słuchacz, `HEAD`/`chunked`/CORS               |
+| `tunnel.rs`            | serwer MP3 na `127.0.0.1`: token w ścieżce, limit słuchaczy, długi `stream.mp3` (`HEAD`/`chunked`/CORS) i krótkie porcje `live.m3u8` (ADR-0144)          |
+| `hls.rs`               | porcje HLS po ok. 2 s dla trybu Tunel: ramki MP3 w MPEG-TS; tunel oddaje je od razu, a długi strumień po 12–15 s (ADR-0144)                              |
 | `mp3_sidecar.rs`       | długowieczny enkoder MP3 (`ffmpeg`/`lame`) na czas sesji + token sesji tunelu z CSPRNG                                                                   |
 | `pacer.rs`             | pacing trybu maszynowego: TTS w tempie 1× real-time i cisza keep-alive w przerwach                                                                       |
 | `cloudflared.rs`       | uruchomienie quick tunnel `cloudflared`, odczyt adresu HTTPS, timeout i zatrzymanie procesu potomnego                                                    |

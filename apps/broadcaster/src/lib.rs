@@ -15,6 +15,7 @@ pub mod gemini_socket;
 pub mod gemini_translate;
 pub mod glossary;
 pub mod google_adapters;
+pub(crate) mod hls;
 pub mod http_retry;
 pub mod live;
 pub mod local_adapters;
