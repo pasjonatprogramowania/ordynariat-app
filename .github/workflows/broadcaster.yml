@@ -88,7 +88,7 @@ jobs:
         run: cargo clippy --all-targets --locked -- -D warnings
 
       - name: Testy
-        run: cargo test --all-targets --locked
+        run: cargo test --all-targets --locked --no-fail-fast
 
       - name: Build release
         run: cargo build --release --locked
@@ -138,7 +138,7 @@ jobs:
         run: cargo clippy --all-targets --locked -- -D warnings
 
       - name: Testy
-        run: cargo test --all-targets --locked
+        run: cargo test --all-targets --locked --no-fail-fast
 
   # Paczka dla macOS i cały tor na prawdziwych modelach (ADR-0140).
   macos-app:

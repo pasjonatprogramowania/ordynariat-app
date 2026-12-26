@@ -2145,8 +2145,10 @@ fn completed_response_resets_attempts_before_next_disconnect() {
         while next_json(&mut ws).is_some() {}
     });
     let mut config = local_config(addr);
-    config.knobs.retry_min = Duration::from_millis(100);
-    config.knobs.retry_max = Duration::from_millis(800);
+    // Bez wyzerowania trzecia przerwa trwa co najmniej 1,2 s, po wyzerowaniu ok. 0,4 s.
+    // Duży odstęp, bo wolna maszyna dokłada setki milisekund.
+    config.knobs.retry_min = Duration::from_millis(400);
+    config.knobs.retry_max = Duration::from_millis(3200);
     let mut translator = OpenRouterSpeechTranslator::with_config(config);
     let mut times = Vec::new();
     let mut events = Vec::new();
@@ -2171,10 +2173,14 @@ fn completed_response_resets_attempts_before_next_disconnect() {
     assert_eq!(times.len(), 4, "brak czwartej próby");
     events.extend(translator.poll());
     let gap = |index: usize| times[index + 1].duration_since(times[index]);
-    assert!(gap(0) >= Duration::from_millis(75), "pierwszy {:?}", gap(0));
-    assert!(gap(1) >= Duration::from_millis(150), "drugi {:?}", gap(1));
     assert!(
-        gap(2) < Duration::from_millis(260),
+        gap(0) >= Duration::from_millis(300),
+        "pierwszy {:?}",
+        gap(0)
+    );
+    assert!(gap(1) >= Duration::from_millis(600), "drugi {:?}", gap(1));
+    assert!(
+        gap(2) < Duration::from_millis(1100),
         "po completed {:?}",
         gap(2)
     );
