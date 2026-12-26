@@ -671,3 +671,36 @@ fn process_exists(pid: u32) -> bool {
             .unwrap_or(false)
     }
 }
+
+#[test]
+fn fixed_mass_parts_never_reach_the_model() {
+    // Serwer przyjmuje jedno połączenie: gdyby modlitwa poszła do modelu, kazanie dostałoby błąd.
+    let (url, handle) = serve_once(|request| {
+        let head = String::from_utf8_lossy(request);
+        // Zwykłe tłumaczenie, a nie dopisywanie do modlitwy bez kropki.
+        assert!(head.starts_with("POST /v1/chat/completions"), "{head}");
+        (
+            200,
+            "application/json",
+            r#"{"choices":[{"message":{"content":"Bracia i siostry"}}]}"#
+                .as_bytes()
+                .to_vec(),
+        )
+    });
+    let mut translator =
+        local_adapters::LlamaServerTranslator::new(config(&url, Duration::from_secs(2)), "tiny");
+    let prayer = "Notre Père qui es aux cieux, que ton nom soit sanctifié";
+    assert_eq!(
+        translator
+            .translate_with_context(prayer, "fr", "pl", &[])
+            .unwrap(),
+        "Ojcze nasz, któryś jest w niebie, święć się imię Twoje,"
+    );
+    assert_eq!(
+        translator
+            .translate_with_context("chers frères et sœurs", "fr", "pl", &[prayer.to_string()])
+            .unwrap(),
+        "Bracia i siostry"
+    );
+    handle.join().unwrap();
+}

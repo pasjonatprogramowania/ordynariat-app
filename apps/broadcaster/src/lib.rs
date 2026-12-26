@@ -9,6 +9,7 @@ pub mod chunking;
 pub mod clock;
 pub mod cloudflared;
 pub mod denoise;
+pub mod fixed_texts;
 pub mod gemini_live;
 pub mod gemini_socket;
 pub mod gemini_translate;

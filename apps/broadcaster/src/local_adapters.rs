@@ -6,6 +6,7 @@
 //! transmisji, a `LocalEngines` uruchamia cały zestaw „wszystko albo nic”.
 
 use crate::capture::Resampler;
+use crate::fixed_texts::FixedTexts;
 use crate::glossary::matching_terms;
 use crate::overlap::new_words;
 use crate::pipeline::{CONTEXT_SENTENCES, EngineError, Stt, Translator, Tts};
@@ -1179,6 +1180,8 @@ pub struct LlamaServerTranslator {
     engine: Option<EngineHandle>,
     /// Ostatnie wypowiedzi z tłumaczeniem, od najstarszej.
     spoken: Vec<Spoken>,
+    /// Stałe części mszy, których model nie tłumaczy (ADR-0137).
+    fixed: FixedTexts,
 }
 
 /// Przetłumaczona wypowiedź, którą następna może dokańczać (ADR-0133).
@@ -1201,6 +1204,7 @@ impl LlamaServerTranslator {
             agent,
             engine: None,
             spoken: Vec::new(),
+            fixed: FixedTexts::default(),
         }
     }
 
@@ -1373,6 +1377,10 @@ impl Translator for LlamaServerTranslator {
     ) -> Result<String, EngineError> {
         // Po błędzie pamięć zostaje pusta: nie doklejamy zdania ponad zgubionym kawałkiem.
         let mut spoken = std::mem::take(&mut self.spoken);
+        // Po stałej części mszy pamięć też zostaje pusta: model nie dopisuje do niej zdania.
+        if let Some(fixed) = self.fixed.translate(text, from, to) {
+            return Ok(fixed);
+        }
         let parts = begun_parts(text, previous, &spoken, Instant::now());
         let begun = &spoken[spoken.len() - parts..];
         let mut translation = String::new();

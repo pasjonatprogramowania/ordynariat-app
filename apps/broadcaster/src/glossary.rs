@@ -37,14 +37,14 @@ pub fn matching_terms(text: &str, source: &str, target: &str) -> Vec<(&'static s
     found
 }
 
-fn is_language(tag: &str, code: &str) -> bool {
+pub(crate) fn is_language(tag: &str, code: &str) -> bool {
     tag.split(['-', '_'])
         .next()
         .is_some_and(|primary| primary.eq_ignore_ascii_case(code))
 }
 
 /// Małe litery, bez znaków przestankowych, ze spacją na obu końcach (granice słów).
-fn normalize(text: &str) -> String {
+pub(crate) fn normalize(text: &str) -> String {
     let words: String = text
         .to_lowercase()
         .replace('œ', "oe")
