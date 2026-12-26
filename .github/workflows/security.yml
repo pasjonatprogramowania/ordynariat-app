@@ -20,7 +20,8 @@ permissions:
   security-events: write
 
 concurrency:
-  group: security-${{ github.workflow }}-${{ github.ref }}
+  # Osobna grupa dla zdarzenia: scalenie do master nie może przerwać cotygodniowego skanu historii.
+  group: security-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
