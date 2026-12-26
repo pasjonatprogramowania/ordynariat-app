@@ -1,6 +1,6 @@
 # ADR-0140: Nadawca na macOS z własnym silnikiem rozpoznawania mowy
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-26
 - **Decydenci:** właściciel (zlecenie), agent (sposób)
 - **Dotyczy:** `apps/broadcaster`, `apps/broadcaster-desktop`, `.github/workflows`
