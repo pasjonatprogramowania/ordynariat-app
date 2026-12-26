@@ -174,7 +174,10 @@ fn an_old_session_that_cannot_be_deleted_does_not_block_the_new_one() {
     session_log::start(Some(&dir.0), "2026-02-01", json!({})).unwrap();
     session_log::stop();
     assert!(dir.0.join("2026-02-01.jsonl").is_file());
-    assert!(dir.0.join("2026-01-10.jsonl").is_file(), "nagranie nadal ma swój dziennik");
+    assert!(
+        dir.0.join("2026-01-10.jsonl").is_file(),
+        "nagranie nadal ma swój dziennik"
+    );
 }
 
 #[test]
