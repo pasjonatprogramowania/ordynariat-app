@@ -168,7 +168,7 @@ onRecordRequestOTPRequest((e) => {
         email: email,
         // Rekord OTP nie ma hasła używalnego do logowania (passwordAuth wyłączone
         // w B-02); losowa wartość spełnia wymóg niepustego hasła w kolekcji auth.
-        password: 'otp-' + nowMs.toString(36) + '-' + Math.floor(Math.random() * 1e12).toString(36),
+        password: $security.randomString(40),
         role: 'user',
         // Konto OTP startuje bez danych profilu i bez zgód: publiczna
         // rejestracja jest zamknięta, a te pola mogą pochodzić tylko od

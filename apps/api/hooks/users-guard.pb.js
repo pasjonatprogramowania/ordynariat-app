@@ -96,11 +96,7 @@ onRecordCreateRequest((e) => {
     try {
       const current = e.record.get('password')
       if (current) return
-      const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
-      let out = ''
-      for (let i = 0; i < 40; i += 1) {
-        out += alphabet.charAt(Math.floor(Math.random() * alphabet.length))
-      }
+      const out = $security.randomString(40)
       e.record.set('password', out)
       e.record.set('passwordConfirm', out)
     } catch (err) {

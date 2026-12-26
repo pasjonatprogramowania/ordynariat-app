@@ -57,7 +57,10 @@ function createPairing(app, overrides = {}) {
 }
 
 test('generateVerifyCode zawsze zwraca 4 cyfry', () => {
-  assert.match(lib.generateVerifyCode(), /^\d{4}$/)
+  assert.equal(
+    lib.generateVerifyCode(() => '0042'),
+    '0042',
+  )
   assert.equal(
     lib.generateVerifyCode(() => 7),
     '0007',

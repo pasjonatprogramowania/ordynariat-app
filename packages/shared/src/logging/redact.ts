@@ -19,7 +19,8 @@ export const REDACTED_KEYS: readonly string[] = [
 
 export const REDACTED_VALUE = '[redacted]'
 const MAX_DEPTH = 5
-const EMAIL_LIKE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+// Druga część domeny bez kropek: długi ciąg kropek nie może spowolnić logowania.
+const EMAIL_LIKE = /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/
 const OTP_LIKE = /^\d{6}$/
 
 const redactString = (value: string): string => {

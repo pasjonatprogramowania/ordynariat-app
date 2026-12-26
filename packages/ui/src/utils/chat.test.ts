@@ -48,6 +48,18 @@ describe('getDirectPeerId (issue #370: awatar rozmówcy w DM)', () => {
 })
 
 describe('chat UI utils', () => {
+  it('oddziela interpunkcję od linku, także bardzo długą, bez zawieszenia', () => {
+    expect(parseBodySegments('Zobacz https://example.com/a).')).toEqual([
+      { type: 'text', value: 'Zobacz ' },
+      { type: 'link', value: 'https://example.com/a', href: 'https://example.com/a' },
+      { type: 'text', value: ').' },
+    ])
+    const url = `https://example.com/${'!'.repeat(100_000)}x`
+    const start = performance.now()
+    expect(parseBodySegments(url)).toEqual([{ type: 'link', value: url, href: url }])
+    expect(performance.now() - start).toBeLessThan(1000)
+  })
+
   it('klasyfikuje załączniki dowolnego typu i mieszane listy plików', () => {
     expect(classifyAttachmentKind('regulamin_abc12def34.pdf')).toBe('pdf')
     expect(classifyAttachmentKind('zdjecie.PNG')).toBe('image')
