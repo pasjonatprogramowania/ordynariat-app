@@ -122,8 +122,8 @@ pub struct Denoiser {
     input: VecDeque<f32>,
     overlap: [f32; WINDOW],
     output: VecDeque<f32>,
-    /// Czy ostatnia ramka wyszła bez filtra, po błędzie modelu.
-    failing: bool,
+    /// Udział oryginału dla każdej próbki `output`; zero tam, gdzie model zawiódł.
+    shares: VecDeque<f32>,
     /// Błąd modelu trafia do logu raz, a nie co 10 ms.
     failure_logged: bool,
 }
@@ -149,7 +149,7 @@ impl Denoiser {
             input: VecDeque::new(),
             overlap: [0.0; WINDOW],
             output: VecDeque::from(vec![0.0; DELAY]),
-            failing: false,
+            shares: VecDeque::from(vec![ORIGINAL; DELAY]),
             failure_logged: false,
         }
     }
@@ -174,7 +174,9 @@ impl Denoiser {
         // Po błędzie modelu mowa idzie dalej bez filtra, zamiast zniknąć.
         let mut speech = spectrum;
         let result = self.model.run(&mut speech);
-        self.failing = result.is_err();
+        // Mowa bez filtra wychodzi też bez opóźnienia sieci: domieszka dałaby echo.
+        let share = if result.is_ok() { ORIGINAL } else { 0.0 };
+        self.shares.extend([share; HOP]);
         if let Err(error) = result {
             if !self.failure_logged {
                 eprintln!("filtr szumu nie działa, mowa idzie bez filtra: {error}");
@@ -198,18 +200,27 @@ impl Denoiser {
         self.overlap[HOP..].fill(0.0);
         self.input.drain(..HOP);
     }
-}
 
-impl Preprocessor for Denoiser {
-    fn process(&mut self, samples: &mut [f32]) {
+    /// Filtruje próbki w miejscu i podaje dla każdej udział oryginału do domieszania.
+    fn filter(&mut self, samples: &mut [f32]) -> Vec<f32> {
         self.input.extend(samples.iter());
         while self.input.len() >= WINDOW {
             self.process_window();
         }
-        for sample in samples {
-            // Zapas DELAY pokrywa najdłuższe czekanie na pełne okno.
-            *sample = self.output.pop_front().unwrap_or_default();
-        }
+        // Zapas DELAY pokrywa najdłuższe czekanie na pełne okno.
+        samples
+            .iter_mut()
+            .map(|sample| {
+                *sample = self.output.pop_front().unwrap_or_default();
+                self.shares.pop_front().unwrap_or_default()
+            })
+            .collect()
+    }
+}
+
+impl Preprocessor for Denoiser {
+    fn process(&mut self, samples: &mut [f32]) {
+        self.filter(samples);
     }
 
     fn reset(&mut self) {
@@ -217,6 +228,7 @@ impl Preprocessor for Denoiser {
         self.input.clear();
         self.overlap.fill(0.0);
         self.output = VecDeque::from(vec![0.0; DELAY]);
+        self.shares = VecDeque::from(vec![ORIGINAL; DELAY]);
     }
 }
 
@@ -251,11 +263,9 @@ impl PcmSource for DenoisedSource {
 
     fn clean(&mut self, samples: &mut [f32]) -> Option<Vec<f32>> {
         self.original.extend(samples.iter());
-        self.filter.process(samples);
+        let shares = self.filter.filter(samples);
         let voice = samples.to_vec();
-        // Po błędzie modelu mowa wychodzi bez filtra i bez jego opóźnienia: domieszka dałaby echo.
-        let share = if self.filter.failing { 0.0 } else { ORIGINAL };
-        for sample in samples {
+        for (sample, share) in samples.iter_mut().zip(shares) {
             let original = self.original.pop_front().unwrap_or_default();
             *sample += share * (original - *sample);
         }
@@ -273,6 +283,8 @@ mod tests {
         Pass,
         Mute,
         Fail,
+        /// Zawodzi tylko w ramce o tym numerze.
+        Stumble(usize),
         Half,
         Late(VecDeque<Spectrum>),
     }
@@ -290,6 +302,14 @@ mod tests {
                 Self::Fail => {
                     spectrum.fill(f32::NAN);
                     Err("błąd".to_string())
+                }
+                Self::Stumble(left) => {
+                    *left = left.wrapping_sub(1);
+                    if *left == usize::MAX {
+                        Err("błąd".to_string())
+                    } else {
+                        Ok(())
+                    }
                 }
                 Self::Half => {
                     spectrum.iter_mut().for_each(|value| *value *= 0.5);
@@ -311,7 +331,7 @@ mod tests {
 
         fn lookahead(&self) -> usize {
             match self {
-                Self::Late(_) => LATE,
+                Self::Late(_) | Self::Fail | Self::Stumble(_) => LATE,
                 _ => 0,
             }
         }
@@ -385,6 +405,17 @@ mod tests {
         let (output, voice) = cleaned(Fake::Fail, &input);
         assert_eq!(output, voice);
         assert_copy(&input, &output, DELAY, 1.0);
+    }
+
+    #[test]
+    fn one_failed_frame_loses_only_its_own_share() {
+        let input = tone(6000);
+        let (output, voice) = cleaned(Fake::Stumble(20), &input);
+        let unmixed: Vec<usize> = (1500..input.len())
+            .filter(|&index| output[index] == voice[index])
+            .collect();
+        let start = DELAY + 20 * HOP;
+        assert_eq!(unmixed, (start..start + HOP).collect::<Vec<_>>());
     }
 
     fn assert_delayed_copy(input: &[f32], output: &[f32]) {
