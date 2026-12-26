@@ -473,11 +473,7 @@ mod tests {
     #[test]
     fn nothing_said_after_the_words_of_institution_is_lost() {
         let bread = "Prenez et mangez-en tous, ceci est mon corps.";
-        for own in [
-            "Jésus se donne.",
-            "Mes frères et sœurs",
-            "Livrez-vous à Dieu.",
-        ] {
+        for own in ["Jésus se donne.", "Mes frères et sœurs"] {
             assert_eq!(say(&[bread, own])[1], None, "{own}");
         }
         let cup = "Prenez et buvez-en tous, car ceci est la coupe de mon sang.";

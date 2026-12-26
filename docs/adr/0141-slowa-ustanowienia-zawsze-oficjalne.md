@@ -38,7 +38,7 @@ Zdań narracji przed konsekracją (wzięcie chleba i kielicha) nie dodajemy: nal
 
 ### Negatywne / koszty
 
-- Skrócony cytat w kazaniu („Prenez et mangez, ceci est mon corps, dit Jésus”) też dostanie cały oficjalny tekst, bez „mówi Jezus”. Tak samo zniknie bardzo krótkie zdanie (do 4 słów), które Whisper dołączy do słów nad chlebem w jednym fragmencie.
+- Skrócony cytat w kazaniu („Prenez et mangez, ceci est mon corps, dit Jésus”) też dostanie cały oficjalny tekst, bez „mówi Jezus”. Tak samo zniknie bardzo krótkie zdanie (do 4 słów), które Whisper dołączy do słów nad chlebem w jednym fragmencie, albo osobne zdanie, które brzmi prawie jak „livré pour vous” („Livrez-vous à Dieu”).
 - Model dalej tłumaczy, gdy Whisper źle usłyszy sam rdzeń, gdy cięcie wypadnie w środku rdzenia albo gdy słowa ustanowienia połączą się z narracją w jeden fragment.
 - Gdy cięcie wypadnie w środku źle usłyszanego końca („libre” | „et paix”), po oficjalnym tekście padnie jeszcze tłumaczenie resztki.
 
