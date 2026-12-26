@@ -24,8 +24,11 @@ Pomiar 2026-12-26: serwer próbny, prawdziwy tunel `trycloudflare.com`, ton MP3 
 Przerwy w bajtach po 3–4 s wystąpiły na każdej drodze naraz, więc pochodzą z łącza. Przykrywa je zapas odtwarzacza.
 Gdy serwer próbny celowo milczał 3 s co 12 s, porcje 1 s dały ciszę 0,6 s, a porcje 2 s żadnej.
 
-Po wdrożeniu, prawdziwy serwer nadawcy i strona `/msza` przez tunel: Chrome 159 na komputerze gra po 0,8–1,3 s i przez 130 s
-nie ma ciszy dłuższej niż 0,2 s. Chrome 133 na emulatorze Androida 16 gra po 2,1 s (5,4 s tuż po starcie emulatora), także przy zgaszonym ekranie.
+Po wdrożeniu, prawdziwy serwer nadawcy i strona `/msza` przez tunel:
+
+- Chrome 159 na komputerze gra po 0,8–1,5 s. Przez resztę 130 s dźwięk jest ciągły.
+- Na samym starcie Chrome gra krótki urywek i jeszcze raz doczytuje: przerwa 0,1–1,0 s, zakończona w ciągu ok. 2,5 s od naciśnięcia.
+- Chrome 133 na emulatorze Androida 16 gra po 1,3–2,1 s (5,4 s tuż po starcie emulatora), także przy zgaszonym ekranie.
 
 ## Decyzja
 
@@ -54,7 +57,7 @@ Przyjmujemy **HLS odtwarzany przez samą przeglądarkę**, bez nowej biblioteki.
 
 ### Negatywne / koszty
 
-- Słuchacz jest ok. 6–8 s za nadawcą (trzy porcje zapasu). W trybie Serwer jest to ok. 5,4 s (ADR-0135).
+- Słuchacz jest ok. 7–10 s za nadawcą (trzy porcje zapasu). W trybie Serwer jest to ok. 5,4 s (ADR-0135).
 - Własny zapis MPEG-TS (ok. 100 linii) trzeba utrzymywać.
 - Po zerwaniu transmisji przeglądarka przy HLS nie zgłasza błędu, tylko czeka. Strona sama łączy się ponownie po 8 s bez dźwięku.
 - Chrome nie gra porcji w czystym MP3 (sprawdzone), dlatego kontener jest konieczny.
