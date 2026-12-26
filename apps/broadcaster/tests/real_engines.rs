@@ -73,7 +73,10 @@ fn gpu() -> GpuStatus {
         available: std::env::var_os("REAL_ENGINES_CPU").is_none(),
         name: None,
         reason: String::new(),
-        free_mib: None,
+        // Podana wolna pamięć pozwala sprawdzić także większy tłumacz (ADR-0142).
+        free_mib: std::env::var("REAL_ENGINES_FREE_MIB")
+            .ok()
+            .map(|free| free.parse().unwrap()),
     }
 }
 
@@ -138,6 +141,11 @@ fn french_speech_becomes_polish_speech() {
         ),
         stt_cpu: model(&model_dir, "asr-cpu"),
         mt: model(&model_dir, "mt"),
+        mt_large: if placement.large_mt {
+            model(&model_dir, "mt-large")
+        } else {
+            PathBuf::new()
+        },
         tts: gpu_voice("tts"),
         tts_codec: gpu_voice("tts-codec"),
         cpu_voice: model_dir.clone(),

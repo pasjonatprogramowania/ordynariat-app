@@ -140,6 +140,16 @@ pub const MODELS: &[ModelSpec] = &[
         size: 291_748,
         sha256: "e35604687f5d23694b8e91593a93eec0e4eca6c0b02bb8ed69139ab2ea6b0a5b",
     },
+    // Większy tłumacz na kartę (ADR-0142). Na końcu: bez niego aplikacja też działa, więc
+    // przerwane pobieranie nie może zabrać plików głosu.
+    ModelSpec {
+        key: "mt-large",
+        repo: "tencent/Hy-MT3-7B-GGUF",
+        revision: "4447cb3fa166b0a9b7219fe942a7fa979ac46423",
+        file: "Hy-MT3-7B-IQ2.gguf",
+        size: 3_868_365_664,
+        sha256: "78a1aea29301d7aab917ce9fe29ed22f37713ea4c2a61bd0459d307930977e50",
+    },
 ];
 
 /// Domyślna baza Hugging Face.
@@ -308,7 +318,7 @@ pub fn engine_spec(key: &str) -> Option<&'static EngineSpec> {
     ENGINES.iter().find(|spec| spec.key == key)
 }
 
-/// Limity czasu jednego żądania (bez limitu całego pobierania — plik ma do 1,9 GB).
+/// Limity czasu jednego żądania (bez limitu całego pobierania — plik ma do 3,9 GB).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Timeouts {
     /// Połączenie z serwerem.
@@ -1443,6 +1453,11 @@ mod tests {
         };
         assert_eq!(without_mirror.targets(spec).len(), 1);
         assert_eq!(without_mirror.targets(spec)[0].0, "hf");
+    }
+
+    #[test]
+    fn the_optional_translator_is_downloaded_last() {
+        assert_eq!(MODELS.last().unwrap().key, "mt-large");
     }
 
     #[test]
