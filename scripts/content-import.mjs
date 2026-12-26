@@ -17,6 +17,7 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { escapeFilterValue } from '../apps/api/content/import.mjs'
 import { loadChordDictionary, validateCatalog } from './content-validate.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -76,7 +77,7 @@ async function login() {
 }
 
 async function findPilgrimage(token, slug) {
-  const filter = encodeURIComponent(`slug = '${slug.replace(/'/g, "\\'")}'`)
+  const filter = encodeURIComponent(`slug = "${escapeFilterValue(slug)}"`)
   const result = await api(`/api/collections/pilgrimages/records?filter=${filter}&perPage=1`, 'GET', token)
   if (!result.items || result.items.length === 0) {
     throw new Error(`Nie znaleziono pielgrzymki o slug "${slug}".`)
@@ -129,7 +130,7 @@ function itemPayload(item, pilgrimageId) {
 }
 
 async function lookupExisting(collection, pilgrimageId, slug, token) {
-  const filter = encodeURIComponent(`pilgrimage = '${pilgrimageId}' && slug = '${slug.replace(/'/g, "\\'")}'`)
+  const filter = encodeURIComponent(`pilgrimage = '${pilgrimageId}' && slug = "${escapeFilterValue(slug)}"`)
   return api(`/api/collections/${collection}/records?filter=${filter}&perPage=1`, 'GET', token)
 }
 

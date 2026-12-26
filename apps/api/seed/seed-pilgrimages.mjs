@@ -5,9 +5,11 @@
 // (albo npm run pb:seed:pilgrimages). Klucze naturalne: pielgrzymka po `slug`,
 // grupa po `(pilgrimage, name)`, dzień po `(pilgrimage, day_number)`, wydarzenie po
 // `(pilgrimage, slug)`, punkt mapy i trasa po `(pilgrimage, name)`, treści po slug/nazwie/tytule.
+import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { escapeFilterValue } from '../content/import.mjs'
 import { PILGRIMAGES } from './data/pilgrimages.mjs'
 import { RICH_DATA as RICH_DEMO } from './data/rich-demo.mjs'
 import { RICH_DATA as RICH_LOURDES } from './data/rich-lourdes.mjs'
@@ -133,7 +135,7 @@ async function upsertFromMap(collection, byKey, key, data, token) {
   return created
 }
 
-const quote = (value) => `'${String(value).replace(/'/g, "\\'")}'`
+const quote = (value) => `"${escapeFilterValue(value)}"`
 
 const translit = (value) =>
   String(value)
@@ -228,7 +230,7 @@ async function login() {
   throw new Error('logowanie nieudane')
 }
 
-const randomPassword = () => `demo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+const randomPassword = () => `demo-${randomBytes(16).toString('hex')}`
 
 const DEMO_PALETTES = {
   'pielgrzymka-demo-2026': ['#34474D', '#D2D1CB'],

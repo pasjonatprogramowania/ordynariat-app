@@ -28,10 +28,11 @@ const BASE = `http://127.0.0.1:${PORT}`
 // `--dev=false`, a limit zostaje jako zabezpieczenie.
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024
 
-function run(bin, args) {
+/** Uruchamia PocketBase; `secretArgs` trafiają do polecenia, ale nigdy do komunikatu błędu. */
+function run(bin, args, secretArgs = []) {
   // Bez powłoki; `bin` to ścieżka PocketBase z PB_BIN, a nie dane użytkownika.
   // nosemgrep: javascript.lang.security.detect-child-process
-  const r = spawnSync(bin, args, { encoding: 'utf8', maxBuffer: MAX_OUTPUT_BYTES })
+  const r = spawnSync(bin, [...args, ...secretArgs], { encoding: 'utf8', maxBuffer: MAX_OUTPUT_BYTES })
   if (r.status !== 0) {
     const cause = r.error ? `\nPrzyczyna: ${r.error.code ?? r.error.message}` : ''
     console.error(`BŁĄD: ${bin} ${args.join(' ')}${cause}\n${r.stdout}\n${r.stderr}`)
@@ -178,7 +179,7 @@ try {
   console.log('   migracje OK')
 
   console.log('2/4 superuser upsert + serve...')
-  run(PB_BIN, ['superuser', 'upsert', '--dev=false', ADMIN_EMAIL, ADMIN_PASSWORD, `--dir=${dataDir}`])
+  run(PB_BIN, ['superuser', 'upsert', '--dev=false', `--dir=${dataDir}`], [ADMIN_EMAIL, ADMIN_PASSWORD])
   // Wyjście serwera nie jest czytane: `pipe` bez odczytu zapełniłby bufor potoku i zablokował PocketBase (#504).
   server = spawn(
     PB_BIN,
