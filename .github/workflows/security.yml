@@ -230,7 +230,6 @@ jobs:
           scan-type: fs
           scan-ref: .
           scanners: vuln,misconfig
-          skip-dirs: legacy
           skip-files: package-lock.json
           format: json
           output: trivy-repo.json

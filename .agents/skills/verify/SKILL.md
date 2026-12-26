@@ -99,7 +99,7 @@ $env:PB_URL='http://localhost:18090'; $env:E2E_BASE_URL='http://localhost:18080'
 | `security` / `images` | `trivy image --severity CRITICAL,HIGH --ignore-unfixed <obraz z macierzy joba>` | 0 CRITICAL |
 | `security` / `nginx-runtime` | `docker build --target nginx-base -f infra/docker/web.Dockerfile -t ordynariat-nginx-base:ci .`, potem `trivy image` jak wyżej | 0 CRITICAL |
 | `security` / `node-build` | `docker build --target node-base -f infra/docker/web.Dockerfile -t ordynariat-node-base:ci .`, potem `trivy image` jak wyżej | 0 CRITICAL |
-| `security` / `repo-config` | `trivy fs --scanners vuln,misconfig --skip-dirs legacy --skip-files package-lock.json --severity CRITICAL,HIGH .` | 0 CRITICAL, 0 misconfigurations |
+| `security` / `repo-config` | `trivy fs --scanners vuln,misconfig --skip-files package-lock.json --severity CRITICAL,HIGH .` | 0 CRITICAL, 0 misconfigurations |
 | `security` / `semgrep` | `bash scripts/ci/semgrep.sh` (Git Bash + Docker; skanuje indeks Git) | exit 0, `0 findings` |
 | `security` / `codeql` | — (tylko GitHub, poza PR) | — |
 | `security` / `secrets` | `gitleaks detect --config .gitleaks.toml` | `no leaks found` |

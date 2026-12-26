@@ -110,8 +110,7 @@ leży w środowisku (wersja Node, Docker, zajęte porty) — patrz rozdział 9.
 | Git hooks (husky + lint-staged)                     | ✅ aktywne  | katalog `.husky/`                                                                |
 
 Wniosek praktyczny: pracujesz pełnym przepływem z rozdziału 4 (gałąź → test
-failujący → bramka → PR). Prototyp służy wyłącznie jako materiał referencyjny
-przy przenoszeniu ekranów (`docs/migracja/README.md`).
+failujący → bramka → PR).
 
 ### 3.2 Klonowanie i instalacja
 
