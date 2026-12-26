@@ -279,12 +279,14 @@ Sprawdzone 2026-12-26 na komputerze z tabeli „Sprzęt”, wszystkie silniki na
 | Wypowiedzi rozpoznane, przetłumaczone i wymówione | 295 z 295 |
 | Zgubione wypowiedzi, błędy, restarty silników | 0 |
 | Od słowa do głosu | mediana 6,1 s, 95% poniżej 8,4 s, najwięcej 10,9 s |
-| Pierwsze 5 minut / ostatnie 6 minut | mediana 6,3 s / 6,6 s |
+| Pierwsze 5 minut / ostatnie 6 minut | mediana 6,3 s / 6,4 s |
 | Czekanie w kolejce głosu | mediana 0 s, najwięcej 4,1 s |
 | Rozpoznanie / tłumaczenie / głos (mediana) | 0,37 / 0,17 / 0,73 s |
 | Przerwy w dźwięku u słuchacza | 0 lokalnie, 0 przez internet |
 
-- Opóźnienie nie narasta: nadrabianie szybszym mówieniem działa.
+- Opóźnienie nie narasta. Zaległość rzadko się tworzyła, więc nadrabianie szybszym mówieniem prawie nie było potrzebne i ta próba go nie sprawdza.
+- „Od słowa do głosu” i kolejkę głosu policzyliśmy z czasów kolejnych kroków, tak jak w poprzednich pomiarach. Nie mierzyliśmy ich na wyjściu.
+- Poza 295 wypowiedziami rozpoznanie raz oddało samo „...” (początek śpiewanego Credo). Program słusznie to pominął.
 - Darmowy tunel oddaje pierwszy dźwięk dopiero po ok. 12 s, więc słuchacz przez internet ma ok. 18 s opóźnienia zamiast ok. 6 s (#878). Brak przerw policzyliśmy z czasu nadejścia danych, przy zapasie odtwarzacza 1–8 s.
 - Kazanie i modlitwa wiernych są w większości zrozumiałe. Czytania i Ewangelia mają zdania o zmienionym sensie (#882).
 - Słowa konsekracji nad chlebem zostały źle usłyszane i program nie użył całego oficjalnego tekstu (#884). Słowa nad kielichem były poprawne.
