@@ -1252,9 +1252,12 @@ const SLOW_ANSWERS: u32 = 3;
 struct SlowAnswers(u32);
 
 impl SlowAnswers {
-    /// `true`, gdy trzeba zwolnić kartę; wtedy licznik zaczyna od nowa.
-    fn add(&mut self, took: Duration) -> bool {
+    fn add(&mut self, took: Duration) {
         self.0 = if took > SLOW_ANSWER { self.0 + 1 } else { 0 };
+    }
+
+    /// `true`, gdy trzeba zwolnić kartę; wtedy licznik zaczyna od nowa.
+    fn leave_card(&mut self) -> bool {
         let leave = self.0 >= SLOW_ANSWERS;
         if leave {
             self.0 = 0;
@@ -1288,25 +1291,27 @@ impl LlamaServerTranslator {
         translator
     }
 
-    fn post(&self, path: &str, request: &impl Serialize) -> Result<String, EngineError> {
-        let body = serde_json::to_vec(request)
-            .map_err(|error| EngineError::Failed(format!("serializacja MT: {error}")))?;
-        with_revival(self.engine.as_ref(), || self.send(path, &body))
-    }
-
-    /// Pyta model, a gdy odpowiada za wolno, przenosi go na procesor przed następnym zdaniem.
-    fn generate(&mut self, path: &str, request: &impl Serialize) -> Result<String, EngineError> {
-        let asked = Instant::now();
-        let answer = self.post(path, request);
-        if self.slow.add(asked.elapsed())
-            && let Some(engine) = &self.engine
+    /// Pyta model. Po serii wolnych odpowiedzi najpierw przenosi go na procesor: ostatnie
+    /// zdanie słuchacz już dostał. Po awarii `ask` powtarza się w całości, bo zapasowy model
+    /// może mieć inny szablon rozmowy.
+    fn generate(
+        &mut self,
+        ask: impl Fn(&Self) -> Result<String, EngineError>,
+    ) -> Result<String, EngineError> {
+        if let Some(engine) = &self.engine
+            && self.slow.leave_card()
         {
             engine.leave_card();
         }
+        let asked = Instant::now();
+        let answer = with_revival(self.engine.as_ref(), || ask(self));
+        self.slow.add(asked.elapsed());
         answer
     }
 
-    fn send(&self, path: &str, body: &[u8]) -> Result<String, EngineError> {
+    fn send(&self, path: &str, request: &impl Serialize) -> Result<String, EngineError> {
+        let body = serde_json::to_vec(request)
+            .map_err(|error| EngineError::Failed(format!("serializacja MT: {error}")))?;
         let response = self
             .agent
             .post(format!("{}{path}", self.config.base_url))
@@ -1338,23 +1343,24 @@ impl LlamaServerTranslator {
         }
         source += text;
         // Każdy model ma swój szablon rozmowy; serwer zna szablon wczytanego (ADR-0142).
-        let body = self.post(
-            "/apply-template",
-            &TemplateRequest {
-                messages: vec![ChatMessage {
-                    role: "user",
-                    content: translation_prompt(&source, from, to),
-                }],
-            },
-        )?;
-        let template: TemplateResponse = serde_json::from_str(&body)
-            .map_err(|error| EngineError::Failed(format!("nieprawidłowy szablon MT: {error}")))?;
-        let request = CompletionRequest {
-            prompt: template.prompt + translation.trim_end(),
-            temperature: 0.0,
-            n_predict: 256,
+        let question = TemplateRequest {
+            messages: vec![ChatMessage {
+                role: "user",
+                content: translation_prompt(&source, from, to),
+            }],
         };
-        let body = self.generate("/completion", &request)?;
+        let body = self.generate(|model| {
+            let body = model.send("/apply-template", &question)?;
+            let template: TemplateResponse = serde_json::from_str(&body).map_err(|error| {
+                EngineError::Failed(format!("nieprawidłowy szablon MT: {error}"))
+            })?;
+            let request = CompletionRequest {
+                prompt: template.prompt + translation.trim_end(),
+                temperature: 0.0,
+                n_predict: 256,
+            };
+            model.send("/completion", &request)
+        })?;
         let parsed: CompletionResponse = serde_json::from_str(&body)
             .map_err(|error| EngineError::Failed(format!("nieprawidłowa odpowiedź MT: {error}")))?;
         // Bez odstępu model dokończył słowo, które słuchacz już usłyszał („nas” + „zego”).
@@ -1460,7 +1466,7 @@ impl Translator for LlamaServerTranslator {
             }],
             temperature: 0.0,
         };
-        let body = self.generate("/v1/chat/completions", &request)?;
+        let body = self.generate(|model| model.send("/v1/chat/completions", &request))?;
         let parsed: ChatResponse = serde_json::from_str(&body)
             .map_err(|error| EngineError::Failed(format!("nieprawidłowa odpowiedź MT: {error}")))?;
         parsed
@@ -1882,13 +1888,13 @@ mod tests {
     fn only_slow_answers_in_a_row_move_the_translator() {
         let (slow, fast) = (Duration::from_millis(4_200), Duration::from_millis(600));
         let mut answers = SlowAnswers::default();
-        assert!(
-            ![slow, slow, fast, slow, slow]
-                .map(|took| answers.add(took))
-                .contains(&true)
-        );
-        assert!(answers.add(slow), "trzecia z rzędu");
-        assert!(!answers.add(slow), "liczy od nowa");
+        let mut after = |times: &[Duration]| {
+            times.iter().for_each(|took| answers.add(*took));
+            answers.leave_card()
+        };
+        assert!(!after(&[slow, slow, fast, slow, slow]));
+        assert!(after(&[slow]), "trzecia z rzędu");
+        assert!(!after(&[slow]), "liczy od nowa");
     }
 
     #[test]

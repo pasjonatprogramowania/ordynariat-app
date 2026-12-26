@@ -1,10 +1,10 @@
 //! Testy cyklu życia lokalnych silników (ADR-0116): bez sieci, z wstrzykiwanym zegarem.
 
 use broadcaster::local_adapters::{
-    BackupVoice, EngineCommand, GpuRestart, GpuStatus, LocalEngines, RestartPlan, SidecarProcess,
-    WaitPolicy, WhisperServerStt, free_local_port,
+    BackupVoice, EngineCommand, GpuRestart, GpuStatus, LlamaServerTranslator, LocalEngines,
+    RestartPlan, SidecarProcess, WaitPolicy, WhisperServerStt, free_local_port,
 };
-use broadcaster::pipeline::{EngineError, Stt, Tts};
+use broadcaster::pipeline::{EngineError, Stt, Translator, Tts};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
@@ -350,6 +350,8 @@ enum Fault {
     Crash,
     /// HTTP 500 z działającego procesu.
     BadAnswer,
+    /// Poprawna odpowiedź po czasie: karta zajęta przez inny program.
+    Slow,
 }
 
 /// Serwer rozpoznawania: `faults` żądań zawodzi, potem odpowiada tekstem.
@@ -368,7 +370,7 @@ fn serve_stt_after(mut faults: u32, fault: Fault) -> u16 {
                     break true;
                 }
                 // Koniec formularza: nazwa ostatniego pola i zamykająca granica.
-                if read == 0 || text.trim_end().ends_with("--") {
+                if read == 0 || text.trim_end().ends_with(['-', '}']) {
                     break false;
                 }
             };
@@ -378,6 +380,7 @@ fn serve_stt_after(mut faults: u32, fault: Fault) -> u16 {
                 match fault {
                     Fault::Crash => continue,
                     Fault::BadAnswer => status = "500 Internal Server Error",
+                    Fault::Slow => thread::sleep(Duration::from_millis(2_600)),
                 }
             }
             let body = "{\"text\":\"Le Seigneur\"}";
@@ -514,6 +517,23 @@ fn a_slow_engine_leaves_the_card_once_even_when_it_has_room() {
     wait_for_pid(&cpu_pid);
     assert!(!gpu_pid.exists(), "karta zwolniona");
     assert!(!engine.leave_card(), "drugi raz nie ma dokąd");
+    engines.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_translator_leaves_the_card_after_three_slow_answers() {
+    let dir = temp_dir("slow-translator");
+    let (mut engines, gpu_pid, cpu_pid) = crashed_stt(&dir, (3, Fault::Slow), free_card);
+    let mut translator =
+        LlamaServerTranslator::reviving(engines.engine("stt").unwrap().clone(), "mt");
+    for _ in 0..3 {
+        let _ = translator.translate("Bonjour", "fr", "pl");
+        assert!(!cpu_pid.exists(), "trzecie zdanie nie czeka na zmianę");
+    }
+    let _ = translator.translate("Bonjour", "fr", "pl");
+    wait_for_pid(&cpu_pid);
+    assert!(!gpu_pid.exists(), "karta zwolniona");
     engines.stop();
     let _ = std::fs::remove_dir_all(&dir);
 }

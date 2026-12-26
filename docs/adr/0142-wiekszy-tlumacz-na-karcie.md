@@ -38,11 +38,11 @@ Każdy nowy model przechodzi taki test, zanim trafi do aplikacji.
 
 1. Gdy na karcie zmieszczą się rozpoznawanie, głos i `Hy-MT3-7B-IQ2`, tłumaczy ten model. Kontekst ma 1024 tokeny: wypowiedź z poleceniem mieści się w nim z zapasem.
 2. W innym wypadku zostaje Hy-MT2 1,8B, na karcie albo na procesorze, jak dotąd. Tak samo na Macu, bo tam nie znamy ilości wolnej pamięci.
-3. Po awarii karty 7B zastępuje mały model na procesorze (dotychczasowy zapas).
-4. Dla dużego modelu zapas wolnej pamięci karty to 100 MB zamiast 1 GB, więc rusza od 7200 MB wolnej pamięci. W próbie trwającej 45 minut trzy silniki zajęły najwyżej 7087 MB, a system zostawia na karcie 8 GB ok. 7300 MB. Większy zapas wykluczyłby ten model.
-5. Gdy inny program zajmie pamięć karty, Windows nie zgłasza błędu, tylko zwalnia silniki: w próbie tłumaczenie trwało 4,2 s zamiast 0,4 s na zdanie. Po trzech odpowiedziach z rzędu dłuższych niż 2,5 s tłumacz zwalnia kartę i do końca mszy pracuje jako mały model na procesorze (ok. 1,3 s).
+3. Po awarii 7B wstaje raz jeszcze na karcie, jeśli jest na nią miejsce. Gdy to nie pomoże, zastępuje go mały model na procesorze (dotychczasowy zapas).
+4. Dla dużego modelu zapas wolnej pamięci karty to 100 MB zamiast 1 GB, więc rusza od 7200 MB wolnej pamięci (na Linuksie od 6200 MB, bo rozpoznawanie mowy działa tam na procesorze). W próbie trwającej 45 minut trzy silniki zajęły najwyżej 7087 MB, a system zostawia na karcie 8 GB ok. 7300 MB. Większy zapas wykluczyłby ten model.
+5. Gdy inny program zajmie pamięć karty, Windows nie zgłasza błędu, tylko zwalnia silniki: w próbie tłumaczenie trwało 4,2 s zamiast 0,4 s na zdanie. Po trzech odpowiedziach z rzędu dłuższych niż 2,5 s, przed następnym zdaniem, tłumacz zwalnia kartę i do końca mszy pracuje jako mały model na procesorze (ok. 1,3 s).
 6. Szablon rozmowy bierzemy z serwera (`/apply-template`), bo 7B i 1,8B mają różne szablony.
-7. Aplikacja pobiera oba modele tłumaczenia. Gdy dużego nie ma jeszcze na dysku, tłumaczy mały, a start nie jest blokowany.
+7. Aplikacja pobiera oba modele tłumaczenia. Duży pobiera się ostatni. Gdy go nie ma na dysku, tłumaczy mały, a start nie jest blokowany.
 
 ## Konsekwencje
 
@@ -52,7 +52,7 @@ Każdy nowy model przechodzi taki test, zanim trafi do aplikacji.
 
 ### Negatywne / koszty
 
-- Pobieranie większe o 3,9 GB.
+- Pobieranie większe o 3,9 GB na każdym komputerze, także na Macu i bez karty, gdzie 7B się nie uruchomi.
 - Tłumaczenie w próbie trwającej 45 minut trwało 0,34 s zamiast 0,17 s (mediana). Od słowa do głosu mija 6,2 s zamiast 6,1 s.
 - Na karcie 8 GB zostaje mało wolnej pamięci: przed mszą trzeba zamknąć gry i inne programy, które używają karty.
 

@@ -599,8 +599,12 @@ fn engines_take_the_card_only_while_its_free_memory_lasts() {
 
 #[test]
 fn the_larger_translator_runs_only_next_to_the_voice_on_the_card() {
-    let large =
-        |available, free| local_adapters::Placement::for_gpu(&gpu(available, free)).large_mt;
+    // Linux: rozpoznawanie jest na procesorze, więc karta ma o 1000 MiB więcej miejsca.
+    let stt = if cfg!(target_os = "linux") { 1_000 } else { 0 };
+    let large = |available, free: Option<u64>| {
+        let free = free.map(|free| free - stt);
+        local_adapters::Placement::for_gpu(&gpu(available, free)).large_mt
+    };
     assert!(!large(false, Some(8000)), "brak karty");
     assert!(
         !large(true, Some(6400)),
