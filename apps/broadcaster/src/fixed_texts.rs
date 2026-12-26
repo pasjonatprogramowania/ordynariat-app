@@ -176,14 +176,23 @@ fn institution(words: &[String], place: Option<Place>) -> Option<Vec<String>> {
             if invites(words) && words.ends_with(&invitation[3..5]) {
                 return Some(invitation[..5].to_vec());
             }
+            // Osobny fragment to może być już co innego, a krótkie „le” i „de” pasują do wszystkiego.
+            let long = words.iter().filter(|word| word.len() > 3).count();
+            let alike = words
+                .iter()
+                .zip(rest)
+                .filter(|(heard, expected)| heard.len() > 3 && sounds_like(heard, expected))
+                .count();
             let ends = next == Some(invitation.len() + core.len())
-                && sounds_like(words.first()?, rest.first()?);
+                && sounds_like(words.first()?, rest.first()?)
+                && alike > 0
+                && alike * 2 >= long;
             return ends.then(|| ending(words, rest)).flatten();
         };
         let (before, tail) = (&words[..at], &words[at + core.len()..]);
-        // „car” bywa dopiero w następnym fragmencie.
+        // „car” bywa dopiero w tym fragmencie.
         let invited = next.is_some_and(|word| (5..=invitation.len()).contains(&word));
-        if !invites(before) && !(invited && before.is_empty()) {
+        if !invites(before) && !(invited && before.len() <= 1 && !denies(before)) {
             return None;
         }
         let invitation = if invited { Vec::new() } else { invitation };
@@ -451,6 +460,11 @@ mod tests {
                 "ceci est la coupe de mon sang, les gens",
                 "de l'Alliance nouvelle et éternelle,",
             ],
+            &[
+                "Prenez et buvez-en tous,",
+                "car ceci est la coupe de mon sang, les gens",
+                "de l'Alliance nouvelle et éternelle,",
+            ],
         ] {
             assert_eq!(joined(heard), cup, "{heard:?}");
         }
@@ -459,8 +473,16 @@ mod tests {
     #[test]
     fn nothing_said_after_the_words_of_institution_is_lost() {
         let bread = "Prenez et mangez-en tous, ceci est mon corps.";
-        for own in ["Jésus se donne.", "Mes frères et sœurs"] {
+        for own in [
+            "Jésus se donne.",
+            "Mes frères et sœurs",
+            "Livrez-vous à Dieu.",
+        ] {
             assert_eq!(say(&[bread, own])[1], None, "{own}");
+        }
+        let cup = "Prenez et buvez-en tous, car ceci est la coupe de mon sang.";
+        for own in ["Les fidèles se lèvent.", "Le prêtre élève le calice."] {
+            assert_eq!(say(&[cup, own])[1], None, "{own}");
         }
         assert_eq!(
             say(&[
