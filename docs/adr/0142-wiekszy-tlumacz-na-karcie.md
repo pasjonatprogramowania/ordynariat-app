@@ -1,0 +1,73 @@
+# ADR-0142: Większy tłumacz Hy-MT3 7B na karcie graficznej
+
+- **Status:** Proponowany
+- **Data:** 2026-12-26
+- **Decydenci:** właściciel (zlecenie porównania, zasada doboru modeli), agent (wybór wariantu)
+- **Dotyczy:** `apps/broadcaster`, `apps/broadcaster-desktop`, `infra/models`, issue #889
+- **Zmienia:** model tłumaczenia z [ADR-0116](0116-lokalne-silniki-stt-mt-tts-nadawcy.md) i podział pamięci z [ADR-0134](0134-tryb-lokalny-bez-karty-graficznej.md)
+
+## Kontekst
+
+W próbie generalnej najsłabiej wypadły czytania i kazanie. Hy-MT2 1,8B gubił sens („ubrała go w skórzane skarpetki” zamiast „owinęła Go w pieluszki”). Tekstów czytań nigdy nie będzie przed mszą.
+
+Porównanie na ślepo z 2026-12-26 (RTX 3070 Ti 8 GB, temperatura 0; oceniał osobny model, kolejność wersji losowa):
+
+| Model | Próba generalna, 120 trudniejszych zdań: dobre / drobny błąd / zły sens | Inne teksty, 100 zdań: dobre / drobny błąd / zły sens | Czas tłumaczenia | Pamięć karty |
+| --- | --- | --- | --- | --- |
+| Hy-MT2 1,8B Q8 (dotychczasowy) | 61 / 31 / 28 | 36 / 42 / 22 | średnio 0,2 s | 2,2 GB |
+| Hy-MT3 1,8B Q8 | 66 / 35 / 19 | – | średnio 0,2 s | 2,2 GB |
+| Hy-MT3 7B Q4_K_M | 92 / 23 / 5 | – | mediana 0,4 s | 5,5 GB |
+| Hy-MT3 7B IQ2 | 91 / 26 / 3 | 78 / 19 / 3 | mediana 0,4–0,5 s | 4,4 GB, a z kontekstem 1024: 4,0 GB |
+
+- 7B IQ2 ma mniej zdań o złym sensie niż dotychczasowy model o 13–28 punktów procentowych w próbie generalnej i o 10–27 w innych tekstach (przedziały 95%).
+- Mocniejsza kwantyzacja nie pogorszyła 7B w mierzalny sposób: różnica IQ2 i Q4_K_M mieści się w błędzie pomiaru. Rozmiar modelu dał więcej niż dokładność zapisu wag.
+- Ograniczenia: jedna rodzina modeli, jedna msza i zestaw tekstów, oceny bez udziału człowieka. 7B dostawał w tym teście polecenie po chińsku, a mały model polecenie aplikacji (bez słowniczka po angielsku).
+
+## Decyzja
+
+### Zasada doboru modeli lokalnych (właściciel, 2026-12-26)
+
+Zawsze wybieramy **największy i najnowszy model, który mieści się na urządzeniu, także mocno skwantyzowany**, zamiast mniejszego w dokładniejszym zapisie. Mniejszy model wybieramy tylko, gdy:
+
+- większy nie mieści się obok pozostałych silników albo nie nadąża za mszą,
+- albo test na ślepo na zdaniach z mszy pokaże, że po kwantyzacji jest gorszy.
+
+Każdy nowy model przechodzi taki test, zanim trafi do aplikacji.
+
+### Tłumaczenie
+
+1. Gdy na karcie zmieszczą się rozpoznawanie, głos i `Hy-MT3-7B-IQ2`, tłumaczy ten model. Kontekst ma 1024 tokeny: wypowiedź z poleceniem mieści się w nim z zapasem.
+2. W innym wypadku zostaje Hy-MT2 1,8B, na karcie albo na procesorze, jak dotąd. Tak samo na Macu, bo tam nie znamy ilości wolnej pamięci.
+3. Po awarii karty 7B zastępuje mały model na procesorze (dotychczasowy zapas).
+4. Dla dużego modelu zapas wolnej pamięci karty to 200 MB zamiast 1 GB. Na karcie 8 GB większy zapas by go wykluczył, a błąd pamięci obsługuje punkt 3.
+5. Szablon rozmowy bierzemy z serwera (`/apply-template`), bo 7B i 1,8B mają różne szablony.
+6. Aplikacja pobiera oba modele tłumaczenia.
+
+## Konsekwencje
+
+### Pozytywne
+
+- Kilka razy mniej zdań o złym sensie, bez przygotowań przed mszą i bez trenowania.
+
+### Negatywne / koszty
+
+- Pobieranie większe o 3,9 GB.
+- Tłumaczenie trwa ok. 0,3 s dłużej.
+- Na karcie 8 GB zostaje mało wolnej pamięci: przed mszą trzeba zamknąć gry i inne programy, które używają karty.
+
+### Neutralne
+
+- Dotrenowanie modelu (#889) czeka na błędy, które zostaną po próbie na żywo.
+
+## Rozważone alternatywy
+
+| Alternatywa | Dlaczego odrzucona |
+| --- | --- |
+| Część warstw 7B w RAM-ie | 28 warstw na karcie: 1,0 s i tylko 0,5 GB zysku; 24 warstwy: 1,8 s. |
+| Podpowiedź „to jest msza” w poleceniu | Bez pewnej różnicy w obu modelach. |
+| Hy-MT3 1,8B | Poprawa na granicy błędu pomiaru, a większy model się mieści. |
+| Q4_K_M | Nie mieści się obok głosu na 8 GB, a nie jest lepszy od IQ2. |
+
+## Powiązane
+
+- [ADR-0133](0133-dopisywanie-dalszego-ciagu-zdania.md), issue #889
