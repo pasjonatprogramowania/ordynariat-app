@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -52,6 +52,8 @@ test('check-migrations: błąd polecenia superuser nie wypisuje hasła administr
     assert.match(output, /superuser upsert/)
     assert.match(output, /atrapa: odmowa/)
     assert.ok(!output.includes(password), 'hasło w komunikacie błędu')
+    const dataDir = /Katalog danych: (.+)/.exec(output)?.[1].trim()
+    assert.ok(dataDir && !existsSync(dataDir), 'po błędzie został katalog danych')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

@@ -35,8 +35,8 @@ function run(bin, args, secretArgs = []) {
   const r = spawnSync(bin, [...args, ...secretArgs], { encoding: 'utf8', maxBuffer: MAX_OUTPUT_BYTES })
   if (r.status !== 0) {
     const cause = r.error ? `\nPrzyczyna: ${r.error.code ?? r.error.message}` : ''
-    console.error(`BŁĄD: ${bin} ${args.join(' ')}${cause}\n${r.stdout}\n${r.stderr}`)
-    process.exit(1)
+    // Wyjątek, a nie process.exit: `finally` niżej musi usunąć katalog danych.
+    throw new Error(`${bin} ${args.join(' ')}${cause}\n${r.stdout}\n${r.stderr}`)
   }
   return r.stdout
 }

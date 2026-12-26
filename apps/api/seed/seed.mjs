@@ -321,7 +321,12 @@ async function main() {
             lines: item.lines || [],
           }
         : { ...common, subtitle: item.subtitle || '', body: item.body || '' }
-    await upsert(collection, `pilgrimage = '${pgRec.id}' && slug = '${item.slug}'`, payload, token)
+    await upsert(
+      collection,
+      `pilgrimage = '${pgRec.id}' && slug = "${escapeFilterValue(item.slug)}"`,
+      payload,
+      token,
+    )
   }
 
   const plan = load('plan.json')
@@ -349,7 +354,7 @@ async function main() {
       const c = ev.contact || {}
       await upsert(
         'events',
-        `pilgrimage = '${pgRec.id}' && slug = '${ev.id}'`,
+        `pilgrimage = '${pgRec.id}' && slug = "${escapeFilterValue(ev.id)}"`,
         {
           pilgrimage: pgRec.id,
           day: dayRec.id,
