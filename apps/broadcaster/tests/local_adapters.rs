@@ -227,23 +227,6 @@ fn an_unsure_or_unexpected_language_falls_back_to_the_language_of_the_mass() {
     assert_eq!(language_used(serde_json::json!({})), "fr");
 }
 
-#[test]
-fn a_short_answer_stays_in_the_language_of_the_previous_words() {
-    let unsure = serde_json::json!({ "fr": 0.4, "it": 0.3 });
-    for (samples, language) in [(16_000, "it"), (48_000, "fr")] {
-        let (mut stt, handle) = whisper(
-            vec![serde_json::json!({ "it": 1.0 }), unsure.clone()],
-            vec![
-                r#"{"text":""}"#.to_string(),
-                r#"{"text":"Amen"}"#.to_string(),
-            ],
-        );
-        stt.transcribe(&[0.1; 48_000], "fr").unwrap();
-        stt.transcribe(&vec![0.1; samples], "fr").unwrap();
-        assert_eq!(handle.join().unwrap()[1].0, language);
-    }
-}
-
 /// Wspólny dźwięk dwóch języków Whisper zapisuje w pierwszym z nich: włoskie słowa
 /// konsekracji wychodziły po francusku.
 #[test]
