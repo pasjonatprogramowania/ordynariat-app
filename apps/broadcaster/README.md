@@ -97,16 +97,17 @@ Klucze idą wyłącznie w nagłówkach `Authorization`, nigdy w URL ani logach;
 
 `openrouter_speech.rs` tłumaczy mowę na mowę modelem `openai/gpt-realtime-2.1-mini` przez OpenRouter. Wystarczy jeden klucz OpenRouter. Tryb kosztuje około 2 USD za godzinę mszy. Sesja jest odnawiana co 4 minuty, gdy żadna odpowiedź nie jest w toku. OpenRouter rezerwuje środki na każdą rozmowę, więc przed mszą zostaw na koncie i w limicie klucza co najmniej 2 USD ponad koszt transmisji.
 
-## Modele (ADR-0106, ADR-0116, ADR-0130, ADR-0134)
+## Modele (ADR-0106, ADR-0116, ADR-0130, ADR-0134, ADR-0142)
 
-Tryb lokalny pobiera ok. 4,2 GB plików: filtr szumu `dpdfnet4.onnx`, modele STT
-whisper.cpp `ggml-large-v3-turbo-q5_0.bin` (karta) i `ggml-small.bin` (procesor), model tłumaczenia
-`Hy-MT2-1.8B-Q8_0.gguf`, parę TTS Chatterbox (`chatterbox-mtl-q8_0.gguf` i `codec-q8_0.gguf`, karta)
+Tryb lokalny pobiera ok. 8,1 GB plików: filtr szumu `dpdfnet4.onnx`, modele STT
+whisper.cpp `ggml-large-v3-turbo-q5_0.bin` (karta) i `ggml-small.bin` (procesor), modele tłumaczenia
+`Hy-MT3-7B-IQ2.gguf` (karta 8 GB lub większa) i `Hy-MT2-1.8B-Q8_0.gguf` (reszta i zapas), parę TTS Chatterbox (`chatterbox-mtl-q8_0.gguf` i `codec-q8_0.gguf`, karta)
 oraz głos Supertonic 3 (procesor).
 
 Przy starcie silników aplikacja sprawdza wolną pamięć karty NVIDIA (`Placement::for_gpu`). Kartę
 zajmują kolejno: rozpoznawanie mowy, głos, tłumaczenie. Reszta liczy się na procesorze, więc tryb
-lokalny działa też bez karty. Gdy brakuje RAM-u, start kończy się komunikatem.
+lokalny działa też bez karty. Większy tłumacz rusza tylko wtedy, gdy na karcie zmieszczą się wszystkie
+trzy silniki; przed mszą zamknij inne programy, które używają karty. Gdy brakuje RAM-u, start kończy się komunikatem.
 
 Silnik, który padnie w trakcie transmisji, wznawia jego adapter i powtarza przerwaną wypowiedź:
 raz na karcie, potem na procesorze. Zdanie, którego karta nie wypowie, mówi Supertonic.

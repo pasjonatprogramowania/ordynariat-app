@@ -110,6 +110,34 @@ mod tests {
         );
     }
 
+    /// Bez słowniczka oba modele mówiły „Wykład z Księgi…” (ADR-0142).
+    #[test]
+    fn readings_are_announced_with_church_words() {
+        for (text, expected) in [
+            ("Lecture du livre du prophète Isaïe.", "Czytanie z Księgi"),
+            (
+                "Lecture de la lettre de saint Paul, apôtre à Tite.",
+                "Czytanie z Listu",
+            ),
+            (
+                "Lecture de la première lettre de saint Jean",
+                "Czytanie z Pierwszego Listu",
+            ),
+            (
+                "Lecture des Actes des Apôtres",
+                "Czytanie z Dziejów Apostolskich",
+            ),
+            (
+                "Évangile de Jésus-Christ selon saint Luc",
+                "Słowa Ewangelii według świętego",
+            ),
+        ] {
+            let terms = matching_terms(text, "fr", "pl");
+            assert_eq!(terms.len(), 1, "{text}: {terms:?}");
+            assert_eq!(terms[0].1, expected, "{text}");
+        }
+    }
+
     #[test]
     fn other_language_pairs_have_no_glossary() {
         assert!(matching_terms("une mangeoire", "fr", "en").is_empty());

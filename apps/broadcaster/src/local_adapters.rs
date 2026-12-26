@@ -38,6 +38,8 @@ pub struct GpuStatus {
 const STT_GPU_MIB: u64 = 1_000;
 const TTS_GPU_MIB: u64 = 2_100;
 const MT_GPU_MIB: u64 = 2_250;
+/// Większy tłumacz z kontekstem [`LARGE_MT_CONTEXT`] (ADR-0142).
+const LARGE_MT_GPU_MIB: u64 = 4_000;
 /// RAM modeli liczonych na procesorze (MiB), z zapasem na bufory.
 const STT_RAM_MIB: u64 = 900;
 const TTS_RAM_MIB: u64 = 900;
@@ -47,6 +49,9 @@ const RAM_RESERVE_MIB: u64 = 500;
 
 /// Zapas na inne programy i na pamięć, którą modele dobierają w trakcie pracy.
 const GPU_RESERVE_MIB: u64 = 1_000;
+/// Mniejszy zapas przy większym tłumaczu: na karcie 8 GB pełny by go wykluczył, a gdy
+/// pamięci zabraknie, tłumaczy mały model na procesorze (ADR-0142).
+const LARGE_MT_RESERVE_MIB: u64 = 100;
 
 /// Które silniki liczy karta graficzna; resztę liczy procesor (ADR-0134).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +62,8 @@ pub struct Placement {
     pub tts_on_gpu: bool,
     /// Tłumaczenie.
     pub mt_on_gpu: bool,
+    /// Czy na karcie tłumaczy większy model (ADR-0142).
+    pub large_mt: bool,
 }
 
 impl Placement {
@@ -78,10 +85,18 @@ impl Placement {
             }
             fits
         };
+        let stt_on_gpu = cfg!(not(target_os = "linux")) && fits(STT_GPU_MIB);
+        let tts_on_gpu = fits(TTS_GPU_MIB);
+        let mt_on_gpu = fits(MT_GPU_MIB);
+        // `free` jest już pomniejszone o mały model, więc większy dopłaca tylko różnicę.
+        let large_mt = mt_on_gpu
+            && gpu.free_mib.is_some()
+            && free >= LARGE_MT_GPU_MIB - MT_GPU_MIB + LARGE_MT_RESERVE_MIB;
         Self {
-            stt_on_gpu: cfg!(not(target_os = "linux")) && fits(STT_GPU_MIB),
-            tts_on_gpu: fits(TTS_GPU_MIB),
-            mt_on_gpu: fits(MT_GPU_MIB),
+            stt_on_gpu,
+            tts_on_gpu,
+            mt_on_gpu,
+            large_mt,
         }
     }
 
@@ -324,8 +339,10 @@ pub struct EngineModels {
     pub stt: PathBuf,
     /// Mniejszy model whisper.cpp na procesor.
     pub stt_cpu: PathBuf,
-    /// Model tłumaczenia dla `llama-server`.
+    /// Mały model tłumaczenia dla `llama-server`, także zapas na procesor.
     pub mt: PathBuf,
+    /// Większy model tłumaczenia na kartę (ADR-0142).
+    pub mt_large: PathBuf,
     /// Backbone TTS dla `tts-server`.
     pub tts: PathBuf,
     /// Codec TTS dla `tts-server`.
@@ -460,6 +477,7 @@ impl LocalEngines {
         self.placement.map(|start| Placement {
             stt_on_gpu: start.stt_on_gpu && !moved("stt"),
             mt_on_gpu: start.mt_on_gpu && !moved("mt"),
+            large_mt: start.large_mt && !moved("mt"),
             tts_on_gpu: start.tts_on_gpu && !self.voice_moved.load(Ordering::SeqCst),
         })
     }
@@ -535,7 +553,7 @@ pub struct RestartPlan {
 pub struct GpuRestart {
     /// Polecenie, którym silnik działał do awarii.
     pub command: EngineCommand,
-    /// Pamięć karty, której potrzebuje (MiB).
+    /// Wolna pamięć karty, której wymaga, razem z zapasem (MiB).
     pub needed_mib: u64,
     /// Bieżący stan karty.
     pub gpu: fn() -> GpuStatus,
@@ -592,6 +610,16 @@ impl EngineHandle {
         self.restart(false)
     }
 
+    /// Zwalnia kartę: uruchamia wersję silnika na procesor. `false`, gdy silnik już tam
+    /// pracuje albo nie wstał.
+    pub fn leave_card(&self) -> bool {
+        match self.lock().restart.as_mut() {
+            Some(plan) if !plan.moved_to_cpu => plan.on_gpu = None,
+            _ => return false,
+        }
+        self.restart(true)
+    }
+
     /// Czy błąd działającego silnika wymaga uruchomienia go od nowa: zawieszenie od razu,
     /// zła odpowiedź po [`ENGINE_FAILURES`] razach z rzędu.
     fn is_broken(&self, error: &EngineError) -> bool {
@@ -633,10 +661,7 @@ impl EngineHandle {
             let Some(gpu) = gpu_status_in_time(retry.gpu) else {
                 return false;
             };
-            gpu.available
-                && gpu
-                    .free_mib
-                    .is_none_or(|free| free >= retry.needed_mib + GPU_RESERVE_MIB)
+            gpu.available && gpu.free_mib.is_none_or(|free| free >= retry.needed_mib)
         });
         let attempts = retry
             .map(|retry| (retry.command, false))
@@ -723,6 +748,11 @@ fn engine_commands(
 ) -> Result<Vec<EngineCommand>, EngineError> {
     let stt_port = free_local_port()?;
     let mt_port = free_local_port()?;
+    let (mt_model, mt_context) = if placement.large_mt {
+        (&models.mt_large, LARGE_MT_CONTEXT)
+    } else {
+        (&models.mt, SMALL_MT_CONTEXT)
+    };
     let mut commands = vec![
         EngineCommand {
             name: "stt",
@@ -738,9 +768,10 @@ fn engine_commands(
             name: "mt",
             binary: paths.mt.clone(),
             args: llama_server_args(
-                &model_argument(&models.mt, &paths.mt),
+                &model_argument(mt_model, &paths.mt),
                 mt_port,
                 placement.mt_on_gpu,
+                mt_context,
             ),
             port: mt_port,
         },
@@ -800,7 +831,7 @@ fn backup_plans(
             let (on_gpu, needed_mib, binary, args) = match command.name {
                 "stt" => (
                     placement.stt_on_gpu,
-                    STT_GPU_MIB,
+                    STT_GPU_MIB + GPU_RESERVE_MIB,
                     &paths.stt_cpu,
                     whisper_server_args(
                         &model_argument(&models.stt_cpu, &paths.stt_cpu),
@@ -810,9 +841,18 @@ fn backup_plans(
                 ),
                 "mt" => (
                     placement.mt_on_gpu,
-                    MT_GPU_MIB,
+                    if placement.large_mt {
+                        LARGE_MT_GPU_MIB + LARGE_MT_RESERVE_MIB
+                    } else {
+                        MT_GPU_MIB + GPU_RESERVE_MIB
+                    },
                     &paths.mt,
-                    llama_server_args(&model_argument(&models.mt, &paths.mt), port, false),
+                    llama_server_args(
+                        &model_argument(&models.mt, &paths.mt),
+                        port,
+                        false,
+                        SMALL_MT_CONTEXT,
+                    ),
                 ),
                 _ => return None,
             };
@@ -860,7 +900,13 @@ fn whisper_server_args(model: &Path, port: u16, on_gpu: bool) -> Vec<String> {
     args
 }
 
-fn llama_server_args(model: &Path, port: u16, on_gpu: bool) -> Vec<String> {
+/// Kontekst małego tłumacza w tokenach.
+const SMALL_MT_CONTEXT: u32 = 4096;
+
+/// Kontekst większego tłumacza: 4096 zajęłoby na karcie o 400 MB więcej (ADR-0142).
+const LARGE_MT_CONTEXT: u32 = 1024;
+
+fn llama_server_args(model: &Path, port: u16, on_gpu: bool, context: u32) -> Vec<String> {
     let mut args = vec![
         "-m".to_string(),
         model.display().to_string(),
@@ -869,7 +915,7 @@ fn llama_server_args(model: &Path, port: u16, on_gpu: bool) -> Vec<String> {
         "--port".to_string(),
         port.to_string(),
         "--ctx-size".to_string(),
-        "4096".to_string(),
+        context.to_string(),
         "--parallel".to_string(),
         "1".to_string(),
     ];
@@ -1183,6 +1229,7 @@ pub struct LlamaServerTranslator {
     spoken: Vec<Spoken>,
     /// Stałe części mszy, których model nie tłumaczy (ADR-0137).
     fixed: FixedTexts,
+    slow: SlowAnswers,
 }
 
 /// Przetłumaczona wypowiedź, którą następna może dokańczać (ADR-0133).
@@ -1190,6 +1237,33 @@ struct Spoken {
     source: String,
     translation: String,
     at: Instant,
+}
+
+/// Odpowiedź tłumacza dłuższa niż tyle opóźnia mszę: na karcie trwa zwykle ok. 0,4 s, a mały
+/// model na procesorze ok. 1,3 s.
+const SLOW_ANSWER: Duration = Duration::from_millis(2_500);
+
+/// Po tylu wolnych odpowiedziach z rzędu tłumacz zwalnia kartę.
+const SLOW_ANSWERS: u32 = 3;
+
+/// Licznik wolnych odpowiedzi z rzędu. Gdy inny program zajmie pamięć karty, Windows nie
+/// zgłasza błędu, tylko przenosi model do RAM-u: 4,2 s zamiast 0,4 s na zdanie (ADR-0142).
+#[derive(Default)]
+struct SlowAnswers(u32);
+
+impl SlowAnswers {
+    fn add(&mut self, took: Duration) {
+        self.0 = if took > SLOW_ANSWER { self.0 + 1 } else { 0 };
+    }
+
+    /// `true`, gdy trzeba zwolnić kartę; wtedy licznik zaczyna od nowa.
+    fn leave_card(&mut self) -> bool {
+        let leave = self.0 >= SLOW_ANSWERS;
+        if leave {
+            self.0 = 0;
+        }
+        leave
+    }
 }
 
 /// Po dłuższej przerwie nowa wypowiedź nie dokańcza poprzedniej.
@@ -1206,6 +1280,7 @@ impl LlamaServerTranslator {
             engine: None,
             spoken: Vec::new(),
             fixed: FixedTexts::default(),
+            slow: SlowAnswers::default(),
         }
     }
 
@@ -1216,13 +1291,27 @@ impl LlamaServerTranslator {
         translator
     }
 
-    fn post(&self, path: &str, request: &impl Serialize) -> Result<String, EngineError> {
-        let body = serde_json::to_vec(request)
-            .map_err(|error| EngineError::Failed(format!("serializacja MT: {error}")))?;
-        with_revival(self.engine.as_ref(), || self.send(path, &body))
+    /// Pyta model. Po serii wolnych odpowiedzi najpierw przenosi go na procesor: ostatnie
+    /// zdanie słuchacz już dostał. Po awarii `ask` powtarza się w całości, bo zapasowy model
+    /// może mieć inny szablon rozmowy.
+    fn generate(
+        &mut self,
+        ask: impl Fn(&Self) -> Result<String, EngineError>,
+    ) -> Result<String, EngineError> {
+        if let Some(engine) = &self.engine
+            && self.slow.leave_card()
+        {
+            engine.leave_card();
+        }
+        let asked = Instant::now();
+        let answer = with_revival(self.engine.as_ref(), || ask(self));
+        self.slow.add(asked.elapsed());
+        answer
     }
 
-    fn send(&self, path: &str, body: &[u8]) -> Result<String, EngineError> {
+    fn send(&self, path: &str, request: &impl Serialize) -> Result<String, EngineError> {
+        let body = serde_json::to_vec(request)
+            .map_err(|error| EngineError::Failed(format!("serializacja MT: {error}")))?;
         let response = self
             .agent
             .post(format!("{}{path}", self.config.base_url))
@@ -1238,7 +1327,7 @@ impl LlamaServerTranslator {
     /// Początek odpowiedzi modelu trzeba podać w surowym zapytaniu: przez
     /// `/v1/chat/completions` ten sam model gubił słowa.
     fn finish_sentence(
-        &self,
+        &mut self,
         text: &str,
         begun: &[Spoken],
         from: &str,
@@ -1253,16 +1342,25 @@ impl LlamaServerTranslator {
             translation.push(' ');
         }
         source += text;
-        let request = CompletionRequest {
-            prompt: format!(
-                "<｜hy_begin▁of▁sentence｜><｜hy_User｜>{}<｜hy_Assistant｜>{}",
-                translation_prompt(&source, from, to),
-                translation.trim_end()
-            ),
-            temperature: 0.0,
-            n_predict: 256,
+        // Każdy model ma swój szablon rozmowy; serwer zna szablon wczytanego (ADR-0142).
+        let question = TemplateRequest {
+            messages: vec![ChatMessage {
+                role: "user",
+                content: translation_prompt(&source, from, to),
+            }],
         };
-        let body = self.post("/completion", &request)?;
+        let body = self.generate(|model| {
+            let body = model.send("/apply-template", &question)?;
+            let template: TemplateResponse = serde_json::from_str(&body).map_err(|error| {
+                EngineError::Failed(format!("nieprawidłowy szablon MT: {error}"))
+            })?;
+            let request = CompletionRequest {
+                prompt: template.prompt + translation.trim_end(),
+                temperature: 0.0,
+                n_predict: 256,
+            };
+            model.send("/completion", &request)
+        })?;
         let parsed: CompletionResponse = serde_json::from_str(&body)
             .map_err(|error| EngineError::Failed(format!("nieprawidłowa odpowiedź MT: {error}")))?;
         // Bez odstępu model dokończył słowo, które słuchacz już usłyszał („nas” + „zego”).
@@ -1309,6 +1407,16 @@ struct CompletionRequest {
     prompt: String,
     temperature: f32,
     n_predict: u32,
+}
+
+#[derive(Serialize)]
+struct TemplateRequest {
+    messages: Vec<ChatMessage>,
+}
+
+#[derive(Deserialize)]
+struct TemplateResponse {
+    prompt: String,
 }
 
 #[derive(Deserialize)]
@@ -1358,7 +1466,7 @@ impl Translator for LlamaServerTranslator {
             }],
             temperature: 0.0,
         };
-        let body = self.post("/v1/chat/completions", &request)?;
+        let body = self.generate(|model| model.send("/v1/chat/completions", &request))?;
         let parsed: ChatResponse = serde_json::from_str(&body)
             .map_err(|error| EngineError::Failed(format!("nieprawidłowa odpowiedź MT: {error}")))?;
         parsed
@@ -1560,7 +1668,7 @@ mod tests {
     /// nie mieści się obok na karcie 8 GB: MT trwało 19 s zamiast 0,3 s.
     #[test]
     fn llama_server_context_is_bounded_to_one_utterance() {
-        let args = llama_server_args(Path::new("mt.gguf"), 8080, true);
+        let args = llama_server_args(Path::new("mt.gguf"), 8080, true, SMALL_MT_CONTEXT);
         let value = |flag: &str| {
             let index = args.iter().position(|arg| arg == flag).expect(flag);
             args[index + 1].as_str()
@@ -1576,7 +1684,8 @@ mod tests {
             denoiser: file("dpdfnet4.onnx"),
             stt: file("ggml-small.bin"),
             stt_cpu: file("ggml-small.bin"),
-            mt: file("mt.gguf"),
+            mt: file("mt-small.gguf"),
+            mt_large: file("mt.gguf"),
             tts: file("tts.gguf"),
             tts_codec: file("codec.gguf"),
             cpu_voice: file("models"),
@@ -1592,6 +1701,7 @@ mod tests {
                 stt_on_gpu: on_gpu,
                 tts_on_gpu: on_gpu,
                 mt_on_gpu: on_gpu,
+                large_mt: on_gpu,
             };
             engine_commands(&paths, &models, placement).unwrap()
         };
@@ -1609,7 +1719,12 @@ mod tests {
         );
         assert!(!gpu[0].args.join(" ").contains("--audio-ctx"));
         assert!(!gpu[0].args.contains(&"--no-gpu".to_string()));
-        assert!(gpu[1].args.join(" ").contains("-ngl 99"));
+        let translator = gpu[1].args.join(" ");
+        assert!(translator.contains("-m mt.gguf") && translator.contains("-ngl 99"));
+        // Większy model mieści się na karcie tylko z krótszym kontekstem (ADR-0142).
+        assert!(translator.contains("--ctx-size 1024"), "{translator}");
+        assert!(cpu[1].args.join(" ").contains("-m mt-small.gguf"));
+        assert!(cpu[1].args.join(" ").contains("--ctx-size 4096"));
         assert!(gpu[2].args.contains(&"--gpu".to_string()));
     }
 
@@ -1636,6 +1751,7 @@ mod tests {
             stt_on_gpu: true,
             tts_on_gpu: true,
             mt_on_gpu: false,
+            large_mt: false,
         });
         let plan = |moved_to_cpu| RestartPlan {
             on_gpu: None,
@@ -1728,6 +1844,7 @@ mod tests {
             stt: "a".into(),
             stt_cpu: "a-cpu".into(),
             mt: "b".into(),
+            mt_large: "b-large".into(),
             tts: "c".into(),
             tts_codec: "d".into(),
             cpu_voice: "e".into(),
@@ -1736,6 +1853,7 @@ mod tests {
             stt_on_gpu: true,
             tts_on_gpu: true,
             mt_on_gpu: true,
+            large_mt: true,
         };
         let commands = engine_commands(&paths, &models, placement).unwrap();
         assert_eq!(commands.len(), 3);
@@ -1746,6 +1864,14 @@ mod tests {
             free_mib: None,
         };
         let backups = backup_plans(&paths, &models, placement, &commands, no_gpu);
+        let mt = &backups.iter().find(|(name, _)| *name == "mt").unwrap().1;
+        assert!(
+            mt.on_cpu.args.contains(&"b".to_string()),
+            "zapas to mały model"
+        );
+        // Obok rozpoznawania i głosu na karcie 8 GB zostaje ok. 4300 MiB.
+        let retry = mt.on_gpu.as_ref().unwrap();
+        assert!(retry.needed_mib <= 4_300, "większy model wraca na kartę");
         let on_cpu = backups.into_iter().map(|(_, plan)| plan.on_cpu);
         for command in commands.into_iter().chain(on_cpu) {
             let flag = command.args.iter().position(|arg| arg == "--port").unwrap();
@@ -1756,6 +1882,19 @@ mod tests {
                 command.name
             );
         }
+    }
+
+    #[test]
+    fn only_slow_answers_in_a_row_move_the_translator() {
+        let (slow, fast) = (Duration::from_millis(4_200), Duration::from_millis(600));
+        let mut answers = SlowAnswers::default();
+        let mut after = |times: &[Duration]| {
+            times.iter().for_each(|took| answers.add(*took));
+            answers.leave_card()
+        };
+        assert!(!after(&[slow, slow, fast, slow, slow]));
+        assert!(after(&[slow]), "trzecia z rzędu");
+        assert!(!after(&[slow]), "liczy od nowa");
     }
 
     #[test]

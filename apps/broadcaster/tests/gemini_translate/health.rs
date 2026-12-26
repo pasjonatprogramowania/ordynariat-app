@@ -86,14 +86,15 @@ fn new_session_after_a_long_outage_is_not_dropped_at_once() {
     });
     let mut config = local_config(addr);
     config.knobs.ping_every = Duration::from_millis(100);
-    config.knobs.pong_timeout = Duration::from_millis(200);
+    // Zapas na zacięcie obciążonej maszyny CI: 200 ms bywało za mało na macOS.
+    config.knobs.pong_timeout = Duration::from_secs(1);
     // Ponowienie późniejsze niż `pong_timeout`: stary zegar Ponga już by wygasł.
-    config.knobs.retry_min = Duration::from_millis(400);
-    config.knobs.retry_max = Duration::from_millis(400);
+    config.knobs.retry_min = Duration::from_millis(1500);
+    config.knobs.retry_max = Duration::from_millis(1500);
     let _translator = GeminiLiveTranslator::with_config(config);
     conn_rx.recv_timeout(WAIT).expect("pierwsza sesja");
     conn_rx.recv_timeout(WAIT).expect("druga sesja");
-    std::thread::sleep(Duration::from_millis(1200));
+    std::thread::sleep(Duration::from_millis(2500));
     assert_eq!(
         conn_rx.try_iter().count(),
         0,
