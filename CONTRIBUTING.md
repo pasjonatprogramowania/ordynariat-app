@@ -78,12 +78,12 @@ i `.gitattributes`. Nie zmieniaj tych ustawień w edytorze dla plików repo.
 ⛔ Ścieżki w tym repo zawierają spacje — **każdą ścieżkę podawaj w cudzysłowach**:
 
 ```powershell
-Set-Location "legacy/pielgrzym-vue"
+Set-Location "C:/moje projekty/ordynariat-app"
 npm run dev
 ```
 
 ```bash
-cd "legacy/pielgrzym-vue"
+cd "C:/moje projekty/ordynariat-app"
 npm run dev
 ```
 
@@ -97,18 +97,17 @@ Przebudowa struktury jest zakończona: każde polecenie z tego rozdziału dział
 wprost po `npm install`. Jeśli któreś nie działa na Twoim komputerze, przyczyna
 leży w środowisku (wersja Node, Docker, zajęte porty) — patrz rozdział 9.
 
-| Polecenie / plik                                                 | Status dziś | Uwagi                                                                            |
-| ---------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------- |
-| `legacy/pielgrzym-vue` (prototyp: `npm install` + `npm run dev`) | ✅ działa   | —                                                                                |
-| `npm install` w katalogu głównym                                 | ✅ działa   | `"prepare": "husky \|\| exit 0"` — poprawka na Windows jest już w `package.json` |
-| `npm run dev` / `dev:admin` / `typecheck` / `build`              | ✅ działa   | workspace'y `apps/*`, `packages/*`                                               |
-| `npm run docker:up` / `docker:down` / `docker:logs`              | ✅ działa   | `infra/docker/docker-compose.yml`                                                |
-| `npm run pb:migrate`                                             | ✅ działa   | migracje w `apps/api/migrations/`                                                |
-| `npm run pb:seed`                                                | ✅ działa   | `apps/api/seed/seed.mjs`                                                         |
-| `npm run lint`                                                   | ✅ działa   | `eslint.config.js` (ESLint 9)                                                    |
-| `npm run test` (Vitest)                                          | ✅ działa   | `vitest.docs.config.ts` + testy w workspace'ach                                  |
-| `npx playwright test`                                            | ✅ działa   | wymaga podniesionego stacka z `docker compose`                                   |
-| Git hooks (husky + lint-staged)                                  | ✅ aktywne  | katalog `.husky/`                                                                |
+| Polecenie / plik                                    | Status dziś | Uwagi                                                                            |
+| --------------------------------------------------- | ----------- | -------------------------------------------------------------------------------- |
+| `npm install` w katalogu głównym                    | ✅ działa   | `"prepare": "husky \|\| exit 0"` — poprawka na Windows jest już w `package.json` |
+| `npm run dev` / `dev:admin` / `typecheck` / `build` | ✅ działa   | workspace'y `apps/*`, `packages/*`                                               |
+| `npm run docker:up` / `docker:down` / `docker:logs` | ✅ działa   | `infra/docker/docker-compose.yml`                                                |
+| `npm run pb:migrate`                                | ✅ działa   | migracje w `apps/api/migrations/`                                                |
+| `npm run pb:seed`                                   | ✅ działa   | `apps/api/seed/seed.mjs`                                                         |
+| `npm run lint`                                      | ✅ działa   | `eslint.config.js` (ESLint 9)                                                    |
+| `npm run test` (Vitest)                             | ✅ działa   | `vitest.docs.config.ts` + testy w workspace'ach                                  |
+| `npx playwright test`                               | ✅ działa   | wymaga podniesionego stacka z `docker compose`                                   |
+| Git hooks (husky + lint-staged)                     | ✅ aktywne  | katalog `.husky/`                                                                |
 
 Wniosek praktyczny: pracujesz pełnym przepływem z rozdziału 4 (gałąź → test
 failujący → bramka → PR). Prototyp służy wyłącznie jako materiał referencyjny
@@ -175,29 +174,6 @@ Te same polecenia działają w PowerShell i bash — nie zawierają składni pow
 | <http://localhost:8090>    | API PocketBase                                                               |
 | <http://localhost:8090/_/> | panel diagnostyczny PocketBase — **nie** panel organizatora (`ADR-0002` § 6) |
 | <http://localhost:8080>    | Caddy — całość przez reverse proxy, tak jak na produkcji (z fallbackiem SPA) |
-
-### 3.6 Uruchomienie prototypu (`legacy/pielgrzym-vue`)
-
-⛔ **`legacy/pielgrzym-vue` NIE jest workspace'em** (`ADR-0001`, konsekwencje neutralne):
-ma własny `package.json`, `package-lock.json` i `node_modules`. `npm install` w katalogu
-głównym **nie** zainstaluje jego zależności, a `npm run dev` w korzeniu **nie** uruchomi
-prototypu.
-
-```powershell
-Set-Location "legacy/pielgrzym-vue"
-npm install
-npm run dev            # Vite 5, hash routing, https://localhost:5173
-```
-
-```bash
-cd "legacy/pielgrzym-vue"
-npm install
-npm run dev
-```
-
-Prototyp jest **tylko do czytania** (`AGENTS.md` § 6): nie rozwijasz go, nie poprawiasz
-w nim błędów i nie przenosisz plików przez `git mv`. Plan przenoszenia ekranów:
-`docs/migracja/README.md`.
 
 ---
 
@@ -581,7 +557,6 @@ a `docker compose -f infra/docker/docker-compose.yml config` pokaże sekcję `vo
 | Po „wyślij ponownie" stary kod przestał działać                 | błąd implementacji — kontrakt mówi inaczej                                  | Zgłoś issue: ponowne żądanie kodu **nie unieważnia** poprzedniego kodu przed upływem 15 minut (`ADR-0003` § 3)                                                                                                                                                                                                          |
 | „Za dużo prób" / kod przestaje być przyjmowany                  | przekroczone limity: 5 prób na kod, 5 wysyłek na godzinę, 1 wysyłka na 60 s | Odczekaj i zamów nowy kod. Limity są wymagane i celowe (`ADR-0003` § 5) — nie wyłączaj ich w kodzie ani w testach                                                                                                                                                                                                       |
 | `npm install` kończy się błędami `ERESOLVE`/`EPERM`/`ENOTEMPTY` | resztki poprzedniej instalacji albo pliki zablokowane przez dev-server      | Zamknij dev-servery, usuń `node_modules` i `package-lock.json` (`Remove-Item -Recurse -Force "node_modules","package-lock.json"` / `rm -rf node_modules package-lock.json`), `npm cache verify`, `npm install`. ⛔ Nie używaj `--force` ani `--legacy-peer-deps` bez uzasadnienia w PR                                  |
-| `npm install` nie zainstalował zależności prototypu             | `legacy/pielgrzym-vue` nie jest workspace'em (`ADR-0001`)                   | Wejdź do katalogu i zainstaluj osobno: `cd "legacy/pielgrzym-vue" && npm install`                                                                                                                                                                                                                                       |
 | Migracja nie przechodzi                                         | migracja napisana pod istniejącą bazę, a nie pod czystą                     | Uruchom `npm run pb:migrate` i wklej pełny błąd do issue. Migracja musi przechodzić na **pustej** bazie (`ADR-0006` § 8). ⛔ Nie edytuj migracji, która poszła na produkcję — pisz nową                                                                                                                                 |
 | CORS / `Failed to fetch` w konsoli przeglądarki                 | brak `.env`, zły `VITE_PB_URL` albo dev-server nie widzi zmiany             | `Copy-Item ".env.example" ".env"` (`cp` w bash), ustaw `VITE_PB_URL=http://localhost:8090`, **zrestartuj dev-server** (zmienne `VITE_*` są wstrzykiwane przy starcie). Odpowiedzi uwierzytelniania i zapisu **nigdy** nie są cache'owane (`ADR-0005` § 2)                                                               |
 | 404 po odświeżeniu głębokiego linku, np. `/spiewnik/barka`      | brak fallbacku SPA dla trybu history                                        | Caddy musi mieć `try_files {path} /index.html` dla web **i** osobny blok `handle /admin/*` dla admina (`ADR-0007` § 3). Do każdego nowego ekranu dodaj test E2E, który wchodzi na głęboki adres i odświeża stronę                                                                                                       |
@@ -596,28 +571,27 @@ a `docker compose -f infra/docker/docker-compose.yml config` pokaże sekcję `vo
 
 ## 10. Gdzie co jest
 
-| Katalog                 | Odpowiedzialność                                                                            |
-| ----------------------- | ------------------------------------------------------------------------------------------- |
-| `apps/api/`             | PocketBase: `migrations/` (schema), `hooks/` (logika, wysyłka OTP), `seed/` (dane startowe) |
-| `apps/web/`             | SPA/PWA pielgrzyma: `src/{components,views,stores,router,features,locales}`                 |
-| `apps/admin/`           | SPA organizatora: struktura jak `apps/web`, tabela server-side                              |
-| `packages/shared/`      | typy domenowe, walidacja zod, stałe, locale — **zero** zależności od Vue                    |
-| `packages/api-client/`  | klient PocketBase + typowane repozytoria per kolekcja                                       |
-| `packages/ui/`          | motyw Vuetify + komponenty domenowe wspólne dla obu aplikacji                               |
-| `infra/docker/`         | `docker-compose.yml`, Dockerfile'e, healthchecki                                            |
-| `infra/caddy/`          | `Caddyfile` — reverse proxy, HTTPS, fallback SPA                                            |
-| `infra/scripts/`        | `backup.sh`, `restore.sh`, `smoke.sh`                                                       |
-| `docs/adr/`             | decyzje architektoniczne — obowiązkowe przed kodem                                          |
-| `docs/architecture/`    | opis systemu, model danych, RODO, operacje                                                  |
-| `docs/backlog/`         | backlog: epiki i zadania (źródło GitHub Issues)                                             |
-| `docs/recon/`           | analizy wejściowe (audyt prototypu, specyfikacja designu, ewaluacje) — materiał historyczny |
-| `docs/reference/`       | mockupy designu — **nie edytujemy**, to materiał referencyjny                               |
-| `docs/migracja/`        | plan przenoszenia prototypu do `apps/web`                                                   |
-| `docs/superpowers/`     | specyfikacje i plany wykonawcze prototypu                                                   |
-| `legacy/pielgrzym-vue/` | prototyp sprzed przebudowy — **tylko czytać**, nie rozwijać                                 |
-| `scripts/`              | skrypty repo (walidacje, generowanie issues)                                                |
-| `tests/e2e/`            | testy Playwright                                                                            |
-| `tests/integration/`    | testy przeciwko PocketBase w kontenerze                                                     |
+| Katalog                | Odpowiedzialność                                                                            |
+| ---------------------- | ------------------------------------------------------------------------------------------- |
+| `apps/api/`            | PocketBase: `migrations/` (schema), `hooks/` (logika, wysyłka OTP), `seed/` (dane startowe) |
+| `apps/web/`            | SPA/PWA pielgrzyma: `src/{components,views,stores,router,features,locales}`                 |
+| `apps/admin/`          | SPA organizatora: struktura jak `apps/web`, tabela server-side                              |
+| `packages/shared/`     | typy domenowe, walidacja zod, stałe, locale — **zero** zależności od Vue                    |
+| `packages/api-client/` | klient PocketBase + typowane repozytoria per kolekcja                                       |
+| `packages/ui/`         | motyw Vuetify + komponenty domenowe wspólne dla obu aplikacji                               |
+| `infra/docker/`        | `docker-compose.yml`, Dockerfile'e, healthchecki                                            |
+| `infra/caddy/`         | `Caddyfile` — reverse proxy, HTTPS, fallback SPA                                            |
+| `infra/scripts/`       | `backup.sh`, `restore.sh`, `smoke.sh`                                                       |
+| `docs/adr/`            | decyzje architektoniczne — obowiązkowe przed kodem                                          |
+| `docs/architecture/`   | opis systemu, model danych, RODO, operacje                                                  |
+| `docs/backlog/`        | backlog: epiki i zadania (źródło GitHub Issues)                                             |
+| `docs/recon/`          | analizy wejściowe (audyt prototypu, specyfikacja designu, ewaluacje) — materiał historyczny |
+| `docs/reference/`      | mockupy designu — **nie edytujemy**, to materiał referencyjny                               |
+| `docs/migracja/`       | plan przenoszenia prototypu do `apps/web`                                                   |
+| `docs/superpowers/`    | specyfikacje i plany wykonawcze prototypu                                                   |
+| `scripts/`             | skrypty repo (walidacje, generowanie issues)                                                |
+| `tests/e2e/`           | testy Playwright                                                                            |
+| `tests/integration/`   | testy przeciwko PocketBase w kontenerze                                                     |
 
 Czego **nie** umieszczasz i gdzie to przenieść: logika biznesowa w komponencie →
 `packages/shared` lub store; `fetch`/`pb.collection(...)` w komponencie →

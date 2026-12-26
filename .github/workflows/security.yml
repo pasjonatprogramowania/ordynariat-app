@@ -223,7 +223,7 @@ jobs:
 
       # Uzupełnia joby obrazów (ADR-0143): błędy w samych Dockerfile oraz
       # podatności z Cargo.lock obu aplikacji nadawcy. Główny package-lock.json
-      # sprawdza już `npm audit`, a legacy/ to nieużywany materiał historyczny.
+      # sprawdza już `npm audit`.
       - name: Skan Trivy repozytorium (JSON, high+critical)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:

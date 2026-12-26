@@ -68,7 +68,6 @@ export default tseslint.config(
       // Artefakty builda Rust/Tauri (generowane przez cargo).
       '**/src-tauri/target/**',
       '**/coverage/**',
-      'legacy/**',
       'docs/**',
       // Artefakty narzędzi (generowane lokalnie/CI) - nie są kodem źródłowym.
       'playwright-report/**',

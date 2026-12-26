@@ -46,9 +46,8 @@ COPY apps/api/docker-entrypoint.sh /pb/docker-entrypoint.sh
 # Migracje i hooki są częścią obrazu — wersjonowane razem z kodem (D-02 krok 4).
 COPY apps/api/migrations /pb/pb_migrations
 COPY apps/api/hooks /pb/pb_hooks
-# Seed idempotentny i dane prototypu, z których czyta (ROOT = ../../..).
+# Seed idempotentny razem z danymi, z których czyta (ROOT = ../../..).
 COPY apps/api/seed /app/apps/api/seed
-COPY legacy/pielgrzym-vue/src/data /app/legacy/pielgrzym-vue/src/data
 # Import treści przy starcie (ADR-0022) — tylko pliki potrzebne w runtime.
 # Katalog source/*.md (14 MB) zostaje w repozytorium; obraz go nie potrzebuje.
 COPY apps/api/content/catalog.json \
