@@ -1,8 +1,8 @@
 # ADR-0136: Whisper słyszy fragment razem z poprzednim
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-25
-- **Decydenci:** właściciel (zlecenie: poprawić źle usłyszane słowa), agent (sposób, do akceptacji w PR)
+- **Decydenci:** właściciel (akceptacja 2026-12-25), agent (sposób wdrożenia)
 - **Dotyczy:** `apps/broadcaster`, tryb lokalny, issue #672
 - **Rozszerza:** [ADR-0130](0130-lokalny-tor-trzech-modeli-z-filtrem.md), [ADR-0133](0133-dopisywanie-dalszego-ciagu-zdania.md)
 
