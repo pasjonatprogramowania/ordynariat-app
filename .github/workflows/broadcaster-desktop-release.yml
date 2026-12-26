@@ -8,6 +8,11 @@ on:
     branches: [master]
     paths:
       - 'apps/broadcaster-desktop/**'
+      # Tor tłumaczenia i wbudowane w niego pliki są częścią instalatora.
+      - 'apps/broadcaster/src/**'
+      - 'apps/broadcaster/data/**'
+      - 'apps/broadcaster/Cargo.toml'
+      - 'infra/icecast/msza-intro.mp3'
       - 'scripts/fetch-broadcaster-sidecars.mjs'
       - 'scripts/broadcaster-update-manifest.mjs'
       - 'scripts/ci/build-whisper-server-macos.sh'

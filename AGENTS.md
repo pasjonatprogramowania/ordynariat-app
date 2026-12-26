@@ -127,7 +127,7 @@ Zmiany Cordovy i builda Android (`src-cordova/`, `scripts/build-mobile.mjs`, plu
 
 ### 4.4 Wydania aplikacji nadawcy (`apps/broadcaster-desktop`)
 
-Po każdym merge do `master`, który zmienia `apps/broadcaster-desktop/**` albo workflow wydania, GitHub Actions buduje instalatory dla Windows, Linux i macOS i publikuje je jako **prerelease** w GitHub Releases (tag `broadcaster-desktop-v<wersja>-build.<run_number>`). macOS i Windows są bez podpisu — użytkownik potwierdza uruchomienie („Open Anyway” / „Uruchom mimo to”). Wydania nie tworzy się ręcznie; wersję w `tauri.conf.json` podnosi się świadomie osobnym commitem.
+Po każdym merge do `master`, który zmienia `apps/broadcaster-desktop/**`, tor w `apps/broadcaster` (`src`, `data`, `Cargo.toml`), wbudowane intro `infra/icecast/msza-intro.mp3` albo workflow wydania i jego skrypty, GitHub Actions buduje instalatory dla Windows, Linux i macOS i publikuje je jako **prerelease** w GitHub Releases (tag `broadcaster-desktop-v<wersja>-build.<run_number>`). macOS i Windows są bez podpisu — użytkownik potwierdza uruchomienie („Open Anyway” / „Uruchom mimo to”). Wydania nie tworzy się ręcznie; wersję w `tauri.conf.json` podnosi się świadomie osobnym commitem.
 
 ## 5. Bezpieczeństwo i dane
 

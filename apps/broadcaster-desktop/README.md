@@ -71,7 +71,7 @@ cargo test
 
 ## Wydania
 
-Po merge do `master` workflow buduje instalatory i publikuje je jako prerelease z tagiem `broadcaster-desktop-v<wersja>-build.<run_number>`. macOS i Windows są bez podpisu wydawcy — przy pierwszym uruchomieniu system poprosi o potwierdzenie.
+Po merge do `master`, który zmienia aplikację albo tor w `apps/broadcaster`, workflow buduje instalatory i publikuje je jako prerelease z tagiem `broadcaster-desktop-v<wersja>-build.<run_number>`. macOS i Windows są bez podpisu wydawcy — przy pierwszym uruchomieniu system poprosi o potwierdzenie.
 
 ### macOS
 
