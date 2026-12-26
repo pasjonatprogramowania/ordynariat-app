@@ -58,11 +58,27 @@ for rule in "${SKIPPED_RULES[@]}"; do args+=(--exclude-rule "rules.$rule"); done
 RULES_HOST="$(cd "$RULES_DIR" && (pwd -W 2>/dev/null || pwd))"
 # Semgrep na Linuksie nie łączy importu 'node:child_process' z regułami dla
 # 'child_process', więc w kopii do skanu usuwamy przedrostek `node:` z importów.
+# Workflow z polskimi znakami jego parser czasem po cichu pomija, więc w tej kopii
+# zastępuje je `x`. Plik, którego mimo to nie da się przeczytać, to błąd skanu;
+# `PartialParsing` (nieznany fragment pliku) zostaje dozwolony.
 SCAN='
 tar -xf - -C /src && cd /src
 find . -type f \( -name "*.js" -o -name "*.mjs" -o -name "*.ts" \) -exec \
   sed -i -E "s/(from |require\(|import\()(.)node:/\1\2/" {} +
-exec semgrep scan "$@"
+for file in .github/workflows/*.yml; do
+  LC_ALL=C tr "\200-\377" x <"$file" >/tmp/file && cat /tmp/file >"$file"
+done
+code=0
+semgrep scan --json-output=/tmp/scan.json "$@" || code=$?
+[ "$code" -le 1 ] || exit "$code"
+python3 -c "
+import json, sys
+def kind(error): return error[\"type\"] if isinstance(error[\"type\"], str) else error[\"type\"][0]
+bad = [e for e in json.load(open(\"/tmp/scan.json\"))[\"errors\"] if kind(e) != \"PartialParsing\"]
+for e in bad: print(\"Semgrep nie przeczytał:\", e.get(\"path\"), kind(e))
+sys.exit(2 if bad else 0)
+"
+exit "$code"
 '
 git archive --format=tar "$(git write-tree)" |
   MSYS_NO_PATHCONV=1 docker run --rm -i --network none -v "$RULES_HOST:/rules:ro" "$IMAGE" \

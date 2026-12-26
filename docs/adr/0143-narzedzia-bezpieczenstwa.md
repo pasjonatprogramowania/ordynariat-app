@@ -35,7 +35,7 @@ Semgrep nie zastępuje CodeQL. CodeQL śledzi przepływ danych między plikami i
 
 ### Trivy
 
-Job `repo-config` sprawdza Dockerfile (blokuje `HIGH` i `CRITICAL`) oraz zależności z `Cargo.lock` i `src-cordova/package-lock.json` (blokuje `CRITICAL`, zgodnie z `docs/architecture/podatnosci.md`). Główny `package-lock.json` zostaje przy `npm audit`. Trivy nie sprawdza plików Compose; robi to Semgrep i `tests/unit/security/infra-hardening.test.mjs`.
+Job `repo-config` sprawdza Dockerfile (blokuje `HIGH` i `CRITICAL`) oraz zależności z obu plików `Cargo.lock` (blokuje `CRITICAL`, zgodnie z `docs/architecture/podatnosci.md`). `src-cordova/package-lock.json` jest poza tym skanem: ma tylko zależności deweloperskie, a te Trivy domyślnie pomija; zmiany Cordovy idą osobną gałęzią (AGENTS.md § 4.3). Główny `package-lock.json` zostaje przy `npm audit`. Trivy nie sprawdza plików Compose; robi to Semgrep i `tests/unit/security/infra-hardening.test.mjs`.
 
 ### Gitleaks
 

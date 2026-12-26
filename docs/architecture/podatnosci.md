@@ -50,7 +50,7 @@ Rejestr jest częścią tego dokumentu, a nie komentarzem w workflow. Wpis w iss
 | --- | --- | --- | --- | --- |
 | Zależności npm (produkcyjne) | `npm audit --omit=dev --audit-level=high --json` | PR + poniedziałek 04:00 UTC | podatność `high` lub `critical` | `audit-report.json` jako artefakt CI |
 | Obrazy Docker (baza) | `trivy image` | PR + poniedziałek | `critical` (skanowanie `high` jest raportowane, ale nie blokuje) | `trivy-*.json` jako artefakt CI |
-| Dockerfile, `Cargo.lock`, `src-cordova/package-lock.json` | `trivy fs --scanners vuln,misconfig` | PR + poniedziałek | podatność `critical` albo błędna konfiguracja `high`/`critical` | `trivy-repo.json` jako artefakt CI |
+| Dockerfile, `Cargo.lock` | `trivy fs --scanners vuln,misconfig` | PR + poniedziałek | podatność `critical` albo błędna konfiguracja `high`/`critical` | `trivy-repo.json` jako artefakt CI |
 | Kod JS/TS/Rust, Bash, Dockerfile, Compose, workflow | Semgrep (`scripts/ci/semgrep.sh`, [ADR-0143](../adr/0143-narzedzia-bezpieczenstwa.md)) | PR + poniedziałek | znalezisko `ERROR` lub `WARNING` | log joba |
 | Kod JS/TS | CodeQL (`javascript-typescript`) | PR + poniedziałek | znaleziska CodeQL wg konfiguracji GitHub | alert w Security tab; **wymaga włączenia code scanning w ustawieniach repo** (do tego czasu `continue-on-error`, wynik w adnotacjach) |
 | Sekrety | `gitleaks` | przed commitem (jeśli zainstalowany), PR + poniedziałek | wykrycie wzorca sekretu w historii/PR | raport akcji |

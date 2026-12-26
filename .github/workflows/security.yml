@@ -241,6 +241,11 @@ jobs:
       # konfiguracja jest w naszym pliku, więc blokuje już od high.
       - name: Blokuj przy CRITICAL albo błędnej konfiguracji
         run: |
+          # Trivy wymienia też czyste pliki; brak pliku oznacza, że skan go pominął.
+          for file in infra/docker/web.Dockerfile apps/broadcaster/Cargo.lock apps/broadcaster-desktop/src-tauri/Cargo.lock; do
+            jq -e --arg file "$file" 'any(.Results[]?; .Target == $file)' trivy-repo.json ||
+              { echo "Trivy nie sprawdził: $file"; exit 1; }
+          done
           jq -e '([.Results[]? | (.Vulnerabilities[]? | select(.Severity == "CRITICAL")), .Misconfigurations[]?] | length) == 0' \
             trivy-repo.json
 
