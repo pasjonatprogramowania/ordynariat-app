@@ -607,7 +607,7 @@ describe('liveMass store - trwały odtwarzacz (#617)', () => {
     expect(localStorage.getItem(ADDRESS_KEY)).toBe('https://tunel.example.org/s/qr/stream.mp3')
   })
 
-  describe('tunel w krótkich porcjach (ADR-0145)', () => {
+  describe('tunel w krótkich porcjach (ADR-0144)', () => {
     const STREAM = 'https://tunel.example.org/s/tok/stream.mp3'
     const PLAYLIST = /^https:\/\/tunel\.example\.org\/s\/tok\/live\.m3u8\?s=[a-z0-9]+$/
     const unsupported = () => new DOMException('brak źródła', 'NotSupportedError')

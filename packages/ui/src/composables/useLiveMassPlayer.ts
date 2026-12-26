@@ -334,7 +334,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
 
   /**
    * Lista krótkich porcji HLS zamiast długiego strumienia: tunel Cloudflare
-   * wstrzymuje początek długiej odpowiedzi o kilkanaście sekund (ADR-0145).
+   * wstrzymuje początek długiej odpowiedzi o kilkanaście sekund (ADR-0144).
    * `null`, gdy przeglądarka nie zna HLS albo adres nie pochodzi od nadawcy.
    */
   function hlsAddress(el: HTMLAudioElement, stream: string): string | null {

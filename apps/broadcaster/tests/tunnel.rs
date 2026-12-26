@@ -285,7 +285,7 @@ fn client_sending_request_after_accept_is_served() {
 }
 
 // ---------------------------------------------------------------------------
-// Krótkie porcje HLS (ADR-0145, issue #878)
+// Krótkie porcje HLS (ADR-0144, issue #878)
 // ---------------------------------------------------------------------------
 
 /// Pełna ramka MP3 w formacie strumienia: 24 kHz, 64 kb/s, mono (192 bajty, 24 ms).

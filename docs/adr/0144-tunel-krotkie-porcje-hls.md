@@ -1,4 +1,4 @@
-# ADR-0145: Tryb Tunel nadaje krótkie, zamknięte porcje (HLS)
+# ADR-0144: Tryb Tunel nadaje krótkie, zamknięte porcje (HLS)
 
 - **Status:** Proponowany
 - **Data:** 2026-12-26

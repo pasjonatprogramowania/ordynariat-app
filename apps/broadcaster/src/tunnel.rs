@@ -7,7 +7,7 @@
 //! jest rozłączany (issue #668).
 //!
 //! Obok długiego strumienia serwer wydaje krótkie porcje HLS (`live.m3u8`, `<numer>.ts`),
-//! bo tunel wstrzymuje początek długiej odpowiedzi o kilkanaście sekund (ADR-0145).
+//! bo tunel wstrzymuje początek długiej odpowiedzi o kilkanaście sekund (ADR-0144).
 
 use crate::hls::HlsSegmenter;
 use crate::sink::{Sink, SinkError};

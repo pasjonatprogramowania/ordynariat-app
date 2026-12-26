@@ -1,4 +1,4 @@
-//! Krótkie porcje HLS dla trybu Tunel (ADR-0145, issue #878).
+//! Krótkie porcje HLS dla trybu Tunel (ADR-0144, issue #878).
 //!
 //! Tymczasowy tunel Cloudflare wstrzymuje początek długiej odpowiedzi, a krótkie,
 //! zamknięte odpowiedzi przepuszcza od razu. Dlatego gotowe ramki MP3 są tu dzielone
