@@ -222,18 +222,6 @@ test('ci.yml: testy DR (backup, restore, monitoring) są w CI', () => {
   assert.match(text, /tests\/integration\/monitoring\.test\.mjs/)
 })
 
-test('release.yml: podpisany APK jest podłączony do tagu (A-08/A-09)', () => {
-  const job = releaseConfig.jobs['android-release']
-  assert.ok(job, 'brak joba android-release')
-  const text = stepText(job)
-  assert.match(text, /npm run mobile:build -- --release/)
-  assert.match(text, /check-mobile-artifact\.mjs/)
-  const build = job.steps.find((step) => step.name === 'Zbuduj podpisany APK release')
-  assert.ok(build)
-  assert.ok(build.env.ANDROID_KEYSTORE_PASSWORD.includes('secrets.ANDROID_KEYSTORE_PASSWORD'))
-  assert.ok(build.env.MOBILE_VERSION_CODE.includes('github.run_number'))
-})
-
 test('dependabot.yml: prefiks z include: scope daje poprawny nagłówek commitlint', () => {
   // Dependabot dokleja zakres `(deps)` sam, gdy include: scope. Prefiks
   // `chore(deps)` dawał nagłówek `chore(deps)(deps): ...` odrzucany przez commitlint.

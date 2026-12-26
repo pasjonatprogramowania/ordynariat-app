@@ -63,15 +63,10 @@ export default tseslint.config(
   {
     ignores: [
       '**/dist/**',
-      '**/dist-mobile/**',
       '**/node_modules/**',
       '**/pb_data/**',
       // Artefakty builda Rust/Tauri (generowane przez cargo).
       '**/src-tauri/target/**',
-      // Cordova: www i platformy są generowane przez build/CLI (ADR-0032).
-      'src-cordova/www/**',
-      'src-cordova/platforms/**',
-      'src-cordova/plugins/**',
       '**/coverage/**',
       'legacy/**',
       'docs/**',

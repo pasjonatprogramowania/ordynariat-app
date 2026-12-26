@@ -239,11 +239,6 @@ obraz był lokalnie. Wszystkie trzy są poprawione i pokryte testami.
   Tag `vX.Y.Z` jest niezmienny — ponowne wydanie jest odrzucane.
 - Wszystkie akcje w workflow są pinowane do SHA commitów; aktualizuje je
   Dependabot (`github-actions`).
-- `android-release` w tym samym workflow buduje podpisany APK profilem release
-  (A-08/A-09). Wymaga sekretów `ANDROID_KEYSTORE_BASE64`,
-  `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` i
-  zmiennej `VITE_PB_URL` (HTTPS). Bez keystore'a job kończy się warningiem i
-  pomija APK — obrazy nadal się wydają. Szczegóły: `src-cordova/README.md`.
 - Testy DR (backup, restore-test, healthcheck) uruchamia job `integration`
   w `ci.yml`; nie wymagają PocketBase ani sekretów.
 
@@ -1284,7 +1279,6 @@ Wymagane checki (dokładnie nazwy jobów z .github/workflows/ci.yml):
 - `test`
 - `quality`
 - `build`
-- `android-build` — [LEGACY] (kod Android/Cordova zachowany, weryfikacja samego artefaktu www)
 - `docker`
 - `integration` — wynik zbiorczy 4 shardów testów integracyjnych
 - `e2e` — wynik zbiorczy 4 shardów E2E i bramka `check-e2e-required.mjs`
@@ -1293,13 +1287,6 @@ Wymagane checki (dokładnie nazwy jobów z .github/workflows/ci.yml):
 
 Zadań `integration-shards` i `e2e-shards` nie wpisuj na listę: raportują się osobno dla
 każdego sharda, a ich wynik zbierają `integration` i `e2e`.
-
-Joby manualne i [LEGACY] (nie blokują PR): workflow android-emulator.yml jest
-oznaczony jako [LEGACY] z wyłączonym harmonogramem nocnym (cron usunięty po
-awarii brakującego sdkmanager na ubuntu-26.04; uruchamiany wyłącznie ręcznie
-przez workflow_dispatch, kod emulatora zachowany bez usuwania). Wymaga runnera
-z KVM; nie jest wpisany na listę wymaganych checków. Podobnie job
-android-release w release.yml pozostaje jako [LEGACY].
 
 Do włączenia w GitHubie: Require a pull request before merging, Require status
 checks to pass (lista powyżej), Require branches to be up to date, zakaz force

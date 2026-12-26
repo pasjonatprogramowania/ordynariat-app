@@ -17,9 +17,6 @@ export const DEFAULT_SKIP_DIRS = [
   'legacy',
   'docs/recon',
   'docs/superpowers',
-  'src-cordova/www',
-  'src-cordova/platforms',
-  'src-cordova/plugins',
 ]
 
 export const HISTORICAL_PATHS = ['legacy/', 'docs/recon/', 'docs/superpowers/']

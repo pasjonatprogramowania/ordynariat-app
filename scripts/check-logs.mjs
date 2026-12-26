@@ -11,7 +11,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const EXCLUDED_DIRS = new Set([
   'node_modules',
   'dist',
-  'dist-mobile',
   'coverage',
   '.git',
   'legacy',
@@ -24,7 +23,6 @@ const EXCLUDED_DIRS = new Set([
   '.worktrees',
   // Zawiera natywne worktree Claude Code (.claude/worktrees) z kodem innych gałęzi.
   '.claude',
-  'src-cordova',
 ])
 
 const CONSOLE_ALLOWED = [

@@ -242,37 +242,6 @@ jobs:
           path: apps/admin/dist
           retention-days: 7
 
-  # [LEGACY] Tor Android/Cordova oznaczony jako legacy (kod zachowany bez usuwania).
-  # APK, aapt i apksigner pozostają w manualnym android-emulator.yml ([LEGACY]):
-  # ten job sprawdza sam artefakt www bez Gradle i Android SDK, a jego ID zostaje
-  # niezmienione dla zgodności z ochroną gałęzi (branch-protection.test.mjs).
-  android-build:
-    name: '[LEGACY] Android www + artefakt (bez Gradle)'
-    needs: [changes]
-    if: needs.changes.outputs.docs_only != 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - name: Sprawdź porty przed startem (A-16)
-        run: node scripts/check-ports.mjs
-      - name: Zbuduj artefakt www (hash, 10.0.2.2:8080)
-        env:
-          VITE_PB_URL: http://10.0.2.2:8080
-          VITE_DEMO_ACCOUNTS: 'true'
-        run: npm run mobile:artifact
-      - name: Sprawdź artefakt mobilny
-        run: node scripts/check-mobile-artifact.mjs src-cordova/www
-      - name: Artefakt www
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: cordova-www
-          path: src-cordova/www
-          retention-days: 7
-
   docker:
     name: Build obrazów (bez pushu)
     needs: [changes, build]

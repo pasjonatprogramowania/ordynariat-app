@@ -7,14 +7,12 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
-    "build:mobile": "vue-tsc --noEmit && vite build --base ./ --outDir dist-mobile",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "check:pwa": "node ../../scripts/check-pwa-build.mjs",
     "predev": "node ../../scripts/sync-documents.mjs",
-    "prebuild": "node ../../scripts/sync-documents.mjs",
-    "prebuild:mobile": "node ../../scripts/sync-documents.mjs"
+    "prebuild": "node ../../scripts/sync-documents.mjs"
   },
   "dependencies": {
     "@fontsource/poppins": "^5.3.1",

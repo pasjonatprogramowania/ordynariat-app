@@ -29,7 +29,7 @@ Przyjmujemy **Cordova jako cienki wrapper** wokół builda Vite, w katalogu
    `config.xml`, `platforms/`, `www/` generowane).
 2. Wersje: Cordova CLI 13, `cordova-android` 15.1.x, JDK 17+ (używamy JDK 21),
    Android SDK Platform 36, Build-Tools 36.0.0.
-3. `npm run mobile:build`:
+3. Skrypt `mobile:build` (usunięty, ADR-0147):
    - wymaga jawnego `VITE_PB_URL` (adres API widziany z telefonu/emulatora),
    - buduje `apps/web` przez `vite build --base ./` z `VITE_ROUTER_MODE=hash`,
    - kopiuje `apps/web/dist` do `src-cordova/www`,
@@ -113,4 +113,4 @@ Przyjmujemy **Cordova jako cienki wrapper** wokół builda Vite, w katalogu
 - [ADR-0020](0020-vite-8-vue-devtools-mcp.md) — Vite 8
 - [ADR-0033](0033-android-audit.md) — audyt zgodności Android i bramka jakości (A-01..A-16)
 - [ADR-0034](0034-wielourzadzeniowa-edycja-admina.md) — współbieżna edycja w panelu organizatora
-- [`src-cordova/README.md`](../../src-cordova/README.md) — instrukcja builda
+- `src-cordova/README.md` — instrukcja builda (plik usunięty, ADR-0147)
