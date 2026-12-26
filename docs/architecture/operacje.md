@@ -232,7 +232,7 @@ Przy okazji ćwiczenie wykryło i domknęło błędy runtime: Basic Auth obejmow
 stały adres OTP, a `rollback.sh` wymagał Node i manifestu w rejestrze nawet gdy
 obraz był lokalnie. Wszystkie trzy są poprawione i pokryte testami.
 
-### 2.9 Wydanie obrazów i APK
+### 2.9 Wydanie obrazów
 
 - `release.yml` (tag `v*`) buduje trzy obrazy lokalnie, skanuje Trivy w wersji
   `0.36.0` (ten sam SHA co `security.yml`) i dopiero po skanie robi `docker push`.

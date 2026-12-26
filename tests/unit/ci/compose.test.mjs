@@ -124,6 +124,11 @@ test('override publikuje 8090 (api) i 8080:80 (caddy)', () => {
   )
 })
 
+test('override: Caddy przyjmuje dowolny Host, a web woła API przez 8080', () => {
+  assert.equal(nadpisanie.services.caddy.environment.APP_ADDRESS, ':80')
+  assert.equal(nadpisanie.services.web.build.args.VITE_PB_URL, '${VITE_PB_URL:-http://localhost:8080}')
+})
+
 test('docker compose config przechodzi (opcjonalnie, gdy docker jest dostępny)', (t) => {
   let dockerDostepny = true
   try {

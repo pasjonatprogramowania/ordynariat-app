@@ -14,6 +14,14 @@ afterEach(() => {
   setUrl('http://localhost/')
 })
 
+describe('domyślna historia panelu', () => {
+  it('daje zwykłe adresy bez #', async () => {
+    const { router } = await import('../index')
+
+    expect(router.resolve({ name: 'admin-login' }).href).not.toContain('#')
+  })
+})
+
 describe('hash history panelu', () => {
   it('bazuje na /admin/index.html, a nie na katalogu /admin/', async () => {
     setUrl('http://localhost/admin/index.html')

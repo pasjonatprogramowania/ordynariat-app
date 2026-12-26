@@ -29,7 +29,7 @@ Jedynym kanałem aplikacji pielgrzyma pozostaje `apps/web` (PWA i przeglądarka)
 
 ### Negatywne / koszty
 
-- Nie da się zbudować APK bez przywrócenia kodu z historii Gita (ostatni commit z katalogiem na `master`: `d0baebfb`; gałąź `feat/android-cordova` zostaje).
+- Nie da się zbudować APK bez przywrócenia kodu z historii Gita (ostatni commit z katalogiem na `master`: `4bc69752`; gałąź `feat/android-cordova` zostaje).
 
 ### Neutralne
 

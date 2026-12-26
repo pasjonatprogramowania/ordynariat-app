@@ -1,4 +1,4 @@
-# Publikacja obrazów do ghcr.io przy tagu v* (D-12) + podpisany APK (A-08/A-09).
+# Publikacja obrazów do ghcr.io przy tagu v* (D-12).
 # Pięć obrazów (api, web, admin, push-worker, media-worker), trzy tagi każdy:
 # latest, sha-<7>, v<semver>. Produkcja używa tagu wersji albo sha-* - nigdy latest.
 #
