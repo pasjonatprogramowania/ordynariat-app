@@ -708,6 +708,26 @@ describe('liveMass store - trwały odtwarzacz (#617)', () => {
       expect(audio().src).toMatch(PLAYLIST)
     })
 
+    it('dźwięk, który ruszył tuż przed ponowną próbą, nie jest przerywany', async () => {
+      vi.useFakeTimers()
+      const liveMass = await listenTo(STREAM)
+      audio().dispatchEvent(new Event('waiting'))
+      await vi.advanceTimersByTimeAsync(STALLED_GRACE_MS)
+      expect(liveMass.state).toBe('reconnecting')
+      audio().dispatchEvent(new Event('playing'))
+      await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+      expect(play).toHaveBeenCalledTimes(1)
+      expect(liveMass.state).toBe('playing')
+    })
+
+    it('start bez żadnego sygnału z przeglądarki też ma limit czasu', async () => {
+      vi.useFakeTimers()
+      play.mockImplementation(() => new Promise(() => {}))
+      const liveMass = await listenTo(STREAM)
+      await vi.advanceTimersByTimeAsync(STALLED_GRACE_MS)
+      expect(liveMass.state).toBe('reconnecting')
+    })
+
     it('chwilowy błąd przy ponownym łączeniu nie wraca do starego strumienia', async () => {
       vi.useFakeTimers()
       const liveMass = await listenTo(STREAM)

@@ -233,8 +233,12 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
   function onPlaying(): void {
     if (unlocking) return
     clearStalledTimer()
+    clearReconnect()
     reconnects = 0
-    if (hlsState !== 'off') hlsWorked = true
+    if (hlsState !== 'off') {
+      hlsState = 'on'
+      hlsWorked = true
+    }
     state.value = 'playing'
     setPlaybackState('playing')
   }
@@ -385,6 +389,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     if (hls) {
       hlsState = 'trying'
       el.src = hls
+      onStalled()
       try {
         await el.play()
         if (current === attempt) hlsState = 'on'
