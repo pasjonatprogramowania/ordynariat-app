@@ -26,6 +26,20 @@ const CONTINUE_WITHIN: Duration = Duration::from_secs(15);
 
 const NEGATIONS: [&str; 6] = ["ne", "n", "pas", "jamais", "rien", "non"];
 
+/// Słowa ustanowienia (ADR-0141): wezwanie, rdzeń i to, co po nim musi paść.
+const INSTITUTION: [(&str, &str, &str); 2] = [
+    (
+        "prenez et mangez en tous",
+        "ceci est mon corps",
+        "livré pour vous",
+    ),
+    (
+        "prenez et buvez en tous car",
+        "ceci est la coupe de mon sang",
+        "",
+    ),
+];
+
 struct Line {
     /// Pozycje pierwszego słowa wiersza i pierwszego słowa po nim.
     start: usize,
@@ -127,7 +141,9 @@ impl FixedTexts {
         let polish = match sentences {
             Some(sentences) if !sentences.is_empty() => join(sentences),
             _ => {
-                let (polish, after) = say(&tokens(text), place, now)?;
+                let words = tokens(text);
+                let (polish, after) = say(&words, place, now)
+                    .or_else(|| say(&institution(&words, place)?, place, now))?;
                 reached = Some(after);
                 polish
             }
@@ -143,6 +159,40 @@ fn join(texts: Vec<String>) -> String {
         .filter(|text| !text.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Słowa ustanowienia z poprawionym wezwaniem i zakończeniem, gdy słychać ich rdzeń (ADR-0141).
+fn institution(words: &[String], place: Option<Place>) -> Option<Vec<String>> {
+    INSTITUTION.iter().find_map(|(invitation, core, ending)| {
+        let [invitation, core, ending] = [invitation, core, ending].map(|text| tokens(text));
+        let next = place
+            .filter(|place| MASS[place.prayer].words.starts_with(&invitation))
+            .map(|place| place.word);
+        // Jedno słowo zapasu na to, które Whisper dopisał albo rozdzielił.
+        let is_ending = |tail: &[String]| {
+            ending.is_empty()
+                || (tail.len() <= ending.len() + 1
+                    && !tail.iter().any(|word| NEGATIONS.contains(&word.as_str())))
+        };
+        let Some(at) = words.windows(core.len()).position(|heard| heard == core) else {
+            let continues = next == Some(invitation.len() + core.len()) && !ending.is_empty();
+            return (continues && is_ending(words)).then_some(ending);
+        };
+        let (before, tail) = (&words[..at], &words[at + core.len()..]);
+        // „mangez” albo „buvez”.
+        let invited = before.contains(&invitation[2]) && before.len() <= invitation.len() + 1;
+        let continues = before.is_empty() && next == Some(invitation.len());
+        if !(invited || continues) || !is_ending(tail) {
+            return None;
+        }
+        let ending = if ending.is_empty() || tail.is_empty() {
+            tail.to_vec()
+        } else {
+            ending
+        };
+        let invitation = if invited { invitation } else { Vec::new() };
+        Some([invitation, core, ending].concat())
+    })
 }
 
 /// Polski tekst słów i miejsce, w którym się skończyły.
@@ -342,6 +392,40 @@ mod tests {
                 "Bierzcie i jedzcie z tego wszyscy: to jest bowiem Ciało moje, które za was będzie wydane."
                     .to_string()
             )]
+        );
+    }
+
+    #[test]
+    fn misheard_words_of_institution_are_still_said_in_full() {
+        let bread = "Bierzcie i jedzcie z tego wszyscy: to jest bowiem Ciało moje, które za was będzie wydane.";
+        // Dokładny zapis z próby generalnej (#884).
+        for heard in [
+            &["et mangez-en tous,  ceci est mon corps,  libre et paix."][..],
+            &[
+                "Prenez et mangez-en tous,",
+                "ceci est mon corps, libre et paix.",
+            ],
+            &["et mangez-en tous, ceci est mon corps,", "libre et paix."],
+        ] {
+            assert_eq!(joined(heard), bread, "{heard:?}");
+        }
+        assert_eq!(
+            joined(&["\"Prennez-les et buvez-en tous, car ceci est la coupe de mon sang,"]),
+            "Bierzcie i pijcie z niego wszyscy: to jest bowiem kielich Krwi mojej"
+        );
+    }
+
+    #[test]
+    fn a_sermon_about_the_body_of_christ_goes_to_the_model() {
+        assert_eq!(
+            say(&[
+                "ceci est mon corps, libre et paix",
+                "Quand Jésus dit ceci est mon corps, il se donne.",
+                "Prenez et mangez, ceci est mon corps, et chacun de nous est invité",
+                "Prenez et mangez, ceci est mon corps, n'est pas un symbole",
+                "Prenez et mangez, ceci est son corps, livré",
+            ]),
+            vec![None; 5]
         );
     }
 

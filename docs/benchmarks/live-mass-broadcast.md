@@ -289,7 +289,7 @@ Sprawdzone 2026-12-26 na komputerze z tabeli „Sprzęt”, wszystkie silniki na
 - Poza 295 wypowiedziami rozpoznanie raz oddało samo „...” (początek śpiewanego Credo). Program słusznie to pominął.
 - Darmowy tunel oddaje pierwszy dźwięk dopiero po ok. 12 s, więc słuchacz przez internet ma ok. 18 s opóźnienia zamiast ok. 6 s (#878). Brak przerw policzyliśmy z czasu nadejścia danych, przy zapasie odtwarzacza 1–8 s.
 - Kazanie i modlitwa wiernych są w większości zrozumiałe. Czytania i Ewangelia mają zdania o zmienionym sensie (#882).
-- Słowa konsekracji nad chlebem zostały źle usłyszane i program nie użył całego oficjalnego tekstu (#884). Słowa nad kielichem były poprawne.
+- Słowa konsekracji nad chlebem zostały źle usłyszane i program nie użył całego oficjalnego tekstu (#884). Pierwsze zdanie nad kielichem miało dobry sens, ale powiedział je model, a dalsze zdania były oficjalne. Poprawka: ADR-0141. Te same rozpoznane teksty dają po niej oba zdania oficjalne.
 - Śpiewane po łacinie Credo dało ciszę i jedno wymyślone zdanie.
 
 Czego próba nie sprawdza: prawdziwego mikrofonu i miksera, telefonu słuchacza, sieci komórkowej i wielu słuchaczy naraz.
