@@ -45,6 +45,7 @@ Przyjmujemy **HLS odtwarzany przez samą przeglądarkę**, bez nowej biblioteki.
 - Cloudflare przyjmuje do 200 żądań naraz. Długi strumień zajmuje jedno miejsce przez cały czas, więc limit to 200 osób.
 - Słuchacz HLS wysyła ok. 1 krótkie żądanie na sekundę. Przy zmierzonym czasie 0,25–0,4 s zajmuje średnio 0,25–0,4 miejsca, więc 200 miejsc wystarcza obliczeniowo dla 500–800 osób.
 - Aplikacja zostaje przy limicie **200 słuchaczy** (oba adresy razem), z zapasem na wolniejsze łącza.
+  Limit rozróżnia osoby po numerze, który strona dodaje do adresu listy; zewnętrzne odtwarzacze bez numeru liczą się razem jako jeden słuchacz.
 - **W praktyce pierwszy kończy się upload nadawcy:** ok. 80 kb/s na słuchacza. Przy zmierzonym uploadzie 2,2 Mb/s 25 osób słuchało bez zacięć, a przy 40 zacinało się wszystkim. Dla 100 osób potrzeba ok. 8 Mb/s, dla 200 ok. 16 Mb/s. To dotyczy także starego strumienia.
 
 ## Konsekwencje

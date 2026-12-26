@@ -694,6 +694,44 @@ describe('liveMass store - trwały odtwarzacz (#617)', () => {
       expect(liveMass.state).toBe('connecting')
     })
 
+    it('zawieszone ponowne łączenie też ma limit czasu', async () => {
+      vi.useFakeTimers()
+      await listenTo(STREAM)
+      audio().dispatchEvent(new Event('playing'))
+      play.mockImplementation(() => new Promise(() => {}))
+      audio().dispatchEvent(new Event('error'))
+      await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+      expect(play).toHaveBeenCalledTimes(2)
+      audio().dispatchEvent(new Event('waiting'))
+      await vi.advanceTimersByTimeAsync(STALLED_GRACE_MS + RECONNECT_DELAY_MS)
+      expect(play).toHaveBeenCalledTimes(3)
+      expect(audio().src).toMatch(PLAYLIST)
+    })
+
+    it('chwilowy błąd przy ponownym łączeniu nie wraca do starego strumienia', async () => {
+      vi.useFakeTimers()
+      const liveMass = await listenTo(STREAM)
+      audio().dispatchEvent(new Event('playing'))
+      audio().dispatchEvent(new Event('error'))
+      play.mockImplementationOnce(() => Promise.reject(unsupported()))
+      await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+      expect(play).toHaveBeenCalledTimes(2)
+      expect(liveMass.state).toBe('reconnecting')
+      await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+      expect(play).toHaveBeenCalledTimes(3)
+      expect(audio().src).toMatch(PLAYLIST)
+    })
+
+    it('rozmowa telefoniczna w trakcie startu nie uruchamia starego strumienia', async () => {
+      play.mockImplementationOnce(() => {
+        audio().dispatchEvent(new Event('pause'))
+        return Promise.reject(new DOMException('przerwane', 'AbortError'))
+      })
+      const liveMass = await listenTo(STREAM)
+      expect(play).toHaveBeenCalledTimes(1)
+      expect(liveMass.state).toBe('paused')
+    })
+
     it('zatrzymanie w trakcie próby HLS nie uruchamia starego strumienia', async () => {
       let fail = (): void => {}
       play.mockImplementationOnce(() => new Promise((_, reject) => (fail = () => reject(unsupported()))))

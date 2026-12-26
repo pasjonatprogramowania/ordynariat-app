@@ -88,19 +88,19 @@ struct Listeners {
 
 impl Listeners {
     /// Liczba słuchaczy obu adresów; zapomina słuchaczy HLS, którzy zamilkli.
-    fn count(&mut self) -> usize {
+    fn count(&mut self, now: Instant) -> usize {
         self.hls_seen
-            .retain(|_, seen| seen.elapsed() < HLS_LISTENER_TTL);
+            .retain(|_, seen| now.saturating_duration_since(*seen) < HLS_LISTENER_TTL);
         self.clients.len() + self.hls_seen.len()
     }
 
     /// Odnotowuje słuchacza HLS; `false`, gdy nowy nie mieści się w limicie.
-    fn admit_hls(&mut self, id: &str, max_listeners: usize) -> bool {
-        let full = self.count() >= max_listeners;
+    fn admit_hls(&mut self, id: &str, max_listeners: usize, now: Instant) -> bool {
+        let full = self.count(now) >= max_listeners;
         if full && !self.hls_seen.contains_key(id) {
             return false;
         }
-        self.hls_seen.insert(id.to_string(), Instant::now());
+        self.hls_seen.insert(id.to_string(), now);
         true
     }
 
@@ -198,7 +198,7 @@ impl TunnelServer {
         self.listeners
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .count()
+            .count(Instant::now())
     }
 
     /// Czy przyjmowanie połączeń trwale zawodzi (seria błędów accept albo wątków klientów).
@@ -388,7 +388,7 @@ fn handle_client(
     if shutdown.load(Ordering::Acquire) {
         return;
     }
-    if list.count() >= max_listeners {
+    if list.count(Instant::now()) >= max_listeners {
         let _ = stream.write_all(BUSY);
         return;
     }
@@ -441,7 +441,7 @@ fn hls_response(
         if id.len() > HLS_ID_LIMIT {
             return Some(short_response("404 Not Found", "text/plain", &[]));
         }
-        if !list.admit_hls(id, max_listeners) {
+        if !list.admit_hls(id, max_listeners, Instant::now()) {
             return Some(short_response("503 Service Unavailable", "text/plain", &[]));
         }
         let body = list.hls.playlist().unwrap_or_default();
@@ -611,6 +611,20 @@ impl<E: Mp3Encoder> Sink for TunnelSink<E> {
 mod tests {
     use super::*;
     use std::sync::atomic::AtomicUsize;
+
+    #[test]
+    fn silent_hls_listener_frees_its_place_after_the_limit() {
+        let mut list = Listeners::default();
+        let start = Instant::now();
+        let just_before = start + HLS_LISTENER_TTL - Duration::from_millis(1);
+        assert!(list.admit_hls("a", 1, start));
+        assert!(!list.admit_hls("b", 1, just_before), "miejsce zajęte");
+        // Pobranie listy przedłuża miejsce.
+        assert!(list.admit_hls("a", 1, just_before));
+        assert!(!list.admit_hls("b", 1, start + HLS_LISTENER_TTL));
+        assert!(list.admit_hls("b", 1, just_before + HLS_LISTENER_TTL));
+        assert_eq!(list.count(just_before + HLS_LISTENER_TTL), 1);
+    }
 
     #[test]
     fn accept_loop_survives_errors_and_reports_a_streak() {

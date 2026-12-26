@@ -414,12 +414,11 @@ fn hls_resumes_on_a_full_frame_after_the_encoder_restarts() {
 #[test]
 fn hls_requires_the_session_token() {
     let server = TunnelServer::start("tok-hls", 2).unwrap();
-    let mut client = connect(&server);
     for path in ["/s/inny/live.m3u8", "/s/inny/0.ts", "/live.m3u8", "/0.ts"] {
         let headers = read_headers(&mut request(server.addr(), path));
         assert!(headers.starts_with("HTTP/1.1 404"), "{path}: {headers}");
     }
-    playlist(&mut client, "/s/tok-hls/live.m3u8");
+    playlist(&mut connect(&server), "/s/tok-hls/live.m3u8");
 }
 
 #[test]

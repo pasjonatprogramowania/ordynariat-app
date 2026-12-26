@@ -137,6 +137,8 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
   let unlocking = false
   /** `trying`: błąd odtwarzacza oznacza przejście na zwykły strumień, a nie zerwanie. */
   let hlsState: 'off' | 'trying' | 'on' = 'off'
+  /** Porcje HLS już grały w tym słuchaniu, więc nieudana próba to tylko słaby zasięg. */
+  let hlsWorked = false
   /** Losowy numer, po którym aplikacja nadawcy liczy słuchaczy HLS. */
   const listenerId = Math.random().toString(36).slice(2)
   let audioUnlocked = false
@@ -232,6 +234,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     if (unlocking) return
     clearStalledTimer()
     reconnects = 0
+    if (hlsState !== 'off') hlsWorked = true
     state.value = 'playing'
     setPlaybackState('playing')
   }
@@ -247,7 +250,9 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
 
   function onStalled(): void {
     if (!shouldPlay || unlocking) return
-    if (state.value !== 'playing' && state.value !== 'connecting') return
+    // Ponowna próba HLS też może zawisnąć bez błędu przeglądarki.
+    const retryingHls = state.value === 'reconnecting' && hlsState !== 'off' && reconnectTimer === null
+    if (state.value !== 'playing' && state.value !== 'connecting' && !retryingHls) return
     if (stalledTimer !== null) return
     stalledTimer = setTimeout(() => {
       stalledTimer = null
@@ -385,10 +390,15 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
         if (current === attempt) hlsState = 'on'
         return
       } catch {
-        // Starszy nadawca nie ma tej listy albo telefon jej nie gra: zostaje zwykły strumień.
-        if (current !== attempt) return
+        // Pauza systemu (rozmowa) albo zaplanowana już kolejna próba: nic więcej nie uruchamiamy.
+        if (current !== attempt || state.value === 'paused' || reconnectTimer !== null) return
         hlsState = 'off'
         clearStalledTimer()
+        if (hlsWorked) {
+          onDropped()
+          return
+        }
+        // Starszy nadawca nie ma tej listy albo telefon jej nie gra: zostaje zwykły strumień.
       }
     }
     el.src = url
@@ -405,6 +415,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     clearReconnect()
     clearStalledTimer()
     reconnects = 0
+    hlsWorked = false
     const el = ensureAudio()
     if (source.value === 'address') {
       const value = normalizedAddress()
