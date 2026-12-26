@@ -9,6 +9,9 @@ on:
     # poniedziałek 04:00 UTC
     - cron: '0 4 * * 1'
   pull_request:
+  # Wynik z master to punkt odniesienia dla CodeQL na PR-ach; zamyka też poprawione alerty.
+  push:
+    branches: [master]
   workflow_dispatch:
 
 permissions:
@@ -17,7 +20,8 @@ permissions:
   security-events: write
 
 concurrency:
-  group: security-${{ github.workflow }}-${{ github.ref }}
+  # Osobna grupa dla zdarzenia: scalenie do master nie może przerwać cotygodniowego skanu historii.
+  group: security-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -273,11 +277,8 @@ jobs:
   codeql:
     name: CodeQL (JS/TS)
     runs-on: ubuntu-latest
-    # Wymaga włączenia code scanning w ustawieniach repozytorium (operacja człowieka).
-    # Do tego czasu uruchamiamy CodeQL tylko poza PR-em; wynik jest raportowany,
-    # ale nie blokuje merge (inaczej żaden PR nie przejdzie).
-    if: github.event_name != 'pull_request'
-    continue-on-error: true
+    # Ten job pada tylko przy awarii skanu. Nowe alerty z PR-a pokazuje osobny check
+    # „CodeQL” (Code scanning results): pada przy wadze error, high i critical.
     timeout-minutes: 20
     steps:
       - name: Checkout
