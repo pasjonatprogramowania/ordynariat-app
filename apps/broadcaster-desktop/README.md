@@ -71,7 +71,15 @@ cargo test
 
 ## Wydania
 
-Po merge do `master` workflow buduje instalatory i publikuje je jako prerelease z tagiem `broadcaster-desktop-v<wersja>-build.<run_number>`. macOS i Windows są bez podpisu — przy pierwszym uruchomieniu system poprosi o potwierdzenie.
+Po merge do `master` workflow buduje instalatory i publikuje je jako prerelease z tagiem `broadcaster-desktop-v<wersja>-build.<run_number>`. macOS i Windows są bez podpisu wydawcy — przy pierwszym uruchomieniu system poprosi o potwierdzenie.
+
+### macOS
+
+Potrzebny jest Mac z układem Apple (M1 lub nowszy) i macOS 11 lub nowszy (ADR-0140).
+
+1. Otwórz `.dmg` i przeciągnij „Nadawca” do „Aplikacje”.
+2. Uruchom program. Gdy system go zablokuje, wejdź w Ustawienia systemowe → Prywatność i ochrona i kliknij „Otwórz mimo to”.
+3. Przy pierwszym starcie transmisji zezwól na użycie mikrofonu. Bez zgody słychać ciszę; zmienisz ją w Prywatność i ochrona → Mikrofon. Po aktualizacji programu system może zapytać ponownie.
 
 ## Sidecary (cloudflared, ffmpeg)
 
@@ -84,7 +92,9 @@ Instalatory dołączają dwa programy pomocnicze z `sidecars-manifest.json` (ADR
 
 Instalatory dołączają `cloudflared` oraz `ffmpeg` dla wszystkich wspieranych platform (Windows, Linux, macOS). Wersje dla Windows i Linux korzystają z wydań `FFmpeg-Builds` na licencji LGPL-2.1-or-later, natomiast dla macOS wykorzystywane są podpisane statyczne binarki 9.1 z [ffmpeg.martin-riedl.de](https://ffmpeg.martin-riedl.de) na licencji GPL-3.0-or-later. `ffmpeg` jest uruchamiany jako osobny proces (sidecar), nie jest linkowany z kodem aplikacji. Szczegóły licencyjne i źródła opisuje [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-Silniki lokalne (STT/MT/TTS) **nie są** sidecarami instalatora: są pobierane przy pierwszym użyciu trybu lokalnego z oficjalnych wydań GitHub i rozpakowywane do katalogu danych aplikacji (ADR-0116, `apps/broadcaster/src/models.rs`).
+Na macOS instalator zawiera też `whisper-server` (MIT), budowany ze źródeł przez `scripts/ci/build-whisper-server-macos.sh`, bo whisper.cpp go nie wydaje (ADR-0140).
+
+Pozostałe silniki lokalne (STT/MT/TTS) **nie są** sidecarami instalatora: są pobierane przy pierwszym użyciu trybu lokalnego z oficjalnych wydań GitHub i rozpakowywane do katalogu danych aplikacji (ADR-0116, `apps/broadcaster/src/models.rs`).
 
 ```bash
 # pobranie sidecarów dla targetu (domyślnie do src-tauri/binaries)
