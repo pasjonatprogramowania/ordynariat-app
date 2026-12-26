@@ -1,10 +1,10 @@
 # ADR-0139: Ten sam tor trzech modeli przez OpenRouter
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-26
 - **Decydenci:** właściciel (zlecenie, wybór głosu, zasada wyboru toru), agent (pomiar i dobór modeli)
 - **Dotyczy:** `apps/broadcaster`, `apps/broadcaster-desktop`, issue #672
-- **Zmienia po akceptacji:** [ADR-0128](0128-mowa-na-mowe-przez-openrouter.md) pkt 1 i 5 (zapas włącza się sam) oraz [ADR-0129](0129-gpt-realtime-mini-przez-openrouter.md): podstawą trybu online są trzy modele, a mowa na mowę zostaje do ręcznego wyboru
+- **Zmienia:** [ADR-0128](0128-mowa-na-mowe-przez-openrouter.md) pkt 1 i 5 (zapas włącza się sam) oraz [ADR-0129](0129-gpt-realtime-mini-przez-openrouter.md): podstawą trybu online są trzy modele, a mowa na mowę zostaje do ręcznego wyboru
 
 ## Kontekst
 

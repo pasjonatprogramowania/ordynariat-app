@@ -1,6 +1,6 @@
 # ADR-0137: Oficjalne polskie teksty stałych części mszy
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-26
 - **Decydenci:** właściciel (zlecenie), agent (sposób wdrożenia)
 - **Dotyczy:** `apps/broadcaster`, tryb lokalny, issue #672

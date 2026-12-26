@@ -1,6 +1,6 @@
 # ADR-0138: Domieszka oryginału po filtrze szumu
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-26
 - **Decydenci:** właściciel (zlecenie), agent (metoda)
 - **Dotyczy:** `apps/broadcaster`, tryb lokalny, issue #870
