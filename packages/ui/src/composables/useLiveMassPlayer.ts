@@ -93,6 +93,12 @@ const SILENT_WAV_BYTES = new Uint8Array([
   0x80, // 2 bajty ciszy (PCM 8-bit unsigned midpoint)
 ])
 
+/** Koniec adresu strumienia z aplikacji nadawcy (tryb Tunel). */
+const TUNNEL_STREAM = /\/s\/[^/]+\/stream\.mp3$/
+
+/** `readyState`, od którego jest co grać dalej (stała `HTMLMediaElement`, brak jej w happy-dom). */
+const HAVE_FUTURE_DATA = 3
+
 type PlaybackState = 'playing' | 'paused' | 'none'
 
 export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
@@ -129,6 +135,10 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
   let shouldPlay = false
   let stopping = false
   let unlocking = false
+  /** `trying`: błąd odtwarzacza oznacza przejście na zwykły strumień, a nie zerwanie. */
+  let hlsState: 'off' | 'trying' | 'on' = 'off'
+  /** Losowy numer, po którym aplikacja nadawcy liczy słuchaczy HLS. */
+  const listenerId = Math.random().toString(36).slice(2)
   let audioUnlocked = false
   let silentBlobUrl: string | null = null
   let wakeLockSentinel: WakeLockSentinel | null = null
@@ -245,9 +255,21 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     }, STALLED_GRACE_MS)
   }
 
+  /** Przy HLS koniec nadawania to tylko brak nowych porcji: przeglądarka czeka bez błędu. */
+  function onWaiting(): void {
+    if (hlsState !== 'off') onStalled()
+  }
+
+  /** Czas idzie dalej; bez danych na zapas to tylko ostatni sygnał przed ciszą. */
+  function onTimeUpdate(): void {
+    const starved = (audioEl?.readyState ?? 0) < HAVE_FUTURE_DATA
+    if (hlsState === 'off' || !starved) clearStalledTimer()
+  }
+
   /** Zerwany strumień (słaby zasięg, koniec transmisji): nowy bilet po chwili, z limitem prób. */
   function onDropped(ev?: Event): void {
     if (!shouldPlay || unlocking) return
+    if (hlsState === 'trying' && ev?.type === 'error') return
     clearStalledTimer()
     // Chromium potrafi wyemitować `pause` tuż przed `ended`/`error` przy zerwaniu
     // źródła Icecasta — taki spadek musi nadal uruchamiać ponowne łączenie.
@@ -291,7 +313,8 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     el.addEventListener('error', onDropped)
     el.addEventListener('ended', onDropped)
     el.addEventListener('stalled', onStalled)
-    el.addEventListener('timeupdate', clearStalledTimer)
+    el.addEventListener('waiting', onWaiting)
+    el.addEventListener('timeupdate', onTimeUpdate)
     el.addEventListener('canplay', clearStalledTimer)
     document.body.appendChild(el)
     audioEl = el
@@ -309,8 +332,19 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     return value.startsWith('https://') && value.length > 'https://'.length ? value : null
   }
 
+  /**
+   * Lista krótkich porcji HLS zamiast długiego strumienia: tunel Cloudflare
+   * wstrzymuje początek długiej odpowiedzi o kilkanaście sekund (ADR-0145).
+   * `null`, gdy przeglądarka nie zna HLS albo adres nie pochodzi od nadawcy.
+   */
+  function hlsAddress(el: HTMLAudioElement, stream: string): string | null {
+    if (!TUNNEL_STREAM.test(stream) || !el.canPlayType('application/vnd.apple.mpegurl')) return null
+    return stream.replace(/stream\.mp3$/, `live.m3u8?s=${listenerId}`)
+  }
+
   async function connect(): Promise<void> {
     const current = ++attempt
+    hlsState = 'off'
     const el = ensureAudio()
     let url: string
     if (source.value === 'address') {
@@ -341,8 +375,23 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     }
     unlocking = false
     el.muted = false
-    el.src = url
     el.volume = volume.value / 100
+    const hls = source.value === 'address' ? hlsAddress(el, url) : null
+    if (hls) {
+      hlsState = 'trying'
+      el.src = hls
+      try {
+        await el.play()
+        if (current === attempt) hlsState = 'on'
+        return
+      } catch {
+        // Starszy nadawca nie ma tej listy albo telefon jej nie gra: zostaje zwykły strumień.
+        if (current !== attempt) return
+        hlsState = 'off'
+        clearStalledTimer()
+      }
+    }
+    el.src = url
     try {
       await el.play()
     } catch {
@@ -573,7 +622,8 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
       audioEl.removeEventListener('error', onDropped)
       audioEl.removeEventListener('ended', onDropped)
       audioEl.removeEventListener('stalled', onStalled)
-      audioEl.removeEventListener('timeupdate', clearStalledTimer)
+      audioEl.removeEventListener('waiting', onWaiting)
+      audioEl.removeEventListener('timeupdate', onTimeUpdate)
       audioEl.removeEventListener('canplay', clearStalledTimer)
       audioEl.remove()
       audioEl = null

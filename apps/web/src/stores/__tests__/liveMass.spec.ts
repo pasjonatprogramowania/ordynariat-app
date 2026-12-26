@@ -606,4 +606,103 @@ describe('liveMass store - trwały odtwarzacz (#617)', () => {
     expect(liveMass.source).toBe('server')
     expect(localStorage.getItem(ADDRESS_KEY)).toBe('https://tunel.example.org/s/qr/stream.mp3')
   })
+
+  describe('tunel w krótkich porcjach (ADR-0145)', () => {
+    const STREAM = 'https://tunel.example.org/s/tok/stream.mp3'
+    const PLAYLIST = /^https:\/\/tunel\.example\.org\/s\/tok\/live\.m3u8\?s=[a-z0-9]+$/
+    const unsupported = () => new DOMException('brak źródła', 'NotSupportedError')
+
+    const listenTo = async (address: string, hls: CanPlayTypeResult = 'maybe') => {
+      vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue(hls)
+      const liveMass = createStore()
+      liveMass.pair({ source: 'address', address })
+      liveMass.listen()
+      await flushPromises()
+      return liveMass
+    }
+
+    it('gra listę porcji, gdy przeglądarka zna HLS, a zapamiętuje stary adres', async () => {
+      await listenTo(STREAM)
+      expect(audio().src).toMatch(PLAYLIST)
+      expect(play).toHaveBeenCalledTimes(1)
+      expect(localStorage.getItem(ADDRESS_KEY)).toBe(STREAM)
+    })
+
+    it('ponowne łączenie zachowuje numer słuchacza', async () => {
+      vi.useFakeTimers()
+      await listenTo(STREAM)
+      const first = audio().src
+      audio().dispatchEvent(new Event('playing'))
+      audio().dispatchEvent(new Event('error'))
+      await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+      expect(play).toHaveBeenCalledTimes(2)
+      expect(audio().src).toBe(first)
+    })
+
+    it('bez HLS i dla obcych adresów gra adres bez zmian', async () => {
+      await listenTo(STREAM, '')
+      expect(audio().src).toBe(STREAM)
+      store?.dispose()
+      await listenTo('https://radio.example.org/live.mp3')
+      expect(audio().src).toBe('https://radio.example.org/live.mp3')
+    })
+
+    it('starszy nadawca bez HLS: od razu wraca do starego strumienia', async () => {
+      play.mockImplementationOnce(() => {
+        audio().dispatchEvent(new Event('error'))
+        return Promise.reject(unsupported())
+      })
+      const liveMass = await listenTo(STREAM)
+      expect(play).toHaveBeenCalledTimes(2)
+      expect(audio().src).toBe(STREAM)
+      expect(liveMass.state).toBe('connecting')
+    })
+
+    it('brak nowych porcji (koniec nadawania) łączy ponownie, choć przeglądarka nie zgłasza błędu', async () => {
+      vi.useFakeTimers()
+      const liveMass = await listenTo(STREAM)
+      audio().dispatchEvent(new Event('playing'))
+      audio().dispatchEvent(new Event('waiting'))
+      // Chrome wysyła jeszcze jedno `timeupdate`, choć nie ma już czego grać.
+      audio().dispatchEvent(new Event('timeupdate'))
+      await vi.advanceTimersByTimeAsync(STALLED_GRACE_MS)
+      expect(liveMass.state).toBe('reconnecting')
+      await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+      expect(play).toHaveBeenCalledTimes(2)
+    })
+
+    it('krótkie doczytywanie nie zrywa połączenia', async () => {
+      vi.useFakeTimers()
+      const liveMass = await listenTo(STREAM)
+      audio().dispatchEvent(new Event('playing'))
+      audio().dispatchEvent(new Event('waiting'))
+      await vi.advanceTimersByTimeAsync(STALLED_GRACE_MS - 1)
+      audio().dispatchEvent(new Event('playing'))
+      await vi.advanceTimersByTimeAsync(STALLED_GRACE_MS)
+      expect(liveMass.state).toBe('playing')
+    })
+
+    it('zwykły strumień przez tunel może czekać dłużej na początek', async () => {
+      vi.useFakeTimers()
+      play.mockImplementationOnce(() => {
+        audio().dispatchEvent(new Event('waiting'))
+        return Promise.reject(unsupported())
+      })
+      const liveMass = await listenTo(STREAM)
+      audio().dispatchEvent(new Event('waiting'))
+      await vi.advanceTimersByTimeAsync(STALLED_GRACE_MS)
+      expect(liveMass.state).toBe('connecting')
+    })
+
+    it('zatrzymanie w trakcie próby HLS nie uruchamia starego strumienia', async () => {
+      let fail = (): void => {}
+      play.mockImplementationOnce(() => new Promise((_, reject) => (fail = () => reject(unsupported()))))
+      const liveMass = await listenTo(STREAM)
+      liveMass.stop()
+      fail()
+      await flushPromises()
+      expect(play).toHaveBeenCalledTimes(1)
+      expect(liveMass.state).toBe('idle')
+    })
+  })
 })
