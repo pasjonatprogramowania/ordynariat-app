@@ -26,6 +26,15 @@ const CONTINUE_WITHIN: Duration = Duration::from_secs(15);
 
 const NEGATIONS: [&str; 6] = ["ne", "n", "pas", "jamais", "rien", "non"];
 
+/// Słowa ustanowienia (ADR-0141): wezwanie i rdzeń.
+const INSTITUTION: [(&str, &str); 2] = [
+    ("prenez et mangez en tous", "ceci est mon corps"),
+    (
+        "prenez et buvez en tous car",
+        "ceci est la coupe de mon sang",
+    ),
+];
+
 struct Line {
     /// Pozycje pierwszego słowa wiersza i pierwszego słowa po nim.
     start: usize,
@@ -127,7 +136,9 @@ impl FixedTexts {
         let polish = match sentences {
             Some(sentences) if !sentences.is_empty() => join(sentences),
             _ => {
-                let (polish, after) = say(&tokens(text), place, now)?;
+                let words = tokens(text);
+                let (polish, after) = say(&words, place, now)
+                    .or_else(|| say(&institution(&words, place)?, place, now))?;
                 reached = Some(after);
                 polish
             }
@@ -143,6 +154,75 @@ fn join(texts: Vec<String>) -> String {
         .filter(|text| !text.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Fragment słów ustanowienia z poprawionymi przesłyszeniami obok rdzenia (ADR-0141).
+fn institution(words: &[String], place: Option<Place>) -> Option<Vec<String>> {
+    INSTITUTION.iter().find_map(|(invitation, core)| {
+        let [invitation, core] = [invitation, core].map(|text| tokens(text));
+        let prayer = MASS
+            .iter()
+            .position(|prayer| prayer.words.starts_with(&invitation))?;
+        let rest = &MASS[prayer].words[invitation.len() + core.len()..];
+        let next = place
+            .filter(|place| place.prayer == prayer)
+            .map(|place| place.word);
+        // „mangez” albo „buvez”; jedno słowo zapasu na to, które Whisper dopisał.
+        let invites = |heard: &[String]| {
+            heard.contains(&invitation[2]) && heard.len() <= invitation.len() + 1 && !denies(heard)
+        };
+
+        let Some(at) = words.windows(core.len()).position(|heard| heard == core) else {
+            if invites(words) && words.ends_with(&invitation[3..5]) {
+                return Some(invitation[..5].to_vec());
+            }
+            // Osobny fragment to może być już co innego, a krótkie „le” i „de” pasują do wszystkiego.
+            let long = words.iter().filter(|word| word.len() > 3).count();
+            let alike = words
+                .iter()
+                .zip(rest)
+                .filter(|(heard, expected)| heard.len() > 3 && sounds_like(heard, expected))
+                .count();
+            let ends = next == Some(invitation.len() + core.len())
+                && sounds_like(words.first()?, rest.first()?)
+                && alike > 0
+                && alike * 2 >= long;
+            return ends.then(|| ending(words, rest)).flatten();
+        };
+        let (before, tail) = (&words[..at], &words[at + core.len()..]);
+        // „car” bywa dopiero w tym fragmencie.
+        let invited = next.is_some_and(|word| (5..=invitation.len()).contains(&word));
+        if !invites(before) && !(invited && before.len() <= 1 && !denies(before)) {
+            return None;
+        }
+        let invitation = if invited { Vec::new() } else { invitation };
+        let tail = ending(tail, rest).unwrap_or_else(|| tail.to_vec());
+        Some([invitation, core, tail].concat())
+    })
+}
+
+/// Słowa modlitwy, które kapłan powiedział po rdzeniu; `None`, gdy to coś innego.
+fn ending(tail: &[String], rest: &[String]) -> Option<Vec<String>> {
+    if tail.is_empty() {
+        return Some(Vec::new());
+    }
+    if denies(tail) {
+        return None;
+    }
+    // Nad chlebem zostają trzy słowa („livré pour vous”), więc krótki koniec to one.
+    if rest.len() <= 3 && tail.len() <= rest.len() + 1 {
+        return Some(rest.to_vec());
+    }
+    let alike = tail
+        .iter()
+        .zip(rest)
+        .filter(|(heard, expected)| sounds_like(heard, expected))
+        .count();
+    (tail.len() <= rest.len() && alike * 2 >= tail.len()).then(|| rest[..tail.len()].to_vec())
+}
+
+fn denies(words: &[String]) -> bool {
+    words.iter().any(|word| NEGATIONS.contains(&word.as_str()))
 }
 
 /// Polski tekst słów i miejsce, w którym się skończyły.
@@ -342,6 +422,85 @@ mod tests {
                 "Bierzcie i jedzcie z tego wszyscy: to jest bowiem Ciało moje, które za was będzie wydane."
                     .to_string()
             )]
+        );
+    }
+
+    #[test]
+    fn misheard_words_of_institution_are_still_said_in_full() {
+        let bread = "Bierzcie i jedzcie z tego wszyscy: to jest bowiem Ciało moje, które za was będzie wydane.";
+        // Dokładny zapis z próby generalnej (#884).
+        for heard in [
+            &["et mangez-en tous,  ceci est mon corps,  libre et paix."][..],
+            &[
+                "Prenez et mangez-en tous,",
+                "ceci est mon corps, libre et paix.",
+            ],
+            &["et mangez-en tous, ceci est mon corps,", "libre et paix."],
+            &["et mangez-en tous,", "ceci est mon corps, libre et paix."],
+            &[
+                "Prenez et mangez-en tous,",
+                "mangez-en tous, ceci est mon corps, libre et paix.",
+            ],
+        ] {
+            assert_eq!(joined(heard), bread, "{heard:?}");
+        }
+        assert_eq!(
+            joined(&["\"Prennez-les et buvez-en tous, car ceci est la coupe de mon sang,"]),
+            "Bierzcie i pijcie z niego wszyscy: to jest bowiem kielich Krwi mojej"
+        );
+        let cup = "Bierzcie i pijcie z niego wszyscy: to jest bowiem kielich Krwi mojej \
+                   nowego i wiecznego przymierza,";
+        for heard in [
+            &[
+                "Prennez-les et buvez-en tous, car ceci est la coupe de mon sang, \
+               le son de la lance nouvelle est éternelle",
+            ][..],
+            &[
+                "Prenez et buvez-en tous, car",
+                "ceci est la coupe de mon sang, les gens",
+                "de l'Alliance nouvelle et éternelle,",
+            ],
+            &[
+                "Prenez et buvez-en tous,",
+                "car ceci est la coupe de mon sang, les gens",
+                "de l'Alliance nouvelle et éternelle,",
+            ],
+        ] {
+            assert_eq!(joined(heard), cup, "{heard:?}");
+        }
+    }
+
+    #[test]
+    fn nothing_said_after_the_words_of_institution_is_lost() {
+        let bread = "Prenez et mangez-en tous, ceci est mon corps.";
+        for own in ["Jésus se donne.", "Mes frères et sœurs"] {
+            assert_eq!(say(&[bread, own])[1], None, "{own}");
+        }
+        let cup = "Prenez et buvez-en tous, car ceci est la coupe de mon sang.";
+        for own in ["Les fidèles se lèvent.", "Le prêtre élève le calice."] {
+            assert_eq!(say(&[cup, own])[1], None, "{own}");
+        }
+        assert_eq!(
+            say(&[
+                "Prenez et buvez-en tous, car ceci est la coupe de mon sang, \
+                 voilà ce que Jésus nous dit ce soir"
+            ]),
+            [None]
+        );
+    }
+
+    #[test]
+    fn a_sermon_about_the_body_of_christ_goes_to_the_model() {
+        assert_eq!(
+            say(&[
+                "ceci est mon corps, libre et paix",
+                "Quand Jésus dit ceci est mon corps, il se donne.",
+                "Prenez et mangez, ceci est mon corps, et chacun de nous est invité",
+                "Prenez et mangez, ceci est mon corps, n'est pas un symbole",
+                "Prenez et mangez, ceci est son corps, livré",
+                "Vous ne mangez pas, ceci est mon corps",
+            ]),
+            vec![None; 6]
         );
     }
 
