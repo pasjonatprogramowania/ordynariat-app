@@ -3,7 +3,8 @@
 //! w nagłówku `Authorization` i odrzucenie 401 z czytelnym komunikatem.
 //!
 //! Certyfikat `fixtures/tls/cert.crt` i klucz PKCS#8 `fixtures/tls/key.pk8` są
-//! self-signed (SAN: localhost, 127.0.0.1), ważne 100 lat; klient ufa im przez
+//! self-signed (SAN: localhost, 127.0.0.1), ważne 100 lat od 2019-06-01 (macOS ogranicza
+//! ważność certyfikatów wystawionych od lipca 2019); klient ufa im przez
 //! wstrzyknięty magazyn zaufania, więc test nie łączy się z siecią.
 
 use broadcaster::sink::{
