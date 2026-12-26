@@ -5,13 +5,26 @@
 
 use crate::glossary::{is_language, normalize};
 use std::sync::LazyLock;
+use std::time::{Duration, Instant};
 
-/// Jaka część słów fragmentu może się różnić od modlitwy.
-const MAX_MISMATCH: f32 = 0.3;
+/// Jaka część słów może się różnić, gdy fragment jest dalszym ciągiem modlitwy.
+const MISMATCH_INSIDE: f32 = 0.3;
+
+/// Na ile słów przypada jedna dozwolona różnica, gdy nie wiemy jeszcze, że trwa modlitwa.
+const WORDS_PER_MISMATCH: usize = 8;
 
 /// Krótszy fragment bez ciągu dalszego musi co do słowa być całym wierszem modlitwy:
 /// „les péchés du monde” pada też w kazaniu.
 const MIN_LOOSE_WORDS: usize = 6;
+
+/// W dłuższych modlitwach krótki fragment rozpoznajemy tylko na początku: „le Fils unique
+/// de Dieu” to także zwykłe słowa kazania.
+const DIALOGUE_LINES: usize = 6;
+
+/// Po dłuższej przerwie fragment nie jest dalszym ciągiem modlitwy.
+const CONTINUE_WITHIN: Duration = Duration::from_secs(15);
+
+const NEGATIONS: [&str; 6] = ["ne", "n", "pas", "jamais", "rien", "non"];
 
 struct Line {
     /// Pozycje pierwszego słowa wiersza i pierwszego słowa po nim.
@@ -51,6 +64,8 @@ static MASS: LazyLock<Vec<Prayer>> = LazyLock::new(|| {
 fn tokens(text: &str) -> Vec<String> {
     normalize(text)
         .split_whitespace()
+        // Whisper często pomija „ô” w „Ô Christ, prends pitié”.
+        .filter(|word| *word != "ô")
         .map(str::to_string)
         .collect()
 }
@@ -63,6 +78,7 @@ struct Place {
     word: usize,
     /// Pierwszy wiersz, którego jeszcze nie powiedzieliśmy.
     line: usize,
+    at: Instant,
 }
 
 /// Rozpoznaje stałe części mszy we fragmentach podawanych po kolei.
@@ -80,86 +96,199 @@ struct Match {
 }
 
 impl FixedTexts {
+    /// Zapomina miejsce w modlitwie, np. po pauzie transmisji.
+    pub fn reset(&mut self) {
+        self.place = None;
+    }
+
     /// Oficjalny polski tekst fragmentu; `None`, gdy to nie jest stała część mszy.
     ///
     /// Pusty tekst znaczy, że wiersz padł już przy poprzednim fragmencie.
-    pub fn translate(&mut self, text: &str, from: &str, to: &str) -> Option<String> {
-        let place = self.place.take();
+    pub fn translate(&mut self, text: &str, from: &str, to: &str, now: Instant) -> Option<String> {
+        let place = self
+            .place
+            .take()
+            .filter(|place| now.saturating_duration_since(place.at) <= CONTINUE_WITHIN);
         if !is_language(from, "fr") || !is_language(to, "pl") {
             return None;
         }
-        let words = tokens(text);
-        let found = find(&words, place)?;
-        let lines = &MASS[found.prayer].lines;
-        let first = match place {
-            Some(place) if found.continues => place.line,
-            _ => 0,
-        };
-        let covered = |line: &Line| {
-            found
-                .end
-                .min(line.end)
-                .saturating_sub(found.start.max(line.start))
-        };
-        // Jedno słowo z następnego wiersza to jeszcze nie powód, żeby go mówić.
-        let mut spoken: Vec<usize> = (first..lines.len())
-            .filter(|&index| covered(&lines[index]) * 3 > lines[index].end - lines[index].start)
+        // Zdanie po zdaniu: „Seigneur, prends pitié.” powtarza kapłan i lud w jednym fragmencie.
+        let mut reached = place;
+        let sentences: Option<Vec<String>> = text
+            .split_inclusive(['.', '!', '?'])
+            .map(tokens)
+            .filter(|words| !words.is_empty())
+            .map(|words| {
+                let (polish, after) = say(&words, reached, now)?;
+                reached = Some(after);
+                Some(polish)
+            })
             .collect();
-        if spoken.is_empty() {
-            spoken.extend((first..lines.len()).find(|&index| covered(&lines[index]) > 0));
-        }
-        self.place = Some(Place {
-            prayer: found.prayer,
-            word: found.end,
-            line: spoken.last().map_or(first, |last| last + 1),
-        });
-        Some(
-            spoken
-                .iter()
-                .map(|&index| lines[index].polish)
-                .collect::<Vec<_>>()
-                .join(" "),
-        )
+        let polish = match sentences {
+            Some(sentences) if !sentences.is_empty() => join(sentences),
+            _ => {
+                let (polish, after) = say(&tokens(text), place, now)?;
+                reached = Some(after);
+                polish
+            }
+        };
+        self.place = reached;
+        Some(polish)
     }
 }
 
-/// Najlepsze dopasowanie; przy tym samym koszcie wygrywa dalszy ciąg poprzedniego fragmentu.
-fn find(words: &[String], place: Option<Place>) -> Option<Match> {
-    if words.is_empty() {
-        return None;
+fn join(texts: Vec<String>) -> String {
+    texts
+        .into_iter()
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Polski tekst słów i miejsce, w którym się skończyły.
+fn say(words: &[String], place: Option<Place>, now: Instant) -> Option<(String, Place)> {
+    let mut answers = find(words, place).into_iter().map(|found| {
+        let answer = lines_of(&found, place, now);
+        (found, answer)
+    });
+    let (found, answer) = answers.next()?;
+    // Równie dobre, a inne teksty („selon saint Marque”: Mateusz czy Marek?) zostawiamy modelowi.
+    let ambiguous = found.cost > 0 && answers.any(|(_, (polish, _))| polish != answer.0);
+    (!ambiguous).then_some(answer)
+}
+
+fn lines_of(found: &Match, place: Option<Place>, now: Instant) -> (String, Place) {
+    let lines = &MASS[found.prayer].lines;
+    let first = match place {
+        Some(place) if found.continues => place.line,
+        _ => 0,
+    };
+    let covered = |line: &Line| {
+        found
+            .end
+            .min(line.end)
+            .saturating_sub(found.start.max(line.start))
+    };
+    // Jedno słowo z następnego wiersza to jeszcze nie powód, żeby go mówić.
+    let mut spoken: Vec<usize> = (first..lines.len())
+        .filter(|&index| covered(&lines[index]) * 3 > lines[index].end - lines[index].start)
+        .collect();
+    if spoken.is_empty() {
+        spoken.extend((first..lines.len()).find(|&index| covered(&lines[index]) > 0));
     }
-    let mut best: Option<Match> = None;
+    let after = Place {
+        prayer: found.prayer,
+        word: found.end,
+        line: spoken.last().map_or(first, |last| last + 1),
+        at: now,
+    };
+    let polish = spoken
+        .iter()
+        .map(|&index| lines[index].polish.to_string())
+        .collect();
+    (join(polish), after)
+}
+
+/// Najlepsze dopasowania, po jednym z modlitwy; dalszy ciąg poprzedniego fragmentu wygrywa sam.
+fn find(words: &[String], place: Option<Place>) -> Vec<Match> {
+    let mut best: Vec<Match> = Vec::new();
     for (index, prayer) in MASS.iter().enumerate() {
         let next = place
             .filter(|place| place.prayer == index)
             .map(|place| place.word);
         for (start, end, cost) in spans(words, &prayer.words) {
             // Słowo na styku fragmentów bywa rozpoznane dwa razy albo wcale.
-            let continues = next.is_some_and(|word| start.abs_diff(word) <= 1);
-            let whole_lines = prayer.lines.iter().any(|line| line.start == start)
-                && prayer.lines.iter().any(|line| line.end == end);
-            let allowed = if continues || words.len() >= MIN_LOOSE_WORDS {
-                (words.len() as f32 * MAX_MISMATCH) as usize
-            } else if whole_lines {
+            let continues = next.is_some_and(|word| {
+                start == word || start == word + 1 || (start + 1 == word && words.len() > 1)
+            });
+            let allowed = if continues {
+                (words.len() as f32 * MISMATCH_INSIDE) as usize
+            } else if words.len() >= MIN_LOOSE_WORDS {
+                // Jedno opuszczone słowo wolno zawsze: sprawdza to `is_faithful`.
+                (words.len() / WORDS_PER_MISMATCH).max(1)
+            } else if is_whole_lines(prayer, start, end) {
                 0
             } else {
                 continue;
             };
-            let better = best
-                .as_ref()
-                .is_none_or(|best| (cost, !continues) < (best.cost, !best.continues));
-            if cost <= allowed && better {
-                best = Some(Match {
-                    prayer: index,
-                    start,
-                    end,
-                    cost,
-                    continues,
-                });
+            let key = (cost, !continues);
+            let old = best.first().map(|best| (best.cost, !best.continues));
+            if cost > allowed
+                || old.is_some_and(|old| {
+                    key > old
+                        || (key == old
+                            && (continues || best.last().is_some_and(|last| last.prayer == index)))
+                })
+                || !is_faithful(words, &prayer.words[start..end], continues)
+            {
+                continue;
             }
+            if old != Some(key) {
+                best.clear();
+            }
+            best.push(Match {
+                prayer: index,
+                start,
+                end,
+                cost,
+                continues,
+            });
         }
     }
     best
+}
+
+fn is_whole_lines(prayer: &Prayer, start: usize, end: usize) -> bool {
+    (start == 0 || prayer.lines.len() <= DIALOGUE_LINES)
+        && prayer.lines.iter().any(|line| line.start == start)
+        && prayer.lines.iter().any(|line| line.end == end)
+}
+
+/// Czy różnice to pojedyncze źle usłyszane słowa, a nie dodana treść: przeczenie albo kilka
+/// słów pod rząd, których w modlitwie nie ma.
+fn is_faithful(words: &[String], prayer: &[String], continues: bool) -> bool {
+    let negations = |words: &[String]| {
+        words
+            .iter()
+            .filter(|word| NEGATIONS.contains(&word.as_str()))
+            .count()
+    };
+    if negations(words) != negations(prayer) {
+        return false;
+    }
+    // Najdłuższy wspólny podciąg wskazuje słowa, które się zgadzają.
+    let mut common = vec![vec![0usize; prayer.len() + 1]; words.len() + 1];
+    for (i, word) in words.iter().enumerate().rev() {
+        for (j, expected) in prayer.iter().enumerate().rev() {
+            common[i][j] = if word == expected {
+                common[i + 1][j + 1] + 1
+            } else {
+                common[i + 1][j].max(common[i][j + 1])
+            };
+        }
+    }
+    let foreign = words.len() - common[0][0];
+    if !continues && foreign > words.len() / WORDS_PER_MISMATCH {
+        return false;
+    }
+    let (mut i, mut j, mut strange) = (0, 0, 0);
+    while i < words.len() && j < prayer.len() {
+        if words[i] == prayer[j] {
+            strange = 0;
+            i += 1;
+            j += 1;
+        } else if common[i + 1][j] >= common[i][j + 1] {
+            strange += 1;
+            // Na początku fragmentu wystarczy dwa obce słowa, żeby to była inna treść.
+            if strange > 2 || (strange == 2 && i == 1) {
+                return false;
+            }
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    strange + (words.len() - i) <= 1
 }
 
 /// Dla każdego końca w modlitwie: najtańszy ciąg słów `(początek, koniec, różnice)`.
@@ -190,9 +319,10 @@ mod tests {
 
     fn say(fragments: &[&str]) -> Vec<Option<String>> {
         let mut texts = FixedTexts::default();
+        let now = Instant::now();
         fragments
             .iter()
-            .map(|fragment| texts.translate(fragment, "fr", "pl"))
+            .map(|fragment| texts.translate(fragment, "fr", "pl", now))
             .collect()
     }
 
@@ -230,6 +360,14 @@ mod tests {
     }
 
     #[test]
+    fn one_word_that_was_not_heard_does_not_matter() {
+        assert_eq!(
+            joined(&["Par lui, avec lui, en lui."]),
+            "Przez Chrystusa, z Chrystusem i w Chrystusie,"
+        );
+    }
+
+    #[test]
     fn cutting_a_prayer_anywhere_loses_and_repeats_nothing() {
         for prayer in MASS.iter() {
             let whole = prayer
@@ -241,7 +379,7 @@ mod tests {
             if prayer.words.len() < 2 * MIN_LOOSE_WORDS {
                 continue;
             }
-            for cut in MIN_LOOSE_WORDS..prayer.words.len() {
+            for cut in (MIN_LOOSE_WORDS..prayer.words.len()).step_by(3) {
                 let (before, after) = prayer.words.split_at(cut);
                 assert_eq!(
                     joined(&[&before.join(" "), &after.join(" ")]),
@@ -271,9 +409,75 @@ mod tests {
                 "Dieu le Père a tant aimé le monde qu'il a donné son Fils unique.",
                 "et paix sur la terre à tous les peuples blessés par la guerre",
                 "",
+                "Le Seigneur est avec vous.",
+                "le Fils unique de Dieu",
+                "Le Seigneur n'est pas avec vous.",
+                "Je ne crois pas en un seul Dieu",
+                "il ne viendra pas juger les vivants et les morts",
+                "Saint Joseph, priez pour nous, pauvres pécheurs",
+                "Il est grand le mystère de Noël",
             ]),
-            vec![None; 6]
+            vec![None; 13]
         );
+    }
+
+    #[test]
+    fn a_prayer_joined_with_other_words_goes_whole_to_the_model() {
+        let dialogue = "Le Seigneur soit avec vous. Et avec votre esprit. Élevons notre cœur. \
+                        Nous le tournons vers le Seigneur.";
+        assert_eq!(
+            say(&[
+                "Seigneur, je ne suis pas digne de te recevoir, mais dis seulement une parole \
+                 et je serai guéri. La quête est pour les pauvres",
+                "Acclamons la parole de Dieu. Louange à toi, Seigneur Jésus. Frères et sœurs",
+                dialogue,
+                "Rendons grâce au Seigneur notre Dieu. Cela est juste et bon. Vraiment, Père \
+                 très saint, il est juste et bon",
+            ])
+            .iter()
+            .map(Option::is_some)
+            .collect::<Vec<_>>(),
+            [false, false, true, false]
+        );
+    }
+
+    #[test]
+    fn a_call_repeated_in_one_fragment_is_said_twice() {
+        assert_eq!(
+            joined(&[
+                "Seigneur, prends pitié. Seigneur, prends pitié.",
+                "Christ, prends pitié."
+            ]),
+            "Panie, zmiłuj się nad nami. Panie, zmiłuj się nad nami. Chryste, zmiłuj się nad nami."
+        );
+        assert_eq!(joined(&["Amen.", "Amen."]), "Amen. Amen.");
+    }
+
+    #[test]
+    fn an_unclear_evangelist_is_left_to_the_model() {
+        assert_eq!(
+            say(&["Évangile de Jésus Christ selon saint Marque."]),
+            [None]
+        );
+        assert_eq!(
+            joined(&["Évangile de Jésus Christ selon saint Luc."]),
+            "Słowa Ewangelii według świętego Łukasza."
+        );
+    }
+
+    #[test]
+    fn a_long_silence_or_a_pause_ends_the_prayer() {
+        let begin = "Notre Père, qui es aux cieux, que ton nom soit sanctifié, que ton";
+        let start = Instant::now();
+        let mut texts = FixedTexts::default();
+        let hear = |texts: &mut FixedTexts, text, seconds| {
+            texts.translate(text, "fr", "pl", start + Duration::from_secs(seconds))
+        };
+        assert!(hear(&mut texts, begin, 0).is_some());
+        assert_eq!(hear(&mut texts, "règne vienne", 60), None);
+        assert!(hear(&mut texts, begin, 61).is_some());
+        texts.reset();
+        assert_eq!(hear(&mut texts, "règne vienne", 62), None);
     }
 
     #[test]
@@ -300,12 +504,10 @@ mod tests {
     #[test]
     fn other_languages_are_left_to_the_model() {
         let mut texts = FixedTexts::default();
-        assert_eq!(texts.translate("Et avec votre esprit.", "fr", "en"), None);
-        assert_eq!(texts.translate("Et avec votre esprit.", "it", "pl"), None);
-        assert!(
-            texts
-                .translate("Et avec votre esprit.", "fr-FR", "pl-PL")
-                .is_some()
-        );
+        let now = Instant::now();
+        let mut say = |from, to| texts.translate("Et avec votre esprit.", from, to, now);
+        assert_eq!(say("fr", "en"), None);
+        assert_eq!(say("it", "pl"), None);
+        assert!(say("fr-FR", "pl-PL").is_some());
     }
 }

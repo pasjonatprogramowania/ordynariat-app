@@ -236,6 +236,19 @@ Po zmianie dobrze wychodzą m.in. „dignes”, „dans la salle commune”, „
 
 W próbach na żywo (27:00 i 33:00, po 5 minut) nie zginęło żadne zdanie. Czas do polskiego głosu wzrósł o 0,1–0,2 s.
 
+### Stałe części mszy: próba
+
+Sprawdzone 2026-12-26 na rozpoznanym tekście z prób na żywo (ADR-0137).
+
+| Fragment mszy | Wypowiedzi z tekstem oficjalnym |
+| --- | --- |
+| Pozdrowienie i spowiedź powszechna (od 8:00) | 8 |
+| Modlitwa eucharystyczna i znak pokoju (od 54:30) | 12 |
+| Ewangelia (od 27:00) | 2 |
+| Kazanie, w tym fragment od 33:00 | 0, czyli bez fałszywych dopasowań |
+
+Modlitwy, które kapłan mówi sam (np. „Wybaw nas, Panie”), nadal tłumaczy model i wychodzą słabiej. Ich tekstów nie ma w tabeli ze względu na prawa autorskie.
+
 ### Kolejność prac
 
 1. Dopisywanie dalszego ciągu: gotowe, zaakceptowane po odsłuchu kazania.

@@ -1378,7 +1378,10 @@ impl Translator for LlamaServerTranslator {
         // Po błędzie pamięć zostaje pusta: nie doklejamy zdania ponad zgubionym kawałkiem.
         let mut spoken = std::mem::take(&mut self.spoken);
         // Po stałej części mszy pamięć też zostaje pusta: model nie dopisuje do niej zdania.
-        if let Some(fixed) = self.fixed.translate(text, from, to) {
+        if previous.is_empty() {
+            self.fixed.reset();
+        }
+        if let Some(fixed) = self.fixed.translate(text, from, to, Instant::now()) {
             return Ok(fixed);
         }
         let parts = begun_parts(text, previous, &spoken, Instant::now());
