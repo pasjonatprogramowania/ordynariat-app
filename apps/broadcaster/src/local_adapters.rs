@@ -168,6 +168,9 @@ impl SidecarProcess {
     pub fn spawn(binary: &Path, args: &[String]) -> Result<Self, EngineError> {
         let mut command = Command::new(binary);
         hide_console(command.args(args));
+        // Inaczej Vulkan bierze pamięć widoczną dla procesora, a Windows trzyma jej część
+        // w RAM-ie mimo wolnego miejsca na karcie: Hy-MT3 7B pisał 9,5 zamiast 58 tokenów/s.
+        command.env("GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM", "1");
         if let Some(dir) = binary.parent().filter(|dir| !dir.as_os_str().is_empty()) {
             command.current_dir(dir);
             #[cfg(target_os = "linux")]
@@ -1711,6 +1714,28 @@ fn to_output_rate(mono: wav::Mono) -> Result<Vec<f32>, EngineError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Bez tego sterownik trzyma część modelu z karty w RAM-ie i tłumacz jest 6 razy wolniejszy.
+    #[test]
+    fn engines_keep_their_models_in_the_memory_of_the_card() {
+        let (shell, args) = if cfg!(windows) {
+            (
+                "cmd",
+                ["/C", "if %GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM%==1 exit 7"],
+            )
+        } else {
+            (
+                "sh",
+                [
+                    "-c",
+                    "[ \"$GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM\" = 1 ] && exit 7",
+                ],
+            )
+        };
+        let mut process = SidecarProcess::spawn(Path::new(shell), &args.map(String::from)).unwrap();
+        let status = process.child.as_mut().unwrap().wait().unwrap();
+        assert_eq!(status.code(), Some(7));
+    }
 
     /// Bez limitu serwer rezerwuje KV na 4 × 68 tys. tokenów (ok. 6 GB VRAM) i TTS
     /// nie mieści się obok na karcie 8 GB: MT trwało 19 s zamiast 0,3 s.
