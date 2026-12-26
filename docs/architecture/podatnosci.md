@@ -2,7 +2,7 @@
 
 - **Zakres:** `R-12` — skanowanie zależności npm, obrazów Docker, kodu i sekretów; progi naprawy, rejestr wyjątków, licencje i Dependabot.
 - **Źródła decyzji:** [ADR-0009](../adr/0009-cicd-github-actions.md) pkt 7, [ADR-0011](../adr/0011-pocketbase-0-40-ustalenia.md) „Negatywne”, `AGENTS.md` § 7, recon § 3.3.
-- **Workflow:** `.github/workflows/security.yml` (cotygodniowo i przy PR). Bramka jakości: `.github/workflows/ci.yml`.
+- **Workflow:** `.github/workflows/security.yml` (cotygodniowo, przy PR i po scaleniu do `master`). Bramka jakości: `.github/workflows/ci.yml`.
 - **Jedno źródło prawdy dla progów:** ten dokument. Workflow odwołuje się do niego komentarzem i nie definiuje własnych terminów.
 
 ---
@@ -46,13 +46,15 @@ Rejestr jest częścią tego dokumentu, a nie komentarzem w workflow. Wpis w iss
 
 ## 3. Co jest skanowane
 
+Wszystkie joby z `security.yml` uruchamiają się na PR, po scaleniu do `master` i w poniedziałek o 04:00 UTC.
+
 | Obszar | Narzędzie | Kiedy | Co blokuje | Wynik |
 | --- | --- | --- | --- | --- |
 | Zależności npm (produkcyjne) | `npm audit --omit=dev --audit-level=high --json` | PR + poniedziałek 04:00 UTC | podatność `high` lub `critical` | `audit-report.json` jako artefakt CI |
 | Obrazy Docker (baza) | `trivy image` | PR + poniedziałek | `critical` (skanowanie `high` jest raportowane, ale nie blokuje) | `trivy-*.json` jako artefakt CI |
 | Dockerfile, `Cargo.lock` | `trivy fs --scanners vuln,misconfig` | PR + poniedziałek | podatność `critical` albo błędna konfiguracja `high`/`critical` | `trivy-repo.json` jako artefakt CI |
 | Kod JS/TS/Rust, Bash, Dockerfile, Compose, workflow | Semgrep (`scripts/ci/semgrep.sh`, [ADR-0143](../adr/0143-narzedzia-bezpieczenstwa.md)) | PR + poniedziałek | znalezisko `ERROR` lub `WARNING` | log joba |
-| Kod JS/TS | CodeQL (`javascript-typescript`) | PR + poniedziałek | znaleziska CodeQL wg konfiguracji GitHub | alert w Security tab; **wymaga włączenia code scanning w ustawieniach repo** (do tego czasu `continue-on-error`, wynik w adnotacjach) |
+| Kod JS/TS | CodeQL (`javascript-typescript`) | PR + poniedziałek | nie blokuje merge; check czerwienieje przy nowym alercie o wadze `error`, `high` lub `critical` | check „CodeQL” z adnotacjami w PR, alert w Security tab |
 | Sekrety | `gitleaks` | przed commitem (jeśli zainstalowany), PR + poniedziałek | wykrycie wzorca sekretu w historii/PR | raport akcji |
 | Licencje | `npx license-checker@25.0.1` | PR + poniedziałek | licencja spoza allowlisty | log akcji |
 | Podatności zależności | Dependabot (npm, Docker, Actions) | tygodniowo | nie blokuje; otwiera PR | PR + alert |

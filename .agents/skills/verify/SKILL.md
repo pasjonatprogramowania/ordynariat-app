@@ -101,7 +101,7 @@ $env:PB_URL='http://localhost:18090'; $env:E2E_BASE_URL='http://localhost:18080'
 | `security` / `node-build` | `docker build --target node-base -f infra/docker/web.Dockerfile -t ordynariat-node-base:ci .`, potem `trivy image` jak wyżej | 0 CRITICAL |
 | `security` / `repo-config` | `trivy fs --scanners vuln,misconfig --skip-files package-lock.json --severity CRITICAL,HIGH .` | 0 CRITICAL, 0 misconfigurations |
 | `security` / `semgrep` | `bash scripts/ci/semgrep.sh` (Git Bash + Docker; skanuje indeks Git) | exit 0, `0 findings` |
-| `security` / `codeql` | — (tylko GitHub, poza PR) | — |
+| `security` / `codeql` | — (tylko GitHub) | — |
 | `security` / `secrets` | `gitleaks detect --config .gitleaks.toml` | `no leaks found` |
 | `e2e-webkit` / `e2e-webkit` | stos jak w `e2e-shards`, `npx playwright test --project=webkit --project=mobile-safari` na specach z workflow (cron albo etykieta `test:webkit`) | `passed`, bez `failed` |
 | `broadcaster` / `check` | w `apps/broadcaster`: `cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --all-targets --locked && cargo build --release --locked` | exit 0 |
