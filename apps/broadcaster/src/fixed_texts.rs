@@ -48,9 +48,17 @@ struct Prayer {
     lines: Vec<Line>,
 }
 
+/// Ten sam układ dla każdego języka. Język wykryty przez Whispera nie zawęża szukania:
+/// łacinę podpisuje on jako włoski, hiszpański albo angielski (ADR-0145).
+const TEXTS: [&str; 3] = [
+    include_str!("../data/mass-fr-pl.tsv"),
+    include_str!("../data/mass-it-pl.tsv"),
+    include_str!("../data/mass-la-pl.tsv"),
+];
+
 static MASS: LazyLock<Vec<Prayer>> = LazyLock::new(|| {
     let mut prayers: Vec<Prayer> = Vec::new();
-    for line in include_str!("../data/mass-fr-pl.tsv").lines() {
+    for line in TEXTS.iter().flat_map(|text| text.lines()) {
         if line.starts_with("## ") {
             prayers.push(Prayer::default());
         } else if let (false, Some((french, polish)), Some(prayer)) = (
@@ -113,12 +121,12 @@ impl FixedTexts {
     /// Oficjalny polski tekst fragmentu; `None`, gdy to nie jest stała część mszy.
     ///
     /// Pusty tekst znaczy, że wiersz padł już przy poprzednim fragmencie.
-    pub fn translate(&mut self, text: &str, from: &str, to: &str, now: Instant) -> Option<String> {
+    pub fn translate(&mut self, text: &str, to: &str, now: Instant) -> Option<String> {
         let place = self
             .place
             .take()
             .filter(|place| now.saturating_duration_since(place.at) <= CONTINUE_WITHIN);
-        if !is_language(from, "fr") || !is_language(to, "pl") {
+        if !is_language(to, "pl") {
             return None;
         }
         // Zdanie po zdaniu: „Seigneur, prends pitié.” powtarza kapłan i lud w jednym fragmencie.
@@ -388,7 +396,7 @@ mod tests {
         let now = Instant::now();
         fragments
             .iter()
-            .map(|fragment| texts.translate(fragment, "fr", "pl", now))
+            .map(|fragment| texts.translate(fragment, "pl", now))
             .collect()
     }
 
@@ -403,13 +411,16 @@ mod tests {
 
     #[test]
     fn every_line_has_both_languages() {
-        for (index, line) in include_str!("../data/mass-fr-pl.tsv").lines().enumerate() {
-            let parts: Vec<&str> = line.split('\t').collect();
-            assert!(
-                line.starts_with('#') || (parts.len() == 2 && parts.iter().all(|p| !p.is_empty())),
-                "wiersz {}",
-                index + 1
-            );
+        for (file, text) in TEXTS.iter().enumerate() {
+            for (index, line) in text.lines().enumerate() {
+                let parts: Vec<&str> = line.split('\t').collect();
+                assert!(
+                    line.starts_with('#')
+                        || (parts.len() == 2 && parts.iter().all(|p| !p.is_empty())),
+                    "plik {file}, wiersz {}",
+                    index + 1
+                );
+            }
         }
         assert!(MASS.iter().all(|prayer| !prayer.lines.is_empty()));
     }
@@ -629,7 +640,7 @@ mod tests {
         let start = Instant::now();
         let mut texts = FixedTexts::default();
         let hear = |texts: &mut FixedTexts, text, seconds| {
-            texts.translate(text, "fr", "pl", start + Duration::from_secs(seconds))
+            texts.translate(text, "pl", start + Duration::from_secs(seconds))
         };
         assert!(hear(&mut texts, begin, 0).is_some());
         assert_eq!(hear(&mut texts, "règne vienne", 60), None);
@@ -663,9 +674,39 @@ mod tests {
     fn other_languages_are_left_to_the_model() {
         let mut texts = FixedTexts::default();
         let now = Instant::now();
-        let mut say = |from, to| texts.translate("Et avec votre esprit.", from, to, now);
-        assert_eq!(say("fr", "en"), None);
-        assert_eq!(say("it", "pl"), None);
-        assert!(say("fr-FR", "pl-PL").is_some());
+        let mut say = |to| texts.translate("Et avec votre esprit.", to, now);
+        assert_eq!(say("en"), None);
+        assert!(say("pl-PL").is_some());
+    }
+
+    #[test]
+    fn latin_and_italian_get_the_official_words() {
+        for (fragments, polish) in [
+            (
+                &["In nomine Patris, et Filii, et Spiritus Sancti."][..],
+                "W imię Ojca i Syna, i Ducha Świętego.",
+            ),
+            (
+                &["Nel nome del Padre e del Figlio", "e dello Spirito Santo."],
+                "W imię Ojca i Syna, i Ducha Świętego.",
+            ),
+            (
+                &["Dominus vobiscum. Et cum spiritu tuo."],
+                "Pan z wami. I z duchem twoim.",
+            ),
+            (
+                &["Hoc est enim corpus meum, quod pro vobis tradetur."],
+                "to jest bowiem Ciało moje, które za was będzie wydane.",
+            ),
+            (
+                &[
+                    "Prendete e mangiatene tutti, questo è il mio corpo.",
+                    "offerto in sacrificio per voi.",
+                ],
+                "Bierzcie i jedzcie z tego wszyscy: to jest bowiem Ciało moje, które za was będzie wydane.",
+            ),
+        ] {
+            assert_eq!(joined(fragments), polish);
+        }
     }
 }

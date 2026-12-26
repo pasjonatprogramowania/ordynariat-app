@@ -24,6 +24,77 @@ pub const DELAY: usize = WINDOW;
 /// a Whisper lepiej znosi trochę szumu niż zniekształconą mowę.
 const ORIGINAL: f32 = 0.35;
 
+/// Głośność mowy (RMS), do której podnosimy cichy mikrofon (ADR-0145).
+const LEVEL: f32 = 0.05;
+/// Największe wzmocnienie cichego mikrofonu.
+const MAX_GAIN: f32 = 30.0;
+/// Cichsze ramki to cisza: nie zmieniają zmierzonej głośności.
+const SILENCE: f32 = 0.0012;
+/// Ramka pomiaru głośności (64 ms).
+const LEVEL_FRAME: usize = 1024;
+/// Jaką część różnicy nadrabia jedna ramka: głośniej prawie od razu, ciszej w ok. 20 s.
+const LOUDER: f32 = 0.25;
+const QUIETER: f32 = LEVEL_FRAME as f32 / (16_000.0 * 20.0);
+
+/// Wolne wyrównanie głośności przed filtrem. Tylko wzmacnia; głośnego dźwięku nie zmienia.
+struct Leveler {
+    /// Zmierzona głośność mowy.
+    level: f32,
+    /// Ile ramek ściszało już pomiar.
+    heard: f32,
+    /// Wzmocnienie na początku i na końcu bieżącej ramki.
+    from: f32,
+    to: f32,
+    energy: f32,
+    /// Ile próbek bieżącej ramki już przeszło.
+    filled: usize,
+}
+
+impl Default for Leveler {
+    fn default() -> Self {
+        Self {
+            level: LEVEL,
+            heard: 0.0,
+            from: 1.0,
+            to: 1.0,
+            energy: 0.0,
+            filled: 0,
+        }
+    }
+}
+
+impl Leveler {
+    fn process(&mut self, samples: &mut [f32]) {
+        for sample in samples {
+            self.energy += *sample * *sample;
+            let gain = self.from + (self.to - self.from) * self.filled as f32 / LEVEL_FRAME as f32;
+            if gain > 1.0 {
+                // Po ciszy pierwsze głośne słowo dostaje jeszcze stare wzmocnienie.
+                *sample = (*sample * gain).tanh();
+            }
+            self.filled += 1;
+            if self.filled == LEVEL_FRAME {
+                self.end_frame();
+            }
+        }
+    }
+
+    fn end_frame(&mut self) {
+        let loudness = (self.energy / LEVEL_FRAME as f32).sqrt();
+        if loudness > self.level {
+            self.level += (loudness - self.level) * LOUDER;
+        } else if loudness > SILENCE {
+            // Na początku średnia z tego, co już słychać: pierwsze słowa mszy nie mogą czekać.
+            self.heard += 1.0;
+            self.level += (loudness - self.level) * QUIETER.max(1.0 / self.heard);
+        }
+        self.from = self.to;
+        self.to = (LEVEL / self.level).clamp(1.0, MAX_GAIN);
+        self.energy = 0.0;
+        self.filled = 0;
+    }
+}
+
 /// Widmo jednej ramki: na przemian część rzeczywista i urojona.
 type Spectrum = [f32; BINS * 2];
 
@@ -238,6 +309,7 @@ pub struct DenoisedSource {
     filter: Denoiser,
     /// Oryginał czekający, aż filtr odda mowę z tej samej chwili.
     original: VecDeque<f32>,
+    leveler: Leveler,
 }
 
 impl DenoisedSource {
@@ -248,6 +320,7 @@ impl DenoisedSource {
             inner,
             filter,
             original,
+            leveler: Leveler::default(),
         }
     }
 }
@@ -262,6 +335,7 @@ impl PcmSource for DenoisedSource {
     }
 
     fn clean(&mut self, samples: &mut [f32]) -> Option<Vec<f32>> {
+        self.leveler.process(samples);
         self.original.extend(samples.iter());
         let shares = self.filter.filter(samples);
         let voice = samples.to_vec();
@@ -276,6 +350,50 @@ impl PcmSource for DenoisedSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn levelled(input: &[f32], block: usize) -> Vec<f32> {
+        let mut leveler = Leveler::default();
+        let mut output = input.to_vec();
+        output
+            .chunks_mut(block)
+            .for_each(|chunk| leveler.process(chunk));
+        output
+    }
+
+    fn rms(samples: &[f32]) -> f32 {
+        (samples.iter().map(|sample| sample * sample).sum::<f32>() / samples.len() as f32).sqrt()
+    }
+
+    #[test]
+    fn a_quiet_microphone_is_raised_and_a_loud_one_is_left_alone() {
+        let loud: Vec<f32> = tone(40 * 16_000);
+        assert!(rms(&loud) > LEVEL);
+        assert_eq!(levelled(&loud, 512), loud);
+
+        let gain = 0.004 / rms(&loud);
+        let quiet: Vec<f32> = loud.iter().map(|sample| sample * gain).collect();
+        let raised = levelled(&quiet, 512);
+        for second in [1, 39] {
+            let loudness = rms(&raised[second * 16_000..(second + 1) * 16_000]);
+            assert!((0.8 * LEVEL..1.2 * LEVEL).contains(&loudness), "{loudness}");
+        }
+    }
+
+    #[test]
+    fn silence_is_not_raised_and_block_size_does_not_matter() {
+        let hiss: Vec<f32> = tone(30 * 16_000)
+            .iter()
+            .map(|sample| sample * 0.001)
+            .collect();
+        assert!(rms(&hiss) < SILENCE);
+        assert_eq!(levelled(&hiss, 512), hiss);
+
+        let quiet: Vec<f32> = tone(5 * 16_000)
+            .iter()
+            .map(|sample| sample * 0.02)
+            .collect();
+        assert_eq!(levelled(&quiet, 100), levelled(&quiet, 4096));
+    }
 
     /// Model, który nic nie zmienia, wycisza wszystko, zwraca błąd, ścisza o połowę albo
     /// oddaje dźwięk sprzed [`LATE`] ramek.

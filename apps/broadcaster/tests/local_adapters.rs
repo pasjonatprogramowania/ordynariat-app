@@ -149,6 +149,80 @@ fn whisper_answering(
     (stt, handle)
 }
 
+/// Odpowiedź Whispera z wykrytym językiem; `chances` to pary kod i szansa.
+fn heard(text: &str, chances: &[(&str, f32)]) -> serde_json::Value {
+    let chances: serde_json::Map<_, _> = chances
+        .iter()
+        .map(|(code, chance)| (code.to_string(), (*chance).into()))
+        .collect();
+    serde_json::json!({
+        "text": text,
+        "segments": [{ "text": text }],
+        "language_probabilities": chances,
+    })
+}
+
+/// Rozpoznaje jeden fragment przy języku mszy `main`; oddaje tekst i języki z kolejnych żądań.
+fn languages_asked(main: &str, answers: Vec<serde_json::Value>) -> (String, Vec<String>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let handle = thread::spawn(move || {
+        let answer = |body: &serde_json::Value| {
+            let (mut stream, _) = listener.accept().unwrap();
+            let request = read_request(&mut stream);
+            let text = String::from_utf8_lossy(request_body(&request)).into_owned();
+            let body = body.to_string();
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+            let after = text.split("name=\"language\"\r\n\r\n").nth(1).unwrap();
+            after.lines().next().unwrap().to_string()
+        };
+        answers.iter().map(answer).collect()
+    });
+    let mut stt = local_adapters::WhisperServerStt::new(config(&url, Duration::from_secs(2)));
+    let text = stt.transcribe(&[0.1; 160], main).unwrap();
+    (text, handle.join().unwrap())
+}
+
+#[test]
+fn whisper_hears_italian_and_latin_in_a_french_mass() {
+    for (text, code) in [("Nel nome del Padre", "it"), ("Dominus vobiscum", "la")] {
+        let answer = heard(text, &[(code, 0.9), ("fr", 0.05)]);
+        assert_eq!(
+            languages_asked("fr", vec![answer]),
+            (text.to_string(), vec!["auto".to_string()])
+        );
+    }
+}
+
+#[test]
+fn an_unsure_or_unexpected_language_falls_back_to_the_language_of_the_mass() {
+    for chances in [&[("en", 0.5), ("fr", 0.3)], &[("ro", 0.6), ("fr", 0.1)]] {
+        let answers = vec![heard("We", chances), heard("Oui.", &[("fr", 1.0)])];
+        assert_eq!(
+            languages_asked("fr", answers),
+            (
+                "Oui.".to_string(),
+                vec!["auto".to_string(), "fr".to_string()]
+            )
+        );
+    }
+}
+
+#[test]
+fn whisper_segments_do_not_break_words() {
+    let answer = serde_json::json!({
+        "text": " la fid\nélité\n",
+        "segments": [{ "text": " la fid" }, { "text": "élité" }],
+        "language_probabilities": { "fr": 1.0 },
+    });
+    assert_eq!(languages_asked("fr", vec![answer]).0.trim(), "la fidélité");
+}
+
 #[test]
 fn whisper_hears_a_fragment_together_with_the_previous_one() {
     let (mut stt, handle) = whisper_answering(&[

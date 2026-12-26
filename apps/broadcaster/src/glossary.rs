@@ -48,6 +48,7 @@ pub(crate) fn normalize(text: &str) -> String {
     let words: String = text
         .to_lowercase()
         .replace('œ', "oe")
+        .replace('æ', "ae")
         .chars()
         .map(|letter| {
             if letter.is_alphanumeric() {
