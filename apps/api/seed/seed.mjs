@@ -3,9 +3,11 @@
 // Mapowanie pól: apps/api/seed/README.md. Tylko stdlib Node, fetch globalny.
 // Uruchomienie: npm run pb:seed (PB_URL domyślnie http://127.0.0.1:8090,
 // PB_ADMIN_EMAIL / PB_ADMIN_PASSWORD ze środowiska).
+import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { escapeFilterValue } from '../content/import.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const DATA = join(ROOT, 'apps', 'api', 'seed', 'data', 'prototype')
@@ -13,6 +15,9 @@ const CONTENT = join(ROOT, 'apps', 'api', 'content', 'catalog.json')
 const BASE = process.env.PB_URL || 'http://127.0.0.1:8090'
 const ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL
 const ADMIN_PASSWORD = process.env.PB_ADMIN_PASSWORD
+
+// Nikt nie używa tego hasła (logowanie kodem OTP), ale PocketBase wymaga wartości przy zapisie konta.
+const randomPassword = () => `demo-${randomBytes(16).toString('hex')}`
 
 const stats = { created: {}, updated: {} }
 function tally(action, collection) {
@@ -192,7 +197,7 @@ async function main() {
   let demoUser = await findFirst('users', `email = '${DEMO_EMAIL}'`, token)
   if (!demoUser) {
     try {
-      const password = 'demo-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e12).toString(36)
+      const password = randomPassword()
       demoUser = await api('/api/collections/users/records', 'POST', token, {
         email: DEMO_EMAIL,
         emailVisibility: true,
@@ -316,7 +321,12 @@ async function main() {
             lines: item.lines || [],
           }
         : { ...common, subtitle: item.subtitle || '', body: item.body || '' }
-    await upsert(collection, `pilgrimage = '${pgRec.id}' && slug = '${item.slug}'`, payload, token)
+    await upsert(
+      collection,
+      `pilgrimage = '${pgRec.id}' && slug = "${escapeFilterValue(item.slug)}"`,
+      payload,
+      token,
+    )
   }
 
   const plan = load('plan.json')
@@ -344,7 +354,7 @@ async function main() {
       const c = ev.contact || {}
       await upsert(
         'events',
-        `pilgrimage = '${pgRec.id}' && slug = '${ev.id}'`,
+        `pilgrimage = '${pgRec.id}' && slug = "${escapeFilterValue(ev.id)}"`,
         {
           pilgrimage: pgRec.id,
           day: dayRec.id,
@@ -373,7 +383,7 @@ async function main() {
     const km = parseFloat(String(pl.dist || '').replace(',', '.'))
     await upsert(
       'map_points',
-      `pilgrimage = '${pgRec.id}' && name = '${String(pl.title).replace(/'/g, "\\'")}'`,
+      `pilgrimage = '${pgRec.id}' && name = "${escapeFilterValue(pl.title)}"`,
       {
         pilgrimage: pgRec.id,
         name: pl.title,
@@ -406,8 +416,7 @@ async function ensureChatDemoUsers(token) {
     let rec = await findFirst('users', `email = '${u.email}'`, token)
     if (!rec) {
       try {
-        const password =
-          'demo-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e12).toString(36)
+        const password = randomPassword()
         await api('/api/collections/users/records', 'POST', token, {
           email: u.email,
           emailVisibility: true,

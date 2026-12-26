@@ -2,6 +2,7 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { ensureTestServer } from './_server.mjs'
+import { escapeFilterValue } from '../../apps/api/content/import.mjs'
 import { superToken, uid, makePilgrimageApi } from './_auth.mjs'
 
 const { base, cleanup } = await ensureTestServer({
@@ -106,4 +107,27 @@ test('hook: zapis pieśni i modlitwy nadpisuje złe pola i pozwala szukać z pan
   assert.equal(changedPrayer.body.content_length, 'Nowa modlitwa o pokój.'.length)
   assert.ok((await filterIds('prayers', token, 'pokoj')).includes(prayer.body.id))
   assert.ok(!(await filterIds('prayers', token, 'niebie')).includes(prayer.body.id))
+})
+
+test('escapeFilterValue: filtr znajduje dokładnie ten rekord, także ze znakiem \\ i cudzysłowem', async () => {
+  const token = await superToken(base)
+  const pg = await makePilgrimageApi(base, token)
+  const titles = ["O'Hara", 'ukośnik na końcu\\', 'a\\\\b', 'x\\" || id != "', "y\\' || id != '"]
+  for (const title of titles) {
+    const r = await api('POST', '/api/collections/songs/records', token, {
+      pilgrimage: pg.id,
+      slug: `s-${uid()}`,
+      title,
+      lines: [{ text: 'Wers testowy', chords: '' }],
+    })
+    assert.equal(r.status, 200, JSON.stringify(r.body))
+  }
+  for (const title of titles) {
+    const filter = `pilgrimage = "${pg.id}" && title = "${escapeFilterValue(title)}"`
+    const r = await api('GET', `/api/collections/songs/records?filter=${encodeURIComponent(filter)}`, token)
+    assert.deepEqual(
+      r.body.items?.map((item) => item.title),
+      [title],
+    )
+  }
 })

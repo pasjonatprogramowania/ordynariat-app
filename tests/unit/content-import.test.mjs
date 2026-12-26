@@ -47,6 +47,12 @@ const OLD_SONG = {
   lines: [{ text: 'Stara linia', chords: 'D' }],
 }
 
+/** Wartość pola z filtra czytana jak w PocketBase: `\` osłania następny znak. */
+function filterValue(filter, field) {
+  const match = new RegExp(`\\b${field} = (["'])((?:\\\\.|(?!\\1)[^\\\\])*)\\1`).exec(filter || '')
+  return match?.[2].replace(/\\(.)/g, '$1')
+}
+
 async function startFakePb() {
   const state = {
     pilgrimages: new Map([['test', { id: 'pil-1', slug: 'test' }]]),
@@ -95,7 +101,7 @@ async function startFakePb() {
     if (failed) return send(failed, { message: 'Błąd testowy' })
 
     if (info.path === '/api/collections/pilgrimages/records' && info.method === 'GET') {
-      const slug = /slug = '([^']*)'/.exec(info.query.filter || '')?.[1]
+      const slug = filterValue(info.query.filter, 'slug')
       const record = state.pilgrimages.get(slug)
       return send(200, { items: record ? [record] : [] })
     }
@@ -106,8 +112,8 @@ async function startFakePb() {
       const id = match[2]
       const bucket = state.records[collection]
       if (info.method === 'GET' && !id) {
-        const pilgrimage = /pilgrimage = '([^']*)'/.exec(info.query.filter || '')?.[1]
-        const slug = /slug = '([^']*)'/.exec(info.query.filter || '')?.[1]
+        const pilgrimage = filterValue(info.query.filter, 'pilgrimage')
+        const slug = filterValue(info.query.filter, 'slug')
         const items = [...bucket.values()].filter(
           (record) => (!pilgrimage || record.pilgrimage === pilgrimage) && (!slug || record.slug === slug),
         )
@@ -223,6 +229,26 @@ test('content-import: dwukrotny --write jest idempotentny', async () => {
       false,
     )
   } finally {
+    await pb.close()
+  }
+})
+
+test('content-import: slug pielgrzymki ze znakiem \\ i apostrofem trafia do właściwego rekordu', async () => {
+  const slug = "rok'2026\\"
+  const pb = await startFakePb()
+  pb.state.pilgrimages.set(slug, { id: 'pil-2', slug })
+  const dir = mkdtempSync(join(tmpdir(), 'content-import-'))
+  try {
+    const catalog = JSON.parse(readFileSync(VALID, 'utf8'))
+    for (const item of catalog.items) item.pilgrimage_slug = slug
+    const file = join(dir, 'catalog.json')
+    writeFileSync(file, JSON.stringify(catalog))
+    const result = await runImport(['--file', file, '--write'], pb.url)
+    assert.equal(result.code, 0, result.stderr)
+    assert.ok(pb.state.writes.length > 0)
+    assert.ok(pb.state.writes.every((write) => write.body.pilgrimage === 'pil-2'))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
     await pb.close()
   }
 })
