@@ -85,7 +85,7 @@ Zgoda z § 3.1 **nie obejmuje**:
 - zmian ustawień repo: ochrona gałęzi, sekrety i zmienne Actions, współpracownicy, `gh repo edit`, `git remote add|remove|set-url`;
 - publikacji paczek i obrazów: `npm publish`, `docker push`, tagi wydań;
 - zamykania cudzych issues i PR-ów oraz edycji cudzych komentarzy;
-- Cordovy i buildu Androida poza `feat/android-cordova` (§ 4.3).
+- przywracania Cordovy i buildu Androida (§ 4.3).
 
 ### 3.3 Zawsze obowiązuje, mimo stałej zgody
 
@@ -123,7 +123,7 @@ Typy: `feat fix docs style refactor perf test build ci chore revert`. Zakresy: `
 
 ### 4.3 Cordova / Android
 
-Zmiany Cordovy i builda Android (`src-cordova/`, `scripts/build-mobile.mjs`, pluginy, konfiguracja natywna, ADR-0032) **wyłącznie** na `feat/android-cordova`. Bez pushu na `master`, PR i merge do wyraźnej zgody. Zgoda na inne zmiany nie obejmuje Cordovy. Wyjątek: bezpieczeństwo Cordovy — najpierw pytasz człowieka.
+Aplikacja Android (Cordova) jest usunięta (ADR-0112, ADR-0147). Nie przywracasz `src-cordova/`, pluginów ani budowania APK bez wyraźnej zgody właściciela i nowego ADR. Stary kod: historia Gita i gałąź `feat/android-cordova`.
 
 ### 4.4 Wydania aplikacji nadawcy (`apps/broadcaster-desktop`)
 

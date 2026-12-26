@@ -24,7 +24,7 @@ Narzędzie jednej instytucji, zbudowane pod jej rytuał: offline-first, logowani
 - Użycie w terenie: słońce, zmęczenie, jedna ręka, brak zasięgu. UI nigdy nie czeka na sieć, pokazuje cache.
 - Logowanie wyłącznie kodem OTP na e-mail. Brak haseł, resetu hasła i rejestracji z hasłem.
 - 99% ruchu to telefony (360×640, 390×844), także tryb ciemny.
-- Stack: Vue 3 + Quasar 2, PocketBase, PWA (Workbox), Android przez Cordova (gałąź `feat/android-cordova`).
+- Stack: Vue 3 + Quasar 2, PocketBase, PWA (Workbox).
 
 ## Capabilities and Constraints
 

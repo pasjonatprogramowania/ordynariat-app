@@ -36,19 +36,6 @@ Dodatkowo, zależnie od zmienionych plików:
 
   Lub celowany spec z `tests/e2e/` (np. `login-otp.spec.ts`, `offline.spec.ts`, `chat-v2.spec.ts`, `admin-participants.spec.ts`); dla API i reguł dostępu: `npm run test:integration`.
 
-- **Android E2E:**
-
-  ```powershell
-  android emulator list
-  android emulator start <avd>
-  adb install -r src-cordova/platforms/android/app/build/outputs/apk/debug/app-debug.apk
-  android layout --device <serial> --pretty
-  android screen capture --device <serial> --output scratch/android.png
-  adb logcat -d -s chromium:E Console:E AndroidRuntime:E
-  ```
-
-  Gdy serwer MCP `artemis` jest aktywny, preferuj `artemis__mobile_*`.
-
 - **Wymagany dowód:** dokładne komendy, surowy fragment wyjścia (exit code, liczba testów), a przy błędzie trace lub screenshot z `test-results/`.
 
 ## Feature Map
@@ -92,7 +79,7 @@ $env:PB_URL='http://localhost:18090'; $env:E2E_BASE_URL='http://localhost:18080'
 <!-- prettier-ignore -->
 | Job | Local command | Expected output |
 | --- | --- | --- |
-| `ci` / `changes` | — (klasyfikuje zmiany; same `docs/` i `*.md`, poza `docs/architecture/api.md`, pomijają joby Docker, integracji, E2E, Androida i Lighthouse) | — |
+| `ci` / `changes` | — (klasyfikuje zmiany; same `docs/` i `*.md`, poza `docs/architecture/api.md`, pomijają joby Docker, integracji, E2E i Lighthouse) | — |
 | `ci` / `docs` | `npm run docs:check && node scripts/extract-api-examples.mjs && git diff --exit-code -- tests/integration/docs/generated-examples.json && npx vitest run --config vitest.docs.config.ts && node --test "tests/unit/**/*.test.mjs"` | exit 0, `fail 0` |
 | `ci` / `api-docs` | `node --test tests/integration/docs/api-examples.test.mjs` (`PB_BIN`) | `fail 0` i `skipped 0` (bez PocketBase test się pomija z kodem 0) |
 | `ci` / `lint` | `npm run lint && npm run format:check` | exit 0 |
@@ -100,7 +87,6 @@ $env:PB_URL='http://localhost:18090'; $env:E2E_BASE_URL='http://localhost:18080'
 | `ci` / `test` | `npm run test:coverage && npm run test:unit && npm run content:validate` (ffmpeg) | exit 0, pokrycie nad progiem 70% |
 | `ci` / `quality` | `node scripts/check-migrations.mjs && node scripts/check-logs.mjs && node scripts/dump-rules.mjs --check && node scripts/check-secrets.mjs && node scripts/check-seeds.mjs && node scripts/check-audit-exceptions.mjs && node scripts/check-incident-register.mjs && node scripts/check-migration-compat.mjs` (`PB_BIN`) | exit 0; wymaga braku `.env` w korzeniu (`check-secrets`) |
 | `ci` / `build` | `npm run build && npm run check:pwa && node scripts/check-bundle-size.mjs apps/web/dist` | exit 0, initial JS w budżecie |
-| `ci` / `android-build` `[LEGACY]` | `$env:VITE_PB_URL='http://10.0.2.2:8080'; $env:VITE_DEMO_ACCOUNTS='true'; node scripts/check-ports.mjs && npm run mobile:artifact && node scripts/check-mobile-artifact.mjs src-cordova/www` | exit 0 (porty deweloperskie wolne; osobna powłoka, bo zmienne zostają) |
 | `ci` / `docker` | [stos E2E](#stos-e2e-izolowany): `COMPOSE build` | exit 0 |
 | `ci` / `integration-shards` | `npm run test:integration && node --test tests/integration/backup.test.mjs tests/integration/backup-encryption.test.mjs tests/integration/monitoring.test.mjs` (`PB_BIN`) | exit 0 |
 | `ci` / `integration` | — (podsumowanie shardów) | — |
@@ -125,9 +111,7 @@ $env:PB_URL='http://localhost:18090'; $env:E2E_BASE_URL='http://localhost:18080'
 | `broadcaster` / `deny` | w `apps/broadcaster`: `cargo deny check licenses advisories bans sources` | exit 0 |
 | `broadcaster-desktop-release` / `release` | — (publikuje prerelease po merge, AGENTS.md § 4.4) | — |
 | `broadcaster-desktop-release` / `update-manifest` | — (publikacja) | — |
-| `android-emulator` / `android-emulator` `[LEGACY]` | — (ręcznie, `workflow_dispatch`) | — |
 | `release` / `build-and-push` | — (tag `v*`, publikuje obrazy) | — |
-| `release` / `android-release` `[LEGACY]` | — (tag `v*`) | — |
 | `deploy` / `gate` | — (wdrożenie) | — |
 | `deploy` / `deploy` | — (wdrożenie po SSH) | — |
 | `deploy` / `notify` | — (powiadomienie) | — |

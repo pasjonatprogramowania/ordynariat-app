@@ -5,7 +5,6 @@ node_modules/
 
 # --- build ---
 dist/
-dist-mobile/
 dist-ssr/
 build/
 .output/

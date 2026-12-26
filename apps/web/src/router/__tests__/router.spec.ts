@@ -18,6 +18,10 @@ describe('router - bramki sesji', { timeout: 30_000 }, () => {
     await router.push('/plan')
   }, 30_000)
 
+  it('domyślnie daje zwykłe adresy bez #', () => {
+    expect(router.resolve('/plan').href).toBe('/plan')
+  })
+
   it('gość na chronionej trasie trafia na logowanie z celem', async () => {
     await router.push('/mapa/punkty')
 
