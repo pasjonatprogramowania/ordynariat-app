@@ -505,10 +505,11 @@ impl PcmSource for CleanedSource {
         self.0.error()
     }
 
-    fn clean(&mut self, samples: &mut [f32]) {
+    fn clean(&mut self, samples: &mut [f32]) -> Option<Vec<f32>> {
         for sample in samples {
             *sample *= 1000.0;
         }
+        None
     }
 }
 

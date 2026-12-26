@@ -243,11 +243,32 @@ Sprawdzone 2026-12-26 na rozpoznanym tekście z prób na żywo (ADR-0137).
 | Fragment mszy | Wypowiedzi z tekstem oficjalnym |
 | --- | --- |
 | Pozdrowienie i spowiedź powszechna (od 8:00) | 8 |
-| Modlitwa eucharystyczna i znak pokoju i komunia (od 54:30) | 14 |
+| Modlitwa eucharystyczna, znak pokoju i komunia (od 54:30) | 14 |
 | Ewangelia (od 27:00) | 2 |
 | Kazanie, w tym fragment od 33:00 | 0, czyli bez fałszywych dopasowań |
 
 Modlitwy, które kapłan mówi sam (np. „Wybaw nas, Panie”), nadal tłumaczy model i wychodzą słabiej. Ich tekstów nie ma w tabeli ze względu na prawa autorskie.
+
+### Filtr szumu z domieszką oryginału: pomiar
+
+Sprawdzone 2026-12-26 (ADR-0138). Do czystego nagrania mszy (2 minuty czytania i 2 minuty Ewangelii) dodaliśmy sztuczne zakłócenia. Liczba to słowa błędne, zgubione i dopisane przez Whispera na 418.
+
+| Otoczenie | Bez filtra | Sam filtr (dotąd) | Filtr z domieszką |
+| --- | --- | --- | --- |
+| Czysty dźwięk | 13 | 14 | **13** |
+| Wiatr lekki / średni / silny | 15 / 36 / 131 | 18 / 54 / 191 | **14 / 36 / 85** |
+| Tłum średni / silny | 63 / 255 | 208 / 399 | **60** / 284 |
+| Trzaski lekkie / średnie / mocne z przesterowaniem | 16 / 43 / 169 | 12 / 57 / 183 | 23 / **32 / 142** |
+| Organy średnie / głośne | 24 / 54 | 19 / 62 | 21 / **49** |
+| Pogłos silny | 44 | 38 | **36** |
+| **Razem** | **863** | **1255** | **795** |
+
+- „Lekki” to szum 15 dB ciszej od mowy, „średni” 5 dB, „silny” tak głośny jak mowa. Średnie trzaski to 10 na sekundę, mocne 25 na sekundę, w obu przypadkach z ucinaniem szczytów i pasmem taniego mikrofonu.
+- Wszystkie trzy wersje mają ten sam podział na wypowiedzi, wyznaczony po filtrze.
+- Gorszy wynik przy lekkich trzaskach to jedno zdanie, za które Whisper oddał „...”.
+- Nagły wiatr po minucie ciszy: 18 błędów w obu fragmentach, wobec 13 na czystym dźwięku. Podział na wypowiedzi się nie rozjechał.
+- Same organy i śpiew (dwa razy po 2 minuty): sam filtr nie przepuścił żadnej wypowiedzi. Domieszka nie zmienia tego, bo mowę wykrywa dźwięk po samym filtrze.
+- Udział oryginału od 20% do 50% daje podobne wyniki. Przy 10% i 100% jest wyraźnie gorzej w silnym wietrze.
 
 ### Kolejność prac
 

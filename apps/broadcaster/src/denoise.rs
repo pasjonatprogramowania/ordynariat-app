@@ -18,8 +18,11 @@ use crate::preprocess::Preprocessor;
 const WINDOW: usize = 320;
 const HOP: usize = WINDOW / 2;
 const BINS: usize = WINDOW / 2 + 1;
-/// Stałe opóźnienie filtra w próbkach 16 kHz (20 ms).
+/// Opóźnienie okna w próbkach 16 kHz (20 ms). Sieć dokłada [`SpectralModel::lookahead`] ramek.
 pub const DELAY: usize = WINDOW;
+/// Udział oryginału w dźwięku do rozpoznawania (ADR-0138). Filtr razem z szumem zniekształca mowę,
+/// a Whisper lepiej znosi trochę szumu niż zniekształconą mowę.
+const ORIGINAL: f32 = 0.35;
 
 /// Widmo jednej ramki: na przemian część rzeczywista i urojona.
 type Spectrum = [f32; BINS * 2];
@@ -28,6 +31,10 @@ type Spectrum = [f32; BINS * 2];
 trait SpectralModel: Send {
     fn run(&mut self, spectrum: &mut Spectrum) -> Result<(), String>;
     fn reset(&mut self);
+    /// O ile ramek wynik jest spóźniony względem wejścia.
+    fn lookahead(&self) -> usize {
+        0
+    }
 }
 
 /// Sieć DPDFNet z pamięcią między ramkami.
@@ -99,6 +106,11 @@ impl SpectralModel for Dpdfnet {
     fn reset(&mut self) {
         self.state = self.initial.clone();
     }
+
+    /// Zmierzone na `dpdfnet4.onnx`: największa zgodność wyniku z wejściem wypada po 4 ramkach.
+    fn lookahead(&self) -> usize {
+        4
+    }
 }
 
 /// Filtr szumu dla strumienia 16 kHz mono; liczba próbek na wejściu i wyjściu jest równa.
@@ -110,6 +122,8 @@ pub struct Denoiser {
     input: VecDeque<f32>,
     overlap: [f32; WINDOW],
     output: VecDeque<f32>,
+    /// Czy ostatnia ramka wyszła bez filtra, po błędzie modelu.
+    failing: bool,
     /// Błąd modelu trafia do logu raz, a nie co 10 ms.
     failure_logged: bool,
 }
@@ -135,8 +149,14 @@ impl Denoiser {
             input: VecDeque::new(),
             overlap: [0.0; WINDOW],
             output: VecDeque::from(vec![0.0; DELAY]),
+            failing: false,
             failure_logged: false,
         }
+    }
+
+    /// O ile próbek wynik jest spóźniony względem wejścia.
+    fn delay(&self) -> usize {
+        DELAY + self.model.lookahead() * HOP
     }
 
     fn process_window(&mut self) {
@@ -153,7 +173,9 @@ impl Denoiser {
         }
         // Po błędzie modelu mowa idzie dalej bez filtra, zamiast zniknąć.
         let mut speech = spectrum;
-        if let Err(error) = self.model.run(&mut speech) {
+        let result = self.model.run(&mut speech);
+        self.failing = result.is_err();
+        if let Err(error) = result {
             if !self.failure_logged {
                 eprintln!("filtr szumu nie działa, mowa idzie bez filtra: {error}");
                 self.failure_logged = true;
@@ -202,12 +224,19 @@ impl Preprocessor for Denoiser {
 pub struct DenoisedSource {
     inner: Box<dyn PcmSource>,
     filter: Denoiser,
+    /// Oryginał czekający, aż filtr odda mowę z tej samej chwili.
+    original: VecDeque<f32>,
 }
 
 impl DenoisedSource {
     /// Dokłada filtr do źródła.
     pub fn new(inner: Box<dyn PcmSource>, filter: Denoiser) -> Self {
-        Self { inner, filter }
+        let original = VecDeque::from(vec![0.0; filter.delay()]);
+        Self {
+            inner,
+            filter,
+            original,
+        }
     }
 }
 
@@ -220,8 +249,17 @@ impl PcmSource for DenoisedSource {
         self.inner.error()
     }
 
-    fn clean(&mut self, samples: &mut [f32]) {
+    fn clean(&mut self, samples: &mut [f32]) -> Option<Vec<f32>> {
+        self.original.extend(samples.iter());
         self.filter.process(samples);
+        let voice = samples.to_vec();
+        // Po błędzie modelu mowa wychodzi bez filtra i bez jego opóźnienia: domieszka dałaby echo.
+        let share = if self.filter.failing { 0.0 } else { ORIGINAL };
+        for sample in samples {
+            let original = self.original.pop_front().unwrap_or_default();
+            *sample += share * (original - *sample);
+        }
+        Some(voice)
     }
 }
 
@@ -229,12 +267,17 @@ impl PcmSource for DenoisedSource {
 mod tests {
     use super::*;
 
-    /// Model, który nic nie zmienia, wycisza wszystko albo zwraca błąd.
+    /// Model, który nic nie zmienia, wycisza wszystko, zwraca błąd, ścisza o połowę albo
+    /// oddaje dźwięk sprzed [`LATE`] ramek.
     enum Fake {
         Pass,
         Mute,
         Fail,
+        Half,
+        Late(VecDeque<Spectrum>),
     }
+
+    const LATE: usize = 4;
 
     impl SpectralModel for Fake {
         fn run(&mut self, spectrum: &mut Spectrum) -> Result<(), String> {
@@ -248,10 +291,30 @@ mod tests {
                     spectrum.fill(f32::NAN);
                     Err("błąd".to_string())
                 }
+                Self::Half => {
+                    spectrum.iter_mut().for_each(|value| *value *= 0.5);
+                    Ok(())
+                }
+                Self::Late(earlier) => {
+                    earlier.push_back(*spectrum);
+                    *spectrum = if earlier.len() > LATE {
+                        earlier.pop_front().unwrap()
+                    } else {
+                        [0.0; BINS * 2]
+                    };
+                    Ok(())
+                }
             }
         }
 
         fn reset(&mut self) {}
+
+        fn lookahead(&self) -> usize {
+            match self {
+                Self::Late(_) => LATE,
+                _ => 0,
+            }
+        }
     }
 
     fn tone(length: usize) -> Vec<f32> {
@@ -267,6 +330,61 @@ mod tests {
             filter.process(part);
         }
         output
+    }
+
+    struct Silent;
+
+    impl PcmSource for Silent {
+        fn read(&mut self, _max: usize) -> Vec<f32> {
+            Vec::new()
+        }
+
+        fn error(&self) -> Option<String> {
+            None
+        }
+    }
+
+    /// Dźwięk do rozpoznawania i sam głos.
+    fn cleaned(model: Fake, input: &[f32]) -> (Vec<f32>, Vec<f32>) {
+        let filter = Denoiser::with_model(Box::new(model));
+        let mut source = DenoisedSource::new(Box::new(Silent), filter);
+        let mut output = input.to_vec();
+        let voice = output
+            .chunks_mut(300)
+            .flat_map(|part| source.clean(part).unwrap())
+            .collect();
+        (output, voice)
+    }
+
+    fn assert_copy(input: &[f32], output: &[f32], delay: usize, gain: f32) {
+        for index in WINDOW..input.len() - delay {
+            let difference = (output[index + delay] - gain * input[index]).abs();
+            assert!(difference < 1e-4, "próbka {index}: {difference}");
+        }
+    }
+
+    #[test]
+    fn recognition_gets_a_share_of_the_original_and_detection_only_the_voice() {
+        let input = tone(5000);
+        let (output, voice) = cleaned(Fake::Half, &input);
+        assert_copy(&input, &voice, DELAY, 0.5);
+        assert_copy(&input, &output, DELAY, 0.5 + 0.5 * ORIGINAL);
+    }
+
+    #[test]
+    fn the_original_waits_for_the_network() {
+        // Dwa głosy przesunięte o 40 ms dałyby echo zamiast tego samego dźwięku.
+        let input = tone(6000);
+        let (output, _) = cleaned(Fake::Late(VecDeque::new()), &input);
+        assert_copy(&input, &output, DELAY + LATE * HOP, 1.0);
+    }
+
+    #[test]
+    fn without_the_filter_the_original_is_not_added_twice() {
+        let input = tone(5000);
+        let (output, voice) = cleaned(Fake::Fail, &input);
+        assert_eq!(output, voice);
+        assert_copy(&input, &output, DELAY, 1.0);
     }
 
     fn assert_delayed_copy(input: &[f32], output: &[f32]) {
