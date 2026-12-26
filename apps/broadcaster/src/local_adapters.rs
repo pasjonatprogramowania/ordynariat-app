@@ -1087,6 +1087,8 @@ struct HeardFragment {
 
 /// Najdłuższa przerwa między fragmentami, przy której rozpoznajemy je razem.
 const MAX_CONTEXT_GAP: Duration = Duration::from_secs(2);
+/// Fragment za krótki, żeby pewnie rozpoznać jego język (2 s).
+const SHORT_FRAGMENT_SAMPLES: usize = 2 * 16_000;
 /// Najdłuższy wspólny dźwięk: Whisper słucha oknami po 30 s.
 const MAX_CONTEXT_SAMPLES: usize = 25 * 16_000;
 
@@ -1216,10 +1218,15 @@ impl Stt for WhisperServerStt {
         let received = Instant::now();
         // Po błędzie następny fragment zaczyna od nowa.
         let previous = self.previous.take();
-        let lang = self.detect(pcm, lang)?;
-        let text = match previous {
+        // Samo „Amen” nie zdradza języka: krótka odpowiedź jest raczej w języku poprzednich słów.
+        let main = previous
+            .as_ref()
+            .filter(|_| pcm.len() < SHORT_FRAGMENT_SAMPLES)
+            .map_or(lang, |previous| previous.lang.as_str());
+        let lang = self.detect(pcm, main)?;
+        let text = match &previous {
             Some(previous) => {
-                self.recognize_after(&previous, pcm, lang, received - previous.received)?
+                self.recognize_after(previous, pcm, lang, received - previous.received)?
             }
             None => None,
         };

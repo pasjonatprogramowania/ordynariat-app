@@ -32,8 +32,9 @@ const MAX_GAIN: f32 = 30.0;
 const SILENCE: f32 = 0.0012;
 /// Ramka pomiaru głośności (64 ms).
 const LEVEL_FRAME: usize = 1024;
-/// Z ilu ostatnich ramek dźwięku (ok. 6 s) bierzemy głośność mowy.
-const LEVEL_WINDOW: usize = 96;
+/// Z ilu ostatnich ramek dźwięku (20 s) bierzemy głośność mowy. Krótsze okno po kilku
+/// sekundach pauzy widziałoby sam szum i wzmacniało go na głośnym nagraniu.
+const LEVEL_WINDOW: usize = 20 * 16_000 / LEVEL_FRAME;
 /// Tyle pierwszych ramek (1 s) wyznacza głośność od razu.
 const FIRST_FRAMES: usize = 16;
 /// Jaką część różnicy nadrabia jedna ramka: głośniej prawie od razu, ciszej w ok. 1 s.
@@ -395,6 +396,20 @@ mod tests {
     }
 
     #[test]
+    fn a_pause_in_a_loud_recording_does_not_raise_its_noise() {
+        let speech = tone(20 * 16_000);
+        let noise = tone(10 * 16_000).into_iter().map(|sample| sample * 0.02);
+        assert!(rms(&noise.clone().collect::<Vec<_>>()) > SILENCE);
+        let input: Vec<f32> = speech
+            .iter()
+            .copied()
+            .chain(noise)
+            .chain(speech.clone())
+            .collect();
+        assert_eq!(levelled(&input, 512), input);
+    }
+
+    #[test]
     fn a_quiet_microphone_is_heard_again_soon_after_a_loud_sound() {
         let scaled = |level: f32, seconds: f32| -> Vec<f32> {
             let tone = tone((seconds * 16_000.0) as usize);
@@ -402,11 +417,11 @@ mod tests {
             tone.iter().map(|sample| sample * gain).collect()
         };
         // (głośny dźwięk, ile trwa, po ilu sekundach mowa ma być znów wyraźna)
-        for (loud, seconds, wait) in [(0.1, 0.3, 4), (0.3, 1.0, 5), (0.05, 120.0, 9)] {
+        for (loud, seconds, wait) in [(0.1, 0.3, 4), (0.3, 1.0, 5), (0.05, 120.0, 19)] {
             let mut input = scaled(0.004, 20.0);
             input.extend(scaled(loud, seconds));
             let after = input.len() + wait * 16_000;
-            input.extend(scaled(0.004, 15.0));
+            input.extend(scaled(0.004, 21.0));
             let loudness = rms(&levelled(&input, 512)[after..after + 16_000]);
             assert!(loudness > 0.7 * LEVEL, "{loud}, {seconds} s: {loudness}");
         }
