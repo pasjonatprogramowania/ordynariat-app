@@ -14,11 +14,15 @@ To najważniejsze słowa mszy, a kapłan nie dodaje do nich nic od siebie.
 
 ## Decyzja
 
-Przyjmujemy, że po rozpoznaniu rdzenia słów ustanowienia program mówi cały oficjalny tekst, nawet gdy reszta jest źle usłyszana.
+Przyjmujemy, że po rozpoznaniu rdzenia słów ustanowienia program mówi oficjalny tekst, nawet gdy słowa obok rdzenia są źle usłyszane.
 
 1. Rdzeń to „ceci est mon corps” albo „ceci est la coupe de mon sang”, co do słowa.
-2. Reguła działa tylko, gdy tuż przed rdzeniem padło wezwanie („mangez…” albo „buvez…”), w tym samym fragmencie albo w poprzednim, rozpoznanym jako ta modlitwa.
-3. Źle usłyszane mogą być słowa wezwania oraz najwyżej 4 słowa po „ceci est mon corps”. Dłuższy ciąg dalszy albo przeczenie to już kazanie i tłumaczy je model.
+2. Reguła działa tylko, gdy tuż przed rdzeniem padło wezwanie („mangez…” albo „buvez…”), w tym samym fragmencie albo w poprzednim. Samo wezwanie zakończone „mangez-en tous” albo „buvez-en tous” też dostaje oficjalny tekst. W wezwaniu wolno mieć źle usłyszane słowa, ale nie przeczenie.
+3. Słowa po rdzeniu zamieniamy na oficjalne, gdy nie ma wśród nich przeczenia i:
+   - nad chlebem jest ich najwyżej 4 (zostaje tylko „livré pour vous”); w osobnym fragmencie pierwsze musi przypominać „livré”;
+   - nad kielichem co najmniej połowa brzmi podobnie do kolejnych słów modlitwy.
+
+   W innym wypadku cały fragment ocenia ADR-0137, czyli zwykle tłumaczy go model.
 4. Najpierw działają zwykłe zasady ADR-0137. Ta reguła jest zapasowa.
 5. „Ceci est mon corps” znika ze słowniczka modelu. Z tą pozycją model powtarzał początek („to jest to jest bowiem Ciało moje”), a bez niej mówi w kazaniu zwyczajnie „to jest moje ciało”.
 
@@ -33,7 +37,8 @@ Zdań narracji przed konsekracją (wzięcie chleba i kielicha) nie dodajemy: nal
 ### Negatywne / koszty
 
 - Skrócony cytat w kazaniu („Prenez et mangez, ceci est mon corps, dit Jésus”) też dostanie cały oficjalny tekst, bez „mówi Jezus”.
-- Gdy Whisper źle usłyszy sam rdzeń albo połączy słowa ustanowienia z narracją w jeden fragment, dalej tłumaczy model.
+- Model dalej tłumaczy, gdy Whisper źle usłyszy sam rdzeń, gdy cięcie wypadnie w środku rdzenia albo gdy słowa ustanowienia połączą się z narracją w jeden fragment.
+- Gdy cięcie wypadnie w środku źle usłyszanego końca („libre” | „et paix”), po oficjalnym tekście padnie jeszcze tłumaczenie resztki.
 
 ## Rozważone alternatywy
 
