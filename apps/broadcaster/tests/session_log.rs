@@ -163,6 +163,21 @@ fn only_the_last_ten_sessions_stay_and_foreign_files_are_left_alone() {
 }
 
 #[test]
+fn an_old_session_that_cannot_be_deleted_does_not_block_the_new_one() {
+    let _alone = alone();
+    let dir = Folder::new();
+    for day in 10..20 {
+        std::fs::write(dir.0.join(format!("2026-01-{day}.jsonl")), "").unwrap();
+    }
+    // Folder zamiast pliku nie da się usunąć tak samo jak plik otwarty w innym programie.
+    std::fs::create_dir(dir.0.join("2026-01-10.wav")).unwrap();
+    session_log::start(Some(&dir.0), "2026-02-01", json!({})).unwrap();
+    session_log::stop();
+    assert!(dir.0.join("2026-02-01.jsonl").is_file());
+    assert!(dir.0.join("2026-01-10.jsonl").is_file(), "nagranie nadal ma swój dziennik");
+}
+
+#[test]
 fn recorded_audio_is_a_readable_wav() {
     let _alone = alone();
     let dir = Folder::new();

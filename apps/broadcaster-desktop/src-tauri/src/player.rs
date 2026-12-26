@@ -1,14 +1,18 @@
 //! Źródło „Plik lub link” (ADR-0146): dźwięk z odtwarzacza w oknie zamiast mikrofonu.
 
+use broadcaster::child_guard::spawn_guarded;
 use broadcaster::live::PcmSource;
-use broadcaster::local_adapters::hide_console;
 use std::collections::VecDeque;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 /// Najwięcej dźwięku czekającego na potok (ok. 30 s); starszy wypada jak w mikrofonie.
 const BUFFER_SAMPLES: usize = 30 * 24_000;
+/// Najdłuższe pobieranie; półtorej godziny mszy schodzi zwykle w kilkanaście sekund.
+const FETCH_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 /// Dźwięk z odtwarzacza: okno dokłada próbki, transmisja je zabiera.
 #[derive(Clone, Default)]
@@ -85,11 +89,16 @@ pub fn fetch_link(program: &Path, url: &str) -> Result<Vec<u8>, String> {
             "--quiet",
             "--no-warnings",
         ])
+        // Transmisja na żywo nagrywałaby się do jej końca, a cały plik trafia do pamięci.
+        .args(["--match-filters", "!is_live", "--max-filesize", "500M"])
         .args(["-f", "bestaudio[ext=m4a]/bestaudio/best", "-o"])
         .arg(folder.0.join("dzwiek.%(ext)s"))
         // Adres po `--` nie może zostać odczytany jako opcja programu.
-        .args(["--", url]);
-    let output = hide_console(&mut command).output().map_err(|error| {
+        .args(["--", url])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    let mut child = spawn_guarded(command).map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
             "Do linków potrzebny jest program yt-dlp. Zainstaluj go albo wybierz plik z dysku."
                 .to_string()
@@ -97,16 +106,34 @@ pub fn fetch_link(program: &Path, url: &str) -> Result<Vec<u8>, String> {
             format!("Nie udało się uruchomić yt-dlp: {error}")
         }
     })?;
+    let started = Instant::now();
+    let status = loop {
+        match child.try_wait().map_err(|error| error.to_string())? {
+            Some(status) => break status,
+            None if started.elapsed() > FETCH_TIMEOUT => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("Pobieranie trwało za długo i zostało przerwane.".to_string());
+            }
+            None => std::thread::sleep(Duration::from_millis(100)),
+        }
+    };
     let file = std::fs::read_dir(&folder.0)
         .ok()
         .and_then(|mut files| files.next()?.ok())
         .map(|file| file.path());
     match file {
-        Some(file) if output.status.success() => {
-            std::fs::read(file).map_err(|error| error.to_string())
-        }
+        Some(file) if status.success() => std::fs::read(file).map_err(|error| error.to_string()),
+        None if status.success() => Err(
+            "Link prowadzi do transmisji na żywo albo do zbyt dużego pliku (ponad 500 MB)."
+                .to_string(),
+        ),
         _ => {
-            let reason = String::from_utf8_lossy(&output.stderr);
+            let mut reason = Vec::new();
+            if let Some(mut errors) = child.stderr.take() {
+                let _ = errors.read_to_end(&mut reason);
+            }
+            let reason = String::from_utf8_lossy(&reason);
             let reason = reason.trim().lines().last().unwrap_or("nieznany błąd");
             Err(format!("Nie udało się pobrać dźwięku spod linku: {reason}"))
         }

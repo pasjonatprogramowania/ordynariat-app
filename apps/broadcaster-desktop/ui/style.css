@@ -493,6 +493,10 @@ button:focus-visible {
   display: none;
 }
 
+#file-source > .hint {
+  padding: 0 8px;
+}
+
 input[type='range'] {
   width: 100%;
   min-height: 44px;

@@ -372,6 +372,9 @@ async function stopLocalEngines() {
   }
 }
 
+/** Co jest w odtwarzaczu: nazwa pliku albo opis linku. */
+let playerLabel = ''
+
 const player = createPlayer({
   media: document.querySelector('#player'),
   volume: document.querySelector('#player-volume'),
@@ -379,6 +382,12 @@ const player = createPlayer({
     // Poza transmisją dźwięk zostaje w odtwarzaczu.
     if (!invoke || !usesPlayer() || !isBroadcastActive({ state: broadcastState.dataset.state })) return
     invoke('push_player_audio', samples.buffer).catch((error) => setStatus(String(error)))
+  },
+  onReady() {
+    playerStatus.textContent = `Gotowe: ${playerLabel}`
+  },
+  onError(error) {
+    playerStatus.textContent = String(error)
   },
 })
 
@@ -1078,6 +1087,7 @@ async function switchDistributionLive(next) {
       await invoke('validate_settings', { settings })
       await invoke('check_start', { settings, mode: next })
       // stop_broadcast ustawia stan Stopped przed powrotem; zamknięcie w tle czeka sam start_broadcast.
+      player.pause()
       applyStatusAndPoll(await invoke('stop_broadcast'))
       applyStatusAndPoll(await invoke('switch_distribution', { mode: next }))
       await saveSettings()
@@ -1158,11 +1168,11 @@ function renderedDevices() {
 /** Po odmowie programu albo nieudanym zapisie okno pokazuje dźwięk naprawdę zapisany na dysku. */
 function restoreAudioChoice() {
   pickedDeviceId = null
-  renderAudioDevices()
   const { audioSource } = audioChoice(currentSettings, renderedDevices())
   const input = form.querySelector(`input[name="audio_source"][value="${audioSource}"]`)
   if (input) input.checked = true
-  syncAudioSource()
+  // Dopiero po przywróceniu wyboru: inaczej odmowa zatrzymałaby nadawane nagranie.
+  renderAudioDevices()
 }
 
 // Zmiany urządzenia biegną jedna po drugiej, a odpowiedź starszej zmiany nie nadpisuje nowszej:
@@ -1351,7 +1361,12 @@ toggleBroadcast.addEventListener('click', async () => {
       return
     }
     player.pause()
-    await player.connect()
+    try {
+      await player.connect()
+    } catch (error) {
+      setStatus(`Nie udało się przygotować odtwarzacza: ${error}`)
+      return
+    }
   }
   if (action === 'start' && startsSpeechMode() && !(await askSpeechCost())) return
   invalidateStatusPoll()
@@ -1446,8 +1461,9 @@ function syncAudioSource() {
 playerFile.addEventListener('change', () => {
   const [file] = playerFile.files
   if (!file) return
+  playerLabel = file.name
+  playerStatus.textContent = 'Wczytuję plik…'
   player.load(file)
-  playerStatus.textContent = `Gotowe: ${file.name}`
 })
 
 loadLink.addEventListener('click', async () => {
@@ -1455,8 +1471,9 @@ loadLink.addEventListener('click', async () => {
   loadLink.disabled = true
   playerStatus.textContent = 'Pobieram dźwięk… Godzinna msza może potrwać kilka minut.'
   try {
-    player.load(new Blob([await invoke('fetch_link', { url: playerLink.value.trim() })]))
-    playerStatus.textContent = 'Gotowe: dźwięk z linku.'
+    const audio = await invoke('fetch_link', { url: playerLink.value.trim() })
+    playerLabel = 'dźwięk z linku'
+    player.load(new Blob([audio]))
   } catch (error) {
     playerStatus.textContent = String(error)
   } finally {

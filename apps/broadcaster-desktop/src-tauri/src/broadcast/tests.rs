@@ -2618,6 +2618,7 @@ fn a_file_is_broadcast_without_any_microphone_and_leaves_a_log() {
         distribution: Distribution::Tunnel,
         online: OnlineStages {
             preset: OnlinePreset::Gemini,
+            workers_ai_account_id: "tajny-numer-konta".into(),
             ..OnlineStages::default()
         },
         app_url: Some("https://tajny.example.com".into()),

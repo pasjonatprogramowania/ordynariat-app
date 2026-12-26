@@ -115,7 +115,7 @@ pub fn start(folder: Option<&Path>, name: &str, header: Value) -> io::Result<()>
     stop();
     let opened = folder.map(|folder| {
         std::fs::create_dir_all(folder)?;
-        remove_old(folder)?;
+        remove_old(folder);
         let path = folder.join(format!("{name}.jsonl"));
         Ok::<_, io::Error>((File::create(&path)?, path))
     });
@@ -137,8 +137,11 @@ pub fn start(folder: Option<&Path>, name: &str, header: Value) -> io::Result<()>
 }
 
 /// Zostawia miejsce na nową sesję: usuwa najstarsze pliki, które zapisał dziennik.
-fn remove_old(folder: &Path) -> io::Result<()> {
-    let mut logs: Vec<PathBuf> = std::fs::read_dir(folder)?
+/// Plik otwarty w innym programie zostaje do następnego razu i nie blokuje nowej sesji.
+fn remove_old(folder: &Path) {
+    let mut logs: Vec<PathBuf> = std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
         .filter_map(|entry| Some(entry.ok()?.path()))
         .filter(|path| path.extension().is_some_and(|ext| ext == "jsonl"))
         .collect();
@@ -146,10 +149,12 @@ fn remove_old(folder: &Path) -> io::Result<()> {
     logs.sort();
     let extra = (logs.len() + 1).saturating_sub(KEPT_SESSIONS);
     for log in logs.drain(..extra) {
-        let _ = std::fs::remove_file(log.with_extension("wav"));
-        std::fs::remove_file(log)?;
+        // Dziennik znika po dźwięku: bez niego nikt nie posprzątałby już nagrania.
+        let audio = log.with_extension("wav");
+        if !audio.exists() || std::fs::remove_file(audio).is_ok() {
+            let _ = std::fs::remove_file(log);
+        }
     }
-    Ok(())
 }
 
 /// Dołącza zapis dźwięku z wejścia (WAV obok dziennika).

@@ -19,7 +19,8 @@ Po nieudanej próbie na żywo nie było wiadomo, co się stało: program pokazyw
 5. **Dźwięk zapisuje się tylko po zaznaczeniu** „Zapisuj też dźwięk” (ok. 115 MB na godzinę). Domyślnie jest wyłączony.
 6. **Okno pokazuje ostatnie fragmenty** z tych samych danych, które idą do pliku: na którym kroku jest każdy, ile trwał każdy krok i dlaczego coś pominięto.
 7. **Nowe źródło „Plik lub link”.** Dźwięk odtwarza zwykły odtwarzacz w oknie (pauza, przewijanie), a do potoku płynie w tym samym tempie, w jakim gra. Dalej idzie tą samą drogą co mikrofon. Głośność w głośnikach ma osobny suwak, bo suwak odtwarzacza ściszałby też dźwięk dla tłumacza. Nagranie rusza, gdy transmisja jest już na żywo, więc początek mszy nie przepada. Źródło działa tylko z tłumaczeniem maszynowym. Z linku (tylko `https://`) pobiera sam dźwięk program `yt-dlp`, jeśli jest zainstalowany; aplikacja go nie dołącza. Pobrany plik jest usuwany zaraz po wczytaniu.
-8. Bez nowych zależności.
+8. **Tryby online na razie mają mniej danych.** W trybie „mowa na mowę” nie ma fragmentów, więc dziennik zawiera tylko ustawienia, poziom dźwięku i koniec transmisji. Przy rozpoznawaniu w trakcie mówienia opóźnienie nie zawiera czasu rozpoznania. Reszta należy do #899.
+9. Bez nowych zależności.
 
 ## Konsekwencje
 
@@ -36,10 +37,10 @@ Po nieudanej próbie na żywo nie było wiadomo, co się stało: program pokazyw
 
 ## Rozważone alternatywy
 
-| Alternatywa                                | Dlaczego odrzucona                                                                  |
-| ------------------------------------------ | ----------------------------------------------------------------------------------- |
-| Zapis dopiero po naciśnięciu przycisku     | Po awarii albo zamknięciu okna nie byłoby czego zapisać. Zapis ciągły kosztuje kilka linii na zdanie. |
-| Dziennik bez tekstów                       | Nie pokazuje, czy zawiodło rozpoznawanie, czy tłumaczenie.                          |
-| Biblioteka `tracing`                       | Nowa zależność, a potrzebny jest jeden plik i lista dla okna.                       |
-| Dekodowanie pliku w Ruście przez `ffmpeg`  | Odtwarzacz trzeba by napisać od zera. Przeglądarka w oknie już go ma.               |
-| Dołączenie `yt-dlp` do instalatora         | Starzeje się w kilka tygodni i musiałby mieć własne aktualizacje.                   |
+| Alternatywa                               | Dlaczego odrzucona                                                                                    |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Zapis dopiero po naciśnięciu przycisku    | Po awarii albo zamknięciu okna nie byłoby czego zapisać. Zapis ciągły kosztuje kilka linii na zdanie. |
+| Dziennik bez tekstów                      | Nie pokazuje, czy zawiodło rozpoznawanie, czy tłumaczenie.                                            |
+| Biblioteka `tracing`                      | Nowa zależność, a potrzebny jest jeden plik i lista dla okna.                                         |
+| Dekodowanie pliku w Ruście przez `ffmpeg` | Odtwarzacz trzeba by napisać od zera. Przeglądarka w oknie już go ma.                                 |
+| Dołączenie `yt-dlp` do instalatora        | Starzeje się w kilka tygodni i musiałby mieć własne aktualizacje.                                     |

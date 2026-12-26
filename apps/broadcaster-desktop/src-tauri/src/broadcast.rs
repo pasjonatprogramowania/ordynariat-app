@@ -486,6 +486,9 @@ fn log_header(
     if let Some(shown) = shown.as_object_mut() {
         shown.remove("app_url");
         shown.remove("server_url");
+        if let Some(online) = shown.get_mut("online").and_then(Value::as_object_mut) {
+            online.remove("workers_ai_account_id");
+        }
     }
     json!({
         "app": version,
