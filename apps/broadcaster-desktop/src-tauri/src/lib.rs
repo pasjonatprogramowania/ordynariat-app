@@ -6,9 +6,7 @@
 use crate::sidecar::{check_program, resolve_sidecar};
 use broadcast::{BroadcastController, BroadcastPreview, BroadcastStatus, PREVIEW_INTERVAL};
 use broadcaster::capture::{AudioDeviceKind, CaptureError, InputDeviceInfo, list_input_devices};
-use broadcaster::local_adapters::{
-    EngineModels, EnginePaths, GpuStatus, LocalEngines, Placement, hide_console,
-};
+use broadcaster::local_adapters::{EngineModels, EnginePaths, GpuStatus, LocalEngines, Placement};
 use broadcaster::models::{
     DownloadError, EngineSpec, MODELS, Progress, Sources, download_model, engine_spec,
     ensure_engine,
@@ -20,7 +18,6 @@ use qrcode::render::svg;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{Emitter, Manager};
@@ -428,15 +425,15 @@ fn parse_nvidia_smi(output: &str) -> GpuStatus {
 pub fn detect_gpu_status() -> GpuStatus {
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     {
-        return GpuStatus {
+        GpuStatus {
             available: true,
             name: Some("Apple Silicon (Metal)".to_string()),
             reason: "wykryto Apple Silicon".to_string(),
             free_mib: None,
-        };
+        }
     }
     #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
-    match hide_console(&mut Command::new("nvidia-smi"))
+    match broadcaster::local_adapters::hide_console(&mut std::process::Command::new("nvidia-smi"))
         .args([
             "--query-gpu=name,memory.free",
             "--format=csv,noheader,nounits",
