@@ -17,7 +17,7 @@ To najważniejsze słowa mszy, a kapłan nie dodaje do nich nic od siebie.
 Przyjmujemy, że po rozpoznaniu rdzenia słów ustanowienia program mówi oficjalny tekst, nawet gdy słowa obok rdzenia są źle usłyszane.
 
 1. Rdzeń to „ceci est mon corps” albo „ceci est la coupe de mon sang”, co do słowa.
-2. Reguła działa tylko, gdy tuż przed rdzeniem padło wezwanie („mangez…” albo „buvez…”), w tym samym fragmencie albo w poprzednim. Samo wezwanie zakończone „mangez-en tous” albo „buvez-en tous” też dostaje oficjalny tekst. W wezwaniu wolno mieć źle usłyszane słowa, ale nie przeczenie.
+2. Reguła działa tylko, gdy tuż przed rdzeniem padło wezwanie („mangez…” albo „buvez…”), w tym samym fragmencie albo w poprzednim. Samo wezwanie zakończone „mangez-en tous” albo „buvez-en tous” też dostaje oficjalny tekst. W wezwaniu wolno mieć źle usłyszane słowa, ale nie przeczenie. Gdy wezwanie było w poprzednim fragmencie, przed rdzeniem może stać jedno słowo (zwykle „car”).
 3. Słowa po rdzeniu zamieniamy na oficjalne, gdy nie ma wśród nich przeczenia i:
    - nad chlebem jest ich najwyżej 4 (zostaje tylko „livré pour vous”); w osobnym fragmencie obowiązuje też zasada niżej;
    - nad kielichem co najmniej połowa brzmi podobnie do kolejnych słów modlitwy.
@@ -38,7 +38,7 @@ Zdań narracji przed konsekracją (wzięcie chleba i kielicha) nie dodajemy: nal
 
 ### Negatywne / koszty
 
-- Skrócony cytat w kazaniu („Prenez et mangez, ceci est mon corps, dit Jésus”) też dostanie cały oficjalny tekst, bez „mówi Jezus”. Tak samo zniknie bardzo krótkie zdanie (do 4 słów), które Whisper dołączy do słów nad chlebem w jednym fragmencie, albo osobne zdanie, które brzmi prawie jak „livré pour vous” („Livrez-vous à Dieu”).
+- Skrócony cytat w kazaniu („Prenez et mangez, ceci est mon corps, dit Jésus”) też dostanie cały oficjalny tekst, bez „mówi Jezus”. Tak samo zniknie bardzo krótkie zdanie (do 4 słów), które Whisper dołączy do słów nad chlebem w jednym fragmencie, albo osobne zdanie, które brzmi prawie jak „livré pour vous” („Livrez-vous à Dieu”). Nad kielichem też może zniknąć krótkie zdanie sklejone z rdzeniem („Les fidèles se lèvent”).
 - Model dalej tłumaczy, gdy Whisper źle usłyszy sam rdzeń, gdy cięcie wypadnie w środku rdzenia albo gdy słowa ustanowienia połączą się z narracją w jeden fragment.
 - Gdy cięcie wypadnie w środku źle usłyszanego końca („libre” | „et paix”), po oficjalnym tekście padnie jeszcze tłumaczenie resztki.
 
