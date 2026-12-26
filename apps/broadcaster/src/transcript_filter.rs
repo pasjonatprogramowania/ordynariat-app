@@ -5,28 +5,20 @@
 //! modelu. Odrzucenie ich przed MT/TTS oszczędza API i chroni lektora przed
 //! mówieniem treści, której nikt nie wypowiedział.
 
-/// Znaczniki muzyki, ciszy i oklasków wstawiane przez modele STT.
-pub const MUSIC_MARKERS: &[&str] = &[
-    "[music]",
-    "(music)",
-    "[muzyka]",
-    "[cisza]",
-    "[silence]",
-    "[applause]",
-    "[blank_audio]",
-    "♪",
-    "♫",
-];
-
 /// Typowe halucynacje Whispera na ciszy: cały transkrypt równy frazie
 /// (bez wielkości liter i interpunkcji na końcach) — z dalszą treścią to mowa.
-pub const HALLUCINATIONS: &[&str] = &["dziękuję za uwagę", "thank you for watching"];
+pub const HALLUCINATIONS: &[&str] = &["dziękuję za uwagę", "thank you for watching", "choir sings"];
 
 /// Halucynacje-podpisy: zaczynają transkrypt i nigdy nie otwierają mowy w kościele.
-pub const HALLUCINATION_PREFIXES: &[&str] = &["napisy wykonane przez", "subtitles by"];
+pub const HALLUCINATION_PREFIXES: &[&str] = &[
+    "napisy wykonane przez",
+    "subtitles by",
+    "sous-titrage",
+    "sous-titres",
+];
 
 /// Aklamacje liturgiczne powtarzane trzykrotnie (Sanctus) — nie są szumem.
-pub const LITURGICAL_REPEATS: &[&str] = &["święty", "holy", "sanctus"];
+pub const LITURGICAL_REPEATS: &[&str] = &["święty", "holy", "sanctus", "santo", "saint"];
 
 /// Od jak wielu powtórzeń jednego słowa transkrypt uznajemy za niebędący mową.
 pub const MIN_REPEATED_WORDS: usize = 3;
@@ -42,15 +34,18 @@ pub fn is_meaningful_transcript(text: &str) -> bool {
     }
     let lower = trimmed.to_lowercase();
 
-    // Znaczniki muzyki/ciszy zostają usunięte; sam szum interpunkcyjny to jeszcze nie mowa.
-    let mut rest = lower.clone();
-    for marker in MUSIC_MARKERS {
-        rest = rest.replace(marker, " ");
-    }
-    if !rest
-        .split_whitespace()
-        .any(|token| token.chars().any(char::is_alphanumeric))
-    {
+    // Opis dźwięku w nawiasie („[Music]”, „(singing)”) i sama interpunkcja to jeszcze nie mowa.
+    let mut brackets = 0_u32;
+    let spoken = lower.chars().any(|letter| {
+        match letter {
+            '(' | '[' => brackets += 1,
+            ')' | ']' => brackets = brackets.saturating_sub(1),
+            _ => {}
+        }
+        brackets == 0 && letter.is_alphanumeric()
+    });
+    // Niedomknięty nawias to raczej urwana mowa niż opis.
+    if !spoken && brackets == 0 {
         return false;
     }
 
@@ -97,5 +92,26 @@ mod tests {
         assert!(!is_meaningful_transcript("[Music]"));
         assert!(!is_meaningful_transcript("Dziękuję za uwagę."));
         assert!(!is_meaningful_transcript("amen amen amen"));
+    }
+
+    #[test]
+    fn descriptions_of_sounds_are_not_speech() {
+        for text in [
+            "(singing in foreign language)",
+            "[Chant]",
+            "CHOIR SINGS",
+            "Sous-titrage ST' 501",
+            "♪ ♪ (musique) ♪",
+        ] {
+            assert!(!is_meaningful_transcript(text), "{text}");
+        }
+        for text in [
+            "Amen (tous).",
+            "INRI",
+            "Dio è con noi.",
+            "(Il Signore sia con voi",
+        ] {
+            assert!(is_meaningful_transcript(text), "{text}");
+        }
     }
 }

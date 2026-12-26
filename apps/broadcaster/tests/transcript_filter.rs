@@ -83,6 +83,8 @@ fn sanctus_acclamation_passes() {
     // „Święty, Święty, Święty” to prawdziwa aklamacja (VAD może ją wyciąć osobno).
     assert!(is_meaningful_transcript("Święty, Święty, Święty"));
     assert!(is_meaningful_transcript("Holy, Holy, Holy"));
+    assert!(is_meaningful_transcript("Santo, Santo, Santo"));
+    assert!(is_meaningful_transcript("Saint ! Saint ! Saint"));
 }
 
 #[test]

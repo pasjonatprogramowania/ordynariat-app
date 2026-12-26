@@ -13,6 +13,7 @@ use crate::pipeline::{CONTEXT_SENTENCES, EngineError, Stt, Translator, Tts};
 use crate::sink::OUTPUT_SAMPLE_RATE;
 use crate::wav;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
@@ -34,9 +35,10 @@ pub struct GpuStatus {
     pub free_mib: Option<u64>,
 }
 
-/// Pamięć karty na silnik podczas pracy, w MiB (pomiary w ADR-0134).
+/// Pamięć karty na silnik podczas pracy, w MiB (pomiary w ADR-0134 i ADR-0145).
 const STT_GPU_MIB: u64 = 1_000;
-const TTS_GPU_MIB: u64 = 2_100;
+/// Głos z limitem [`MAX_VOICE_FRAMES`].
+const TTS_GPU_MIB: u64 = 1_800;
 const MT_GPU_MIB: u64 = 2_250;
 /// Większy tłumacz z kontekstem [`LARGE_MT_CONTEXT`] (ADR-0142).
 const LARGE_MT_GPU_MIB: u64 = 4_000;
@@ -51,7 +53,22 @@ const RAM_RESERVE_MIB: u64 = 500;
 const GPU_RESERVE_MIB: u64 = 1_000;
 /// Mniejszy zapas przy większym tłumaczu: na karcie 8 GB pełny by go wykluczył, a gdy
 /// pamięci zabraknie, tłumaczy mały model na procesorze (ADR-0142).
-const LARGE_MT_RESERVE_MIB: u64 = 100;
+const LARGE_MT_RESERVE_MIB: u64 = 400;
+/// Najdłuższa wypowiedź głosu: 40 s (25 klatek na sekundę). Bez limitu silnik przy długim
+/// zdaniu dobierał 0,5 GB karty i odbierał ją rozpoznawaniu mowy.
+const MAX_VOICE_FRAMES: u32 = 1_000;
+/// Na karcie NVIDIA rozpoznawanie trwa poniżej sekundy; dłuższe czekanie to zawieszony silnik.
+const CARD_STT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Ile czekać na rozpoznanie. Krócej tylko na Windows: na Macu pierwsze zdanie potrafi
+/// trwać ponad 10 s, a procesor bywa wolny wszędzie.
+fn stt_timeout(on_card: bool, configured: Duration) -> Duration {
+    if on_card && cfg!(windows) {
+        configured.min(CARD_STT_TIMEOUT)
+    } else {
+        configured
+    }
+}
 
 /// Które silniki liczy karta graficzna; resztę liczy procesor (ADR-0134).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -167,6 +184,9 @@ impl SidecarProcess {
     pub fn spawn(binary: &Path, args: &[String]) -> Result<Self, EngineError> {
         let mut command = Command::new(binary);
         hide_console(command.args(args));
+        // Inaczej Vulkan bierze pamięć widoczną dla procesora, a Windows trzyma jej część
+        // w RAM-ie mimo wolnego miejsca na karcie: Hy-MT3 7B pisał 9,5 zamiast 58 tokenów/s.
+        command.env("GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM", "1");
         if let Some(dir) = binary.parent().filter(|dir| !dir.as_os_str().is_empty()) {
             command.current_dir(dir);
             #[cfg(target_os = "linux")]
@@ -831,7 +851,11 @@ fn backup_plans(
             let (on_gpu, needed_mib, binary, args) = match command.name {
                 "stt" => (
                     placement.stt_on_gpu,
-                    STT_GPU_MIB + GPU_RESERVE_MIB,
+                    if placement.large_mt {
+                        STT_GPU_MIB + LARGE_MT_RESERVE_MIB
+                    } else {
+                        STT_GPU_MIB + GPU_RESERVE_MIB
+                    },
                     &paths.stt_cpu,
                     whisper_server_args(
                         &model_argument(&models.stt_cpu, &paths.stt_cpu),
@@ -940,6 +964,8 @@ fn codec_tts_server_args(backbone: &Path, codec: &Path, port: u16) -> Vec<String
         "--port".to_string(),
         port.to_string(),
         "--gpu".to_string(),
+        "--max-frames".to_string(),
+        MAX_VOICE_FRAMES.to_string(),
     ]
 }
 
@@ -1035,6 +1061,34 @@ fn finish_multipart(body: &mut Vec<u8>, boundary: &str) {
 #[derive(Deserialize)]
 struct TranscribeResponse {
     text: String,
+    #[serde(default)]
+    segments: Vec<TranscribeSegment>,
+    /// Szansa każdego języka, gdy serwer rozpoznawał go sam.
+    #[serde(default)]
+    language_probabilities: HashMap<String, f32>,
+}
+
+#[derive(Deserialize)]
+struct TranscribeSegment {
+    text: String,
+}
+
+/// Języki, które mogą paść na mszy (ADR-0145). Inny wynik to pomyłka Whispera.
+const SPOKEN_LANGUAGES: [&str; 8] = ["fr", "it", "la", "es", "pt", "de", "en", "pl"];
+
+/// O ile razy pewniejszy musi być inny język, żeby wygrał z językiem mszy.
+const MAIN_LANGUAGE_WEIGHT: f32 = 2.0;
+
+/// Język fragmentu na podstawie szans podanych przez Whispera.
+fn spoken_language<'a>(chances: &HashMap<String, f32>, main: &'a str) -> &'a str {
+    let chance = |code: &str| chances.get(code).copied().unwrap_or(0.0);
+    let mut best = (main, chance(main) * MAIN_LANGUAGE_WEIGHT);
+    for code in SPOKEN_LANGUAGES {
+        if chance(code) > best.1 {
+            best = (code, chance(code));
+        }
+    }
+    best.0
 }
 
 /// STT przez whisper.cpp `whisper-server` (`POST /inference`, multipart).
@@ -1049,6 +1103,7 @@ pub struct WhisperServerStt {
 struct HeardFragment {
     pcm: Vec<f32>,
     text: String,
+    lang: String,
     received: Instant,
 }
 
@@ -1082,9 +1137,16 @@ impl WhisperServerStt {
     }
 
     fn infer(&self, content_type: &str, body: &[u8]) -> Result<String, EngineError> {
+        let on_card = |engine: &EngineHandle| !engine.moved_to_cpu();
+        let on_card = self.engine.as_ref().is_some_and(on_card);
+        let timeout = Some(stt_timeout(on_card, self.config.timeout));
         let response = self
             .agent
             .post(format!("{}/inference", self.config.base_url))
+            .config()
+            .timeout_recv_response(timeout)
+            .timeout_per_read(timeout)
+            .build()
             .header("Content-Type", content_type)
             .send(body)
             .map_err(map_error)?;
@@ -1094,7 +1156,26 @@ impl WhisperServerStt {
 }
 
 impl WhisperServerStt {
+    /// Język, który padł we fragmencie; `main` to język mszy (ADR-0145).
+    fn detect<'a>(&self, pcm: &[f32], main: &'a str) -> Result<&'a str, EngineError> {
+        let answer = self.ask(pcm, &[("language", "auto"), ("detect_language", "true")])?;
+        Ok(spoken_language(&answer.language_probabilities, main))
+    }
+
     fn recognize(&self, pcm: &[f32], lang: &str) -> Result<String, EngineError> {
+        // Bez szans języków serwer nie liczy dźwięku drugi raz.
+        let answer = self.ask(
+            pcm,
+            &[("language", lang), ("no_language_probabilities", "true")],
+        )?;
+        // Pole `text` ma znak nowego wiersza po każdym kawałku, także w środku słowa.
+        if answer.segments.is_empty() {
+            return Ok(answer.text);
+        }
+        Ok(answer.segments.into_iter().map(|part| part.text).collect())
+    }
+
+    fn ask(&self, pcm: &[f32], fields: &[(&str, &str)]) -> Result<TranscribeResponse, EngineError> {
         let wav = wav::encode_pcm16_mono(&wav::Mono {
             sample_rate: 16_000,
             samples: pcm.to_vec(),
@@ -1102,15 +1183,15 @@ impl WhisperServerStt {
         let boundary = multipart_boundary();
         let mut body = Vec::new();
         push_file(&mut body, &boundary, "file", "audio.wav", "audio/wav", &wav);
-        push_field(&mut body, &boundary, "language", lang);
-        push_field(&mut body, &boundary, "response_format", "json");
+        for (name, value) in fields {
+            push_field(&mut body, &boundary, name, value);
+        }
+        push_field(&mut body, &boundary, "response_format", "verbose_json");
         finish_multipart(&mut body, &boundary);
         let content_type = format!("multipart/form-data; boundary={boundary}");
         let body = with_revival(self.engine.as_ref(), || self.infer(&content_type, &body))?;
-        let parsed: TranscribeResponse = serde_json::from_str(&body).map_err(|error| {
-            EngineError::Failed(format!("nieprawidłowa odpowiedź STT: {error}"))
-        })?;
-        Ok(parsed.text)
+        serde_json::from_str(&body)
+            .map_err(|error| EngineError::Failed(format!("nieprawidłowa odpowiedź STT: {error}")))
     }
 
     fn on_cpu(&self) -> bool {
@@ -1119,8 +1200,17 @@ impl WhisperServerStt {
 
     /// Czy fragment wolno rozpoznać razem z poprzednim. Na procesorze nie: Whisper słucha tam
     /// oknem ok. 10 s i dłuższy dźwięk po cichu ucina.
-    fn can_join(&self, previous: &HeardFragment, pcm: &[f32], elapsed: Duration) -> bool {
+    ///
+    /// Inny język też nie: Whisper zapisuje wtedy nowe słowa w języku poprzednich.
+    fn can_join(
+        &self,
+        previous: &HeardFragment,
+        pcm: &[f32],
+        lang: &str,
+        elapsed: Duration,
+    ) -> bool {
         !pcm.is_empty()
+            && previous.lang == lang
             && previous.pcm.len() + pcm.len() <= MAX_CONTEXT_SAMPLES
             && previous.text.chars().any(char::is_alphanumeric)
             && follows_closely(elapsed, pcm.len())
@@ -1136,7 +1226,7 @@ impl WhisperServerStt {
         lang: &str,
         elapsed: Duration,
     ) -> Result<Option<String>, EngineError> {
-        if !self.can_join(previous, pcm, elapsed) {
+        if !self.can_join(previous, pcm, lang, elapsed) {
             return Ok(None);
         }
         let both = [previous.pcm.as_slice(), pcm].concat();
@@ -1154,7 +1244,9 @@ impl Stt for WhisperServerStt {
     fn transcribe(&mut self, pcm: &[f32], lang: &str) -> Result<String, EngineError> {
         let received = Instant::now();
         // Po błędzie następny fragment zaczyna od nowa.
-        let text = match self.previous.take() {
+        let previous = self.previous.take();
+        let lang = self.detect(pcm, lang)?;
+        let text = match previous {
             Some(previous) => {
                 self.recognize_after(&previous, pcm, lang, received - previous.received)?
             }
@@ -1167,6 +1259,7 @@ impl Stt for WhisperServerStt {
         self.previous = Some(HeardFragment {
             pcm: pcm.to_vec(),
             text: text.clone(),
+            lang: lang.to_string(),
             received,
         });
         Ok(text)
@@ -1189,6 +1282,7 @@ fn language_name(code: &str) -> &str {
         "fr" => "French",
         "es" => "Spanish",
         "it" => "Italian",
+        "la" => "Latin",
         "pt" => "Portuguese",
         "nl" => "Dutch",
         "cs" => "Czech",
@@ -1490,7 +1584,7 @@ impl Translator for LlamaServerTranslator {
         if previous.is_empty() {
             self.fixed.reset();
         }
-        if let Some(fixed) = self.fixed.translate(text, from, to, Instant::now()) {
+        if let Some(fixed) = self.fixed.translate(text, to, Instant::now()) {
             return Ok(fixed);
         }
         let parts = begun_parts(text, previous, &spoken, Instant::now());
@@ -1664,6 +1758,28 @@ fn to_output_rate(mono: wav::Mono) -> Result<Vec<f32>, EngineError> {
 mod tests {
     use super::*;
 
+    /// Bez tego sterownik trzyma część modelu z karty w RAM-ie i tłumacz jest 6 razy wolniejszy.
+    #[test]
+    fn engines_keep_their_models_in_the_memory_of_the_card() {
+        let (shell, args) = if cfg!(windows) {
+            (
+                "cmd",
+                ["/C", "if %GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM%==1 exit 7"],
+            )
+        } else {
+            (
+                "sh",
+                [
+                    "-c",
+                    "[ \"$GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM\" = 1 ] && exit 7",
+                ],
+            )
+        };
+        let mut process = SidecarProcess::spawn(Path::new(shell), &args.map(String::from)).unwrap();
+        let status = process.child.as_mut().unwrap().wait().unwrap();
+        assert_eq!(status.code(), Some(7));
+    }
+
     /// Bez limitu serwer rezerwuje KV na 4 × 68 tys. tokenów (ok. 6 GB VRAM) i TTS
     /// nie mieści się obok na karcie 8 GB: MT trwało 19 s zamiast 0,3 s.
     #[test]
@@ -1726,6 +1842,11 @@ mod tests {
         assert!(cpu[1].args.join(" ").contains("-m mt-small.gguf"));
         assert!(cpu[1].args.join(" ").contains("--ctx-size 4096"));
         assert!(gpu[2].args.contains(&"--gpu".to_string()));
+        let limit = ["--max-frames".to_string(), "1000".to_string()];
+        assert!(
+            gpu[2].args.windows(2).any(|args| args == limit),
+            "limit pamięci głosu"
+        );
     }
 
     #[test]
@@ -1769,11 +1890,12 @@ mod tests {
         let previous = HeardFragment {
             pcm: vec![0.1; 160],
             text: "Bonjour".to_string(),
+            lang: "fr".to_string(),
             received: Instant::now(),
         };
-        assert!(!stt.can_join(&previous, &[0.1; 80], Duration::ZERO));
+        assert!(!stt.can_join(&previous, &[0.1; 80], "fr", Duration::ZERO));
         engines.set_restart("stt", plan(false));
-        assert!(stt.can_join(&previous, &[0.1; 80], Duration::ZERO));
+        assert!(stt.can_join(&previous, &[0.1; 80], "fr", Duration::ZERO));
     }
 
     #[cfg(any(windows, target_os = "linux"))]
@@ -1832,6 +1954,14 @@ mod tests {
     }
 
     #[test]
+    fn only_a_windows_card_must_answer_quickly() {
+        let limit = |on_card, secs| stt_timeout(on_card, Duration::from_secs(secs)).as_secs();
+        assert_eq!(limit(true, 30), if cfg!(windows) { 10 } else { 30 });
+        assert_eq!(limit(true, 2), 2, "krótszy limit wywołującego zostaje");
+        assert_eq!(limit(false, 30), 30, "procesor");
+    }
+
+    #[test]
     fn every_engine_listens_on_the_port_the_adapter_calls() {
         let paths = EnginePaths {
             stt: "stt".into(),
@@ -1869,9 +1999,13 @@ mod tests {
             mt.on_cpu.args.contains(&"b".to_string()),
             "zapas to mały model"
         );
-        // Obok rozpoznawania i głosu na karcie 8 GB zostaje ok. 4300 MiB.
-        let retry = mt.on_gpu.as_ref().unwrap();
-        assert!(retry.needed_mib <= 4_300, "większy model wraca na kartę");
+        // Karta 8 GB ma ok. 7300 MiB wolnego: obok głosu i słuchu zostaje 4500, a obok głosu
+        // i tłumacza 1500. Każdy z nich musi móc wrócić na swoje miejsce.
+        for (name, room) in [("mt", 4_500), ("stt", 1_500)] {
+            let plan = &backups.iter().find(|(found, _)| *found == name).unwrap().1;
+            let needed = plan.on_gpu.as_ref().unwrap().needed_mib;
+            assert!(needed <= room, "{name} nie wróci na kartę: {needed}");
+        }
         let on_cpu = backups.into_iter().map(|(_, plan)| plan.on_cpu);
         for command in commands.into_iter().chain(on_cpu) {
             let flag = command.args.iter().position(|arg| arg == "--port").unwrap();
