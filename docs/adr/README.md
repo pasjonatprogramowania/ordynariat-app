@@ -186,6 +186,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0137](0137-oficjalne-teksty-stalych-czesci-mszy.md) | Oficjalne polskie teksty stałych części mszy | Proponowany | 2026-12-26 |
 | [0138](0138-domieszka-oryginalu-po-filtrze-szumu.md) | Domieszka oryginału po filtrze szumu | Proponowany | 2026-12-26 |
 | [0139](0139-tor-trzech-modeli-przez-openrouter.md) | Ten sam tor trzech modeli przez OpenRouter | Proponowany | 2026-12-26 |
+| [0140](0140-nadawca-na-macos.md) | Nadawca na macOS z własnym silnikiem rozpoznawania mowy | Proponowany | 2026-12-26 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

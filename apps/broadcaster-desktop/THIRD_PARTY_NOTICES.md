@@ -32,3 +32,11 @@ Program `ffmpeg` odpowiada za kodowanie i re-strumieniowanie dźwięku (m.in. MP
 - **Kod źródłowy**: oficjalne repozytorium projektu FFmpeg: <https://ffmpeg.org/download.html> oraz <https://github.com/FFmpeg/FFmpeg> (tag `n9.1`)
 
 Zgodnie z wymaganiami licencji GPL-3.0-or-later oraz LGPL-2.1-or-later, kod źródłowy bibliotek i binarek FFmpeg używanych w instalatorach jest publicznie dostępny pod wyżej wymienionymi adresami oraz udostępniany na żądanie.
+
+## 3. whisper-server (tylko macOS)
+
+Program rozpoznawania mowy w trybie lokalnym, budowany ze źródeł przez `scripts/ci/build-whisper-server-macos.sh` (ADR-0140).
+
+- **Projekt**: whisper.cpp (<https://github.com/ggml-org/whisper.cpp>)
+- **Licencja**: **MIT**, Copyright (c) 2023-2026 The ggml authors (<https://github.com/ggml-org/whisper.cpp/blob/master/LICENSE>)
+- **Wersja**: `b5907`

@@ -12,6 +12,9 @@ on:
       - 'infra/icecast/msza-intro.mp3'
       - '.github/workflows/broadcaster.yml'
       - 'scripts/ci/apt-install.sh'
+      - 'scripts/ci/build-whisper-server-macos.sh'
+      - 'scripts/ci/check-macos-app.sh'
+      - 'scripts/fetch-broadcaster-sidecars.mjs'
   push:
     branches: [master]
     paths:
@@ -20,6 +23,9 @@ on:
       - 'infra/icecast/msza-intro.mp3'
       - '.github/workflows/broadcaster.yml'
       - 'scripts/ci/apt-install.sh'
+      - 'scripts/ci/build-whisper-server-macos.sh'
+      - 'scripts/ci/check-macos-app.sh'
+      - 'scripts/fetch-broadcaster-sidecars.mjs'
   workflow_dispatch:
 
 permissions:
@@ -46,7 +52,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -82,7 +88,7 @@ jobs:
         run: cargo clippy --all-targets --locked -- -D warnings
 
       - name: Testy
-        run: cargo test --all-targets --locked
+        run: cargo test --all-targets --locked --no-fail-fast
 
       - name: Build release
         run: cargo build --release --locked
@@ -94,7 +100,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     defaults:
       run:
         shell: bash
@@ -132,7 +138,48 @@ jobs:
         run: cargo clippy --all-targets --locked -- -D warnings
 
       - name: Testy
-        run: cargo test --all-targets --locked
+        run: cargo test --all-targets --locked --no-fail-fast
+
+  # Paczka dla macOS (ADR-0140). Cały tor na prawdziwych modelach: broadcaster-macos-models.yml.
+  macos-app:
+    name: Paczka macOS
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Rust stable
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Cache cargo
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            apps/broadcaster-desktop/src-tauri/target/
+          key: broadcaster-macos-app-${{ hashFiles('apps/broadcaster-desktop/src-tauri/Cargo.lock') }}
+          restore-keys: broadcaster-macos-app-
+
+      - name: Silnik rozpoznawania mowy
+        run: scripts/ci/build-whisper-server-macos.sh apps/broadcaster-desktop/src-tauri/binaries/whisper-server-aarch64-apple-darwin
+
+      - name: Programy pomocnicze (cloudflared, ffmpeg)
+        run: node scripts/fetch-broadcaster-sidecars.mjs --target aarch64-apple-darwin
+
+      - name: Budowa paczki
+        working-directory: apps/broadcaster-desktop
+        run: npx --yes @tauri-apps/cli@2.13.1 build --bundles app --config src-tauri/tauri.release.macos.conf.json
+
+      - name: Kontrola paczki i start okna
+        run: scripts/ci/check-macos-app.sh apps/broadcaster-desktop/src-tauri/target/release/bundle/macos/Nadawca.app
 
   deny:
     name: Licencje i podatności (cargo-deny)

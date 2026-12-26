@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "externalBin": ["binaries/cloudflared", "binaries/ffmpeg", "binaries/whisper-server"],
+    "macOS": {
+      "signingIdentity": "-",
+      "entitlements": "Entitlements.plist",
+      "minimumSystemVersion": "13.3"
+    }
+  }
+}

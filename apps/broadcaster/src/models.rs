@@ -267,8 +267,8 @@ pub const ENGINES: &[EngineSpec] = &[
 
 /// Silniki dla macOS arm64: llama.cpp (Metal) i codec.cpp (Metal).
 ///
-/// whisper.cpp nie publikuje binarki `whisper-server` dla macOS w tagu `b5907` —
-/// STT na macOS zgłasza brak silnika do czasu publikacji własnej kompilacji.
+/// whisper.cpp nie wydaje programu `whisper-server` dla macOS, więc jest on budowany
+/// ze źródeł i dołączany do aplikacji (ADR-0140).
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 pub const ENGINES: &[EngineSpec] = &[
     EngineSpec {
