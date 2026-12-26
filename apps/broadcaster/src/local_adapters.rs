@@ -39,7 +39,7 @@ const STT_GPU_MIB: u64 = 1_000;
 const TTS_GPU_MIB: u64 = 2_100;
 const MT_GPU_MIB: u64 = 2_250;
 /// Większy tłumacz z kontekstem [`LARGE_MT_CONTEXT`] (ADR-0142).
-const LARGE_MT_GPU_MIB: u64 = 4_100;
+const LARGE_MT_GPU_MIB: u64 = 4_000;
 /// RAM modeli liczonych na procesorze (MiB), z zapasem na bufory.
 const STT_RAM_MIB: u64 = 900;
 const TTS_RAM_MIB: u64 = 900;
@@ -49,9 +49,9 @@ const RAM_RESERVE_MIB: u64 = 500;
 
 /// Zapas na inne programy i na pamięć, którą modele dobierają w trakcie pracy.
 const GPU_RESERVE_MIB: u64 = 1_000;
-/// Mniejszy zapas przy większym tłumaczu: na karcie 8 GB pełny by go wykluczył, a po braku
-/// pamięci tłumaczy mały model na procesorze (ADR-0142).
-const LARGE_MT_RESERVE_MIB: u64 = 200;
+/// Mniejszy zapas przy większym tłumaczu: na karcie 8 GB pełny by go wykluczył, a gdy
+/// pamięci zabraknie, tłumaczy mały model na procesorze (ADR-0142).
+const LARGE_MT_RESERVE_MIB: u64 = 100;
 
 /// Które silniki liczy karta graficzna; resztę liczy procesor (ADR-0134).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -608,6 +608,16 @@ impl EngineHandle {
     /// Trwa tyle, co wczytanie modelu; zatrzymanie zestawu przerywa czekanie.
     pub fn revive(&self) -> bool {
         self.restart(false)
+    }
+
+    /// Zwalnia kartę: uruchamia wersję silnika na procesor. `false`, gdy silnik już tam
+    /// pracuje albo nie wstał.
+    pub fn leave_card(&self) -> bool {
+        match self.lock().restart.as_mut() {
+            Some(plan) if !plan.moved_to_cpu => plan.on_gpu = None,
+            _ => return false,
+        }
+        self.restart(true)
     }
 
     /// Czy błąd działającego silnika wymaga uruchomienia go od nowa: zawieszenie od razu,
@@ -1219,6 +1229,7 @@ pub struct LlamaServerTranslator {
     spoken: Vec<Spoken>,
     /// Stałe części mszy, których model nie tłumaczy (ADR-0137).
     fixed: FixedTexts,
+    slow: SlowAnswers,
 }
 
 /// Przetłumaczona wypowiedź, którą następna może dokańczać (ADR-0133).
@@ -1226,6 +1237,30 @@ struct Spoken {
     source: String,
     translation: String,
     at: Instant,
+}
+
+/// Odpowiedź tłumacza dłuższa niż tyle opóźnia mszę: na karcie trwa zwykle ok. 0,4 s, a mały
+/// model na procesorze ok. 1,3 s.
+const SLOW_ANSWER: Duration = Duration::from_millis(2_500);
+
+/// Po tylu wolnych odpowiedziach z rzędu tłumacz zwalnia kartę.
+const SLOW_ANSWERS: u32 = 3;
+
+/// Licznik wolnych odpowiedzi z rzędu. Gdy inny program zajmie pamięć karty, Windows nie
+/// zgłasza błędu, tylko przenosi model do RAM-u: 4,2 s zamiast 0,4 s na zdanie (ADR-0142).
+#[derive(Default)]
+struct SlowAnswers(u32);
+
+impl SlowAnswers {
+    /// `true`, gdy trzeba zwolnić kartę; wtedy licznik zaczyna od nowa.
+    fn add(&mut self, took: Duration) -> bool {
+        self.0 = if took > SLOW_ANSWER { self.0 + 1 } else { 0 };
+        let leave = self.0 >= SLOW_ANSWERS;
+        if leave {
+            self.0 = 0;
+        }
+        leave
+    }
 }
 
 /// Po dłuższej przerwie nowa wypowiedź nie dokańcza poprzedniej.
@@ -1242,6 +1277,7 @@ impl LlamaServerTranslator {
             engine: None,
             spoken: Vec::new(),
             fixed: FixedTexts::default(),
+            slow: SlowAnswers::default(),
         }
     }
 
@@ -1256,6 +1292,18 @@ impl LlamaServerTranslator {
         let body = serde_json::to_vec(request)
             .map_err(|error| EngineError::Failed(format!("serializacja MT: {error}")))?;
         with_revival(self.engine.as_ref(), || self.send(path, &body))
+    }
+
+    /// Pyta model, a gdy odpowiada za wolno, przenosi go na procesor przed następnym zdaniem.
+    fn generate(&mut self, path: &str, request: &impl Serialize) -> Result<String, EngineError> {
+        let asked = Instant::now();
+        let answer = self.post(path, request);
+        if self.slow.add(asked.elapsed())
+            && let Some(engine) = &self.engine
+        {
+            engine.leave_card();
+        }
+        answer
     }
 
     fn send(&self, path: &str, body: &[u8]) -> Result<String, EngineError> {
@@ -1274,7 +1322,7 @@ impl LlamaServerTranslator {
     /// Początek odpowiedzi modelu trzeba podać w surowym zapytaniu: przez
     /// `/v1/chat/completions` ten sam model gubił słowa.
     fn finish_sentence(
-        &self,
+        &mut self,
         text: &str,
         begun: &[Spoken],
         from: &str,
@@ -1306,7 +1354,7 @@ impl LlamaServerTranslator {
             temperature: 0.0,
             n_predict: 256,
         };
-        let body = self.post("/completion", &request)?;
+        let body = self.generate("/completion", &request)?;
         let parsed: CompletionResponse = serde_json::from_str(&body)
             .map_err(|error| EngineError::Failed(format!("nieprawidłowa odpowiedź MT: {error}")))?;
         // Bez odstępu model dokończył słowo, które słuchacz już usłyszał („nas” + „zego”).
@@ -1412,7 +1460,7 @@ impl Translator for LlamaServerTranslator {
             }],
             temperature: 0.0,
         };
-        let body = self.post("/v1/chat/completions", &request)?;
+        let body = self.generate("/v1/chat/completions", &request)?;
         let parsed: ChatResponse = serde_json::from_str(&body)
             .map_err(|error| EngineError::Failed(format!("nieprawidłowa odpowiedź MT: {error}")))?;
         parsed
@@ -1828,6 +1876,19 @@ mod tests {
                 command.name
             );
         }
+    }
+
+    #[test]
+    fn only_slow_answers_in_a_row_move_the_translator() {
+        let (slow, fast) = (Duration::from_millis(4_200), Duration::from_millis(600));
+        let mut answers = SlowAnswers::default();
+        assert!(
+            ![slow, slow, fast, slow, slow]
+                .map(|took| answers.add(took))
+                .contains(&true)
+        );
+        assert!(answers.add(slow), "trzecia z rzędu");
+        assert!(!answers.add(slow), "liczy od nowa");
     }
 
     #[test]

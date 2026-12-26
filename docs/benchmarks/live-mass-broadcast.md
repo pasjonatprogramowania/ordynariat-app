@@ -294,6 +294,23 @@ Sprawdzone 2026-12-26 na komputerze z tabeli „Sprzęt”, wszystkie silniki na
 
 Czego próba nie sprawdza: prawdziwego mikrofonu i miksera, telefonu słuchacza, sieci komórkowej i wielu słuchaczy naraz.
 
+### Większy tłumacz: ta sama próba, 45 minut
+
+Sprawdzone 2026-12-26 na tym samym nagraniu i komputerze, z `Hy-MT3-7B-IQ2` zamiast Hy-MT2 1,8B ([ADR-0142](../adr/0142-wiekszy-tlumacz-na-karcie.md)). Tym razem bez publicznego tunelu i słuchaczy.
+
+| Co | Hy-MT2 1,8B | Hy-MT3 7B IQ2 |
+| --- | --- | --- |
+| Wypowiedzi rozpoznane, przetłumaczone i wymówione | 295 z 295 | 295 z 295 |
+| Zgubione wypowiedzi, błędy, restarty silników | 0 | 0 |
+| Od słowa do głosu: mediana / 95% / najwięcej | 6,1 / 8,4 / 10,9 s | 6,2 / 8,7 / 11,3 s |
+| Tłumaczenie: mediana / 95% | 0,17 / 0,30 s | 0,34 / 0,63 s |
+| Najwięcej zajętej pamięci karty (razem z systemem) | – | 7712 z 8192 MB |
+
+- Opóźnienie nie narasta: mediana 6,9 s w pierwszych i 6,8 s w ostatnich pięciu minutach.
+- Zajęta pamięć rosła z 7,2 do 7,7 GB. Przed uruchomieniem silników system zajmował 625 MB.
+- Oba zdania ustanowienia padły w oficjalnym brzmieniu.
+- Oba modele mówiły „Wykład z Księgi…” zamiast „Czytanie z Księgi…”, więc zapowiedzi czytań są teraz w słowniczku.
+
 ### Kolejność prac
 
 1. Dopisywanie dalszego ciągu: gotowe, zaakceptowane po odsłuchu kazania.

@@ -606,7 +606,9 @@ fn the_larger_translator_runs_only_next_to_the_voice_on_the_card() {
         !large(true, Some(6400)),
         "karta 8 GB zajęta przez inne programy"
     );
-    assert!(large(true, Some(7500)), "wolna karta 8 GB");
+    // Tyle zostawia Windows na karcie 8 GB; trzy silniki zajęły w próbie do 7087 MiB.
+    assert!(large(true, Some(7300)), "wolna karta 8 GB");
+    assert!(!large(true, Some(7100)), "bez zapasu");
     assert!(!large(true, None), "nieznana wolna pamięć (Apple Silicon)");
 }
 

@@ -504,6 +504,20 @@ fn an_engine_moves_to_the_processor_when_the_card_is_full() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Windows nie zgłasza braku pamięci karty, tylko zwalnia silnik (ADR-0142).
+#[test]
+fn a_slow_engine_leaves_the_card_once_even_when_it_has_room() {
+    let dir = temp_dir("leave-card");
+    let (mut engines, gpu_pid, cpu_pid) = crashed_stt(&dir, (0, Fault::Crash), free_card);
+    let engine = engines.engine("stt").unwrap().clone();
+    assert!(engine.leave_card());
+    wait_for_pid(&cpu_pid);
+    assert!(!gpu_pid.exists(), "karta zwolniona");
+    assert!(!engine.leave_card(), "drugi raz nie ma dokąd");
+    engines.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn the_second_crash_on_the_card_moves_the_engine_to_the_processor() {
     let dir = temp_dir("revive-twice");
