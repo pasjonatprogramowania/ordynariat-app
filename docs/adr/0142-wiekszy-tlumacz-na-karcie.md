@@ -41,7 +41,7 @@ Każdy nowy model przechodzi taki test, zanim trafi do aplikacji.
 3. Po awarii karty 7B zastępuje mały model na procesorze (dotychczasowy zapas).
 4. Dla dużego modelu zapas wolnej pamięci karty to 200 MB zamiast 1 GB. Na karcie 8 GB większy zapas by go wykluczył, a błąd pamięci obsługuje punkt 3.
 5. Szablon rozmowy bierzemy z serwera (`/apply-template`), bo 7B i 1,8B mają różne szablony.
-6. Aplikacja pobiera oba modele tłumaczenia.
+6. Aplikacja pobiera oba modele tłumaczenia. Gdy dużego nie ma jeszcze na dysku, tłumaczy mały, a start nie jest blokowany.
 
 ## Konsekwencje
 

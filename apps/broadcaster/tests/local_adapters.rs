@@ -281,6 +281,8 @@ fn llama_translates_only_the_current_sentence() {
 }
 
 /// Serwer odpowiadający kolejno na podane żądania, każde na osobnym połączeniu.
+///
+/// Na `/apply-template` odpowiada poza listą szablonem `[P]…[O]`, innym niż szablony obu modeli.
 fn serve_each(
     answers: Vec<(&'static str, serde_json::Value)>,
 ) -> (String, JoinHandle<Vec<serde_json::Value>>) {
@@ -288,12 +290,21 @@ fn serve_each(
     let address = listener.local_addr().unwrap();
     let handle = thread::spawn(move || {
         let mut bodies = Vec::new();
-        for (path, answer) in answers {
+        let mut answers = answers.into_iter().peekable();
+        while answers.peek().is_some() {
             let (mut stream, _) = listener.accept().unwrap();
             let request = read_request(&mut stream);
             let head = String::from_utf8_lossy(&request);
-            assert!(head.starts_with(&format!("POST {path} ")), "{head}");
-            bodies.push(serde_json::from_slice(request_body(&request)).unwrap());
+            let body: serde_json::Value = serde_json::from_slice(request_body(&request)).unwrap();
+            let answer = if head.starts_with("POST /apply-template ") {
+                let content = body["messages"][0]["content"].as_str().unwrap();
+                serde_json::json!({ "prompt": format!("[P]{content}[O]") })
+            } else {
+                let (path, answer) = answers.next().unwrap();
+                assert!(head.starts_with(&format!("POST {path} ")), "{head}");
+                bodies.push(body);
+                answer
+            };
             let answer = answer.to_string();
             let head = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -348,7 +359,7 @@ fn llama_finishes_a_sentence_split_by_a_pause() {
         "{prompt}"
     );
     assert!(
-        prompt.ends_with("<｜hy_Assistant｜>I jak nie myśleć dziś wieczorem"),
+        prompt.ends_with("[O]I jak nie myśleć dziś wieczorem"),
         "{prompt}"
     );
 }
@@ -399,7 +410,7 @@ fn llama_finishes_a_sentence_split_into_three_parts() {
     assert!(
         prompt.ends_with(
             "Dieu a voulu partager notre condition humaine à Bethléem.\
-             <｜hy_Assistant｜>Bóg chciał dzielić nasz ludzki los"
+             [O]Bóg chciał dzielić nasz ludzki los"
         ),
         "{prompt}"
     );
@@ -587,6 +598,19 @@ fn engines_take_the_card_only_while_its_free_memory_lasts() {
 }
 
 #[test]
+fn the_larger_translator_runs_only_next_to_the_voice_on_the_card() {
+    let large =
+        |available, free| local_adapters::Placement::for_gpu(&gpu(available, free)).large_mt;
+    assert!(!large(false, Some(8000)), "brak karty");
+    assert!(
+        !large(true, Some(6400)),
+        "karta 8 GB zajęta przez inne programy"
+    );
+    assert!(large(true, Some(7500)), "wolna karta 8 GB");
+    assert!(!large(true, None), "nieznana wolna pamięć (Apple Silicon)");
+}
+
+#[test]
 fn start_is_refused_only_when_processor_models_do_not_fit_in_ram() {
     let all_cpu = local_adapters::Placement::for_gpu(&gpu(false, None));
     let error = all_cpu.check_ram(Some(3_000)).unwrap_err().to_string();
@@ -597,6 +621,7 @@ fn start_is_refused_only_when_processor_models_do_not_fit_in_ram() {
         stt_on_gpu: true,
         tts_on_gpu: true,
         mt_on_gpu: true,
+        large_mt: true,
     };
     assert_eq!(all_gpu.check_ram(Some(100)), Ok(()), "wszystko na karcie");
 }

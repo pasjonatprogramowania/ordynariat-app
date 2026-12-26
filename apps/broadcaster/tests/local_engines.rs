@@ -450,7 +450,7 @@ fn crashed_stt(
         RestartPlan {
             on_gpu: Some(GpuRestart {
                 command: on_gpu,
-                needed_mib: 1_000,
+                needed_mib: 2_000,
                 gpu,
             }),
             on_cpu,

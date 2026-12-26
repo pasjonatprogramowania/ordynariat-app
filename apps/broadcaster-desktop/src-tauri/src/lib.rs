@@ -901,6 +901,14 @@ impl EngineSource {
     }
 }
 
+/// Podział bez większego tłumacza, gdy jego pliku nie ma jeszcze na dysku (ADR-0142).
+fn with_downloaded_translator(placement: Placement, models_dir: &Path) -> Placement {
+    Placement {
+        large_mt: placement.large_mt && model_file(models_dir, "mt-large").is_ok(),
+        ..placement
+    }
+}
+
 fn resolve_engine_paths(
     engines_dir: &Path,
     models_dir: &Path,
@@ -939,6 +947,11 @@ fn resolve_engine_paths(
         stt: model_file(models_dir, stt_model)?,
         stt_cpu: model_file(models_dir, "asr-cpu")?,
         mt: model_file(models_dir, "mt")?,
+        mt_large: if placement.large_mt {
+            model_file(models_dir, "mt-large")?
+        } else {
+            PathBuf::new()
+        },
         tts: gpu_voice_file("tts")?,
         tts_codec: gpu_voice_file("tts-codec")?,
         cpu_voice: models_dir.to_path_buf(),
@@ -986,7 +999,8 @@ async fn start_local_engines(
         if controller.local_engines_ready() {
             return Ok(());
         }
-        let placement = Placement::for_gpu(&detect_gpu_status());
+        let placement =
+            with_downloaded_translator(Placement::for_gpu(&detect_gpu_status()), &models);
         let (paths, models) = resolve_engine_paths(&engines, &models, placement, &cancel, &handle)?;
         let local = LocalEngines::start(&paths, &models, placement, detect_gpu_status, &cancel)
             .map_err(|error| cancelled(error.to_string()))?;
@@ -2085,12 +2099,35 @@ mod tests {
         assert!(!parse_nvidia_smi("").available);
     }
 
+    /// Po aktualizacji aplikacji bez sieci na dysku jest tylko mały tłumacz: msza musi ruszyć.
+    #[test]
+    fn a_missing_larger_translator_does_not_stop_the_start() {
+        let dir = temp_dir("mt-large");
+        let placement = Placement {
+            stt_on_gpu: true,
+            tts_on_gpu: true,
+            mt_on_gpu: true,
+            large_mt: true,
+        };
+        let small = Placement {
+            large_mt: false,
+            ..placement
+        };
+        assert_eq!(with_downloaded_translator(placement, &dir), small);
+        let large = MODELS.iter().find(|spec| spec.key == "mt-large").unwrap();
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(large.file), b"x").unwrap();
+        assert_eq!(with_downloaded_translator(placement, &dir), placement);
+        assert_eq!(with_downloaded_translator(small, &dir), small);
+    }
+
     #[test]
     fn window_says_what_the_processor_will_do() {
         let placement = |on_gpu: bool| Placement {
             stt_on_gpu: true,
             tts_on_gpu: on_gpu,
             mt_on_gpu: on_gpu,
+            large_mt: on_gpu,
         };
         let card = GpuStatus {
             available: true,

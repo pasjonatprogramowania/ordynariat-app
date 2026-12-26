@@ -76,6 +76,15 @@ pub const MODELS: &[ModelSpec] = &[
         size: 1_908_528_192,
         sha256: "5c3fe0b1408a5ceb0143184ef247b11b579c525f4b02b060e6c851bb76fef1a4",
     },
+    // Większy tłumacz na kartę (ADR-0142).
+    ModelSpec {
+        key: "mt-large",
+        repo: "tencent/Hy-MT3-7B-GGUF",
+        revision: "4447cb3fa166b0a9b7219fe942a7fa979ac46423",
+        file: "Hy-MT3-7B-IQ2.gguf",
+        size: 3_868_365_664,
+        sha256: "78a1aea29301d7aab917ce9fe29ed22f37713ea4c2a61bd0459d307930977e50",
+    },
     ModelSpec {
         key: "tts",
         repo: "BricksDisplay/Chatterbox-Multilingual-TTS-GGUF",
