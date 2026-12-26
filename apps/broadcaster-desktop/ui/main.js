@@ -19,6 +19,8 @@ import {
   visibleVoiceFields,
   voiceHint,
 } from './online-stages.js'
+import { createPlayer } from './player.js'
+import { countSteps, describeStep, sessionName } from './session-steps.js'
 
 const invoke = window.__TAURI__?.core?.invoke
 
@@ -26,6 +28,21 @@ const form = document.querySelector('#settings')
 const status = document.querySelector('#status')
 const version = document.querySelector('#version')
 const toggleTheme = document.querySelector('#toggle-theme')
+const deviceSource = document.querySelector('#device-source')
+const fileSource = document.querySelector('#file-source')
+const playerFile = document.querySelector('#player-file')
+const playerLink = document.querySelector('#player-link')
+const loadLink = document.querySelector('#load-link')
+const playerStatus = document.querySelector('#player-status')
+const stepsBox = document.querySelector('#steps')
+const stepsList = document.querySelector('#steps-list')
+const stepsEmpty = document.querySelector('#steps-empty')
+const logFolder = document.querySelector('#log-folder')
+const logError = document.querySelector('#log-error')
+const saveAudio = document.querySelector('#save-audio')
+const openLogFolder = document.querySelector('#open-log-folder')
+/** Co ile otwarta lista kroków pyta o nowe fragmenty. */
+const STEPS_POLL_MS = 1000
 const audioDevice = document.querySelector('#audio-device')
 const refreshAudioDevices = document.querySelector('#refresh-audio-devices')
 const audioDevicesStatus = document.querySelector('#audio-devices-status')
@@ -336,7 +353,15 @@ async function startBroadcast(mode) {
   // Start w Rust wraca dopiero po całym starcie (nawet kilkadziesiąt sekund): krótkie
   // odpytanie pokaże „Łączenie…” i „Anuluj”, zanim przyjdzie odpowiedź.
   scheduleStatusPoll(BROADCAST_BUSY_POLL_MS)
-  return invoke('start_broadcast', { mode, cloudflaredBin: null })
+  const started = await invoke('start_broadcast', {
+    mode,
+    cloudflaredBin: null,
+    startedAt: sessionName(),
+  })
+  // Nagranie rusza dopiero teraz, więc początek mszy nie przepada w czasie łączenia.
+  // Start anulowany w trakcie łączenia nie może włączyć nagrania.
+  if (usesPlayer() && isBroadcastActive(started)) player.play().catch((error) => setStatus(String(error)))
+  return started
 }
 
 async function stopLocalEngines() {
@@ -347,6 +372,27 @@ async function stopLocalEngines() {
     setStatus(String(error))
   }
 }
+
+/** Co jest w odtwarzaczu: nazwa pliku albo opis linku. */
+let playerLabel = ''
+/** Rośnie przy każdym wyborze nagrania i starcie: spóźniony link nie podmienia dźwięku. */
+let recordingSeq = 0
+
+const player = createPlayer({
+  media: document.querySelector('#player'),
+  volume: document.querySelector('#player-volume'),
+  onSamples(samples) {
+    // Poza transmisją dźwięk zostaje w odtwarzaczu.
+    if (!invoke || !usesPlayer() || !isBroadcastActive({ state: broadcastState.dataset.state })) return
+    invoke('push_player_audio', samples.buffer).catch((error) => setStatus(String(error)))
+  },
+  onReady() {
+    playerStatus.textContent = `Gotowe: ${playerLabel}`
+  },
+  onError(error) {
+    playerStatus.textContent = String(error)
+  },
+})
 
 // Pauza tłumaczenia („Wycisz tłumaczenie (pieśń/cisza)”) widoczna tylko w trybie
 // maszynowym podczas transmisji; strumień dla słuchaczy działa dalej.
@@ -455,6 +501,7 @@ function applyStatus(broadcast) {
   // Wyjście z trybu lokalnego w trakcie transmisji nie zatrzymuje silników: robi to jej koniec.
   const ended = wasActive && !isBroadcastActive(broadcast) && distributionSwitchTo === null
   if (ended && currentTranslation() !== 'machine_local') stopLocalEngines()
+  if (ended) player.pause()
   syncTranslationPause()
   syncUpdateControls()
   // Tryb parowania to tryb widoczny w oknie: przy transmisji z jej statusu (radio już go
@@ -479,6 +526,7 @@ function formSettings() {
     online: settingsFromForm(onlineValues()),
     app_url: appUrl.value.trim() || null,
     server_url: serverUrl.value.trim() || null,
+    save_audio: saveAudio.checked,
   }
 }
 
@@ -525,6 +573,7 @@ async function loadSettings() {
       const input = form.querySelector(`input[name="${key}"][value="${currentSettings[key]}"]`)
       if (input) input.checked = true
     }
+    saveAudio.checked = currentSettings.save_audio === true
     const online = formFromSettings(currentSettings.online)
     for (const input of form.querySelectorAll('input[name="online_preset"]')) {
       input.checked = input.value === online.preset
@@ -598,6 +647,7 @@ function placeholderDeviceOption(label) {
 }
 
 function renderAudioDevices() {
+  syncAudioSource()
   audioDevice.replaceChildren()
   audioDevice.disabled = audioDevices.length === 0
   if (audioDevices.length === 0) {
@@ -1040,6 +1090,7 @@ async function switchDistributionLive(next) {
       await invoke('validate_settings', { settings })
       await invoke('check_start', { settings, mode: next })
       // stop_broadcast ustawia stan Stopped przed powrotem; zamknięcie w tle czeka sam start_broadcast.
+      player.pause()
       applyStatusAndPoll(await invoke('stop_broadcast'))
       applyStatusAndPoll(await invoke('switch_distribution', { mode: next }))
       await saveSettings()
@@ -1120,10 +1171,11 @@ function renderedDevices() {
 /** Po odmowie programu albo nieudanym zapisie okno pokazuje dźwięk naprawdę zapisany na dysku. */
 function restoreAudioChoice() {
   pickedDeviceId = null
-  renderAudioDevices()
   const { audioSource } = audioChoice(currentSettings, renderedDevices())
   const input = form.querySelector(`input[name="audio_source"][value="${audioSource}"]`)
   if (input) input.checked = true
+  // Dopiero po przywróceniu wyboru: inaczej odmowa zatrzymałaby nadawane nagranie.
+  renderAudioDevices()
 }
 
 // Zmiany urządzenia biegną jedna po drugiej, a odpowiedź starszej zmiany nie nadpisuje nowszej:
@@ -1306,7 +1358,24 @@ toggleBroadcast.addEventListener('click', async () => {
   if (distributionSwitchTo !== null) return
   // Przycisk w „Łączeniu…” anuluje start (stop_broadcast), w pozostałych stanach startuje.
   const action = toggleBroadcast.dataset.action === 'stop' ? 'stop' : 'start'
+  if (action === 'start' && usesPlayer()) {
+    if (!player.hasMedia()) {
+      setStatus('Najpierw wybierz plik albo pobierz dźwięk z linku.')
+      return
+    }
+    player.pause()
+    try {
+      await player.connect()
+    } catch (error) {
+      setStatus(`Nie udało się przygotować odtwarzacza: ${error}`)
+      return
+    }
+  }
   if (action === 'start' && startsSpeechMode() && !(await askSpeechCost())) return
+  if (action === 'start' && usesPlayer()) {
+    recordingSeq += 1
+    if (loadLink.disabled) playerStatus.textContent = `Gotowe: ${playerLabel}. Link pominięty.`
+  }
   invalidateStatusPoll()
   // Numer akcji: późna odpowiedź startu sprzed Anuluj (albo drugiego startu) jest odrzucana.
   const seq = statusPollSeq
@@ -1384,6 +1453,103 @@ copyPairing.addEventListener('click', async () => {
 })
 
 refreshPairingButton.addEventListener('click', () => refreshPairing())
+
+/** Czy dźwięk ma iść z odtwarzacza w oknie. */
+function usesPlayer() {
+  return new FormData(form).get('audio_source') === 'file'
+}
+
+function syncAudioSource() {
+  deviceSource.hidden = usesPlayer()
+  fileSource.hidden = !usesPlayer()
+  if (fileSource.hidden) player.pause()
+}
+
+playerFile.addEventListener('change', () => {
+  const [file] = playerFile.files
+  if (!file) return
+  recordingSeq += 1
+  playerLabel = file.name
+  playerStatus.textContent = 'Wczytuję plik…'
+  player.load(file)
+})
+
+loadLink.addEventListener('click', async () => {
+  if (!invoke) return
+  const seq = ++recordingSeq
+  // Ten sam plik wybrany ponownie ma znów zadziałać.
+  playerFile.value = ''
+  loadLink.disabled = true
+  playerStatus.textContent = 'Pobieram dźwięk… Godzinna msza może potrwać kilka minut.'
+  try {
+    const audio = await invoke('fetch_link', { url: playerLink.value.trim() })
+    if (seq !== recordingSeq) return
+    playerLabel = 'dźwięk z linku'
+    player.load(new Blob([audio]))
+  } catch (error) {
+    if (seq === recordingSeq) playerStatus.textContent = String(error)
+  } finally {
+    loadLink.disabled = false
+  }
+})
+
+/** Jeden fragment mowy na liście kroków. Teksty idą przez `textContent`, nigdy jako HTML. */
+function stepItem(row) {
+  const step = describeStep(row)
+  const item = document.createElement('li')
+  item.dataset.state = row.state
+  for (const [name, text] of [
+    ['step-label', step.label],
+    ['step-heading', step.heading],
+    ['step-source', step.source],
+    ['step-translated', step.translated],
+    ['step-details', step.details],
+  ]) {
+    if (!text) continue
+    const line = document.createElement('p')
+    line.className = name
+    line.textContent = text
+    item.append(line)
+  }
+  return item
+}
+
+let shownSteps = ''
+
+async function refreshSteps() {
+  if (!invoke) return
+  try {
+    const log = await invoke('get_session_log')
+    logFolder.textContent = log.folder
+    logError.textContent = log.error ? `Dziennik nie zapisuje się na dysku: ${log.error}` : ''
+    const steps = JSON.stringify(log.steps)
+    if (steps === shownSteps) return
+    shownSteps = steps
+    for (const [name, count] of Object.entries(countSteps(log.steps))) {
+      document.querySelector(`#count-${name}`).textContent = String(count)
+    }
+    stepsEmpty.hidden = log.steps.length > 0
+    stepsList.replaceChildren(...log.steps.toReversed().map(stepItem))
+  } catch {
+    // Podgląd jest informacyjny; błąd nie blokuje transmisji.
+  }
+}
+
+// Pole leży poza formularzem, więc jego zmiana nie dociera do nasłuchu formularza.
+saveAudio.addEventListener('change', saveSettings)
+stepsBox.addEventListener('toggle', refreshSteps)
+setInterval(() => {
+  if (stepsBox.open) refreshSteps()
+}, STEPS_POLL_MS)
+
+openLogFolder.addEventListener('click', async () => {
+  if (!invoke) return
+  try {
+    await invoke('open_session_folder')
+  } catch (error) {
+    logError.textContent = String(error)
+  }
+})
 
 if (invoke) {
   invoke('version')

@@ -24,6 +24,7 @@ use tauri::{Emitter, Manager};
 
 mod broadcast;
 pub mod online_stages;
+mod player;
 mod sidecar;
 mod updater;
 
@@ -58,6 +59,8 @@ pub enum AudioSource {
     Microphone,
     Usb,
     Jack,
+    /// Odtwarzacz w oknie: plik z dysku albo link (ADR-0146).
+    File,
 }
 
 /// Sposób tłumaczenia: głos tłumacza albo potok maszynowy (ADR-0107).
@@ -95,6 +98,9 @@ pub struct Settings {
     /// Adres serwera nadawczego ingest (`https://…`) dla trybu Serwer (ADR-0115).
     #[serde(default)]
     pub server_url: Option<String>,
+    /// Czy obok dziennika sesji zapisywać dźwięk z wejścia (ADR-0146).
+    #[serde(default)]
+    pub save_audio: bool,
 }
 
 impl Default for Settings {
@@ -107,6 +113,7 @@ impl Default for Settings {
             online: OnlineStages::new_install(),
             app_url: None,
             server_url: None,
+            save_audio: false,
         }
     }
 }
@@ -223,6 +230,13 @@ fn start_problem(
 ) -> Result<(), String> {
     if settings.translation == TranslationMode::MachineOnline {
         online_stages::validate(&settings.online, &has_secret)?;
+    }
+    if settings.audio_source == AudioSource::File && settings.translation == TranslationMode::Voice
+    {
+        return Err(
+            "Plik lub link działa tylko z tłumaczeniem maszynowym. Zmień źródło albo tłumaczenie."
+                .to_string(),
+        );
     }
     if mode == Distribution::Server {
         if !has_secret(BROADCASTER_TOKEN) {
@@ -535,6 +549,85 @@ fn models_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .map_err(|error| error.to_string())
 }
 
+fn sessions_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join("sesje"))
+        .map_err(|error| error.to_string())
+}
+
+/// Nazwa dziennika z czasu podanego przez okno: Rust bez dodatkowej biblioteki nie zna
+/// strefy czasowej. Tylko cyfry, `-` i `_`, więc nie wyjdzie poza folder.
+fn session_name(started_at: &str) -> Option<String> {
+    let allowed = |c: char| c.is_ascii_digit() || c == '-' || c == '_';
+    (started_at.len() == 19 && started_at.chars().all(allowed)).then(|| started_at.to_string())
+}
+
+/// Dziennik sesji i ostatnie fragmenty dla okna (ADR-0146).
+#[derive(Debug, Clone, Serialize)]
+struct SessionLogDto {
+    folder: String,
+    error: Option<String>,
+    steps: Vec<broadcaster::session_log::Row>,
+}
+
+#[tauri::command]
+fn get_session_log(
+    app: tauri::AppHandle,
+    controller: tauri::State<BroadcastController>,
+) -> Result<SessionLogDto, String> {
+    Ok(SessionLogDto {
+        folder: sessions_dir(&app)?.display().to_string(),
+        error: controller.log_error(),
+        steps: broadcaster::session_log::rows(),
+    })
+}
+
+/// Otwiera folder dzienników w menedżerze plików systemu.
+#[tauri::command]
+fn open_session_folder(app: tauri::AppHandle) -> Result<(), String> {
+    let folder = sessions_dir(&app)?;
+    std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+    let program = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(program)
+        .arg(&folder)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("Nie udało się otworzyć folderu: {error}"))
+}
+
+/// Dźwięk z odtwarzacza: surowe próbki `f32` w treści żądania.
+#[tauri::command]
+fn push_player_audio(
+    controller: tauri::State<BroadcastController>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<(), String> {
+    match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => {
+            controller.player().push(bytes);
+            Ok(())
+        }
+        tauri::ipc::InvokeBody::Json(_) => Err("Oczekiwano surowego dźwięku.".to_string()),
+    }
+}
+
+/// Pobiera dźwięk spod linku i oddaje go odtwarzaczowi w oknie.
+#[tauri::command]
+async fn fetch_link(url: String) -> Result<tauri::ipc::Response, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        player::fetch_link(&sidecar::resolve_sidecar("yt-dlp", None), &url)
+            .map(tauri::ipc::Response::new)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 fn load_settings(app: tauri::AppHandle) -> Result<Settings, String> {
     Ok(SettingsStore::new(settings_path(&app)?).load())
@@ -674,8 +767,10 @@ async fn start_broadcast(
     app: tauri::AppHandle,
     mode: Distribution,
     cloudflared_bin: Option<String>,
+    started_at: Option<String>,
 ) -> Result<BroadcastStatus, String> {
     let settings = SettingsStore::new(settings_path(&app)?).load();
+    let log_name = started_at.as_deref().and_then(session_name);
     let explicit = cloudflared_bin
         .map(|path| path.trim().to_string())
         .filter(|path| !path.is_empty())
@@ -683,6 +778,9 @@ async fn start_broadcast(
     let handle = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let controller = handle.state::<BroadcastController>();
+        if let (Ok(folder), Some(name)) = (sessions_dir(&handle), log_name) {
+            controller.plan_session_log(folder, name, version(handle.clone()));
+        }
         controller.start(mode, explicit.as_deref(), &settings)
     })
     .await
@@ -1156,7 +1254,11 @@ pub fn run() {
             start_local_engines,
             stop_local_engines,
             download_local_models,
-            cancel_model_download
+            cancel_model_download,
+            get_session_log,
+            open_session_folder,
+            push_player_audio,
+            fetch_link
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { .. } = event {

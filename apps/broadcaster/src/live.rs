@@ -19,6 +19,7 @@ use crate::pacer::Pacer;
 use crate::parallel::{ParallelPipeline, PauseControl};
 use crate::pipeline::{Engines, Languages, Mode, Step};
 use crate::session::{BroadcastGuard, BroadcastSlot};
+use crate::session_log;
 use crate::sink::{OUTPUT_SAMPLE_RATE, Sink, SinkError};
 use crate::voice::{VoiceConfig, VoicePipeline};
 use std::collections::VecDeque;
@@ -717,10 +718,17 @@ fn wait_ready(
     }
 }
 
+/// Odstęp wpisów o poziomie wejścia: 5 s dźwięku 16 kHz.
+const LEVEL_LOG_SAMPLES: usize = 5 * 16_000;
+
 /// Miernik wejścia: poziom próbek i ostrzeżenie, gdy mikrofon milczy.
 struct InputWatch {
     last_input: Instant,
     silent: bool,
+    /// Energia, najgłośniejsza próbka i liczba próbek od ostatniego wpisu w dzienniku.
+    energy: f64,
+    peak: f32,
+    samples: usize,
 }
 
 impl InputWatch {
@@ -728,12 +736,34 @@ impl InputWatch {
         Self {
             last_input: Instant::now(),
             silent: false,
+            energy: 0.0,
+            peak: 0.0,
+            samples: 0,
+        }
+    }
+
+    /// Co [`LEVEL_LOG_SAMPLES`] zapisuje poziom wejścia: cichy mikrofon widać wtedy w dzienniku.
+    fn log_level(&mut self, samples: &[f32]) {
+        session_log::audio(samples);
+        for sample in samples {
+            self.energy += f64::from(sample * sample);
+            self.peak = self.peak.max(sample.abs());
+        }
+        self.samples += samples.len();
+        if self.samples >= LEVEL_LOG_SAMPLES {
+            let rms = (self.energy / self.samples as f64).sqrt();
+            session_log::event(
+                "input",
+                serde_json::json!({ "rms": rms, "peak": self.peak }),
+            );
+            (self.energy, self.peak, self.samples) = (0.0, 0.0, 0);
         }
     }
 
     fn observe(&mut self, samples: &[f32], state: &LiveState) {
         if !samples.is_empty() {
             state.set_level(samples);
+            self.log_level(samples);
             self.last_input = Instant::now();
             if self.silent {
                 self.silent = false;
