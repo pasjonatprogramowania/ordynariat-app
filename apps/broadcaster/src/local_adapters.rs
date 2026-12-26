@@ -13,6 +13,7 @@ use crate::pipeline::{CONTEXT_SENTENCES, EngineError, Stt, Translator, Tts};
 use crate::sink::OUTPUT_SAMPLE_RATE;
 use crate::wav;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
@@ -1035,6 +1036,34 @@ fn finish_multipart(body: &mut Vec<u8>, boundary: &str) {
 #[derive(Deserialize)]
 struct TranscribeResponse {
     text: String,
+    #[serde(default)]
+    segments: Vec<TranscribeSegment>,
+    /// Szansa każdego języka, gdy serwer rozpoznawał go sam.
+    #[serde(default)]
+    language_probabilities: HashMap<String, f32>,
+}
+
+#[derive(Deserialize)]
+struct TranscribeSegment {
+    text: String,
+}
+
+/// Języki, które mogą paść na mszy (ADR-0145). Inny wynik to pomyłka Whispera.
+const SPOKEN_LANGUAGES: [&str; 8] = ["fr", "it", "la", "es", "pt", "de", "en", "pl"];
+
+/// O ile razy pewniejszy musi być inny język, żeby wygrał z językiem mszy.
+const MAIN_LANGUAGE_WEIGHT: f32 = 2.0;
+
+/// Język fragmentu na podstawie szans podanych przez Whispera.
+fn spoken_language<'a>(chances: &HashMap<String, f32>, main: &'a str) -> &'a str {
+    let chance = |code: &str| chances.get(code).copied().unwrap_or(0.0);
+    let mut best = (main, chance(main) * MAIN_LANGUAGE_WEIGHT);
+    for code in SPOKEN_LANGUAGES {
+        if chance(code) > best.1 {
+            best = (code, chance(code));
+        }
+    }
+    best.0
 }
 
 /// STT przez whisper.cpp `whisper-server` (`POST /inference`, multipart).
@@ -1094,7 +1123,27 @@ impl WhisperServerStt {
 }
 
 impl WhisperServerStt {
-    fn recognize(&self, pcm: &[f32], lang: &str) -> Result<String, EngineError> {
+    /// Tekst fragmentu w języku, który w nim padł; `main` to język mszy (ADR-0145).
+    fn recognize(&self, pcm: &[f32], main: &str) -> Result<String, EngineError> {
+        let answer = self.ask(pcm, "auto")?;
+        let chances = &answer.language_probabilities;
+        let heard = chances
+            .iter()
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .map(|(code, _)| code.as_str());
+        let spoken = spoken_language(chances, main);
+        let answer = match heard {
+            Some(heard) if heard != spoken => self.ask(pcm, spoken)?,
+            _ => answer,
+        };
+        // Pole `text` ma znak nowego wiersza po każdym kawałku, także w środku słowa.
+        if answer.segments.is_empty() {
+            return Ok(answer.text);
+        }
+        Ok(answer.segments.into_iter().map(|part| part.text).collect())
+    }
+
+    fn ask(&self, pcm: &[f32], lang: &str) -> Result<TranscribeResponse, EngineError> {
         let wav = wav::encode_pcm16_mono(&wav::Mono {
             sample_rate: 16_000,
             samples: pcm.to_vec(),
@@ -1103,14 +1152,12 @@ impl WhisperServerStt {
         let mut body = Vec::new();
         push_file(&mut body, &boundary, "file", "audio.wav", "audio/wav", &wav);
         push_field(&mut body, &boundary, "language", lang);
-        push_field(&mut body, &boundary, "response_format", "json");
+        push_field(&mut body, &boundary, "response_format", "verbose_json");
         finish_multipart(&mut body, &boundary);
         let content_type = format!("multipart/form-data; boundary={boundary}");
         let body = with_revival(self.engine.as_ref(), || self.infer(&content_type, &body))?;
-        let parsed: TranscribeResponse = serde_json::from_str(&body).map_err(|error| {
-            EngineError::Failed(format!("nieprawidłowa odpowiedź STT: {error}"))
-        })?;
-        Ok(parsed.text)
+        serde_json::from_str(&body)
+            .map_err(|error| EngineError::Failed(format!("nieprawidłowa odpowiedź STT: {error}")))
     }
 
     fn on_cpu(&self) -> bool {
@@ -1189,6 +1236,7 @@ fn language_name(code: &str) -> &str {
         "fr" => "French",
         "es" => "Spanish",
         "it" => "Italian",
+        "la" => "Latin",
         "pt" => "Portuguese",
         "nl" => "Dutch",
         "cs" => "Czech",
@@ -1490,7 +1538,7 @@ impl Translator for LlamaServerTranslator {
         if previous.is_empty() {
             self.fixed.reset();
         }
-        if let Some(fixed) = self.fixed.translate(text, from, to, Instant::now()) {
+        if let Some(fixed) = self.fixed.translate(text, to, Instant::now()) {
             return Ok(fixed);
         }
         let parts = begun_parts(text, previous, &spoken, Instant::now());

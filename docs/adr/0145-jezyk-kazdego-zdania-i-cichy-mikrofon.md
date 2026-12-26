@@ -1,0 +1,70 @@
+# ADR-0145: Język każdego zdania i cichy mikrofon w trybie lokalnym
+
+- **Status:** Proponowany
+- **Data:** 2026-12-26
+- **Decydenci:** właściciel (zlecenie po próbie na żywo), agent (metoda i pomiar)
+- **Dotyczy:** `apps/broadcaster` (`local_adapters.rs`, `denoise.rs`, `fixed_texts.rs`, `transcript_filter.rs`), issue #897
+- **Rozszerza:** [ADR-0130](0130-lokalny-tor-trzech-modeli-z-filtrem.md), [ADR-0137](0137-oficjalne-teksty-stalych-czesci-mszy.md)
+
+## Kontekst
+
+Pierwsza próba na żywo z mikrofonem laptopa zgubiła prawie całą mszę. Przyczyny były dwie:
+
+1. **Język na sztywno.** Na mszy padał włoski, łacina i francuski, a Whisper dostawał zawsze francuski. Dla innego języka oddaje wtedy „...” i zdanie znika.
+2. **Cichy mikrofon.** Próg wykrywania mowy jest stały, a tryb lokalny nie wyrównywał głośności.
+
+## Decyzja
+
+1. **Whisper sam rozpoznaje język każdego fragmentu.** Wybrany język mszy jest głównym: inny wygrywa dopiero, gdy jest dwa razy pewniejszy. Dozwolone są: francuski, włoski, łacina, hiszpański, portugalski, niemiecki, angielski i polski. Gdy Whisper zgadł inaczej, fragment idzie do niego drugi raz z właściwym językiem.
+2. **Tłumacz nie dostaje nazwy języka.** Hy-MT sam go rozpoznaje, więc nic się nie zmienia w poleceniu.
+3. **Teksty stałe mszy są też po włosku i łacinie.** Szukamy we wszystkich trzech językach naraz, bo Whisper podpisuje łacinę jako włoski, hiszpański albo angielski. Zakres jest ten sam co w ADR-0137.
+4. **Wolne wyrównanie głośności przed filtrem szumu.** Tylko wzmacnia (najwyżej 30 razy), do poziomu mowy 0,05. Na głośniejszy dźwięk reaguje w ułamku sekundy, na cichszy w ok. 20 s, a na początku od razu. Głośnego dźwięku nie zmienia.
+5. **Opis dźwięku w nawiasie** („(singing in foreign language)”) i „choir sings” nie są mową i nie idą do lektora.
+6. Bez nowych ustawień w aplikacji.
+
+## Pomiar
+
+**Cichy mikrofon.** 5 minut francuskiej mszy z pogłosem pokoju, pasmem głośnika i szumem. Odnalezione słowa odniesienia:
+
+| Głośność (RMS)      | Przed | Po  |
+| ------------------- | ----- | --- |
+| Nagranie z miksera  | 86%   | 86% |
+| Mikrofon 0,015      | 67%   | 80% |
+| Mikrofon 0,008      | 13%   | 79% |
+| Mikrofon 0,004      | 0%    | 78% |
+
+**Język.** Na dwóch francuskich fragmentach mszy język zmienił się w 1 z 92 odcinków (samo „Oui.”), jeszcze bez podwójnej wagi języka głównego. Na mszy z włoskim, łaciną i francuskim program słyszy znak krzyża, akt pokuty i całą modlitwę eucharystyczną. Przez 3 minuty śpiewu chóru nie wypowiedział żadnego fałszywego zdania.
+
+**Tłumaczenie.** 24 zdania włoskie i 16 łacińskich, ułożone i ocenione na ślepo przez model Gemini (skala 1–5):
+
+| Model tłumacza              | Włoski | Łacina |
+| --------------------------- | ------ | ------ |
+| Hy-MT3-7B IQ2 (na karcie)   | 4,1    | 4,1    |
+| Hy-MT2-1.8B Q8 (zapasowy)   | 3,2    | 1,9    |
+
+**Czas.** Rozpoznanie języka kosztuje ok. 0,1 s na karcie i ok. 0,5 s na procesorze.
+
+## Konsekwencje
+
+### Pozytywne
+
+- Msza w kilku językach działa bez ustawiania czegokolwiek.
+- Mikrofon laptopa ustawiony dalej od głośnika jest używalny.
+
+### Negatywne / koszty
+
+- Łacinę poza tekstami stałymi dobrze tłumaczy tylko duży model. Mały, używany przy braku miejsca na karcie, myli jej sens.
+- Śpiewany włoski bywa zapisany jako hiszpański. Tłumaczenie wychodzi mimo to dobre.
+- Na cichym mikrofonie wzmacniany jest też szum. Usuwa go filtr, ale w głośnym otoczeniu nadal pomaga tylko mikrofon bliżej kapłana.
+- Mikrofon był symulowany. Prawdziwy trzeba sprawdzić w kolejnej próbie.
+- Zdania do oceny tłumaczenia ułożył i ocenił ten sam model, więc liczby służą do porównania modeli, a nie jako miara bezwzględna.
+
+## Rozważone alternatywy
+
+| Alternatywa                                    | Dlaczego odrzucona                                                                                      |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Przełącznik języka w trakcie mszy              | Organizator nie zdąży: język zmienia się między zdaniami.                                               |
+| Whisper w pełni automatyczny, bez języka mszy  | Krótkie „Oui.” i szum stają się angielskim albo innym przypadkowym językiem.                            |
+| Przekazywanie wykrytego języka tłumaczowi      | Niepotrzebne: polecenie Hy-MT nie zawiera języka źródłowego, a słowniczek dopasowuje się po słowach.    |
+| Niższy próg wykrywania mowy                    | Na głośnym nagraniu szum i pogłos zasłaniałyby koniec zdania.                                           |
+| Istniejący `RmsNormalizer`                     | Celowo nie wzmacnia dźwięku poniżej progu mowy, a to jest właśnie ten przypadek.                        |
