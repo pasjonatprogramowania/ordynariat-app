@@ -1,4 +1,4 @@
-# Stałe części mszy: łacina <TAB> polski (ADR-0145). Układ i zakres jak w mass-fr-pl.tsv.
+# Stałe części mszy: łacina <TAB> polski (ADR-0145). Układ jak w mass-fr-pl.tsv, bez części, których brakuje.
 ## Znak krzyża i pozdrowienie
 In nomine Patris, et Filii, et Spiritus Sancti.	W imię Ojca i Syna, i Ducha Świętego.
 Amen.	Amen.
@@ -56,6 +56,8 @@ Gloria tibi, Domine.	Chwała Tobie, Panie.
 ## Przed Ewangelią (Jan)
 Lectio sancti Evangelii secundum Ioannem.	Słowa Ewangelii według świętego Jana.
 Gloria tibi, Domine.	Chwała Tobie, Panie.
+## Po Ewangelii
+Laus tibi, Christe.	Chwała Tobie, Chryste.
 ## Wierzę (nicejsko-konstantynopolitańskie)
 Credo in unum Deum,	Wierzę w jednego Boga,
 Patrem omnipotentem,	Ojca wszechmogącego,

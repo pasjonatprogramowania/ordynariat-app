@@ -18,7 +18,7 @@ pub const HALLUCINATION_PREFIXES: &[&str] = &[
 ];
 
 /// Aklamacje liturgiczne powtarzane trzykrotnie (Sanctus) — nie są szumem.
-pub const LITURGICAL_REPEATS: &[&str] = &["święty", "holy", "sanctus"];
+pub const LITURGICAL_REPEATS: &[&str] = &["święty", "holy", "sanctus", "santo", "saint"];
 
 /// Od jak wielu powtórzeń jednego słowa transkrypt uznajemy za niebędący mową.
 pub const MIN_REPEATED_WORDS: usize = 3;

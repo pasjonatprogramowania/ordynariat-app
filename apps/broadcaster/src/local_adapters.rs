@@ -1081,6 +1081,7 @@ pub struct WhisperServerStt {
 struct HeardFragment {
     pcm: Vec<f32>,
     text: String,
+    lang: String,
     received: Instant,
 }
 
@@ -1126,19 +1127,18 @@ impl WhisperServerStt {
 }
 
 impl WhisperServerStt {
-    /// Tekst fragmentu w języku, który w nim padł; `main` to język mszy (ADR-0145).
-    fn recognize(&self, pcm: &[f32], main: &str) -> Result<String, EngineError> {
-        let answer = self.ask(pcm, "auto")?;
-        let chances = &answer.language_probabilities;
-        let heard = chances
-            .iter()
-            .max_by(|a, b| a.1.total_cmp(b.1))
-            .map(|(code, _)| code.as_str());
-        let spoken = spoken_language(chances, main);
-        let answer = match heard {
-            Some(heard) if heard != spoken => self.ask(pcm, spoken)?,
-            _ => answer,
-        };
+    /// Język, który padł we fragmencie; `main` to język mszy (ADR-0145).
+    fn detect<'a>(&self, pcm: &[f32], main: &'a str) -> Result<&'a str, EngineError> {
+        let answer = self.ask(pcm, &[("language", "auto"), ("detect_language", "true")])?;
+        Ok(spoken_language(&answer.language_probabilities, main))
+    }
+
+    fn recognize(&self, pcm: &[f32], lang: &str) -> Result<String, EngineError> {
+        // Bez szans języków serwer nie liczy dźwięku drugi raz.
+        let answer = self.ask(
+            pcm,
+            &[("language", lang), ("no_language_probabilities", "true")],
+        )?;
         // Pole `text` ma znak nowego wiersza po każdym kawałku, także w środku słowa.
         if answer.segments.is_empty() {
             return Ok(answer.text);
@@ -1146,7 +1146,7 @@ impl WhisperServerStt {
         Ok(answer.segments.into_iter().map(|part| part.text).collect())
     }
 
-    fn ask(&self, pcm: &[f32], lang: &str) -> Result<TranscribeResponse, EngineError> {
+    fn ask(&self, pcm: &[f32], fields: &[(&str, &str)]) -> Result<TranscribeResponse, EngineError> {
         let wav = wav::encode_pcm16_mono(&wav::Mono {
             sample_rate: 16_000,
             samples: pcm.to_vec(),
@@ -1154,7 +1154,9 @@ impl WhisperServerStt {
         let boundary = multipart_boundary();
         let mut body = Vec::new();
         push_file(&mut body, &boundary, "file", "audio.wav", "audio/wav", &wav);
-        push_field(&mut body, &boundary, "language", lang);
+        for (name, value) in fields {
+            push_field(&mut body, &boundary, name, value);
+        }
         push_field(&mut body, &boundary, "response_format", "verbose_json");
         finish_multipart(&mut body, &boundary);
         let content_type = format!("multipart/form-data; boundary={boundary}");
@@ -1169,8 +1171,17 @@ impl WhisperServerStt {
 
     /// Czy fragment wolno rozpoznać razem z poprzednim. Na procesorze nie: Whisper słucha tam
     /// oknem ok. 10 s i dłuższy dźwięk po cichu ucina.
-    fn can_join(&self, previous: &HeardFragment, pcm: &[f32], elapsed: Duration) -> bool {
+    ///
+    /// Inny język też nie: Whisper zapisuje wtedy nowe słowa w języku poprzednich.
+    fn can_join(
+        &self,
+        previous: &HeardFragment,
+        pcm: &[f32],
+        lang: &str,
+        elapsed: Duration,
+    ) -> bool {
         !pcm.is_empty()
+            && previous.lang == lang
             && previous.pcm.len() + pcm.len() <= MAX_CONTEXT_SAMPLES
             && previous.text.chars().any(char::is_alphanumeric)
             && follows_closely(elapsed, pcm.len())
@@ -1186,7 +1197,7 @@ impl WhisperServerStt {
         lang: &str,
         elapsed: Duration,
     ) -> Result<Option<String>, EngineError> {
-        if !self.can_join(previous, pcm, elapsed) {
+        if !self.can_join(previous, pcm, lang, elapsed) {
             return Ok(None);
         }
         let both = [previous.pcm.as_slice(), pcm].concat();
@@ -1204,7 +1215,9 @@ impl Stt for WhisperServerStt {
     fn transcribe(&mut self, pcm: &[f32], lang: &str) -> Result<String, EngineError> {
         let received = Instant::now();
         // Po błędzie następny fragment zaczyna od nowa.
-        let text = match self.previous.take() {
+        let previous = self.previous.take();
+        let lang = self.detect(pcm, lang)?;
+        let text = match previous {
             Some(previous) => {
                 self.recognize_after(&previous, pcm, lang, received - previous.received)?
             }
@@ -1217,6 +1230,7 @@ impl Stt for WhisperServerStt {
         self.previous = Some(HeardFragment {
             pcm: pcm.to_vec(),
             text: text.clone(),
+            lang: lang.to_string(),
             received,
         });
         Ok(text)
@@ -1842,11 +1856,12 @@ mod tests {
         let previous = HeardFragment {
             pcm: vec![0.1; 160],
             text: "Bonjour".to_string(),
+            lang: "fr".to_string(),
             received: Instant::now(),
         };
-        assert!(!stt.can_join(&previous, &[0.1; 80], Duration::ZERO));
+        assert!(!stt.can_join(&previous, &[0.1; 80], "fr", Duration::ZERO));
         engines.set_restart("stt", plan(false));
-        assert!(stt.can_join(&previous, &[0.1; 80], Duration::ZERO));
+        assert!(stt.can_join(&previous, &[0.1; 80], "fr", Duration::ZERO));
     }
 
     #[cfg(any(windows, target_os = "linux"))]
