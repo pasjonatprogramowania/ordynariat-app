@@ -5,9 +5,13 @@
 //! Każdy słuchacz ma własny ograniczony kanał, a jego wątek klienta sam zapisuje
 //! strumień, więc wolny klient nie blokuje pozostałych: przy przepełnieniu bufora
 //! jest rozłączany (issue #668).
+//!
+//! Obok długiego strumienia serwer wydaje krótkie porcje HLS (`live.m3u8`, `<numer>.ts`),
+//! bo tunel wstrzymuje początek długiej odpowiedzi o kilkanaście sekund (ADR-0145).
 
+use crate::hls::HlsSegmenter;
 use crate::sink::{Sink, SinkError};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,6 +33,19 @@ const CLIENT_BUFFER_CHUNKS: usize = 32;
 const SILENT_INTRO: &[u8] = include_bytes!("../../../infra/icecast/msza-intro.mp3");
 /// Ile ostatnich bajtów dostaje nowy słuchacz: 5 s przy 64 kb/s (ADR-0135).
 const START_BYTES: usize = 40_000;
+/// Siedem pełnych ramek z [`SILENT_INTRO`]; reszta pliku to dopełnienie zerami.
+const SILENT_FRAMES_BYTES: usize = 7 * 192;
+/// Nazwa listy porcji HLS obok `stream.mp3`.
+const PLAYLIST_NAME: &str = "live.m3u8";
+/// Po takiej ciszy słuchacz HLS przestaje się liczyć (listę pobiera co ok. 2 s).
+const HLS_LISTENER_TTL: Duration = Duration::from_secs(10);
+/// Najdłuższy przyjmowany numer słuchacza HLS.
+const HLS_ID_LIMIT: usize = 64;
+/// Ile czeka na następne żądanie otwarte połączenie. Dłużej niż 90 s, po których
+/// `cloudflared` sam zamyka nieużywane połączenia, żeby nie trafił w zamknięte.
+const KEEP_ALIVE: Duration = Duration::from_secs(120);
+/// Co ile czekające połączenie sprawdza flagę stopu.
+const KEEP_ALIVE_STEP: Duration = Duration::from_millis(250);
 /// Czas na całe żądanie HTTP (linia startowa i nagłówki razem).
 const REQUEST_DEADLINE: Duration = Duration::from_secs(2);
 /// Górny limit całego żądania HTTP: dłuższe jest odrzucane bez czytania dalej.
@@ -64,9 +81,29 @@ struct ClientHandle {
 struct Listeners {
     clients: Vec<ClientHandle>,
     recent: VecDeque<u8>,
+    hls: HlsSegmenter,
+    /// Słuchacze HLS: losowy numer ze strony i czas ostatniego pobrania listy.
+    hls_seen: HashMap<String, Instant>,
 }
 
 impl Listeners {
+    /// Liczba słuchaczy obu adresów; zapomina słuchaczy HLS, którzy zamilkli.
+    fn count(&mut self) -> usize {
+        self.hls_seen
+            .retain(|_, seen| seen.elapsed() < HLS_LISTENER_TTL);
+        self.clients.len() + self.hls_seen.len()
+    }
+
+    /// Odnotowuje słuchacza HLS; `false`, gdy nowy nie mieści się w limicie.
+    fn admit_hls(&mut self, id: &str, max_listeners: usize) -> bool {
+        let full = self.count() >= max_listeners;
+        if full && !self.hls_seen.contains_key(id) {
+            return false;
+        }
+        self.hls_seen.insert(id.to_string(), Instant::now());
+        true
+    }
+
     /// Zapamiętuje porcję i odrzuca bajty starsze niż [`START_BYTES`].
     fn remember(&mut self, bytes: &[u8]) {
         self.recent.extend(bytes);
@@ -104,7 +141,10 @@ impl TunnelServer {
         listener.set_nonblocking(true)?;
         let addr = listener.local_addr()?;
         let path = format!("/s/{token}/stream.mp3");
-        let listeners = Arc::new(Mutex::new(Listeners::default()));
+        let listeners = Arc::new(Mutex::new(Listeners {
+            hls: HlsSegmenter::with_silence(&SILENT_INTRO[..SILENT_FRAMES_BYTES]),
+            ..Listeners::default()
+        }));
         let shutdown = Arc::new(AtomicBool::new(false));
         let accept_failing = Arc::new(AtomicBool::new(false));
         let accept = {
@@ -158,8 +198,7 @@ impl TunnelServer {
         self.listeners
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .clients
-            .len()
+            .count()
     }
 
     /// Czy przyjmowanie połączeń trwale zawodzi (seria błędów accept albo wątków klientów).
@@ -194,6 +233,7 @@ impl TunnelServer {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         listeners.remember(bytes);
+        listeners.hls.push(bytes);
         listeners
             .clients
             .retain(|client| match client.sender.try_send(bytes.to_vec()) {
@@ -314,8 +354,20 @@ fn handle_client(
     if stream.set_nonblocking(false).is_err() {
         return;
     }
-    let Some(request) = read_request_line(&mut stream) else {
-        return;
+    let base = expected_path.trim_end_matches("stream.mp3");
+    let request = loop {
+        let Some(request) = read_request_line(&mut stream) else {
+            return;
+        };
+        let Some(response) = hls_response(&request, base, listeners, max_listeners) else {
+            break request;
+        };
+        // Krótkie odpowiedzi idą jednym połączeniem: nowe na każdą porcję zajmowałoby
+        // po zamknięciu port na ok. 2 minuty i przy wielu słuchaczach portów by zabrakło.
+        let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+        if stream.write_all(&response).is_err() || !wait_for_request(&stream, shutdown) {
+            return;
+        }
     };
     let mut parts = request.split_whitespace();
     let method = parts.next().unwrap_or("");
@@ -336,7 +388,7 @@ fn handle_client(
     if shutdown.load(Ordering::Acquire) {
         return;
     }
-    if list.clients.len() >= max_listeners {
+    if list.count() >= max_listeners {
         let _ = stream.write_all(BUSY);
         return;
     }
@@ -366,6 +418,83 @@ fn handle_client(
     });
     drop(list);
     write_stream(&mut stream, receiver);
+}
+
+/// Cała odpowiedź na żądanie listy albo porcji HLS; `None`, gdy żądanie dotyczy czego innego.
+fn hls_response(
+    request: &str,
+    base: &str,
+    listeners: &Mutex<Listeners>,
+    max_listeners: usize,
+) -> Option<Vec<u8>> {
+    let target = request.strip_prefix("GET ")?.split_whitespace().next()?;
+    let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    let name = path.strip_prefix(base)?;
+    let is_playlist = name == PLAYLIST_NAME;
+    if !is_playlist && !name.ends_with(".ts") {
+        return None;
+    }
+    let mut list = listeners.lock().unwrap_or_else(|error| error.into_inner());
+    if is_playlist {
+        // Bez numeru (np. odtwarzacz spoza strony) wszyscy liczą się jako jeden słuchacz.
+        let id = query.strip_prefix("s=").unwrap_or("");
+        if id.len() > HLS_ID_LIMIT {
+            return Some(short_response("404 Not Found", "text/plain", &[]));
+        }
+        if !list.admit_hls(id, max_listeners) {
+            return Some(short_response("503 Service Unavailable", "text/plain", &[]));
+        }
+        let body = list.hls.playlist().unwrap_or_default();
+        drop(list);
+        return Some(short_response(
+            "200 OK",
+            "application/vnd.apple.mpegurl",
+            body.as_bytes(),
+        ));
+    }
+    let segment = name
+        .strip_suffix(".ts")
+        .and_then(|number| number.parse().ok())
+        .and_then(|number| list.hls.segment(number));
+    drop(list);
+    Some(match segment {
+        Some(segment) => short_response("200 OK", "video/mp2t", &segment),
+        None => short_response("404 Not Found", "text/plain", &[]),
+    })
+}
+
+/// Zamknięta odpowiedź z długością: tunel oddaje ją od razu, a połączenie zostaje otwarte.
+fn short_response(status: &str, content_type: &str, body: &[u8]) -> Vec<u8> {
+    let mut response = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n\
+         Cache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\n\r\n",
+        body.len()
+    )
+    .into_bytes();
+    response.extend_from_slice(body);
+    response
+}
+
+/// Czeka na następne żądanie w otwartym połączeniu; `false` = koniec połączenia.
+fn wait_for_request(stream: &TcpStream, shutdown: &AtomicBool) -> bool {
+    if stream.set_read_timeout(Some(KEEP_ALIVE_STEP)).is_err() {
+        return false;
+    }
+    let deadline = Instant::now() + KEEP_ALIVE;
+    while Instant::now() < deadline && !shutdown.load(Ordering::Acquire) {
+        match stream.peek(&mut [0u8; 1]) {
+            Ok(count) => return count > 0,
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::WouldBlock
+                        | std::io::ErrorKind::TimedOut
+                        | std::io::ErrorKind::Interrupted
+                ) => {}
+            Err(_) => return false,
+        }
+    }
+    false
 }
 
 /// Pętla zapisująca porcje jednego słuchacza; kończy się po zamknięciu kanału.
