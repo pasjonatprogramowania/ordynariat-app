@@ -187,7 +187,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0138](0138-domieszka-oryginalu-po-filtrze-szumu.md) | Domieszka oryginału po filtrze szumu | Zatwierdzony | 2026-12-26 |
 | [0139](0139-tor-trzech-modeli-przez-openrouter.md) | Ten sam tor trzech modeli przez OpenRouter | Zatwierdzony | 2026-12-26 |
 | [0140](0140-nadawca-na-macos.md) | Nadawca na macOS z własnym silnikiem rozpoznawania mowy | Zatwierdzony | 2026-12-26 |
-| [0141](0141-slowa-ustanowienia-zawsze-oficjalne.md) | Słowa ustanowienia zawsze oficjalnym tekstem | Proponowany | 2026-12-26 |
+| [0141](0141-slowa-ustanowienia-zawsze-oficjalne.md) | Słowa ustanowienia zawsze oficjalnym tekstem | Zatwierdzony | 2026-12-26 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

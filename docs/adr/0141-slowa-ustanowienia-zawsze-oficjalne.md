@@ -1,6 +1,6 @@
 # ADR-0141: Słowa ustanowienia zawsze oficjalnym tekstem
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-26
 - **Decydenci:** właściciel (zlecenie #884), agent (reguła)
 - **Dotyczy:** `apps/broadcaster/src/fixed_texts.rs`
