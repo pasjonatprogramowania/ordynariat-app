@@ -9,7 +9,8 @@
 //! ```
 //!
 //! `mowa.pcm` to francuskie zdanie o modlitwie o pokój: 16 kHz, mono, `s16le`.
-//! `REAL_ENGINES_CPU=1` liczy wszystko na procesorze. Na macOS `WHISPER_SERVER` wskazuje
+//! `REAL_ENGINES_CPU=1` liczy wszystko na procesorze. `REAL_ENGINES_ANSWERS_ONLY=1` sprawdza
+//! tylko, czy rozpoznanie i tłumaczenie odpowiadają poprawnie (bez transmisji i głosu). Na macOS `WHISPER_SERVER` wskazuje
 //! program zbudowany przez `scripts/ci/build-whisper-server-macos.sh`.
 
 use broadcaster::denoise::{DenoisedSource, Denoiser};
@@ -156,7 +157,7 @@ fn french_speech_becomes_polish_speech() {
         )),
         None => load_cpu_voice().unwrap(),
     };
-    let engines = Engines {
+    let mut engines = Engines {
         mode: Mode::Local,
         stt: Box::new(WhisperServerStt::reviving(
             local.engine("stt").unwrap().clone(),
@@ -168,13 +169,27 @@ fn french_speech_becomes_polish_speech() {
         tts,
     };
 
-    let filter = Denoiser::load(&models.denoiser).unwrap();
     let samples: Vec<f32> = speech
         .as_chunks::<2>()
         .0
         .iter()
         .map(|bytes| f32::from(i16::from_le_bytes(*bytes)) / 32768.0)
         .collect();
+
+    // Wirtualna karta w CI liczy zbyt wolno na transmisję, więc pytamy silniki wprost.
+    if std::env::var_os("REAL_ENGINES_ANSWERS_ONLY").is_some() {
+        let text = engines.stt.transcribe(&samples, "fr").unwrap();
+        println!("{text}");
+        assert!(text.contains("paix"));
+        let sentence = "Nous prions pour la paix.";
+        let translation = engines.translator.translate(sentence, "fr", "pl").unwrap();
+        println!("{translation}");
+        assert!(translation.contains("pok"));
+        assert_eq!(local.moved_stages(), Vec::<&str>::new());
+        return;
+    }
+
+    let filter = Denoiser::load(&models.denoiser).unwrap();
     let loudest = Arc::new(Mutex::new(0.0));
     let slot = BroadcastSlot::new();
     let live = LiveBroadcast::start(

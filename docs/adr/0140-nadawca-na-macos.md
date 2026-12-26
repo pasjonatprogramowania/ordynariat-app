@@ -25,7 +25,7 @@ Przyjmujemy, że `whisper-server` dla macOS budujemy sami ze źródeł i dołąc
 4. Testy na macOS:
    - przy każdej zmianie nadawcy: te same testy co na Windows i Linuksie;
    - przy każdej zmianie nadawcy: budowa paczki, sprawdzenie podpisu, opisu mikrofonu i dołączonych programów oraz start okna;
-   - przy zmianie silników i na żądanie: cały tor na prawdziwych modelach. Systemowy głos mówi po francusku, a test sprawdza rozpoznany tekst, polskie tłumaczenie i dźwięk.
+   - przy zmianie silników i na żądanie: cały tor na prawdziwych modelach, liczony na procesorze. Systemowy głos mówi po francusku, a test sprawdza rozpoznany tekst, polskie tłumaczenie i dźwięk. Na karcie sprawdzamy tylko rozpoznanie i tłumaczenie, bo wirtualna karta w CI jest za wolna na transmisję.
 5. Wspieramy układy Apple (M1 i nowsze) z macOS 13.3 lub nowszym, bo tego wymagają gotowe silniki llama.cpp i codec.cpp. Komputerów Mac z procesorem Intel nie.
 
 ## Konsekwencje

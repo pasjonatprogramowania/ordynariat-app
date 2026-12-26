@@ -60,10 +60,12 @@ jobs:
           WHISPER_SERVER: ${{ github.workspace }}/bin/whisper-server
         run: cargo test --release --locked --test real_engines -- --ignored --nocapture
 
-      - name: Cały tor na prawdziwych modelach (Metal)
+      # Maszyna CI ma wirtualną kartę bez funkcji układów Apple (ok. 2 tokeny/s), więc bez transmisji.
+      - name: Rozpoznanie i tłumaczenie na karcie (Metal)
         working-directory: apps/broadcaster
         env:
           REAL_ENGINES_DIR: ${{ runner.temp }}/nadawca
           REAL_ENGINES_SPEECH: ${{ github.workspace }}/mowa.pcm
+          REAL_ENGINES_ANSWERS_ONLY: '1'
           WHISPER_SERVER: ${{ github.workspace }}/bin/whisper-server
         run: cargo test --release --locked --test real_engines -- --ignored --nocapture
