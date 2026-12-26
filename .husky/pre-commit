@@ -1,1 +1,7 @@
 node scripts/check-seeds.mjs
+# Sekrety w plikach dodanych do commita (ADR-0143). Bez programu CI i tak sprawdzi PR.
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --staged --redact --verbose --no-banner
+else
+  echo 'gitleaks: brak programu, pomijam skan sekretów przed commitem'
+fi

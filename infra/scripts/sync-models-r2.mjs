@@ -141,6 +141,8 @@ function main(argv) {
       console.log(`[dry-run] ${cmd.bin} ${cmd.args.join(' ')}`)
       continue
     }
+    // Powłoka tylko na Windows (npx to plik .cmd); argumenty podaje operator skryptu i manifest w repo.
+    // nosemgrep: javascript.lang.security.audit.spawn-shell-true, javascript.lang.security.detect-child-process
     const result = spawnSync(cmd.bin, cmd.args, {
       stdio: 'inherit',
       shell: process.platform === 'win32',

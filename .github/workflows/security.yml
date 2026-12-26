@@ -211,6 +211,66 @@ jobs:
           path: trivy-node.json
           if-no-files-found: ignore
 
+  repo-config:
+    name: Trivy (Dockerfile i Cargo.lock)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Uzupełnia joby obrazów (ADR-0143): błędy w samych Dockerfile oraz
+      # podatności z Cargo.lock obu aplikacji nadawcy. Główny package-lock.json
+      # sprawdza już `npm audit`, a legacy/ to nieużywany materiał historyczny.
+      - name: Skan Trivy repozytorium (JSON, high+critical)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig
+          skip-dirs: legacy
+          skip-files: package-lock.json
+          format: json
+          output: trivy-repo.json
+          severity: CRITICAL,HIGH
+          exit-code: '0'
+
+      # Podatności: próg z podatnosci.md § 1 (critical blokuje). Błędna
+      # konfiguracja jest w naszym pliku, więc blokuje już od high.
+      - name: Blokuj przy CRITICAL albo błędnej konfiguracji
+        run: |
+          # Trivy wymienia też czyste pliki; brak pliku oznacza, że skan go pominął.
+          for file in infra/docker/web.Dockerfile apps/broadcaster/Cargo.lock apps/broadcaster-desktop/src-tauri/Cargo.lock; do
+            jq -e --arg file "$file" 'any(.Results[]?; .Target == $file)' trivy-repo.json ||
+              { echo "Trivy nie sprawdził: $file"; exit 1; }
+          done
+          jq -e '([.Results[]? | (.Vulnerabilities[]? | select(.Severity == "CRITICAL")), .Misconfigurations[]?] | length) == 0' \
+            trivy-repo.json
+
+      - name: Artefakt raportu
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-repo
+          path: trivy-repo.json
+          if-no-files-found: ignore
+
+  semgrep:
+    name: Semgrep
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Przypięty obraz i reguły, bez tokenu i bez telemetrii (ADR-0143).
+      - name: Semgrep
+        run: bash scripts/ci/semgrep.sh
+
   codeql:
     name: CodeQL (JS/TS)
     runs-on: ubuntu-latest

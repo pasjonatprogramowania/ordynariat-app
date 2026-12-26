@@ -71,11 +71,13 @@ jobs:
         run: node tests/load/seed-load.mjs
 
       - name: k6 (${{ inputs.scenario }})
+        env:
+          SCENARIO: ${{ inputs.scenario }}
         run: >
           docker run --rm --network host
           -v "$PWD/tests/load:/scripts:ro"
           -e BASE_URL -e VUS -e DURATION
-          grafana/k6:0.54.0 run "/scripts/${{ inputs.scenario }}.js"
+          grafana/k6:0.54.0 run "/scripts/$SCENARIO.js"
 
       - name: Telemetria stosu
         if: always()
