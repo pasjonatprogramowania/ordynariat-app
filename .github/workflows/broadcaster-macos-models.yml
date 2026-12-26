@@ -6,10 +6,13 @@ on:
   pull_request:
     paths:
       - 'apps/broadcaster/Cargo.lock'
+      - 'apps/broadcaster/Cargo.toml'
+      - 'apps/broadcaster/src/child_guard.rs'
       - 'apps/broadcaster/src/denoise.rs'
       - 'apps/broadcaster/src/local_adapters.rs'
       - 'apps/broadcaster/src/models.rs'
       - 'apps/broadcaster/src/supertonic.rs'
+      - 'apps/broadcaster/src/wav.rs'
       - 'apps/broadcaster/tests/real_engines.rs'
       - 'scripts/ci/build-whisper-server-macos.sh'
       - '.github/workflows/broadcaster-macos-models.yml'

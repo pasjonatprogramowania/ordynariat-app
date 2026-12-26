@@ -167,6 +167,6 @@ cargo deny check licenses advisories
 
 Testy nie łączą się z siecią i nie potrzebują modeli: silniki to atrapy, a klient Icecasta rozmawia z lokalnym serwerem testowym na `127.0.0.1`. Fikstura `tests/fixtures/tones-16k.wav` to tony sinusoidalne i cisza (bez mowy, 5,4 s, 16 kHz mono). Test TLS (`tests/tls_sink.rs`) używa self-signed certyfikatu z `tests/fixtures/tls/` (ważny 100 lat), a nie generowanego w locie (`rcgen` nie jest zależnością).
 
-Testy z prawdziwymi modelami będą tylko lokalne, oznaczone `#[ignore]`; modele i klucze API nigdy nie trafiają do repo ani do CI.
+Test z prawdziwymi modelami (`tests/real_engines.rs`) jest oznaczony `#[ignore]`. Uruchamia się lokalnie i w workflow `broadcaster-macos-models.yml`, który pobiera modele na czas próby (ADR-0140). Modele i klucze API nigdy nie trafiają do repo.
 
 CI: `.github/workflows/broadcaster.yml` (Ubuntu i Windows).
