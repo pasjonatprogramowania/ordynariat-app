@@ -190,6 +190,19 @@ test('workflow wydania: spójność z manifestem i brak obchodzenia ffmpeg na ma
   )
 })
 
+test('workflow wydania rusza po zmianie w torze, który trafia do instalatora', () => {
+  const workflow = readWorkflow()
+  const trigger = workflow.slice(0, workflow.indexOf('workflow_dispatch:'))
+  for (const path of [
+    'apps/broadcaster/src/**',
+    'apps/broadcaster/data/**',
+    'apps/broadcaster/Cargo.toml',
+    'infra/icecast/msza-intro.mp3',
+  ]) {
+    assert.ok(trigger.includes(`- '${path}'`), `Brak ścieżki ${path}`)
+  }
+})
+
 test('validateManifest: walidacja opcjonalnych pól per-target (version, license, source)', () => {
   const base = {
     sidecars: {
