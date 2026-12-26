@@ -21,7 +21,9 @@ Pierwsza próba na żywo z mikrofonem laptopa zgubiła prawie całą mszę. Przy
 4. **Wyrównanie głośności przed filtrem szumu.** Tylko wzmacnia (najwyżej 30 razy), do poziomu mowy 0,05. Głośność mowy bierze z ostatnich 20 s dźwięku. Po huku cichy mikrofon wraca w ok. 5 s, a po długim śpiewie w ok. 18 s. Głośnego nagrania nie zmienia. Po 20 s głośnej mowy dotyczy to też pauzy do ok. 15 s.
 5. **Opis dźwięku w nawiasie** („(singing in foreign language)”) i „choir sings” nie są mową i nie idą do lektora.
 6. **Modele Vulkan (tłumacz i lektor) leżą w całości w pamięci karty.** Silniki startują ze zmienną `GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM=1`. Bez niej silnik prosi o pamięć widoczną dla procesora, a Windows potrafi trzymać jej część w RAM-ie mimo wolnego miejsca na karcie.
-7. Bez nowych ustawień w aplikacji.
+7. **Głos ma limit 40 s na wypowiedź** (`--max-frames 1000`). Bez limitu silnik głosu przy długim zdaniu dobierał pamięć karty i rozpoznawanie mowy kończyło się błędem „out of memory”. Zapas przy dużym tłumaczu rośnie ze 100 do 400 MB, a próg 7200 MB wolnej pamięci z ADR-0142 pkt 4 zostaje, bo głos zajmuje o 300 MB mniej.
+8. **Rozpoznawanie na karcie ma 10 s na odpowiedź** zamiast 30 s. Po awarii wraca na kartę, gdy jest na niej 1400 MB (dotąd 2000 MB, czyli nigdy obok dużego tłumacza).
+9. Bez nowych ustawień w aplikacji.
 
 ## Pomiar
 
@@ -52,6 +54,10 @@ Pierwsza próba na żywo z mikrofonem laptopa zgubiła prawie całą mszę. Przy
 | Hy-MT3-7B IQ2 | 9,5 tokenu/s  | 58 tokenów/s   |
 
 Ten sam model kilka godzin wcześniej pisał bez zmiennej 46–58 tokenów/s, więc spowolnienie zależy od stanu pamięci karty. Lektor ze zmienną i bez niej mówi tak samo szybko.
+
+**Pamięć karty** podczas pracy, w MB: rozpoznawanie 967, duży tłumacz 3930, głos przy zdaniu 241 znaków 2030 bez limitu i 1720 z limitem. Razem 6930 przed zmianą i 6620 po zmianie.
+
+W próbie w oknie programu, przed zmianą z pkt 7 i 8, brak pamięci karty zatrzymał rozpoznawanie na 54 s. Potem działało na procesorze, a tłumaczenie wychodziło z opóźnieniem 40–57 s aż do dłuższej ciszy.
 
 ## Konsekwencje
 

@@ -35,9 +35,10 @@ pub struct GpuStatus {
     pub free_mib: Option<u64>,
 }
 
-/// Pamięć karty na silnik podczas pracy, w MiB (pomiary w ADR-0134).
+/// Pamięć karty na silnik podczas pracy, w MiB (pomiary w ADR-0134 i ADR-0145).
 const STT_GPU_MIB: u64 = 1_000;
-const TTS_GPU_MIB: u64 = 2_100;
+/// Głos z limitem [`MAX_VOICE_FRAMES`].
+const TTS_GPU_MIB: u64 = 1_800;
 const MT_GPU_MIB: u64 = 2_250;
 /// Większy tłumacz z kontekstem [`LARGE_MT_CONTEXT`] (ADR-0142).
 const LARGE_MT_GPU_MIB: u64 = 4_000;
@@ -52,7 +53,12 @@ const RAM_RESERVE_MIB: u64 = 500;
 const GPU_RESERVE_MIB: u64 = 1_000;
 /// Mniejszy zapas przy większym tłumaczu: na karcie 8 GB pełny by go wykluczył, a gdy
 /// pamięci zabraknie, tłumaczy mały model na procesorze (ADR-0142).
-const LARGE_MT_RESERVE_MIB: u64 = 100;
+const LARGE_MT_RESERVE_MIB: u64 = 400;
+/// Najdłuższa wypowiedź głosu: 40 s (25 klatek na sekundę). Bez limitu silnik przy długim
+/// zdaniu dobierał 0,5 GB karty i odbierał ją rozpoznawaniu mowy.
+const MAX_VOICE_FRAMES: u32 = 1_000;
+/// Rozpoznawanie na karcie trwa poniżej sekundy; dłuższe czekanie to zawieszony silnik.
+const CARD_STT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Które silniki liczy karta graficzna; resztę liczy procesor (ADR-0134).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -835,7 +841,11 @@ fn backup_plans(
             let (on_gpu, needed_mib, binary, args) = match command.name {
                 "stt" => (
                     placement.stt_on_gpu,
-                    STT_GPU_MIB + GPU_RESERVE_MIB,
+                    if placement.large_mt {
+                        STT_GPU_MIB + LARGE_MT_RESERVE_MIB
+                    } else {
+                        STT_GPU_MIB + GPU_RESERVE_MIB
+                    },
                     &paths.stt_cpu,
                     whisper_server_args(
                         &model_argument(&models.stt_cpu, &paths.stt_cpu),
@@ -944,6 +954,8 @@ fn codec_tts_server_args(backbone: &Path, codec: &Path, port: u16) -> Vec<String
         "--port".to_string(),
         port.to_string(),
         "--gpu".to_string(),
+        "--max-frames".to_string(),
+        MAX_VOICE_FRAMES.to_string(),
     ]
 }
 
@@ -1073,6 +1085,8 @@ fn spoken_language<'a>(chances: &HashMap<String, f32>, main: &'a str) -> &'a str
 pub struct WhisperServerStt {
     config: LocalEndpointConfig,
     agent: ureq::Agent,
+    /// Krótszy limit, dopóki silnik pracuje na karcie ([`CARD_STT_TIMEOUT`]).
+    card_agent: ureq::Agent,
     engine: Option<EngineHandle>,
     previous: Option<HeardFragment>,
 }
@@ -1098,10 +1112,12 @@ fn follows_closely(elapsed: Duration, samples: usize) -> bool {
 impl WhisperServerStt {
     /// Nowy adapter STT.
     pub fn new(config: LocalEndpointConfig) -> Self {
+        let card_agent = agent(config.timeout.min(CARD_STT_TIMEOUT));
         let agent = agent(config.timeout);
         Self {
             config,
             agent,
+            card_agent,
             engine: None,
             previous: None,
         }
@@ -1115,8 +1131,13 @@ impl WhisperServerStt {
     }
 
     fn infer(&self, content_type: &str, body: &[u8]) -> Result<String, EngineError> {
-        let response = self
-            .agent
+        let on_card = |engine: &EngineHandle| !engine.moved_to_cpu();
+        let agent = if self.engine.as_ref().is_some_and(on_card) {
+            &self.card_agent
+        } else {
+            &self.agent
+        };
+        let response = agent
             .post(format!("{}/inference", self.config.base_url))
             .header("Content-Type", content_type)
             .send(body)
@@ -1957,9 +1978,13 @@ mod tests {
             mt.on_cpu.args.contains(&"b".to_string()),
             "zapas to mały model"
         );
-        // Obok rozpoznawania i głosu na karcie 8 GB zostaje ok. 4300 MiB.
-        let retry = mt.on_gpu.as_ref().unwrap();
-        assert!(retry.needed_mib <= 4_300, "większy model wraca na kartę");
+        // Karta 8 GB ma ok. 7300 MiB wolnego: obok głosu i słuchu zostaje 4500, a obok głosu
+        // i tłumacza 1500. Każdy z nich musi móc wrócić na swoje miejsce.
+        for (name, room) in [("mt", 4_500), ("stt", 1_500)] {
+            let plan = &backups.iter().find(|(found, _)| *found == name).unwrap().1;
+            let needed = plan.on_gpu.as_ref().unwrap().needed_mib;
+            assert!(needed <= room, "{name} nie wróci na kartę: {needed}");
+        }
         let on_cpu = backups.into_iter().map(|(_, plan)| plan.on_cpu);
         for command in commands.into_iter().chain(on_cpu) {
             let flag = command.args.iter().position(|arg| arg == "--port").unwrap();
