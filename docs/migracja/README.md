@@ -1,5 +1,8 @@
 # Migracja prototypu `legacy/pielgrzym-vue` → `apps/web`
 
+> **Status: zakończona 2026-12-26.** Prototyp usunięty, jego dane leżą w `apps/api/seed/data/prototype/`
+> ([ADR-0148](../adr/0148-usuniecie-prototypu-pielgrzym-vue.md)). Ścieżki `legacy/…` poniżej są historyczne.
+
 **Charakter dokumentu:** plan wykonawczy. Każdy etap ma kryterium przejścia i dowód
 (polecenie + wynik). **Odbiorca:** junior developer i agenci AI.
 **Źródła faktów:** `docs/recon/01-frontend-audit.md` (cytaty w formie `plik:linia`),

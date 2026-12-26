@@ -208,7 +208,7 @@ To najważniejszy przepływ w projekcie — decyduje o odczuciu „działa natyc
 ```
 
 Realizacja: [ADR-0005](../adr/0005-pwa-offline-first.md). Wzorzec pochodzi
-z działającego prototypu (`legacy/pielgrzym-vue/src/stores/library.js`), gdzie został
+z prototypu (usunięty, [ADR-0148](../adr/0148-usuniecie-prototypu-pielgrzym-vue.md)), gdzie został
 sprawdzony w praktyce — przenosimy go, dodając wersjonowanie cache i jawny stan błędu.
 
 ## 5. Przepływ uwierzytelniania (OTP)
@@ -354,7 +354,6 @@ uczestników niewłaściwej pielgrzymki, bo zapomniał, którą wybrał.
 | 7 | Offline-first: zapis działa bez sieci i synchronizuje się później | trasa pielgrzymki |
 | 8 | Zero zaokrągleń, Poppins, paleta Ordynariatu | tożsamość instytucjonalna |
 | 9 | Każda zmiana architektury = ADR przed kodem | kod bez decyzji staje się decyzją domyślną |
-| 10 | `legacy/` jest tylko do czytania | migracja przyrostowa, prototyp pozostaje sprawny |
 
 ## 8. Środowiska i konfiguracja
 

@@ -155,7 +155,7 @@ packages/api-client/ klient PocketBase + typowane repozytoria
 packages/ui/         motyw Quasara + komponenty wspólne
 infra/docker/ infra/caddy/ infra/scripts/    compose, Dockerfile, Caddyfile, backup/restore/smoke
 docs/adr/ docs/architecture/ docs/backlog/  decyzje, opis systemu, zadania i epiki
-docs/recon/ docs/reference/ legacy/pielgrzym-vue/  materiał historyczny/referencyjny — tylko czytać
+docs/recon/ docs/reference/  materiał historyczny/referencyjny — tylko czytać
 scripts/ tests/e2e/ tests/integration/      walidacje, Playwright, testy PocketBase
 ```
 

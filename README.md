@@ -79,8 +79,6 @@ ordynariat-app/
 │   ├── architecture/ # opis systemu, model danych, kontrakty API
 │   ├── recon/        # analizy wejściowe (audyt kodu, design, ewaluacje)
 │   └── superpowers/  # specyfikacje i plany wykonawcze
-├── legacy/
-│   └── pielgrzym-vue/ # działający prototyp sprzed przebudowy (źródło migracji)
 ├── scripts/          # skrypty repo (generowanie issues, walidacje)
 ├── .github/          # workflowy CI, szablony issues/PR
 ├── AGENTS.md         # zasady pracy agentów AI w tym repo

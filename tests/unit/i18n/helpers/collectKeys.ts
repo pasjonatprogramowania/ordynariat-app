@@ -8,8 +8,7 @@
  * jako prefiks. Literały `titleKey: '…'` w routerach też są kluczami — kod
  * wywołuje je przez `t(key)` z `route.meta.titleKey`.
  *
- * Pomija: `__tests__`, `node_modules`, `legacy` oraz pliki `*.spec.*` i
- * `*.test.*`. Nigdy nie skanuje `legacy/` (prototyp nie ma i18n, ADR-0001).
+ * Pomija: `__tests__`, `node_modules` oraz pliki `*.spec.*` i `*.test.*`.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
@@ -25,7 +24,7 @@ export interface CollectedKeys {
 }
 
 const SCAN_ROOTS = ['apps/web/src', 'apps/admin/src', 'packages/ui/src']
-const SKIP_DIRS = new Set(['__tests__', '__mocks__', 'node_modules', 'legacy', 'dist'])
+const SKIP_DIRS = new Set(['__tests__', '__mocks__', 'node_modules', 'dist'])
 
 /** Literał o kształcie prefiksu klucza: `plan.eventTypes.` (z kropką na końcu). */
 const PREFIX_SHAPE = /^[A-Za-z][\w$]*(?:\.[\w$]+)*\.$/

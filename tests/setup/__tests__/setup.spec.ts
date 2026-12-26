@@ -5,8 +5,6 @@
  * Plik działa w środowisku happy-dom (dyrektywa powyżej), mimo że projekt
  * `unit` ma środowisko node — reset stanu przeglądarki wymaga DOM.
  */
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { resetBrowserState } from '../vitest.setup.js'
 
@@ -80,20 +78,6 @@ describe('window.matchMedia', () => {
       'dispatchEvent',
     ] as const) {
       expect(typeof wynik[metoda]).toBe('function')
-    }
-  })
-})
-
-describe('konfiguracja root (T-01)', () => {
-  it('vitest.config.ts nie zawiera wzorca obejmującego legacy/ w include', () => {
-    // Testy unit startują z katalogu root repo (npm run test).
-    const sciezka = path.join(process.cwd(), 'vitest.config.ts')
-    const tresc = readFileSync(sciezka, 'utf-8')
-
-    const linieInclude = tresc.split('\n').filter((linia) => linia.includes('include'))
-    expect(linieInclude.length).toBeGreaterThan(0)
-    for (const linia of linieInclude) {
-      expect(linia).not.toContain('legacy')
     }
   })
 })

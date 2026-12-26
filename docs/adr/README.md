@@ -194,6 +194,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0145](0145-jezyk-kazdego-zdania-i-cichy-mikrofon.md) | Język każdego zdania i cichy mikrofon w trybie lokalnym | Proponowany | 2026-12-26 |
 | [0146](0146-dziennik-sesji-i-zrodlo-z-pliku.md) | Dziennik sesji, podgląd kroków i źródło z pliku lub linku | Proponowany | 2026-12-26 |
 | [0147](0147-usuniecie-katalogu-src-cordova.md) | Usunięcie katalogu `src-cordova` i budowania aplikacji Android | Zatwierdzony | 2026-12-26 |
+| [0148](0148-usuniecie-prototypu-pielgrzym-vue.md) | Usunięcie prototypu `legacy/pielgrzym-vue` | Zatwierdzony | 2026-12-26 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

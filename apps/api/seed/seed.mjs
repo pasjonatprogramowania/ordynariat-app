@@ -1,5 +1,5 @@
 // B-12: idempotentny seed pielgrzymki demonstracyjnej.
-// Źródło: legacy/pielgrzym-vue/src/data/*.json (prototyp).
+// Źródło: apps/api/seed/data/prototype/*.json (prototyp).
 // Mapowanie pól: apps/api/seed/README.md. Tylko stdlib Node, fetch globalny.
 // Uruchomienie: npm run pb:seed (PB_URL domyślnie http://127.0.0.1:8090,
 // PB_ADMIN_EMAIL / PB_ADMIN_PASSWORD ze środowiska).
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { escapeFilterValue } from '../content/import.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
-const DATA = join(ROOT, 'legacy', 'pielgrzym-vue', 'src', 'data')
+const DATA = join(ROOT, 'apps', 'api', 'seed', 'data', 'prototype')
 const CONTENT = join(ROOT, 'apps', 'api', 'content', 'catalog.json')
 const BASE = process.env.PB_URL || 'http://127.0.0.1:8090'
 const ADMIN_EMAIL = process.env.PB_ADMIN_EMAIL

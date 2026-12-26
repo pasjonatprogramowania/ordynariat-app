@@ -68,7 +68,7 @@ export default defineConfig({
             // Test bramki pokrycia też działa w node i nie tyka sieci.
             'scripts/__tests__/**/*.spec.ts',
           ],
-          exclude: ['**/legacy/**', '**/node_modules/**'],
+          exclude: ['**/node_modules/**'],
         },
       },
     ],
