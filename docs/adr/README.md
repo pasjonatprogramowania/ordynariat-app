@@ -183,6 +183,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0134](0134-tryb-lokalny-bez-karty-graficznej.md) | Tryb lokalny bez karty graficznej i na małej karcie | Zatwierdzony | 2026-12-25 |
 | [0135](0135-start-strumienia-od-pelnej-ramki.md) | Strumień dla słuchacza zaczyna się od pełnej ramki, z zapasem 5 s | Zatwierdzony | 2026-12-25 |
 | [0136](0136-rozpoznawanie-z-poprzednim-fragmentem.md) | Whisper słyszy fragment razem z poprzednim | Zatwierdzony | 2026-12-25 |
+| [0137](0137-oficjalne-teksty-stalych-czesci-mszy.md) | Oficjalne polskie teksty stałych części mszy | Proponowany | 2026-12-26 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
