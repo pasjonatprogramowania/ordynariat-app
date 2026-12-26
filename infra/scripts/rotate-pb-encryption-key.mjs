@@ -17,7 +17,7 @@ function key(name) {
 /** Format PocketBase (Go `cipher.GCM`): base64(nonce + szyfrogram + tag). */
 function decrypt(text, secret) {
   const data = Buffer.from(text, 'base64')
-  const decipher = createDecipheriv('aes-256-gcm', secret, data.subarray(0, NONCE))
+  const decipher = createDecipheriv('aes-256-gcm', secret, data.subarray(0, NONCE), { authTagLength: TAG })
   decipher.setAuthTag(data.subarray(-TAG))
   return Buffer.concat([decipher.update(data.subarray(NONCE, -TAG)), decipher.final()])
 }

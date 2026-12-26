@@ -2214,8 +2214,9 @@ fn repeated_content_filter_before_completed_uses_growing_delay() {
         }
     });
     let mut config = local_config(addr);
-    config.knobs.retry_min = Duration::from_millis(120);
-    config.knobs.retry_max = Duration::from_millis(500);
+    // Samo połączenie na wolnym Macu w CI trwa ok. 100 ms, więc przerwa musi być dużo dłuższa.
+    config.knobs.retry_min = Duration::from_millis(1_200);
+    config.knobs.retry_max = Duration::from_millis(5_000);
     let mut translator = OpenRouterSpeechTranslator::with_config(config);
     let mut events = Vec::new();
     let mut times = Vec::new();
@@ -2239,12 +2240,12 @@ fn repeated_content_filter_before_completed_uses_growing_delay() {
     let first = times[1].duration_since(times[0]);
     let second = times[2].duration_since(times[1]);
     assert!(
-        first < Duration::from_millis(90),
+        first < Duration::from_millis(900),
         "pierwszy filtr {:?}",
         first
     );
     assert!(
-        second >= Duration::from_millis(90),
+        second >= Duration::from_millis(900),
         "drugi filtr ma czekać na backoff: {:?}",
         second
     );

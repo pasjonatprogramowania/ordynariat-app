@@ -188,6 +188,8 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0139](0139-tor-trzech-modeli-przez-openrouter.md) | Ten sam tor trzech modeli przez OpenRouter | Zatwierdzony | 2026-12-26 |
 | [0140](0140-nadawca-na-macos.md) | Nadawca na macOS z własnym silnikiem rozpoznawania mowy | Zatwierdzony | 2026-12-26 |
 | [0141](0141-slowa-ustanowienia-zawsze-oficjalne.md) | Słowa ustanowienia zawsze oficjalnym tekstem | Zatwierdzony | 2026-12-26 |
+| [0142](0142-wiekszy-tlumacz-na-karcie.md) | Większy tłumacz Hy-MT3 7B na karcie graficznej | Proponowany | 2026-12-26 |
+| [0143](0143-narzedzia-bezpieczenstwa.md) | Narzędzia bezpieczeństwa: Semgrep i Trivy w CI, bez Falco i Wazuh na serwerze | Proponowany | 2026-12-26 |
 | [0145](0145-tunel-krotkie-porcje-hls.md) | Tryb Tunel nadaje krótkie, zamknięte porcje (HLS) | Proponowany | 2026-12-26 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
