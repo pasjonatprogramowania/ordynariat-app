@@ -505,10 +505,11 @@ impl PcmSource for CleanedSource {
         self.0.error()
     }
 
-    fn clean(&mut self, samples: &mut [f32]) {
+    fn clean(&mut self, samples: &mut [f32]) -> Option<Vec<f32>> {
         for sample in samples {
             *sample *= 1000.0;
         }
+        None
     }
 }
 
@@ -540,6 +541,60 @@ fn machine_mode_recognizes_cleaned_sound_and_meters_the_raw_input() {
         loudest < 0.001,
         "wskaźnik pokazuje dźwięk po filtrze: {loudest}"
     );
+    live.stop();
+}
+
+/// Do rozpoznawania idzie mowa w ciągłym szumie, do wykrywania mowy sam głos.
+struct NoisySource(ScriptedSource);
+
+impl PcmSource for NoisySource {
+    fn read(&mut self, max: usize) -> Vec<f32> {
+        self.0.read(max)
+    }
+
+    fn error(&self) -> Option<String> {
+        self.0.error()
+    }
+
+    fn clean(&mut self, samples: &mut [f32]) -> Option<Vec<f32>> {
+        let voice = samples.to_vec();
+        samples.fill(0.5);
+        Some(voice)
+    }
+}
+
+/// Oddaje najgłośniejszą próbkę każdej wypowiedzi.
+struct LoudestStt(mpsc::Sender<f32>);
+
+impl Stt for LoudestStt {
+    fn transcribe(&mut self, pcm: &[f32], _lang: &str) -> Result<String, EngineError> {
+        let _ = self.0.send(pcm.iter().copied().fold(0.0, f32::max));
+        Ok("Ave Maria".into())
+    }
+}
+
+#[test]
+fn noise_for_recognition_does_not_hide_the_end_of_speech() {
+    let (loudest_tx, loudest_rx) = mpsc::channel();
+    let slot = BroadcastSlot::new();
+    let live = LiveBroadcast::start(
+        &slot,
+        || Ok(Box::new(NoisySource(ScriptedSource::new(utterance())))),
+        LiveMode::Machine {
+            engines: engines_with(LoudestStt(loudest_tx), FakeTranslator, FakeTts),
+            languages: languages(),
+            streaming: None,
+        },
+        MemorySink::default(),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji maszynowej");
+
+    let loudest = loudest_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("koniec mowy wykryty mimo szumu");
+    assert_eq!(loudest, 0.5, "rozpoznawanie dostało sam głos");
     live.stop();
 }
 

@@ -100,14 +100,21 @@ fn frame_rms(frame: &[f32]) -> f32 {
     (sum / frame.len() as f64).sqrt() as f32
 }
 
+/// Ramka wypowiedzi i głośność, po której poznajemy w niej mowę.
+#[derive(Clone, Debug)]
+struct Part {
+    samples: Vec<f32>,
+    loudness: f32,
+}
+
 /// Stan detektora mowy dla jednego strumienia wejściowego.
 #[derive(Debug)]
 pub struct Vad {
     options: VadOptions,
     noise_floor: f32,
     active: bool,
-    pre_roll: VecDeque<Vec<f32>>,
-    parts: Vec<Vec<f32>>,
+    pre_roll: VecDeque<Part>,
+    parts: Vec<Part>,
     samples: usize,
     speech_samples: usize,
     silence_samples: usize,
@@ -202,15 +209,15 @@ impl Vad {
                 if out.len() >= total {
                     break;
                 }
-                let take = part.len().min(total - out.len());
-                out.extend_from_slice(&part[..take]);
+                let take = part.samples.len().min(total - out.len());
+                out.extend_from_slice(&part.samples[..take]);
             }
             out
         });
 
         // Ogon ciszy zostaje jako pre-roll następnego segmentu.
         let keep = frames_for(ms_to_samples(self.options.pre_roll_ms));
-        let tail: VecDeque<Vec<f32>> = self.parts[self.parts.len().saturating_sub(keep)..]
+        let tail: VecDeque<Part> = self.parts[self.parts.len().saturating_sub(keep)..]
             .iter()
             .cloned()
             .collect();
@@ -230,41 +237,40 @@ impl Vad {
     /// Emituje początek segmentu do najcichszej ramki z ostatnich
     /// [`FORCED_CUT_SEARCH_MS`], a resztę (razem z bieżącą ramką) przenosi do
     /// następnego segmentu: bez nakładania, bez zgubionych i zdublowanych próbek.
-    fn force_cut(&mut self, frame: &[f32], threshold: f32) -> Vec<Vec<f32>> {
+    fn force_cut(&mut self, frame: Part, threshold: f32) -> Vec<Vec<f32>> {
         let window = ms_to_samples(FORCED_CUT_SEARCH_MS);
         let mut seen = 0usize;
         let mut quietest = f32::INFINITY;
         let mut cut = 1usize;
         for (index, part) in self.parts.iter().enumerate().rev() {
-            let rms = frame_rms(part);
-            if rms < quietest {
-                quietest = rms;
+            if part.loudness < quietest {
+                quietest = part.loudness;
                 cut = index + 1;
             }
-            seen += part.len();
+            seen += part.samples.len();
             if seen >= window {
                 break;
             }
         }
-        let carried: Vec<Vec<f32>> = self.parts.split_off(cut);
+        let carried: Vec<Part> = self.parts.split_off(cut);
         let mut segment = Vec::new();
         for part in self.parts.drain(..) {
-            segment.extend(part);
+            segment.extend(part.samples);
         }
         self.parts = carried;
-        self.parts.push(frame.to_vec());
-        self.samples = self.parts.iter().map(Vec::len).sum();
+        self.parts.push(frame);
+        self.samples = self.parts.iter().map(|part| part.samples.len()).sum();
         self.speech_samples = 0;
         self.silence_samples = 0;
         // `silence_samples` to cisza na końcu segmentu (jak w `push_frame`,
         // która zeruje ją przy mowie): liczy się tylko nieprzerwany ogon.
         let mut trailing = true;
         for part in self.parts.iter().rev() {
-            if frame_rms(part) >= threshold {
-                self.speech_samples += part.len();
+            if part.loudness >= threshold {
+                self.speech_samples += part.samples.len();
                 trailing = false;
             } else if trailing {
-                self.silence_samples += part.len();
+                self.silence_samples += part.samples.len();
             }
         }
         self.carried = true;
@@ -274,6 +280,12 @@ impl Vad {
 
     /// Przetwarza jedną ramkę. Zwraca zero lub więcej ukończonych segmentów mowy.
     pub fn push_frame(&mut self, frame: &[f32]) -> Vec<Vec<f32>> {
+        self.push_frame_with_voice(frame, frame)
+    }
+
+    /// Jak [`Self::push_frame`], ale mowę poznaje po `voice`: samym głosie z tej samej chwili,
+    /// bez szumu, który został w `frame`.
+    pub fn push_frame_with_voice(&mut self, frame: &[f32], voice: &[f32]) -> Vec<Vec<f32>> {
         if frame.is_empty() {
             return Vec::new();
         }
@@ -281,13 +293,17 @@ impl Vad {
             .options
             .speech_threshold
             .max(self.noise_floor * self.options.noise_multiplier);
-        let rms = frame_rms(frame);
+        let rms = frame_rms(voice);
+        let part = Part {
+            samples: frame.to_vec(),
+            loudness: rms,
+        };
 
         if !self.active {
             if rms < threshold {
                 self.continuation_window = self.continuation_window.saturating_sub(frame.len());
                 self.noise_floor = self.noise_floor * 0.92 + rms * 0.08;
-                self.pre_roll.push_back(frame.to_vec());
+                self.pre_roll.push_back(part);
                 let max_pre_roll = frames_for(ms_to_samples(self.options.pre_roll_ms));
                 while self.pre_roll.len() > max_pre_roll {
                     self.pre_roll.pop_front();
@@ -297,18 +313,18 @@ impl Vad {
             self.active = true;
             self.continuation = self.continuation_window > 0;
             self.parts = self.pre_roll.drain(..).collect();
-            self.parts.push(frame.to_vec());
-            self.samples = self.parts.iter().map(Vec::len).sum();
+            self.parts.push(part);
+            self.samples = self.parts.iter().map(|part| part.samples.len()).sum();
             self.speech_samples = frame.len();
             self.silence_samples = 0;
             return Vec::new();
         }
 
         if self.samples + frame.len() > ms_to_samples(self.options.max_segment_ms) {
-            return self.force_cut(frame, threshold);
+            return self.force_cut(part, threshold);
         }
 
-        self.parts.push(frame.to_vec());
+        self.parts.push(part);
         self.samples += frame.len();
         if rms >= threshold {
             self.silence_samples = 0;
@@ -353,6 +369,21 @@ mod tests {
 
     fn secs(segment: &[f32]) -> f32 {
         segment.len() as f32 / SAMPLE_RATE as f32
+    }
+
+    #[test]
+    fn noise_left_in_the_sound_does_not_hide_the_end_of_a_sentence() {
+        let mut vad = Vad::new(VadOptions::local());
+        let noisy = [0.08_f32; FRAME_SAMPLES];
+        let mut segments = Vec::new();
+        for (loudness, frames) in [(0.08, 47), (0.001, 7)] {
+            for _ in 0..frames {
+                segments.extend(vad.push_frame_with_voice(&noisy, &[loudness; FRAME_SAMPLES]));
+            }
+        }
+        assert_eq!(segments.len(), 1);
+        // Do rozpoznania idzie dźwięk razem z szumem, a nie sam głos.
+        assert!(segments[0].iter().all(|sample| *sample == 0.08));
     }
 
     #[test]

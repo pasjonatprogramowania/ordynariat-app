@@ -80,7 +80,10 @@ pub trait PcmSource {
     /// Trwały błąd urządzenia (utrata urządzenia, zerwany strumień).
     fn error(&self) -> Option<String>;
     /// Oczyszcza próbki przed rozpoznawaniem mowy (ADR-0130); domyślnie nic nie zmienia.
-    fn clean(&mut self, _samples: &mut [f32]) {}
+    /// Zwraca sam głos, jeśli początek i koniec wypowiedzi ma wyznaczać co innego niż te próbki.
+    fn clean(&mut self, _samples: &mut [f32]) -> Option<Vec<f32>> {
+        None
+    }
 }
 
 impl PcmSource for CpalCapture {
@@ -918,6 +921,8 @@ fn spawn_machine_capture(
         let mut stale_text_until: Option<Instant> = None;
         let mut vad = Vad::new(vad_options);
         let mut pending: Vec<f32> = Vec::new();
+        // Głos do wykrywania mowy, próbka w próbkę z `pending`.
+        let mut pending_voice: Vec<f32> = Vec::new();
         let mut watch = InputWatch::new();
         while !state.stop.load(Ordering::SeqCst) {
             let mut samples = source.read(READ_SAMPLES);
@@ -928,7 +933,7 @@ fn spawn_machine_capture(
                 break;
             }
             watch.observe(&samples, &state);
-            source.clean(&mut samples);
+            let voice = source.clean(&mut samples);
             let epoch = pause.epoch();
             let paused = pause.is_paused();
             if epoch != last_epoch {
@@ -942,6 +947,7 @@ fn spawn_machine_capture(
                 kept_samples = 0;
                 evicted = 0;
                 pending.clear();
+                pending_voice.clear();
                 held.clear();
                 vad.reset_segment();
                 if let Some(client) = streaming.as_mut() {
@@ -957,6 +963,7 @@ fn spawn_machine_capture(
                 }
             } else {
                 pending.extend_from_slice(&samples);
+                pending_voice.extend_from_slice(voice.as_deref().unwrap_or(&samples));
             }
             if was_paused && !paused && quiet_in_pause < PAUSE_ENDS_UTTERANCE_SAMPLES {
                 stale_text_until = Some(Instant::now() + RESUME_TEXT_GUARD);
@@ -975,10 +982,14 @@ fn spawn_machine_capture(
             let full = pending.len() / FRAME_SAMPLES * FRAME_SAMPLES;
             if full > 0 {
                 let frames: Vec<f32> = pending.drain(..full).collect();
+                let voice: Vec<f32> = pending_voice.drain(..full).collect();
                 let mut unread = full + pending.len();
-                for frame in frames.chunks(FRAME_SAMPLES) {
+                for (frame, voice) in frames
+                    .chunks(FRAME_SAMPLES)
+                    .zip(voice.chunks(FRAME_SAMPLES))
+                {
                     unread -= frame.len();
-                    for segment in vad.push_frame(frame) {
+                    for segment in vad.push_frame_with_voice(frame, voice) {
                         if streaming.is_some() && !fallback {
                             ended += 1;
                             kept_samples += segment.len();
