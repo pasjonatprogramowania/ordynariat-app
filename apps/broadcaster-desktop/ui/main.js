@@ -1363,7 +1363,6 @@ toggleBroadcast.addEventListener('click', async () => {
       setStatus('Najpierw wybierz plik albo pobierz dźwięk z linku.')
       return
     }
-    recordingSeq += 1
     player.pause()
     try {
       await player.connect()
@@ -1373,6 +1372,10 @@ toggleBroadcast.addEventListener('click', async () => {
     }
   }
   if (action === 'start' && startsSpeechMode() && !(await askSpeechCost())) return
+  if (action === 'start' && usesPlayer()) {
+    recordingSeq += 1
+    if (loadLink.disabled) playerStatus.textContent = `Gotowe: ${playerLabel}. Link pominięty.`
+  }
   invalidateStatusPoll()
   // Numer akcji: późna odpowiedź startu sprzed Anuluj (albo drugiego startu) jest odrzucana.
   const seq = statusPollSeq
@@ -1474,14 +1477,14 @@ playerFile.addEventListener('change', () => {
 loadLink.addEventListener('click', async () => {
   if (!invoke) return
   const seq = ++recordingSeq
+  // Ten sam plik wybrany ponownie ma znów zadziałać.
+  playerFile.value = ''
   loadLink.disabled = true
   playerStatus.textContent = 'Pobieram dźwięk… Godzinna msza może potrwać kilka minut.'
   try {
     const audio = await invoke('fetch_link', { url: playerLink.value.trim() })
     if (seq !== recordingSeq) return
     playerLabel = 'dźwięk z linku'
-    // Ten sam plik wybrany ponownie ma znów zadziałać.
-    playerFile.value = ''
     player.load(new Blob([audio]))
   } catch (error) {
     if (seq === recordingSeq) playerStatus.textContent = String(error)

@@ -2005,4 +2005,12 @@ test('nagranie: spóźniony link nie podmienia wybranego pliku', async () => {
   app.resolveLink()
   await link
   assert.equal(app.playerStatus(), 'Gotowe: dźwięk z linku')
+
+  const onAir = app.clickLoadLink()
+  await app.click()
+  app.playerCalls()
+  app.resolveLink()
+  await onAir
+  assert.deepEqual(app.playerCalls(), [], 'link podmienił nadawane nagranie')
+  assert.equal(app.playerStatus(), 'Gotowe: dźwięk z linku. Link pominięty.')
 })
