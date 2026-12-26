@@ -17,6 +17,7 @@ import {
   installUpdateState,
   isBroadcastActive,
 } from '../../../apps/broadcaster-desktop/ui/broadcast-status.js'
+import { countSteps, describeStep } from '../../../apps/broadcaster-desktop/ui/session-steps.js'
 
 const uiFile = (name) =>
   readFileSync(
@@ -25,11 +26,13 @@ const uiFile = (name) =>
   )
 
 const ONLINE_STAGES_JS = uiFile('online-stages.js')
-// vm nie zna modułów ES: oba lokalne importy main.js są wycinane, a ich eksporty
+// vm nie zna modułów ES: lokalne importy main.js są wycinane, a ich eksporty
 // trafiają do kontekstu (online-stages.js jako skrypt, broadcast-status.js wprost).
 const MAIN_JS = uiFile('main.js')
   .replace(/^import[\s\S]*?from '\.\/broadcast-status\.js'\r?\n/, '')
   .replace(/^import[\s\S]*?from '\.\/online-stages\.js'\r?\n/, '')
+  .replace(/^import .* from '\.\/player\.js'\r?\n/m, '')
+  .replace(/^import .* from '\.\/session-steps\.js'\r?\n/m, '')
 
 const ONLINE_STAGES_SCRIPT = `${ONLINE_STAGES_JS.replace(/^export /gm, '')}
 Object.assign(globalThis, {
@@ -41,6 +44,9 @@ Object.assign(globalThis, {
 
 /** Odczyty okna (pola i podglądy), które nie zmieniają transmisji ani ustawień. */
 const READ_ONLY = ['get_pairing', 'get_preview']
+
+/** Nazwa dziennika sesji nadana przez okno. */
+const SESSION = '2026-01-01_10-00-00'
 
 /** Same dane bez prototypu: obiekty z kontekstu vm nie są równe literałom z testu. */
 const plain = (value) => JSON.parse(JSON.stringify(value))
@@ -174,6 +180,7 @@ async function createApp({
   validateError = null,
   checkError = null,
   switchError = null,
+  playerError = null,
 } = {}) {
   const choice = { translation, distribution: 'server', audio_source: savedSource }
   let controllerMode = mode
@@ -227,6 +234,8 @@ async function createApp({
 
   // Każde wywołanie z argumentami; `calls` to same nazwy komend w tej kolejności.
   const invocations = []
+  const playerCalls = []
+  const pendingLinks = []
   const pendingSaves = []
   const pendingEngines = []
   const pendingStarts = []
@@ -269,6 +278,8 @@ async function createApp({
         keepSaved()
         return null
       }
+      case 'fetch_link':
+        return new Promise((resolve) => pendingLinks.push(resolve))
       case 'validate_settings':
         if (validateError) throw validateError
         return null
@@ -405,6 +416,24 @@ async function createApp({
     installUpdateState,
     isBroadcastActive,
     audioChoice,
+    countSteps,
+    describeStep,
+    sessionName: () => SESSION,
+    Blob,
+    // Odtwarzacz w przeglądarce sprawdza próba okna; tu liczy się, kiedy main.js go używa.
+    createPlayer: ({ onReady }) => ({
+      hasMedia: () => true,
+      connect: async () => {
+        playerCalls.push('connect')
+        if (playerError) throw playerError
+      },
+      play: async () => playerCalls.push('play'),
+      pause: () => playerCalls.push('pause'),
+      load: () => {
+        playerCalls.push('load')
+        onReady()
+      },
+    }),
     setInterval() {},
     setTimeout(fn, delay) {
       const id = nextTimerId++
@@ -427,6 +456,15 @@ async function createApp({
 
   return {
     choice,
+    /** Polecenia dla odtwarzacza od ostatniego odczytu. */
+    playerCalls: () => playerCalls.splice(0),
+    playerStatus: () => get('#player-status').textContent,
+    clickLoadLink: () => get('#load-link').handlers.click(),
+    resolveLink: () => pendingLinks.shift()(new ArrayBuffer(8)),
+    pickFile: (name) => {
+      get('#player-file').files = [{ name }]
+      get('#player-file').handlers.change()
+    },
     invocations,
     get calls() {
       return invocations.map(({ command }) => command)
@@ -710,7 +748,11 @@ test('zmiana trybu na żywo: sprawdzenie, zatrzymanie, zmiana trybu, zapis i sta
   assert.deepEqual(plain(checked.args), { settings: plain(validated.args.settings), mode: 'tunnel' })
   assert.deepEqual(plain(switched.args), { mode: 'tunnel' })
   assert.deepEqual(plain(saved.args.settings), plain(validated.args.settings))
-  assert.deepEqual(plain(started.args), { mode: 'tunnel', cloudflaredBin: null })
+  assert.deepEqual(plain(started.args), {
+    mode: 'tunnel',
+    cloudflaredBin: null,
+    startedAt: SESSION,
+  })
   assert.equal(app.state(), 'live')
   assert.equal(app.focused(), 'tunnel', 'fokus na wybranym trybie')
 })
@@ -1908,4 +1950,59 @@ test('zmiana trybu blokuje instalację także w przerwie „Zatrzymane”', asyn
   app.resolveSave()
   await changing
   assert.equal(app.installDisabled(), false, 'przycisk został zablokowany po zmianie trybu')
+})
+
+test('nagranie: transmisja rusza przed odtwarzaniem, a start bez toru dźwięku się nie zaczyna', async () => {
+  const app = await createApp({ translation: 'machine_online', savedSource: 'file' })
+  app.playerCalls()
+  await app.click()
+  assert.deepEqual(app.playerCalls(), ['pause', 'connect', 'play'])
+
+  const broken = await createApp({
+    translation: 'machine_online',
+    savedSource: 'file',
+    playerError: 'brak toru',
+  })
+  const mark = broken.mark()
+  await broken.click()
+  assert.deepEqual(broken.commandsSince(mark), [])
+  assert.match(broken.status(), /brak toru/)
+})
+
+test('nagranie: odmowa zmiany źródła na żywo go nie zatrzymuje, a zmiana trybu rusza je od nowa', async () => {
+  const app = await createApp({
+    translation: 'machine_online',
+    savedSource: 'file',
+    live: true,
+    saves: ['error'],
+  })
+  app.playerCalls()
+  app.choice.audio_source = 'microphone'
+  await app.change('audio_source')
+  assert.equal(app.audioSource(), 'file')
+  assert.deepEqual(app.playerCalls(), [])
+
+  const changing = requestLiveSwitch(app, 'tunnel')
+  await settle()
+  app.confirmDialog()
+  await changing
+  const calls = app.playerCalls()
+  assert.equal(calls[0], 'pause')
+  assert.equal(calls.at(-1), 'play')
+})
+
+test('nagranie: spóźniony link nie podmienia wybranego pliku', async () => {
+  const app = await createApp({ savedSource: 'file' })
+  app.playerCalls()
+  const late = app.clickLoadLink()
+  app.pickFile('msza.mp3')
+  app.resolveLink()
+  await late
+  assert.deepEqual(app.playerCalls(), ['load'])
+  assert.equal(app.playerStatus(), 'Gotowe: msza.mp3')
+
+  const link = app.clickLoadLink()
+  app.resolveLink()
+  await link
+  assert.equal(app.playerStatus(), 'Gotowe: dźwięk z linku')
 })

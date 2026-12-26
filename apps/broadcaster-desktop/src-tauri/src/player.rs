@@ -5,7 +5,8 @@ use broadcaster::live::PcmSource;
 use std::collections::VecDeque;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -70,13 +71,27 @@ impl Drop for Download {
     }
 }
 
+/// Na Windows `yt-dlp.exe` pracuje w procesie potomnym: samo `kill` zostawiłoby pobieranie.
+fn stop_with_children(child: &mut Child) {
+    #[cfg(windows)]
+    {
+        let mut command = Command::new("taskkill");
+        command.args(["/PID", &child.id().to_string(), "/T", "/F"]);
+        let _ = broadcaster::local_adapters::hide_console(&mut command).output();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 /// Pobiera sam dźwięk spod linku programem `yt-dlp` i oddaje zawartość pliku.
 pub fn fetch_link(program: &Path, url: &str) -> Result<Vec<u8>, String> {
     let url = url.trim();
     if !url.starts_with("https://") {
         return Err("Wklej cały adres filmu, zaczynający się od https://.".to_string());
     }
-    let name = format!("nadawca-link-{}", std::process::id());
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let number = NEXT.fetch_add(1, Ordering::Relaxed);
+    let name = format!("nadawca-link-{}-{number}", std::process::id());
     let folder = Download(std::env::temp_dir().join(name));
     let _ = std::fs::remove_dir_all(&folder.0);
     std::fs::create_dir_all(&folder.0).map_err(|error| error.to_string())?;
@@ -111,8 +126,7 @@ pub fn fetch_link(program: &Path, url: &str) -> Result<Vec<u8>, String> {
         match child.try_wait().map_err(|error| error.to_string())? {
             Some(status) => break status,
             None if started.elapsed() > FETCH_TIMEOUT => {
-                let _ = child.kill();
-                let _ = child.wait();
+                stop_with_children(&mut child);
                 return Err("Pobieranie trwało za długo i zostało przerwane.".to_string());
             }
             None => std::thread::sleep(Duration::from_millis(100)),
