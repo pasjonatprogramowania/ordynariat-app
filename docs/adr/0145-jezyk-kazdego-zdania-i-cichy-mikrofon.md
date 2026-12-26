@@ -15,10 +15,10 @@ Pierwsza próba na żywo z mikrofonem laptopa zgubiła prawie całą mszę. Przy
 
 ## Decyzja
 
-1. **Whisper sam rozpoznaje język każdego fragmentu.** Wybrany język mszy jest głównym: inny wygrywa dopiero, gdy jest dwa razy pewniejszy. Dozwolone są: francuski, włoski, łacina, hiszpański, portugalski, niemiecki, angielski i polski. Program najpierw pyta o sam język, potem o tekst w tym języku. Fragment łączy się z poprzednim (ADR-0136) tylko wtedy, gdy oba są w tym samym języku: inaczej Whisper zapisywał włoskie słowa konsekracji po francusku.
+1. **Whisper sam rozpoznaje język każdego fragmentu.** Wybrany język mszy jest głównym: inny wygrywa dopiero, gdy jest dwa razy pewniejszy. Dozwolone są: francuski, włoski, łacina, hiszpański, portugalski, niemiecki, angielski i polski. Program najpierw pyta o sam język, potem o tekst w tym języku. Fragment łączy się z poprzednim (ADR-0136) tylko wtedy, gdy oba są w tym samym języku: inaczej Whisper zapisywał włoskie słowa konsekracji po francusku. Fragment krótszy niż 2 s („Amen”) w razie wątpliwości zostaje w języku poprzedniego.
 2. **Tłumacz nie dostaje nazwy języka.** Hy-MT sam go rozpoznaje, więc nic się nie zmienia w poleceniu.
 3. **Teksty stałe mszy są też po włosku i łacinie.** Szukamy we wszystkich trzech językach naraz, bo Whisper podpisuje łacinę jako włoski, hiszpański albo angielski. Obie listy są krótsze niż francuska: nie ma w nich m.in. Składu Apostolskiego i modlitwy powszechnej. Po łacińskiej Ewangelii „Verbum Domini” brzmi „Oto słowo Boże”, bo łacina ma jedno zdanie na oba miejsca.
-4. **Wyrównanie głośności przed filtrem szumu.** Tylko wzmacnia (najwyżej 30 razy), do poziomu mowy 0,05. Głośność mowy bierze z ostatnich 6 s dźwięku, więc po huku cichy mikrofon wraca w ok. 5 s, a po długim śpiewie w ok. 9 s. Głośnego dźwięku nie zmienia.
+4. **Wyrównanie głośności przed filtrem szumu.** Tylko wzmacnia (najwyżej 30 razy), do poziomu mowy 0,05. Głośność mowy bierze z ostatnich 20 s dźwięku. Po huku cichy mikrofon wraca w ok. 5 s, a po długim śpiewie w ok. 18 s. Głośnego nagrania nie zmienia, także w pauzie do ok. 15 s.
 5. **Opis dźwięku w nawiasie** („(singing in foreign language)”) i „choir sings” nie są mową i nie idą do lektora.
 6. **Modele Vulkan (tłumacz i lektor) leżą w całości w pamięci karty.** Silniki startują ze zmienną `GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM=1`. Bez niej silnik prosi o pamięć widoczną dla procesora, a Windows potrafi trzymać jej część w RAM-ie mimo wolnego miejsca na karcie.
 7. Bez nowych ustawień w aplikacji.
@@ -31,8 +31,8 @@ Pierwsza próba na żywo z mikrofonem laptopa zgubiła prawie całą mszę. Przy
 | ------------------- | ----- | --- |
 | Nagranie z miksera  | 86%   | 86% |
 | Mikrofon 0,015      | 67%   | 80% |
-| Mikrofon 0,008      | 13%   | 79% |
-| Mikrofon 0,004      | 0%    | 78% |
+| Mikrofon 0,008      | 13%   | 80% |
+| Mikrofon 0,004      | 0%    | 77% |
 
 **Język.** Na dwóch francuskich fragmentach mszy język zmienił się w 1 z 92 odcinków (samo „Oui.”), jeszcze bez podwójnej wagi języka głównego. Na nagraniu mszy włosko-francuskiej program słyszy znak krzyża, akt pokuty i modlitwę eucharystyczną; śpiewane zakończenie doksologii zapisał źle. Przez 3 minuty śpiewu chóru nie wypowiedział żadnego fałszywego zdania.
 
