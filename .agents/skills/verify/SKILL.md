@@ -118,7 +118,8 @@ $env:PB_URL='http://localhost:18090'; $env:E2E_BASE_URL='http://localhost:18080'
 | `e2e-webkit` / `e2e-webkit` | stos jak w `e2e-shards`, `npx playwright test --project=webkit --project=mobile-safari` na specach z workflow (cron albo etykieta `test:webkit`) | `passed`, bez `failed` |
 | `broadcaster` / `check` | w `apps/broadcaster`: `cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --all-targets --locked && cargo build --release --locked` | exit 0 |
 | `broadcaster` / `desktop` | w `apps/broadcaster-desktop/src-tauri`: `cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --all-targets --locked` | exit 0 |
-| `broadcaster` / `macos-app` | — (tylko macOS; budowa paczki, `scripts/ci/check-macos-app.sh`, a potem `cargo test --release --test real_engines -- --ignored` w `apps/broadcaster`) | `OK …/Nadawca.app`, `1 passed` |
+| `broadcaster` / `macos-app` | — (tylko macOS; budowa paczki i `scripts/ci/check-macos-app.sh`) | `OK …/Nadawca.app` |
+| `broadcaster-macos-models` / `real-engines` | w `apps/broadcaster`: `$env:REAL_ENGINES_DIR='<katalog na 5 GB modeli>'; $env:REAL_ENGINES_SPEECH='<mowa.pcm>'; cargo test --release --locked --test real_engines -- --ignored --nocapture` (na macOS także `WHISPER_SERVER`) | `1 passed` |
 | `broadcaster` / `deny` | w `apps/broadcaster`: `cargo deny check licenses advisories bans sources` | exit 0 |
 | `broadcaster-desktop-release` / `release` | — (publikuje prerelease po merge, AGENTS.md § 4.4) | — |
 | `broadcaster-desktop-release` / `update-manifest` | — (publikacja) | — |

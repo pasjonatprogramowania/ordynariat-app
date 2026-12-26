@@ -140,7 +140,7 @@ jobs:
       - name: Testy
         run: cargo test --all-targets --locked --no-fail-fast
 
-  # Paczka dla macOS i cały tor na prawdziwych modelach (ADR-0140).
+  # Paczka dla macOS (ADR-0140). Cały tor na prawdziwych modelach: broadcaster-macos-models.yml.
   macos-app:
     name: Paczka macOS
     runs-on: macos-latest
@@ -180,29 +180,6 @@ jobs:
 
       - name: Kontrola paczki i start okna
         run: scripts/ci/check-macos-app.sh apps/broadcaster-desktop/src-tauri/target/release/bundle/macos/Nadawca.app
-
-      - name: Francuska mowa do próby
-        run: |
-          say -v Thomas -o mowa.aiff "Bonjour à tous. Aujourd'hui, nous prions pour la paix dans le monde entier. Seigneur, donne la paix à nos familles."
-          apps/broadcaster-desktop/src-tauri/binaries/ffmpeg-aarch64-apple-darwin -v error -i mowa.aiff -ar 16000 -ac 1 -f s16le mowa.pcm
-          ls -l mowa.pcm
-
-      - name: Cały tor na prawdziwych modelach (procesor)
-        working-directory: apps/broadcaster
-        env:
-          REAL_ENGINES_DIR: ${{ runner.temp }}/nadawca
-          REAL_ENGINES_SPEECH: ${{ github.workspace }}/mowa.pcm
-          REAL_ENGINES_CPU: '1'
-          WHISPER_SERVER: ${{ github.workspace }}/apps/broadcaster-desktop/src-tauri/binaries/whisper-server-aarch64-apple-darwin
-        run: cargo test --release --locked --test real_engines -- --ignored --nocapture
-
-      - name: Cały tor na prawdziwych modelach (Metal)
-        working-directory: apps/broadcaster
-        env:
-          REAL_ENGINES_DIR: ${{ runner.temp }}/nadawca
-          REAL_ENGINES_SPEECH: ${{ github.workspace }}/mowa.pcm
-          WHISPER_SERVER: ${{ github.workspace }}/apps/broadcaster-desktop/src-tauri/binaries/whisper-server-aarch64-apple-darwin
-        run: cargo test --release --locked --test real_engines -- --ignored --nocapture
 
   deny:
     name: Licencje i podatności (cargo-deny)

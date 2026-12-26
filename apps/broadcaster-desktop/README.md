@@ -75,7 +75,7 @@ Po merge do `master` workflow buduje instalatory i publikuje je jako prerelease 
 
 ### macOS
 
-Potrzebny jest Mac z układem Apple (M1 lub nowszy) i macOS 11 lub nowszy (ADR-0140).
+Potrzebny jest Mac z układem Apple (M1 lub nowszy) i macOS 13.3 lub nowszy (ADR-0140).
 
 1. Otwórz `.dmg` i przeciągnij „Nadawca” do „Aplikacje”.
 2. Uruchom program. Gdy system go zablokuje, wejdź w Ustawienia systemowe → Prywatność i ochrona i kliknij „Otwórz mimo to”.

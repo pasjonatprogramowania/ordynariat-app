@@ -21,7 +21,7 @@ for program in cloudflared ffmpeg whisper-server; do
   lipo -archs "$path" | grep -q arm64 || fail "$program nie jest dla układów Apple"
 done
 "$app/Contents/MacOS/cloudflared" --version
-"$app/Contents/MacOS/ffmpeg" -hide_banner -version | head -1
+"$app/Contents/MacOS/ffmpeg" -hide_banner -version | sed -n 1p
 "$app/Contents/MacOS/whisper-server" --help >/dev/null 2>&1 || fail "whisper-server się nie uruchamia"
 
 # Okno ma się otworzyć i działać; awaria przy starcie kończy proces w pierwszych sekundach.
