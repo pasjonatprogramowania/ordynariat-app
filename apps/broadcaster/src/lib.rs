@@ -31,6 +31,7 @@ pub mod preprocess;
 pub mod queue;
 pub mod server_sink;
 pub mod session;
+pub mod session_log;
 pub mod sink;
 pub mod supertonic;
 pub mod transcript_filter;

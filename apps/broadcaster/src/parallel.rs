@@ -28,6 +28,7 @@ use crate::pipeline::{
 };
 use crate::queue::DropOldestQueue;
 use crate::session::{AlreadyLive, BroadcastGuard, BroadcastSlot};
+use crate::session_log::{self, State};
 use crate::sink::{OUTPUT_SAMPLE_RATE, Sink};
 use crate::transcript_filter::is_meaningful_transcript;
 use std::ops::ControlFlow;
@@ -365,6 +366,28 @@ impl Shared {
         (self.stop_queues)();
     }
 
+    /// Fragment skończył się przed wyjściem: krok dla okna i ślad w dzienniku.
+    fn finish(&self, id: u64, step: Step) {
+        let (state, note) = match &step {
+            Step::Silent => (State::Silent, String::new()),
+            Step::Paused => (State::Paused, String::new()),
+            Step::Skipped(error) => (State::Failed, error.to_string()),
+            Step::SinkFailed(error) => (State::Failed, error.to_string()),
+            Step::Idle | Step::Sent(_) => (State::Sent, String::new()),
+            Step::Aborted(stage) => (State::Failed, (*stage).to_string()),
+        };
+        session_log::step(id, state, |row| row.note = note);
+        let _ = self.steps.send(step);
+    }
+
+    /// Fragment wypadł z kolejki, bo następny krok nie nadążał.
+    fn dropped(&self, id: Option<u64>, stage: &str) {
+        if let Some(id) = id {
+            SharedStats::bump(&self.stats.dropped);
+            session_log::step(id, State::Dropped, |row| stage.clone_into(&mut row.note));
+        }
+    }
+
     /// Kończy potok jawnym błędem etapu.
     ///
     /// Gniazdo transmisji zostaje zajęte do zamknięcia potoku: stare wyjście może
@@ -380,12 +403,16 @@ impl Shared {
 
 /// Segment mowy z epoką pauzy z chwili wejścia do kolejki wejściowej.
 struct Segment {
+    /// Numer w dzienniku sesji.
+    id: u64,
     pcm: Vec<f32>,
     epoch: u64,
 }
 
 /// Wynik STT podany dalej do MT.
 struct SttOutput {
+    /// Numer w dzienniku sesji.
+    id: u64,
     text: String,
     stt_time: Duration,
     started: Duration,
@@ -395,6 +422,8 @@ struct SttOutput {
 
 /// Wynik MT podany dalej do TTS.
 struct MtOutput {
+    /// Numer w dzienniku sesji.
+    id: u64,
     source_text: String,
     translated_text: String,
     stt_time: Duration,
@@ -411,6 +440,8 @@ enum ClipEvent {
 
 /// Zdanie podane do wątku wyjścia, gdy tylko powstał pierwszy fragment dźwięku.
 struct SinkInput {
+    /// Numer w dzienniku sesji.
+    id: u64,
     source_text: String,
     translated_text: String,
     clip: Receiver<ClipEvent>,
@@ -450,8 +481,10 @@ impl Playing {
     /// Zapisuje oddanie `samples` próbek; pierwsze oddanie wyznacza opóźnienie zdania.
     fn mark_sent(&mut self, samples: usize, now: Duration) {
         self.samples += samples;
-        self.latency
-            .get_or_insert_with(|| now.saturating_sub(self.item.started));
+        if self.latency.is_none() {
+            session_log::step(self.item.id, State::Playing, |_| {});
+            self.latency = Some(now.saturating_sub(self.item.started));
+        }
     }
 
     /// Oddaje pacerowi zebrany dźwięk: początek po zapasie i zawsze tylko tyle, ile jest
@@ -621,16 +654,14 @@ impl<S: Sink + Send + 'static> ParallelPipeline<S> {
             let _ = workers.shared.steps.send(Step::Paused);
             return;
         }
-        if workers
-            .input
-            .push(Segment {
-                pcm: pcm.to_vec(),
-                epoch: pause.epoch,
-            })
-            .is_some()
-        {
-            SharedStats::bump(&self.stats.dropped);
-        }
+        let evicted = workers.input.push(Segment {
+            id: caught(pcm),
+            pcm: pcm.to_vec(),
+            epoch: pause.epoch,
+        });
+        workers
+            .shared
+            .dropped(evicted.map(|segment| segment.id), "rozpoznawanie");
     }
 
     /// Wkłada tekst ukończonej wypowiedzi rozpoznawania strumieniowego do etapu
@@ -648,6 +679,7 @@ impl<S: Sink + Send + 'static> ParallelPipeline<S> {
         forward_transcript(
             &workers.mt,
             &workers.shared,
+            caught(&[]),
             text,
             Duration::ZERO,
             started,
@@ -838,6 +870,15 @@ fn run_stage<T>(stage: &'static str, shared: &Shared, work: impl FnOnce() -> T) 
     }
 }
 
+/// Numer nowego fragmentu mowy 16 kHz w dzienniku.
+fn caught(pcm: &[f32]) -> u64 {
+    let energy: f32 = pcm.iter().map(|sample| sample * sample).sum();
+    session_log::caught(
+        Duration::from_secs_f32(pcm.len() as f32 / 16_000.0),
+        (energy / pcm.len().max(1) as f32).sqrt(),
+    )
+}
+
 /// Dopisuje zdanie do kontekstu tłumaczenia, trzymając najwyżej [`CONTEXT_SENTENCES`].
 fn push_context(context: &mut Vec<String>, sentence: String) {
     if context.len() == CONTEXT_SENTENCES {
@@ -848,34 +889,39 @@ fn push_context(context: &mut Vec<String>, sentence: String) {
 
 /// Wspólna droga tekstu wypowiedzi do etapu tłumaczenia: filtr transkryptu,
 /// reguła epoki pauzy, kolejka MT i liczniki. Korzystają z niej STT i strumień.
+#[allow(clippy::too_many_arguments)]
 fn forward_transcript(
     mt: &SharedQueue<SttOutput>,
     shared: &Shared,
+    id: u64,
     text: &str,
     stt_time: Duration,
     started: Duration,
     epoch: u64,
 ) {
     let text = text.trim().to_owned();
+    session_log::step(id, State::Heard, |row| {
+        row.source.clone_from(&text);
+        row.stt_ms = session_log::ms(stt_time);
+    });
     // Śpiew, organy i cisza: transkrypt bez treści nie idzie do MT/TTS.
     if text.is_empty() || !is_meaningful_transcript(&text) {
-        let _ = shared.steps.send(Step::Silent);
+        shared.finish(id, Step::Silent);
         return;
     }
     let pause_now = shared.pause.observe();
     if pause_now.paused || epoch != pause_now.epoch {
-        let _ = shared.steps.send(Step::Paused);
+        shared.finish(id, Step::Paused);
         return;
     }
     let evicted = mt.push(SttOutput {
+        id,
         text,
         stt_time,
         started,
         epoch,
     });
-    if evicted.is_some() {
-        SharedStats::bump(&shared.stats.dropped);
-    }
+    shared.dropped(evicted.map(|item| item.id), "tłumaczenie");
 }
 
 /// Wątek STT: segment → tekst (albo krok wyjściowy), potem kolejka MT.
@@ -902,7 +948,7 @@ fn stt_worker(
         // wycofuje go, nawet jeśli pauza zdążyła już minąć.
         let pause = shared.pause.observe();
         if pause.paused || segment.epoch != pause.epoch {
-            let _ = shared.steps.send(Step::Paused);
+            shared.finish(segment.id, Step::Paused);
             continue;
         }
         if pause.epoch != context_epoch {
@@ -910,6 +956,7 @@ fn stt_worker(
             context_epoch = pause.epoch;
         }
         let started = shared.clock.now();
+        session_log::work_on(segment.id);
         if let Some(speech) = speech.as_mut() {
             let speech_start = shared.clock.now();
             let Some(result) = run_stage("STT", &shared, || {
@@ -931,7 +978,7 @@ fn stt_worker(
                 Ok(translation) => translation,
                 Err(error) => {
                     SharedStats::bump(&shared.stats.failed);
-                    let _ = shared.steps.send(Step::Skipped(error));
+                    shared.finish(segment.id, Step::Skipped(error));
                     continue;
                 }
             };
@@ -939,21 +986,27 @@ fn stt_worker(
             let translated_text = translation.translated_text.trim().to_owned();
             // Filtr transkryptu działa na tekście źródłowym, jak przy STT.
             if source_text.is_empty() || !is_meaningful_transcript(&source_text) {
-                let _ = shared.steps.send(Step::Silent);
+                shared.finish(segment.id, Step::Silent);
                 continue;
             }
             // Puste tłumaczenie to brak mowy: bez TTS i bez kontekstu.
             if translated_text.is_empty() {
-                let _ = shared.steps.send(Step::Silent);
+                shared.finish(segment.id, Step::Silent);
                 continue;
             }
             let pause_now = shared.pause.observe();
             if pause_now.paused || pause.epoch != pause_now.epoch {
-                let _ = shared.steps.send(Step::Paused);
+                shared.finish(segment.id, Step::Paused);
                 continue;
             }
+            session_log::step(segment.id, State::Translated, |row| {
+                row.source.clone_from(&source_text);
+                row.translated.clone_from(&translated_text);
+                row.stt_ms = session_log::ms(speech_end - speech_start);
+            });
             push_context(&mut context, source_text.clone());
             let evicted = tts.push(MtOutput {
+                id: segment.id,
                 source_text,
                 translated_text,
                 // Cały czas jednego wywołania liczymy jako STT; MT nie było.
@@ -962,9 +1015,7 @@ fn stt_worker(
                 started,
                 epoch: pause.epoch,
             });
-            if evicted.is_some() {
-                SharedStats::bump(&shared.stats.dropped);
-            }
+            shared.dropped(evicted.map(|item| item.id), "głos");
             continue;
         }
         let stt_start = shared.clock.now();
@@ -981,13 +1032,14 @@ fn stt_worker(
             Ok(text) => text,
             Err(error) => {
                 SharedStats::bump(&shared.stats.failed);
-                let _ = shared.steps.send(Step::Skipped(error));
+                shared.finish(segment.id, Step::Skipped(error));
                 continue;
             }
         };
         forward_transcript(
             &mt,
             &shared,
+            segment.id,
             &text,
             stt_end - stt_start,
             started,
@@ -1013,7 +1065,7 @@ fn mt_worker(
         }
         let pause = shared.pause.observe();
         if pause.paused || item.epoch != pause.epoch {
-            let _ = shared.steps.send(Step::Paused);
+            shared.finish(item.id, Step::Paused);
             continue;
         }
         // Reset kontekstu wynika ze zmiany epoki, nie z komunikatu w kolejce.
@@ -1021,6 +1073,7 @@ fn mt_worker(
             context.clear();
             context_epoch = pause.epoch;
         }
+        session_log::work_on(item.id);
         let mt_start = shared.clock.now();
         let Some(result) = run_stage("MT", &shared, || {
             translator.translate_with_context(
@@ -1040,22 +1093,27 @@ fn mt_worker(
             Ok(translated) => translated.trim().to_owned(),
             Err(error) => {
                 SharedStats::bump(&shared.stats.failed);
-                let _ = shared.steps.send(Step::Skipped(error));
+                shared.finish(item.id, Step::Skipped(error));
                 continue;
             }
         };
         // Puste tłumaczenie to brak mowy: bez TTS i bez kontekstu.
         if translated_text.is_empty() {
-            let _ = shared.steps.send(Step::Silent);
+            shared.finish(item.id, Step::Silent);
             continue;
         }
         let pause_now = shared.pause.observe();
         if pause_now.paused || item.epoch != pause_now.epoch {
-            let _ = shared.steps.send(Step::Paused);
+            shared.finish(item.id, Step::Paused);
             continue;
         }
+        session_log::step(item.id, State::Translated, |row| {
+            row.translated.clone_from(&translated_text);
+            row.mt_ms = session_log::ms(mt_end - mt_start);
+        });
         push_context(&mut context, item.text.clone());
         let evicted = tts.push(MtOutput {
+            id: item.id,
             source_text: item.text,
             translated_text,
             stt_time: item.stt_time,
@@ -1063,9 +1121,7 @@ fn mt_worker(
             started: item.started,
             epoch: item.epoch,
         });
-        if evicted.is_some() {
-            SharedStats::bump(&shared.stats.dropped);
-        }
+        shared.dropped(evicted.map(|item| item.id), "głos");
     }
     tts.close();
 }
@@ -1084,14 +1140,15 @@ fn tts_worker(
         }
         let pause = shared.pause.observe();
         if pause.paused || item.epoch != pause.epoch {
-            let _ = shared.steps.send(Step::Paused);
+            shared.finish(item.id, Step::Paused);
             continue;
         }
         // Puste tłumaczenie z dowolnej ścieżki: bez syntezy.
         if item.translated_text.trim().is_empty() {
-            let _ = shared.steps.send(Step::Silent);
+            shared.finish(item.id, Step::Silent);
             continue;
         }
+        session_log::work_on(item.id);
         let tts_start = shared.clock.now();
         let withdrawn = || {
             let now = shared.pause.observe();
@@ -1115,7 +1172,11 @@ fn tts_worker(
             let _ = sender.send(ClipEvent::Audio(pcm));
             clip = Some(sender);
             let ready = shared.clock.now();
+            session_log::step(item.id, State::Voiced, |row| {
+                row.tts_ms = session_log::ms(ready - tts_start);
+            });
             let evicted = sink_queue.push(SinkInput {
+                id: item.id,
                 source_text: item.source_text.clone(),
                 translated_text: item.translated_text.clone(),
                 clip: receiver,
@@ -1126,9 +1187,7 @@ fn tts_worker(
                 ready,
                 epoch: item.epoch,
             });
-            if evicted.is_some() {
-                SharedStats::bump(&shared.stats.dropped);
-            }
+            shared.dropped(evicted.map(|item| item.id), "odtwarzanie");
             ControlFlow::Continue(())
         };
         let Some(result) = run_stage("TTS", &shared, || {
@@ -1148,7 +1207,7 @@ fn tts_worker(
             }
             (None, Err(error)) => {
                 SharedStats::bump(&shared.stats.failed);
-                let _ = shared.steps.send(Step::Skipped(error));
+                shared.finish(item.id, Step::Skipped(error));
             }
             (None, Ok(())) => {
                 let step = if withdrawn() {
@@ -1156,7 +1215,7 @@ fn tts_worker(
                 } else {
                     Step::Silent
                 };
-                let _ = shared.steps.send(step);
+                shared.finish(item.id, step);
             }
         }
     }
@@ -1247,7 +1306,7 @@ fn sink_worker<S: Sink>(
             if let Some(sentence) = &playing
                 && (pause.paused || sentence.item.epoch != pause.epoch)
             {
-                let _ = shared.steps.send(Step::Paused);
+                shared.finish(sentence.item.id, Step::Paused);
                 playing = None;
             }
             let Some(sentence) = playing.as_mut() else {
@@ -1257,7 +1316,7 @@ fn sink_worker<S: Sink>(
                         // Mowę sprzed pauzy zgłosi początek pętli: to nie jest zguba.
                         let current = !pause.paused && item.epoch == pause.epoch;
                         if pacer.is_some() && current && waited > MAX_PLAYOUT_WAIT {
-                            SharedStats::bump(&shared.stats.dropped);
+                            shared.dropped(Some(item.id), "czekał za długo na odtworzenie");
                         } else {
                             playing = Some(Playing::new(item));
                         }
@@ -1315,7 +1374,7 @@ fn sink_worker<S: Sink>(
                 Err(RecvTimeoutError::Disconnected) => {
                     // TTS przerwał zdanie: pauza albo stop (stop nie jest pauzą).
                     if !shared.stopped.load(Ordering::SeqCst) {
-                        let _ = shared.steps.send(Step::Paused);
+                        shared.finish(sentence.item.id, Step::Paused);
                     }
                     playing = None;
                     continue;
@@ -1356,7 +1415,7 @@ fn sink_worker<S: Sink>(
                 let sent_at = shared.clock.now();
                 if let Err(error) = sink.send(&chunk) {
                     SharedStats::bump(&shared.stats.sink_errors);
-                    let _ = shared.steps.send(Step::SinkFailed(error));
+                    shared.finish(sentence.item.id, Step::SinkFailed(error));
                     playing = None;
                     continue;
                 }
@@ -1369,13 +1428,14 @@ fn sink_worker<S: Sink>(
                 None => {}
                 Some(Ok(())) => {
                     if let Some(sentence) = playing.take() {
-                        let _ = shared.steps.send(sent_step(&shared.stats, mode, sentence));
+                        let id = sentence.item.id;
+                        shared.finish(id, sent_step(&shared.stats, mode, sentence));
                     }
                 }
                 // Nadany początek zdania zostaje; reszta przepadła, bez powtórki.
                 Some(Err(error)) => {
                     SharedStats::bump(&shared.stats.failed);
-                    let _ = shared.steps.send(Step::Skipped(error));
+                    shared.finish(sentence.item.id, Step::Skipped(error));
                     playing = None;
                 }
             }

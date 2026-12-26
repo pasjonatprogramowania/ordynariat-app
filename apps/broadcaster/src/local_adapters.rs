@@ -10,6 +10,7 @@ use crate::fixed_texts::FixedTexts;
 use crate::glossary::matching_terms;
 use crate::overlap::new_words;
 use crate::pipeline::{CONTEXT_SENTENCES, EngineError, Stt, Translator, Tts};
+use crate::session_log;
 use crate::sink::OUTPUT_SAMPLE_RATE;
 use crate::wav;
 use serde::{Deserialize, Serialize};
@@ -635,6 +636,10 @@ impl EngineHandle {
     fn is_broken(&self, error: &EngineError) -> bool {
         let mut state = self.lock();
         state.failures += 1;
+        session_log::event(
+            "engine_error",
+            serde_json::json!({ "error": error.to_string(), "in_a_row": state.failures }),
+        );
         matches!(error, EngineError::Timeout) || state.failures >= ENGINE_FAILURES
     }
 
@@ -686,7 +691,16 @@ impl EngineHandle {
                 continue;
             };
             *process = started;
-            if wait(process, WaitPolicy::default().timeout) {
+            let ready = wait(process, WaitPolicy::default().timeout);
+            session_log::event(
+                "engine_restarted",
+                serde_json::json!({
+                    "engine": command.binary.file_stem().map(|name| name.to_string_lossy()),
+                    "on_cpu": on_cpu,
+                    "ready": ready,
+                }),
+            );
+            if ready {
                 return true;
             }
             process.stop();
@@ -1151,7 +1165,9 @@ impl WhisperServerStt {
     /// Język, który padł we fragmencie; `main` to język mszy (ADR-0145).
     fn detect<'a>(&self, pcm: &[f32], main: &'a str) -> Result<&'a str, EngineError> {
         let answer = self.ask(pcm, &[("language", "auto"), ("detect_language", "true")])?;
-        Ok(spoken_language(&answer.language_probabilities, main))
+        let lang = spoken_language(&answer.language_probabilities, main);
+        session_log::language(lang);
+        Ok(lang)
     }
 
     fn recognize(&self, pcm: &[f32], lang: &str) -> Result<String, EngineError> {
