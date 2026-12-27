@@ -1,4 +1,4 @@
-//! Stałe części mszy z oficjalnym polskim tekstem zamiast tłumaczenia modelu (ADR-0137).
+//! Stałe części mszy z oficjalnym polskim tekstem zamiast tłumaczenia modelu (ADR-0137, ADR-0149).
 //!
 //! Rozpoznany fragment dopasowujemy do ciągu słów modlitwy i oddajemy polskie wiersze, które
 //! obejmuje. Czego nie da się dopasować, tłumaczy model.
@@ -23,6 +23,15 @@ const DIALOGUE_LINES: usize = 6;
 
 /// Po dłuższej przerwie fragment nie jest dalszym ciągiem modlitwy.
 const CONTINUE_WITHIN: Duration = Duration::from_secs(15);
+
+/// Ile słów długiej modlitwy może przepaść przed fragmentem, który ją podejmuje (ADR-0149).
+const SKIPPED_WORDS: usize = 8;
+
+/// To samo, gdy poprzedni fragment nie pasował i przepadł cały.
+const SKIPPED_WORDS_LOST: usize = 24;
+
+/// Najdłuższa źle usłyszana końcówka wiersza („le Père de Lucie”).
+const MAX_TAIL_WORDS: usize = 4;
 
 const NEGATIONS: [&str; 6] = ["ne", "n", "pas", "jamais", "rien", "non"];
 
@@ -96,6 +105,8 @@ struct Place {
     /// Pierwszy wiersz, którego jeszcze nie powiedzieliśmy.
     line: usize,
     at: Instant,
+    /// Ostatni fragment nie pasował; następny musi wyraźnie podjąć modlitwę (ADR-0149).
+    lost: bool,
 }
 
 /// Rozpoznaje stałe części mszy we fragmentach podawanych po kolei.
@@ -129,6 +140,12 @@ impl FixedTexts {
         if !is_language(to, "pl") {
             return None;
         }
+        if tokens(text).is_empty() {
+            self.place = place;
+            return None;
+        }
+        let interrupted = place;
+        let place = place.filter(|place| !place.lost);
         // Zdanie po zdaniu: „Seigneur, prends pitié.” powtarza kapłan i lud w jednym fragmencie.
         let mut reached = place;
         let sentences: Option<Vec<String>> = text
@@ -145,8 +162,19 @@ impl FixedTexts {
             Some(sentences) if !sentences.is_empty() => join(sentences),
             _ => {
                 let words = tokens(text);
-                let (polish, after) = say(&words, place, now)
-                    .or_else(|| say(&institution(&words, place)?, place, now))?;
+                let found = say(&words, place, now)
+                    .or_else(|| say(&institution(&words, place)?, place, now))
+                    .or_else(|| resume(&words, interrupted?, now));
+                let Some((polish, after)) = found else {
+                    self.place = place
+                        .filter(|place| is_long(&MASS[place.prayer]))
+                        .map(|place| Place {
+                            at: now,
+                            lost: true,
+                            ..place
+                        });
+                    return None;
+                };
                 reached = Some(after);
                 polish
             }
@@ -230,7 +258,7 @@ fn ending(tail: &[String], rest: &[String]) -> Option<Vec<String>> {
 }
 
 fn denies(words: &[String]) -> bool {
-    words.iter().any(|word| NEGATIONS.contains(&word.as_str()))
+    negations(words) > 0
 }
 
 /// Polski tekst słów i miejsce, w którym się skończyły.
@@ -270,12 +298,71 @@ fn lines_of(found: &Match, place: Option<Place>, now: Instant) -> (String, Place
         word: found.end,
         line: spoken.last().map_or(first, |last| last + 1),
         at: now,
+        lost: false,
     };
     let polish = spoken
         .iter()
         .map(|&index| lines[index].polish.to_string())
         .collect();
     (join(polish), after)
+}
+
+fn is_long(prayer: &Prayer) -> bool {
+    prayer.lines.len() > DIALOGUE_LINES
+}
+
+/// Dalszy ciąg długiej modlitwy mimo obcych słów w środku (ADR-0149).
+fn resume(words: &[String], place: Place, now: Instant) -> Option<(String, Place)> {
+    let prayer = &MASS[place.prayer];
+    if !is_long(prayer) || (place.lost && words.len() < MIN_LOOSE_WORDS) {
+        return None;
+    }
+    let skipped = if place.lost {
+        SKIPPED_WORDS_LOST
+    } else if words.len() >= MIN_LOOSE_WORDS {
+        SKIPPED_WORDS
+    } else {
+        1
+    };
+    let found = |start, end, cost| Match {
+        prayer: place.prayer,
+        start,
+        end,
+        cost,
+        continues: true,
+    };
+    let rest = &prayer.words[place.word..];
+    if let Some(line) = prayer.lines.iter().find(|line| line.end > place.word)
+        && line.start < place.word
+        && !place.lost
+        && (3..=MAX_TAIL_WORDS.min(line.end - place.word)).contains(&words.len())
+        && words[..2] == rest[..2]
+        && !denies(words)
+    {
+        // Źle usłyszany koniec zaczętego wiersza: „le Père de Lucie”.
+        return Some(lines_of(&found(place.word, line.end, 0), Some(place), now));
+    }
+    // Słowo na styku fragmentów bywa rozpoznane dwa razy.
+    let (cost, start, end) = spans(words, &prayer.words)
+        .into_iter()
+        .filter(|(start, ..)| (place.word..=place.word + skipped + 1).contains(&(start + 1)))
+        .map(|(start, end, cost)| (cost, start, end))
+        .min()?;
+    let expected = &prayer.words[start..end];
+    // Obce słowa na brzegach to już wypowiedź kapłana, a nie przesłyszenie.
+    let begins = words
+        .iter()
+        .take(2)
+        .any(|word| expected.iter().take(2).any(|expected| expected == word));
+    let whole = prayer.lines.iter().any(|line| line.end == end);
+    let ends = words.last() == expected.last()
+        && (whole || words.iter().rev().nth(1) == expected.iter().rev().nth(1));
+    let fits = cost <= (words.len() as f32 * MISMATCH_INSIDE) as usize
+        && words.len() <= expected.len() + 1
+        && begins
+        && ends
+        && negations(words) == negations(expected);
+    fits.then(|| lines_of(&found(start, end, cost), Some(place), now))
 }
 
 /// Najlepsze dopasowania, po jednym z modlitwy; dalszy ciąg poprzedniego fragmentu wygrywa sam.
@@ -328,20 +415,21 @@ fn find(words: &[String], place: Option<Place>) -> Vec<Match> {
 }
 
 fn is_whole_lines(prayer: &Prayer, start: usize, end: usize) -> bool {
-    (start == 0 || prayer.lines.len() <= DIALOGUE_LINES)
+    (start == 0 || !is_long(prayer))
         && prayer.lines.iter().any(|line| line.start == start)
         && prayer.lines.iter().any(|line| line.end == end)
+}
+
+fn negations(words: &[String]) -> usize {
+    words
+        .iter()
+        .filter(|word| NEGATIONS.contains(&word.as_str()))
+        .count()
 }
 
 /// Czy fragment nie mówi nic ponad modlitwę: każde jego słowo stoi w niej w tej samej
 /// kolejności, najwyżej źle usłyszane, a przeczeń jest tyle samo.
 fn is_faithful(words: &[String], prayer: &[String]) -> bool {
-    let negations = |words: &[String]| {
-        words
-            .iter()
-            .filter(|word| NEGATIONS.contains(&word.as_str()))
-            .count()
-    };
     let mut expected = prayer.iter();
     negations(words) == negations(prayer)
         && words
@@ -521,6 +609,196 @@ mod tests {
             joined(&["Par lui, avec lui, en lui."]),
             "Przez Chrystusa, z Chrystusem i w Chrystusie,"
         );
+    }
+
+    /// Dokładny zapis Składu Apostolskiego z próby 2026-12-27 (ADR-0149).
+    const MISHEARD_CREED: [&str; 12] = [
+        "Je crois en Dieu, le Père Tout-Puissant.",
+        "Celle de la terre, et en Jésus-Christ, son Fils unique, notre Seigneur.",
+        "qui a été conçu du Saint-Esprit et né de la terre de Marie.",
+        "a souffert sous constilat, a été crucifié, est mort, a été enseveli.",
+        "est descendu aux enfers. Le troisième jour, ressuscité les morts,",
+        "est monté aussi, est assis à la gloite de Dieu.",
+        "le Père de Lucie.",
+        "d'où il viendra jusqu'à les vivants et les morts.",
+        "Je croise l'Esprit Saint à la Sainte Église catholique.",
+        "à la communion des saints, à la réunition des péchés.",
+        "à la résurrection de la chambre.",
+        "à la vie éternelle.",
+    ];
+
+    const CREED: &str = "Wierzę w Boga, Ojca wszechmogącego, Stworzyciela nieba i ziemi, \
+        i w Jezusa Chrystusa, Syna Jego Jedynego, Pana naszego, który się począł z Ducha Świętego, \
+        narodził się z Maryi Panny, umęczon pod Ponckim Piłatem, ukrzyżowan, umarł i pogrzebion, \
+        zstąpił do piekieł, trzeciego dnia zmartwychwstał, wstąpił na niebiosa, \
+        siedzi po prawicy Boga Ojca wszechmogącego, stamtąd przyjdzie sądzić żywych i umarłych. \
+        Wierzę w Ducha Świętego, święty Kościół powszechny, Świętych obcowanie, \
+        grzechów odpuszczenie, ciała zmartwychwstanie, żywot wieczny.";
+
+    #[test]
+    fn a_misheard_creed_is_said_whole_in_the_official_words() {
+        assert_eq!(joined(&MISHEARD_CREED), CREED);
+    }
+
+    #[test]
+    fn one_lost_fragment_does_not_end_a_long_prayer() {
+        let mut heard = MISHEARD_CREED;
+        heard[2] = "Merci beaucoup à tous.";
+        let said = say(&heard);
+        assert_eq!(said[2], None);
+        assert!(said[3..].iter().all(Option::is_some), "{said:?}");
+        heard[3] = "Bonne soirée à tous.";
+        assert_eq!(say(&heard)[4], None, "drugi obcy fragment kończy modlitwę");
+    }
+
+    #[test]
+    fn a_sermon_after_a_long_prayer_goes_to_the_model() {
+        let begin = "Je crois en Dieu, le Père tout-puissant, créateur du ciel et de la terre.";
+        for own in [
+            "Frères et sœurs, Jésus Christ est notre Seigneur et notre ami.",
+            "Nous croyons que Jésus est né de la Vierge Marie à Bethléem.",
+            "Et en Jésus Christ, nous ne croyons pas assez, notre Seigneur",
+            "le Père de Jacques",
+        ] {
+            assert_eq!(say(&[begin, own])[1], None, "{own}");
+        }
+    }
+
+    #[test]
+    fn own_words_joined_to_a_long_prayer_are_never_lost() {
+        let creed = "Je crois en Dieu, le Père tout-puissant, créateur du ciel et de la terre. \
+                     Et en Jésus Christ, son Fils unique, notre Seigneur,";
+        let father = "Notre Père, qui es aux cieux, que ton nom soit sanctifié,";
+        let bread = "Notre Père, qui es aux cieux, que ton nom soit sanctifié, que ton règne \
+                     vienne, que ta volonté soit faite sur la terre comme au ciel.";
+        let gloria = "Gloire à Dieu, au plus haut des cieux, et paix sur la terre aux hommes, \
+                      qu'il aime.";
+        for (begin, own) in [
+            (
+                bread,
+                "Et ne nous laisse pas entrer en tentation, mais délivre-nous du Mal. Délivre-nous de tout mal,",
+            ),
+            (
+                bread,
+                "Donne-nous aujourd'hui notre pain de ce jour et pour nous",
+            ),
+            (
+                bread,
+                "Donne-nous aujourd'hui notre pain de ce jour. Merci à",
+            ),
+            (
+                bread,
+                "Donne-nous aujourd'hui notre pain de ce jour, pour nous tous",
+            ),
+            (
+                bread,
+                "Et ne nous laisse pas entrer en tentation, mais délivre-nous du Mal. Délivre-nous de tout",
+            ),
+            (
+                bread,
+                "Et ne nous laisse pas entrer en tentation, mais délivre-nous du Mal. Délivre-nous",
+            ),
+            (
+                father,
+                "que ton règne vienne, que ta volonté soit faite dans la famille.",
+            ),
+            (
+                creed,
+                "qui a été conçu du Saint-Esprit, est né de la Vierge Marie. C'est notre foi et",
+            ),
+            (
+                creed,
+                "Merci à tous. qui a été conçu du Saint-Esprit, est né de la Vierge Marie",
+            ),
+            (
+                gloria,
+                "Nous te louons, nous te bénissons, nous t'adorons. Asseyez-vous, mes amis.",
+            ),
+        ] {
+            let said = say(&[begin, own]);
+            assert!(said[0].is_some(), "{begin}");
+            assert_eq!(said[1], None, "{own}");
+        }
+        for (line, own) in [
+            (
+                "Seigneur Dieu, Agneau de Dieu, le Fils du Père.",
+                "Toi qui enlèves les péchés du monde, prends pitié des malades.",
+            ),
+            (
+                "avec le Saint-Esprit, dans la gloire de Dieu le Père.",
+                "Amen. Asseyez-vous, mes amis.",
+            ),
+            (
+                "à la résurrection de la chair, à la vie éternelle.",
+                "Amen. Frères et sœurs,",
+            ),
+        ] {
+            assert_eq!(say(&[line, own])[1], None, "{own}");
+            assert_eq!(say(&[&format!("{line} {own}")]), [None], "{own}");
+        }
+        assert_eq!(
+            say(&[
+                "Je crois en Dieu, le Père tout-puissant, créateur du ciel",
+                "et la terre promise"
+            ])[1],
+            None
+        );
+        // Cięcie w środku wiersza nie może zmienić wyniku.
+        for (cut, own) in [
+            ("que ta volonté", "soit faite dans la famille."),
+            (
+                "que ta",
+                "volonté soit accomplie dans chacune de nos familles",
+            ),
+        ] {
+            let begin = format!("{father} que ton règne vienne, {cut}");
+            assert_eq!(say(&[&begin, own])[1], None, "{own}");
+        }
+    }
+
+    #[test]
+    fn a_fragment_without_words_does_not_interrupt_a_prayer() {
+        assert_eq!(
+            say(&[
+                "Notre Père, qui es aux cieux, que ton nom soit sanctifié, que ton",
+                "...",
+                "règne vienne"
+            ])[2],
+            Some(String::new())
+        );
+    }
+
+    #[test]
+    fn additional_prayers_are_known_in_every_language() {
+        for (heard, polish) in [
+            (
+                "L'ange du Seigneur apporta l'annonce à Marie. Et elle conçut du Saint-Esprit.",
+                "Anioł Pański zwiastował Pannie Maryi. I poczęła z Ducha Świętego.",
+            ),
+            (
+                "Par le Christ, notre Seigneur.",
+                "Przez Chrystusa, Pana naszego.",
+            ),
+            ("Acclamant la parole de Dieu.", "Oto słowo Pańskie."),
+            (
+                "Requiem aeternam dona eis, Domine, et lux perpetua luceat eis.",
+                "Wieczny odpoczynek racz im dać, Panie, a światłość wiekuista niechaj im świeci.",
+            ),
+            (
+                "Credo in Dio, Padre onnipotente, Creatore del cielo e della terra.",
+                "Wierzę w Boga, Ojca wszechmogącego, Stworzyciela nieba i ziemi,",
+            ),
+            (
+                "Sub tuum praesidium confugimus, sancta Dei Genetrix,",
+                "Pod Twoją obronę uciekamy się, święta Boża Rodzicielko,",
+            ),
+            (
+                "Âme du Christ, sanctifie-moi. Corps du Christ, sauve-moi.",
+                "Duszo Chrystusowa, uświęć mnie. Ciało Chrystusowe, zbaw mnie.",
+            ),
+        ] {
+            assert_eq!(joined(&[heard]), polish);
+        }
     }
 
     #[test]
