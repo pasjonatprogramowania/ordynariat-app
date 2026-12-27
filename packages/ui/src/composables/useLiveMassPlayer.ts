@@ -272,9 +272,11 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
 
   function onStalled(): void {
     if (!shouldPlay || unlocking) return
-    // Ponowna próba HLS też może zawisnąć bez błędu przeglądarki.
-    const retryingHls = state.value === 'reconnecting' && hlsState !== 'off' && reconnectTimer === null
-    if (state.value !== 'playing' && state.value !== 'connecting' && !retryingHls) return
+    // Ponowna próba HLS albo czekanie na pierwszy dźwięk przez tunel bez HLS
+    // też mogą zawisnąć bez błędu przeglądarki.
+    const retrying =
+      state.value === 'reconnecting' && (hlsState !== 'off' || awaitingStart.value) && reconnectTimer === null
+    if (state.value !== 'playing' && state.value !== 'connecting' && !retrying) return
     if (stalledTimer !== null) return
     const slowStream = awaitingStart.value && hlsState === 'off'
     stalledTimer = setTimeout(
@@ -299,7 +301,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
 
   /** Zerwany strumień (słaby zasięg, koniec transmisji): nowy bilet po chwili, z limitem prób. */
   function onDropped(ev?: Event): void {
-    if (!shouldPlay || unlocking) return
+    if (!shouldPlay || unlocking || stopping) return
     if (hlsState === 'trying' && ev?.type === 'error') return
     clearStalledTimer()
     // Chromium potrafi wyemitować `pause` tuż przed `ended`/`error` przy zerwaniu
@@ -316,8 +318,12 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
       (state.value === 'paused' && streamInterrupted)
     if (!canReconnect) return
     if (awaitingStart.value ? Date.now() >= startDeadline : reconnects >= MAX_RECONNECTS) {
-      teardownAudio()
+      if (awaitingStart.value) {
+        shouldPlay = false
+        awaitingStart.value = false
+      }
       state.value = 'error'
+      teardownAudio()
       return
     }
     reconnects++
@@ -421,7 +427,11 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
         if (current !== attempt || state.value === 'paused' || reconnectTimer !== null) return
         hlsState = 'off'
         clearStalledTimer()
-        if (hlsWorked || (!isBlocked(error) && ++hlsRefusals < HLS_REFUSALS)) {
+        if (isBlocked(error)) {
+          state.value = 'error'
+          return
+        }
+        if (hlsWorked || ++hlsRefusals < HLS_REFUSALS) {
           onDropped()
           return
         }
@@ -429,10 +439,11 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
       }
     }
     el.src = url
+    if (awaitingStart.value) onStalled()
     try {
       await el.play()
     } catch (error) {
-      if (current !== attempt) return
+      if (current !== attempt || state.value === 'paused' || reconnectTimer !== null) return
       const retry = state.value === 'reconnecting' || (awaitingStart.value && !isBlocked(error))
       if (retry && shouldPlay) onDropped()
       else state.value = 'error'
@@ -528,6 +539,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
   }
 
   function setAddress(value: string): void {
+    if (address.value !== value) awaitingStart.value = false
     address.value = value
   }
 
@@ -628,7 +640,9 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
   function onOnline(): void {
     if (shouldPlay && (state.value === 'reconnecting' || state.value === 'error')) {
       reconnects = 0
-      startDeadline = Date.now() + TUNNEL_START_LIMIT_MS
+      if (!awaitingStart.value) {
+        startDeadline = Date.now() + TUNNEL_START_LIMIT_MS
+      }
       state.value = 'reconnecting'
       clearReconnect()
       clearStalledTimer()

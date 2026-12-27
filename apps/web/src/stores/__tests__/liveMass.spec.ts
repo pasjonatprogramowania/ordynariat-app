@@ -857,6 +857,53 @@ describe('liveMass store - trwały odtwarzacz (#617)', () => {
         play.mockRejectedValue(new DOMException('brak gestu', 'NotAllowedError'))
         const liveMass = await listenTo(STREAM)
         expect(liveMass.state).toBe('error')
+        expect(play).toHaveBeenCalledTimes(1)
+      })
+
+      it('po upływie limitu 3 min zdarzenie online nie wznawia prób', async () => {
+        vi.useFakeTimers()
+        refuse()
+        const liveMass = await listenTo(STREAM)
+        await vi.advanceTimersByTimeAsync(TUNNEL_START_LIMIT_MS + RECONNECT_DELAY_MS)
+        expect(liveMass.state).toBe('error')
+        expect(liveMass.awaitingStart).toBe(false)
+        play.mockClear()
+        window.dispatchEvent(new Event('online'))
+        await vi.advanceTimersByTimeAsync(60_000)
+        expect(play).not.toHaveBeenCalled()
+        expect(liveMass.state).toBe('error')
+      })
+
+      it('zdarzenie online podczas czekania na start nie wydłuża limitu 3 min', async () => {
+        vi.useFakeTimers()
+        refuse()
+        const liveMass = await listenTo(STREAM)
+        await vi.advanceTimersByTimeAsync(150_000)
+        window.dispatchEvent(new Event('online'))
+        await vi.advanceTimersByTimeAsync(60_000)
+        expect(liveMass.state).toBe('error')
+        expect(liveMass.awaitingStart).toBe(false)
+      })
+
+      it('bez HLS zawieszona ponowna próba też kończy się błędem po 3 min', async () => {
+        vi.useFakeTimers()
+        vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('')
+        hang()
+        const liveMass = await listenTo(STREAM)
+        await vi.advanceTimersByTimeAsync(TUNNEL_START_LIMIT_MS + 60_000)
+        expect(liveMass.state).toBe('error')
+        expect(liveMass.awaitingStart).toBe(false)
+      })
+
+      it('zmiana adresu po pauzie czyści awaitingStart dla obcego adresu', async () => {
+        vi.useFakeTimers()
+        hang()
+        const liveMass = await listenTo(STREAM)
+        expect(liveMass.awaitingStart).toBe(true)
+        liveMass.pause()
+        expect(liveMass.state).toBe('paused')
+        liveMass.setAddress('https://radio.example.org/live.mp3')
+        expect(liveMass.awaitingStart).toBe(false)
       })
 
       it('obcy adres, którego nie da się zagrać, to od razu błąd', async () => {
