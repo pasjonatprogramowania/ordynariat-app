@@ -168,12 +168,25 @@ onRecordUpdateRequest((e) => {
   }
 
   var isAdmin = role === 'admin' && pgId && String(auth.get('assigned_pilgrimage') || '') === pgId
+  var roomForGuard = null
+  if (roomId) {
+    try {
+      roomForGuard = $app.findRecordById('chat_rooms', roomId)
+    } catch (_e) {
+      roomForGuard = null
+    }
+  }
+  var roomGids = roomForGuard ? helpers.roomGroupIds(roomForGuard) : gId ? [gId] : []
+  var guardianGroup = String(auth.get('guardian_group') || '')
   var isGuardian =
+    roomType !== 'direct' &&
+    (!roomForGuard || helpers.getRoomType(roomForGuard) !== 'direct') &&
     role === 'opiekun' &&
     pgId &&
     String(auth.get('assigned_pilgrimage') || '') === pgId &&
-    gId &&
-    (String(auth.get('guardian_group') || '') === gId || helpers.groupCreatedBy($app, gId) === authId)
+    roomGids.some(function (gid) {
+      return (guardianGroup && guardianGroup === gid) || helpers.groupCreatedBy($app, gid) === authId
+    })
   var isSuper = auth.get('is_superadmin') === true
   if (authorId !== authId && roomType === 'direct') fail('Brak uprawnień do edycji.')
   if (authorId !== authId && !isAdmin && !isGuardian && !isSuper) {

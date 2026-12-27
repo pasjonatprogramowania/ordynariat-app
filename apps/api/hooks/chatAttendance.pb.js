@@ -72,8 +72,7 @@ routerAdd('POST', '/api/ordynariat/chat/attendance', (e) => {
   // Tylko uczestnicy tej pielgrzymki/pokoju moga byc zaproszeni - inaczej
   // wpis osoby z innej pielgrzymki wycieklby przez liste wpisow.
   var pgId = String(room.getString('pilgrimage') || '')
-  var groupId = String(room.getString('group') || '')
-  var allowedIds = att.membersOf($app, pgId, groupId)
+  var allowedIds = att.membersOf($app, pgId, helpers.roomGroupIds(room))
   var filteredIds = []
   for (var u = 0; u < userIds.length; u++) {
     if (allowedIds.indexOf(userIds[u]) !== -1) filteredIds.push(userIds[u])
