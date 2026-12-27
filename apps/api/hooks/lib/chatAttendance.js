@@ -50,17 +50,38 @@ function staffAllowed(auth, room) {
  * Używane przy tworzeniu sprawdzenia obecności, żeby zaprosić można było
  * wyłącznie osoby z tej samej pielgrzymki/pokoju.
  */
-function membersOf($app, pgId, groupId) {
+function membersOf($app, pgId, groupIds) {
   var out = []
+  var gids = Array.isArray(groupIds) ? groupIds.filter(Boolean) : groupIds ? [String(groupIds)] : []
   try {
-    var filter = groupId
-      ? 'pilgrimage = {:pg} && group = {:grp} && status != "cancelled"'
-      : 'pilgrimage = {:pg} && status != "cancelled"'
-    var params = groupId ? { pg: pgId, grp: groupId } : { pg: pgId }
-    var rows = $app.findRecordsByFilter('participants', filter, '', 5000, 0, params)
-    for (var i = 0; rows && i < rows.length; i++) {
-      var uid = String(rows[i].get('user') || '')
-      if (uid && out.indexOf(uid) === -1) out.push(uid)
+    if (gids.length > 0) {
+      for (var g = 0; g < gids.length; g++) {
+        var rowsG = $app.findRecordsByFilter(
+          'participants',
+          'pilgrimage = {:pg} && group = {:grp} && status != "cancelled"',
+          '',
+          5000,
+          0,
+          { pg: pgId, grp: gids[g] },
+        )
+        for (var j = 0; rowsG && j < rowsG.length; j++) {
+          var uidG = String(rowsG[j].get('user') || '')
+          if (uidG && out.indexOf(uidG) === -1) out.push(uidG)
+        }
+      }
+    } else {
+      var rows = $app.findRecordsByFilter(
+        'participants',
+        'pilgrimage = {:pg} && status != "cancelled"',
+        '',
+        5000,
+        0,
+        { pg: pgId },
+      )
+      for (var i = 0; rows && i < rows.length; i++) {
+        var uid = String(rows[i].get('user') || '')
+        if (uid && out.indexOf(uid) === -1) out.push(uid)
+      }
     }
   } catch (_e) {}
   return out
