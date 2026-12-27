@@ -161,12 +161,29 @@ set_image_tag() {
 set_image_tag "$TARGET_TAG"
 log_step "IMAGE_TAG ustawiony na ${TARGET_TAG} (poprzedni: ${CURRENT_TAG})"
 
+# Sprawdza, czy wszystkie obrazy z konfiguracji compose są już lokalnie.
+# Gdy tak — rollback nie potrzebuje dostępu do rejestru obrazów.
+all_compose_images_local() {
+  local images img count=0
+  images="$(docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" config --images)" || return 1
+  while IFS= read -r img; do
+    [ -n "$img" ] || continue
+    count=$((count + 1))
+    docker image inspect "$img" >/dev/null 2>&1 || return 1
+  done <<< "$images"
+  [ "$count" -gt 0 ]
+}
+
 bring_up() {
-  log_step "docker compose pull: start"
-  timeout 120 docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" pull
-  log_step "docker compose pull: OK"
+  if all_compose_images_local; then
+    log_step "docker compose pull: pominięto (wszystkie obrazy dostępne lokalnie)"
+  else
+    log_step "docker compose pull: start"
+    timeout 120 docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" pull || return 1
+    log_step "docker compose pull: OK"
+  fi
   log_step "docker compose up -d: start"
-  timeout 120 docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" up -d
+  timeout 120 docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" up -d || return 1
   log_step "docker compose up -d: OK"
   log_step "healthcheck: czekam maks. 120 s na ${BASE_URL}/healthz"
   local waited=0

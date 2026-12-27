@@ -315,6 +315,28 @@ set -e
 grep -q 'backup' "$LOG_DIR/deploy-no-backup.log" || fail "brak informacji o backupie w logu"
 assert_tag "$OLD_TAG"
 
+# --- Rollback bez rejestru ------------------------------------------------
+step "Rollback bez rejestru: ${OLD_TAG} -> ${NEW_TAG}"
+docker stop "$REGISTRY_NAME" >/dev/null
+if curl -fsS --max-time 2 "http://localhost:${REGISTRY_PORT}/v2/" >/dev/null 2>&1; then
+  fail "rejestr ${REGISTRY} nadal odpowiada po zatrzymaniu"
+fi
+run_step rollback-offline env "${DRILL_ENV[@]}" \
+  bash "$ROOT/infra/scripts/rollback.sh" "$NEW_TAG" --reason "drill offline registry" \
+  || fail "rollback.sh bez rejestru zakończył się błędem"
+assert_tag "$NEW_TAG"
+grep -q 'docker compose pull: pominięto' "$LOG_DIR/rollback-offline.log" \
+  || fail "rollback bez rejestru nie pominął docker compose pull"
+if grep -q 'docker compose pull: start' "$LOG_DIR/rollback-offline.log"; then
+  fail "rollback bez rejestru uruchomił docker compose pull"
+fi
+grep -q 'smoke test: OK' "$LOG_DIR/rollback-offline.log" \
+  || fail "rollback bez rejestru nie potwierdził smoke testu"
+grep -q '^ROLLBACK|' "$LOG_DIR/rollback-offline.log" \
+  || fail "brak wpisu ROLLBACK| w logu rollback-offline"
+grep -q 'rollback finished' "$LOG_DIR/rollback-offline.log" \
+  || fail "brak potwierdzenia rollbacku bez rejestru"
+
 # --- Higiena sekretów -----------------------------------------------------
 step "Sprawdzam, czy logi nie zawierają sekretów"
 if grep -R -F -q -e "$ADMIN_PASSWORD" -e "$BASIC_PASS" -e "AGE-SECRET-KEY-" "$LOG_DIR"; then
@@ -334,6 +356,7 @@ COMMIT="${DRILL_COMMIT:-$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || t
   echo "stos początkowy: ${OLD_TAG} (smoke 12/12)"
   echo "deploy: ${OLD_TAG} -> ${NEW_TAG} (backup OK, smoke 12/12)"
   echo "rollback: ${NEW_TAG} -> ${OLD_TAG} (smoke 12/12, wpis ROLLBACK|)"
+  echo "rollback bez rejestru: ${OLD_TAG} -> ${NEW_TAG} (pull pominięty, smoke 12/12)"
   echo "backup age: ${ARCHIVES} archiwum(a)"
   echo "test negatywny rollback: exit 2, wersja bez zmian"
   echo "test negatywny deploy: exit 2, wersja bez zmian"
