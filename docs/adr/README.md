@@ -196,6 +196,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0147](0147-usuniecie-katalogu-src-cordova.md) | Usunięcie katalogu `src-cordova` i budowania aplikacji Android | Zatwierdzony | 2026-12-26 |
 | [0148](0148-usuniecie-prototypu-pielgrzym-vue.md) | Usunięcie prototypu `legacy/pielgrzym-vue` | Zatwierdzony | 2026-12-26 |
 | [0149](0149-modlitwa-mimo-przeslyszen.md) | Modlitwa trwa mimo przesłyszeń | Proponowany | 2026-12-27 |
+| [0150](0150-polski-glos-lokalny.md) | Polski głos w trybie lokalnym | Proponowany | 2026-12-27 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
