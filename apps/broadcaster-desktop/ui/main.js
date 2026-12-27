@@ -331,6 +331,8 @@ async function startLocalEngines() {
 
 /** Czy ustawienia są zapisane. Nieudany zapis ponawiamy raz: formularz mógł się poprawić. */
 async function settingsSaved() {
+  // Zmiana źródła dźwięku zapisuje się dopiero po trwającym przełączeniu urządzenia.
+  await audioSwitchQueue
   return (await pendingSave) || saveSettings()
 }
 
@@ -1163,9 +1165,11 @@ form.addEventListener('change', async (event) => {
   }
   if (event.target.name === 'audio_source') {
     // Zmiana rodzaju źródła unieważnia trwający wybór z listy i kasuje urządzenie innego rodzaju.
-    audioSwitchSeq += 1
+    const seq = ++audioSwitchSeq
     // Spóźniona odpowiedź programu nie może nadpisać na dysku nowego źródła.
     await audioSwitchQueue
+    // Nowszy wybór źródła albo urządzenia zapisuje się sam.
+    if (seq !== audioSwitchSeq) return
     pickedDeviceId = deviceForAudioSource(selectedDeviceId(), event.target.value, audioDevices)
   }
   previousDistribution = currentDistribution()
