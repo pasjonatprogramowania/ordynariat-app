@@ -798,20 +798,71 @@ fn voice_dir(tts_model: &Path) -> PathBuf {
     tts_model.with_file_name("voices")
 }
 
-/// Zapisuje profil polskiego głosu atomowo (plik tymczasowy + zamiana);
+/// Sprawdza bez wczytywania wielkich lub specjalnych plików, czy plik ma dokładnie oczekiwaną treść.
+fn file_matches(path: &Path, expected: &[u8]) -> bool {
+    std::fs::symlink_metadata(path)
+        .is_ok_and(|meta| meta.is_file() && meta.len() == expected.len() as u64)
+        && std::fs::read(path).ok().as_deref() == Some(expected)
+}
+
+/// Tworzy nowy unikalny plik tymczasowy (bez podążania za symlinkiem i bez kolizji nazw).
+fn write_unique_temp(dir: &Path, extension: &str, content: &[u8]) -> std::io::Result<PathBuf> {
+    use std::io::Write;
+    static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
+    let pid = std::process::id();
+    for _ in 0..16 {
+        let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let temp = dir.join(format!("{POLISH_VOICE}.{extension}.{pid}.{seq}.tmp"));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)
+        {
+            Ok(mut handle) => {
+                if let Err(error) = handle.write_all(content).and_then(|()| handle.flush()) {
+                    drop(handle);
+                    let _ = std::fs::remove_file(&temp);
+                    return Err(error);
+                }
+                return Ok(temp);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        "nie udało się utworzyć unikalnego pliku tymczasowego głosu",
+    ))
+}
+
+/// Zapisuje parę plików polskiego głosu atomowo (najpierw oba pliki tymczasowe, potem zamiana);
 /// pliki takie same jak w programie zostawia.
 fn install_polish_voice(dir: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
+    let mut staged: Vec<(PathBuf, PathBuf)> = Vec::with_capacity(2);
     for (extension, content) in [("gguf", POLISH_VOICE_PROFILE), ("json", POLISH_VOICE_ABOUT)] {
         let file = dir.join(POLISH_VOICE).with_extension(extension);
-        if std::fs::read(&file).ok().as_deref() != Some(content) {
-            let temp = dir.join(format!("{POLISH_VOICE}.{extension}.tmp"));
-            if let Err(error) =
-                std::fs::write(&temp, content).and_then(|()| std::fs::rename(&temp, &file))
-            {
-                let _ = std::fs::remove_file(&temp);
-                return Err(error);
+        if !file_matches(&file, content) {
+            match write_unique_temp(dir, extension, content) {
+                Ok(temp) => staged.push((temp, file)),
+                Err(error) => {
+                    for (leftover, _) in staged {
+                        let _ = std::fs::remove_file(leftover);
+                    }
+                    return Err(error);
+                }
             }
+        }
+    }
+    let mut remaining = staged.into_iter();
+    while let Some((temp, file)) = remaining.next() {
+        if let Err(error) = std::fs::rename(&temp, &file) {
+            let _ = std::fs::remove_file(&temp);
+            for (leftover, _) in remaining {
+                let _ = std::fs::remove_file(leftover);
+            }
+            return Err(error);
         }
     }
     Ok(())
@@ -1036,6 +1087,7 @@ fn agent(timeout: Duration) -> ureq::Agent {
     let config = ureq::Agent::config_builder()
         // Silniki są na 127.0.0.1: proxy z środowiska przejęłoby audio i tekst mszy.
         .proxy(None)
+        .max_redirects(0)
         .http_status_as_error(false)
         .timeout_connect(Some(timeout))
         .timeout_recv_response(Some(timeout))
@@ -1798,23 +1850,35 @@ impl CodecTtsServer {
     }
 }
 
+/// Czy odpowiedź HTTP 400 z `tts-server` mówi wprost o nieznanym głosie.
+fn is_unknown_voice_error(body: &[u8]) -> bool {
+    let Ok(json) = serde_json::from_slice::<serde_json::Value>(body) else {
+        return false;
+    };
+    json["error"]["param"].as_str() == Some("voice")
+        || json["error"]["message"]
+            .as_str()
+            .is_some_and(|message| message.to_ascii_lowercase().contains("unknown voice"))
+}
+
 impl Tts for CodecTtsServer {
     fn synthesize(&mut self, text: &str, lang: &str) -> Result<Vec<f32>, EngineError> {
         let voice = (self.polish_voice && lang == "pl").then_some(POLISH_VOICE);
         let mut response = self.request(text, lang, voice)?;
-        let mut retried_without_voice = false;
+        let mut unknown_voice = false;
         if voice.is_some() && response.status().as_u16() == 400 {
             // `tts-server` zwraca HTTP 400 (param `voice`), gdy nie zna profilu:
-            // zdanie mówi wtedy głos wbudowany, zamiast przepaść.
+            // zdanie zawsze ponawiamy głosem wbudowanym, a wyłączamy polski głos
+            // na resztę sesji tylko wtedy, gdy serwer zgłosił brak głosu.
+            unknown_voice = read_bytes(response).is_ok_and(|bytes| is_unknown_voice_error(&bytes));
             response = self.request(text, lang, None)?;
-            retried_without_voice = true;
         }
         check_status(response.status().as_u16())?;
         let bytes = read_bytes(response)?;
         let mono = wav::parse_pcm16_mono(&bytes)
             .map_err(|error| EngineError::Failed(format!("nieprawidłowy WAV z TTS: {error}")))?;
         let samples = to_output_rate(mono)?;
-        if retried_without_voice {
+        if unknown_voice {
             self.polish_voice = false;
             session_log::event("polish_voice_missing", serde_json::json!({}));
         }
@@ -1973,8 +2037,11 @@ mod tests {
         install_polish_voice(&dir).unwrap();
         assert_eq!(std::fs::read(&profile).unwrap(), POLISH_VOICE_PROFILE);
         assert_eq!(std::fs::read(&about_path).unwrap(), POLISH_VOICE_ABOUT);
-        assert!(!dir.join(format!("{POLISH_VOICE}.gguf.tmp")).exists());
-        assert!(!dir.join(format!("{POLISH_VOICE}.json.tmp")).exists());
+        let leftover_tmp = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .any(|entry| entry.path().extension().is_some_and(|ext| ext == "tmp"));
+        assert!(!leftover_tmp, "nie powinny zostać pliki .tmp");
 
         // Błąd utworzenia katalogu (np. zwykły plik w jego miejscu) wraca jako `Err`.
         let blocked = root.join("not-a-dir");

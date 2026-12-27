@@ -705,8 +705,9 @@ fn serve_sequence(
 /// Serwer bez profilu głosu odrzuca każde zdanie: mówi je wtedy głos wbudowany (ADR-0150).
 #[test]
 fn a_sentence_is_spoken_even_when_the_server_does_not_know_the_polish_voice() {
+    let unknown_voice = br#"{"error":{"code":null,"message":"unknown voice 'voice_0f4fe3e1042b9977' (available: default)","param":"voice","type":"invalid_request_error"}}"#.to_vec();
     let (url, handle) = serve_sequence(vec![
-        (400, "application/json", b"{}".to_vec()),
+        (400, "application/json", unknown_voice),
         speech_answer(),
         speech_answer(),
     ]);
@@ -717,6 +718,24 @@ fn a_sentence_is_spoken_even_when_the_server_does_not_know_the_polish_voice() {
         handle.join().unwrap(),
         [true, false, false],
         "o nieznany głos pytamy tylko raz"
+    );
+}
+
+/// Inne HTTP 400 (nie o braku głosu) ponawia zdanie, ale nie wyłącza polskiego głosu na stałe.
+#[test]
+fn unrelated_400_retries_once_without_disabling_the_polish_voice() {
+    let (url, handle) = serve_sequence(vec![
+        (400, "application/json", b"{}".to_vec()),
+        speech_answer(),
+        speech_answer(),
+    ]);
+    let mut tts = local_adapters::CodecTtsServer::new(config(&url, Duration::from_secs(2)));
+    assert!(tts.synthesize("Pierwsze.", "pl").is_ok());
+    assert!(tts.synthesize("Drugie.", "pl").is_ok());
+    assert_eq!(
+        handle.join().unwrap(),
+        [true, false, true],
+        "inne HTTP 400 nie powinno wyłączać polskiego głosu"
     );
 }
 
