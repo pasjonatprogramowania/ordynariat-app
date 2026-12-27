@@ -58,6 +58,8 @@ const LARGE_MT_RESERVE_MIB: u64 = 400;
 /// Najdłuższa wypowiedź głosu: 40 s (25 klatek na sekundę). Bez limitu silnik przy długim
 /// zdaniu dobierał 0,5 GB karty i odbierał ją rozpoznawaniu mowy.
 const MAX_VOICE_FRAMES: u32 = 1_000;
+/// Najdłuższy kawałek tekstu, który `tts-server` czyta w całości; dłuższy sam dzieli.
+const VOICE_SEGMENT_BYTES: usize = 160;
 /// Polski głos dla `tts-server` (ADR-0150): numer, pod którym serwer go zna, i jego pliki.
 const POLISH_VOICE: &str = "voice_0f4fe3e1042b9977";
 const POLISH_VOICE_PROFILE: &[u8] = include_bytes!("../data/voice-pl.gguf");
@@ -1080,6 +1082,8 @@ fn codec_tts_server_args(backbone: &Path, codec: &Path, port: u16) -> Vec<String
         "--gpu".to_string(),
         "--max-frames".to_string(),
         MAX_VOICE_FRAMES.to_string(),
+        "--segment-bytes".to_string(),
+        VOICE_SEGMENT_BYTES.to_string(),
     ]
 }
 
@@ -1803,9 +1807,45 @@ impl Tts for BackupVoice {
 
 /// Tekst dla Chatterboxa: prefiks języka, małe litery i NFKD, jak w karcie modelu.
 /// Tokenizer nie zna złożonych liter (`ś`, `ü`, `é`), tylko literę i znak łączący.
+///
+/// Długi tekst `tts-server` dzieli sam, a znacznik zostaje tylko w pierwszym kawałku.
+/// Dlatego dzielimy go tutaj: pusta linia to dla serwera zawsze granica kawałka.
 fn speech_input(text: &str, lang: &str) -> String {
     let normalized: String = text.to_lowercase().nfkd().collect();
-    format!("[{lang}]{normalized}")
+    // Puste linie wstawiamy tylko my, razem ze znacznikiem.
+    let normalized = normalized.split_whitespace().collect::<Vec<_>>().join(" ");
+    let tag = format!("[{lang}]");
+    let room = VOICE_SEGMENT_BYTES.saturating_sub(tag.len());
+    let mut rest = normalized.as_str();
+    let mut input = String::new();
+    while rest.len() > room {
+        let Some(cut) = piece_end(rest, room) else {
+            break;
+        };
+        input = input + &tag + rest[..cut].trim_end() + "\n\n";
+        rest = rest[cut..].trim_start();
+    }
+    input + &tag + rest
+}
+
+/// Spacja, na której kończy się kawałek o długości najwyżej `room` bajtów: najlepiej po
+/// końcu zdania, potem po przecinku, na końcu dowolna. Z równych wygrywa najdalsza.
+fn piece_end(text: &str, room: usize) -> Option<usize> {
+    text.match_indices(char::is_whitespace)
+        .map(|(at, _)| at)
+        .take_while(|at| *at <= room)
+        .max_by_key(|at| {
+            let head = &text[..*at];
+            let last_word = head.rsplit(char::is_whitespace).next().unwrap_or(head);
+            // Kropka po jednej lub dwóch literach to skrót („św.”, „o.”), nie koniec zdania.
+            let sentence = head.ends_with(['.', '!', '?'])
+                && last_word.chars().filter(|c| c.is_alphabetic()).count() > 2;
+            let rank = match sentence {
+                true => 2,
+                false => u8::from(head.ends_with([',', ';', ':', '—', '–'])),
+            };
+            (rank, *at)
+        })
 }
 
 /// Synteza mowy przez `tts-server` z codec.cpp (OpenAI-compatible).
@@ -1991,6 +2031,9 @@ mod tests {
             gpu[2].args.windows(2).any(|args| args == limit),
             "limit pamięci głosu"
         );
+        // Ten sam limit co przy wstawianiu znacznika języka (`speech_input`).
+        let segment = ["--segment-bytes".to_string(), "160".to_string()];
+        assert!(gpu[2].args.windows(2).any(|args| args == segment));
         let voices = ["--voice-dir".to_string(), "voices".to_string()];
         assert!(gpu[2].args.windows(2).any(|args| args == voices));
         let paths_with_tts = EnginePaths {
@@ -2048,6 +2091,49 @@ mod tests {
         std::fs::write(&blocked, b"x").unwrap();
         assert!(install_polish_voice(&blocked).is_err());
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// `tts-server` dzieli długi tekst na kawałki po 160 bajtów, a `[pl]` zostaje tylko
+    /// w pierwszym: dalsza część zdania brzmiała obco. Każdy kawałek ma własny znacznik.
+    #[test]
+    fn every_piece_of_a_long_sentence_carries_the_language() {
+        let pieces = |text: &str| {
+            let input = speech_input(text, "pl");
+            let pieces: Vec<String> = input
+                .split("\n\n")
+                .map(|piece| {
+                    assert!(piece.len() <= 160, "serwer przetnie dalej: {piece}");
+                    piece.strip_prefix("[pl]").expect(piece).to_string()
+                })
+                .collect();
+            let whole: String = text.to_lowercase().nfkd().collect();
+            assert_eq!(pieces.join(" "), whole, "żadne słowo nie ginie");
+            pieces
+        };
+
+        // Koniec zdania wygrywa z późniejszym przecinkiem.
+        let two = pieces(
+            "Nawet jeśli nie wszyscy jego synowie będą jego dziedzicami. Znasz Ismaela, \
+             który zostanie wypędzony z plemienia, oraz Ezawa, który sprzeda swoje prawo.",
+        );
+        assert_eq!(two.len(), 2);
+        assert!(two[0].ends_with("dziedzicami."), "{}", two[0]);
+
+        // Jedno długie zdanie: cięcie po przecinku, a kropka w „św.” nie kończy zdania.
+        let clause = pieces(
+            "Błogosławiony jesteś, Panie, za tych, którzy opiekują się chorymi i służą im \
+             za wstawiennictwem św. Jana Pawła oraz wszystkich świętych i błogosławionych",
+        );
+        assert!(clause[0].ends_with("za tych,"), "{}", clause[0]);
+
+        // Bez znaków przestankowych: cięcie na spacji.
+        assert!(pieces("bardzo długie zdanie bez przecinków ".repeat(9).trim_end()).len() > 1);
+
+        // Pusta linia z tłumaczenia też byłaby dla serwera granicą kawałka bez znacznika.
+        assert_eq!(
+            speech_input("Amen.\n\nAlleluja.", "pl"),
+            "[pl]amen. alleluja."
+        );
     }
 
     #[test]

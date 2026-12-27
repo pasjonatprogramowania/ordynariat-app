@@ -274,7 +274,7 @@ onBeforeUnmount(() => {
             {{ t('liveMass.connecting') }}
           </p>
           <p v-if="player.state === 'reconnecting'" class="text-caption q-mt-sm q-mb-none" aria-live="polite">
-            {{ t('liveMass.reconnecting') }}
+            {{ player.awaitingStart ? t('liveMass.awaitingStart') : t('liveMass.reconnecting') }}
           </p>
           <p v-if="player.state === 'paused'" class="text-caption q-mt-sm q-mb-none" aria-live="polite">
             {{ t('liveMass.paused') }}

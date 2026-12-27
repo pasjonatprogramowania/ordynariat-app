@@ -197,6 +197,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0148](0148-usuniecie-prototypu-pielgrzym-vue.md) | Usunięcie prototypu `legacy/pielgrzym-vue` | Zatwierdzony | 2026-12-26 |
 | [0149](0149-modlitwa-mimo-przeslyszen.md) | Modlitwa trwa mimo przesłyszeń | Proponowany | 2026-12-27 |
 | [0150](0150-polski-glos-lokalny.md) | Polski głos w trybie lokalnym | Proponowany | 2026-12-27 |
+| [0151](0151-czekanie-na-start-tunelu.md) | Odtwarzacz czeka, aż świeży tunel zacznie odpowiadać | Proponowany | 2026-12-27 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
