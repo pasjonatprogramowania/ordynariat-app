@@ -401,11 +401,22 @@ impl LocalEngines {
         cancel: &AtomicBool,
     ) -> Result<Self, EngineError> {
         placement.check_ram(free_ram_mib())?;
-        if paths.tts.is_some() {
-            // Bez profilu mówi głos wbudowany w model, a dziennik to odnotuje (`CodecTtsServer`).
-            let _ = install_polish_voice(&voice_dir(&models.tts));
-        }
-        let commands = engine_commands(paths, models, placement)?;
+        let use_voice_dir = if paths.tts.is_some() {
+            match install_polish_voice(&voice_dir(&models.tts)) {
+                Ok(()) => true,
+                Err(error) => {
+                    // Bez katalogu głosów mówi głos wbudowany w model, zamiast zatrzymać TTS.
+                    session_log::event(
+                        "polish_voice_install_failed",
+                        serde_json::json!({ "kind": format!("{:?}", error.kind()) }),
+                    );
+                    false
+                }
+            }
+        } else {
+            false
+        };
+        let commands = engine_commands(paths, models, placement, use_voice_dir)?;
         let backups = backup_plans(paths, models, placement, &commands, gpu);
         let mut engines = Self::launch(
             commands,
@@ -787,13 +798,20 @@ fn voice_dir(tts_model: &Path) -> PathBuf {
     tts_model.with_file_name("voices")
 }
 
-/// Zapisuje profil polskiego głosu; pliki takie same jak w programie zostawia.
+/// Zapisuje profil polskiego głosu atomowo (plik tymczasowy + zamiana);
+/// pliki takie same jak w programie zostawia.
 fn install_polish_voice(dir: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     for (extension, content) in [("gguf", POLISH_VOICE_PROFILE), ("json", POLISH_VOICE_ABOUT)] {
         let file = dir.join(POLISH_VOICE).with_extension(extension);
         if std::fs::read(&file).ok().as_deref() != Some(content) {
-            std::fs::write(&file, content)?;
+            let temp = dir.join(format!("{POLISH_VOICE}.{extension}.tmp"));
+            if let Err(error) =
+                std::fs::write(&temp, content).and_then(|()| std::fs::rename(&temp, &file))
+            {
+                let _ = std::fs::remove_file(&temp);
+                return Err(error);
+            }
         }
     }
     Ok(())
@@ -804,6 +822,7 @@ fn engine_commands(
     paths: &EnginePaths,
     models: &EngineModels,
     placement: Placement,
+    use_voice_dir: bool,
 ) -> Result<Vec<EngineCommand>, EngineError> {
     let stt_port = free_local_port()?;
     let mt_port = free_local_port()?;
@@ -842,8 +861,10 @@ fn engine_commands(
             &model_argument(&models.tts_codec, tts),
             port,
         );
-        let voices = model_argument(&voice_dir(&models.tts), tts);
-        args.extend(["--voice-dir".to_string(), voices.display().to_string()]);
+        if use_voice_dir {
+            let voices = model_argument(&voice_dir(&models.tts), tts);
+            args.extend(["--voice-dir".to_string(), voices.display().to_string()]);
+        }
         commands.push(EngineCommand {
             name: "tts",
             binary: tts.clone(),
@@ -1781,19 +1802,23 @@ impl Tts for CodecTtsServer {
     fn synthesize(&mut self, text: &str, lang: &str) -> Result<Vec<f32>, EngineError> {
         let voice = (self.polish_voice && lang == "pl").then_some(POLISH_VOICE);
         let mut response = self.request(text, lang, voice)?;
+        let mut retried_without_voice = false;
         if voice.is_some() && response.status().as_u16() == 400 {
-            // Serwer nie zna głosu: zdanie mówi głos wbudowany, zamiast przepaść.
+            // `tts-server` zwraca HTTP 400 (param `voice`), gdy nie zna profilu:
+            // zdanie mówi wtedy głos wbudowany, zamiast przepaść.
             response = self.request(text, lang, None)?;
-            if response.status().is_success() {
-                self.polish_voice = false;
-                session_log::event("polish_voice_missing", serde_json::json!({}));
-            }
+            retried_without_voice = true;
         }
         check_status(response.status().as_u16())?;
         let bytes = read_bytes(response)?;
         let mono = wav::parse_pcm16_mono(&bytes)
             .map_err(|error| EngineError::Failed(format!("nieprawidłowy WAV z TTS: {error}")))?;
-        to_output_rate(mono)
+        let samples = to_output_rate(mono)?;
+        if retried_without_voice {
+            self.polish_voice = false;
+            session_log::event("polish_voice_missing", serde_json::json!({}));
+        }
+        Ok(samples)
     }
 }
 
@@ -1874,7 +1899,7 @@ mod tests {
                 mt_on_gpu: on_gpu,
                 large_mt: on_gpu,
             };
-            engine_commands(&paths, &models, placement).unwrap()
+            engine_commands(&paths, &models, placement, true).unwrap()
         };
         let cpu = commands(None, false);
         assert_eq!(
@@ -1904,6 +1929,23 @@ mod tests {
         );
         let voices = ["--voice-dir".to_string(), "voices".to_string()];
         assert!(gpu[2].args.windows(2).any(|args| args == voices));
+        let paths_with_tts = EnginePaths {
+            stt: file("whisper-server"),
+            stt_cpu: file("whisper-server"),
+            mt: file("llama-server"),
+            tts: Some(file("tts-server")),
+        };
+        let gpu_placement = Placement {
+            stt_on_gpu: true,
+            tts_on_gpu: true,
+            mt_on_gpu: true,
+            large_mt: false,
+        };
+        let without_voices = engine_commands(&paths_with_tts, &models, gpu_placement, false)
+            .unwrap()
+            .pop()
+            .unwrap();
+        assert!(!without_voices.args.iter().any(|arg| arg == "--voice-dir"));
     }
 
     #[test]
@@ -1912,21 +1954,32 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("target")
             .join(format!("test-tmp-voice-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
         let models = root.join("models");
         std::fs::create_dir_all(&models).unwrap();
         let dir = voice_dir(&models.join("tts.gguf"));
         assert_eq!(dir, models.join("voices"));
         install_polish_voice(&dir).unwrap();
         let profile = dir.join(format!("{POLISH_VOICE}.gguf"));
+        let about_path = dir.join(format!("{POLISH_VOICE}.json"));
         assert!(std::fs::read(&profile).unwrap().starts_with(b"GGUF"));
-        let about = std::fs::read_to_string(dir.join(format!("{POLISH_VOICE}.json"))).unwrap();
+        let about = std::fs::read_to_string(&about_path).unwrap();
         let about: serde_json::Value = serde_json::from_str(&about).unwrap();
         assert_eq!(about["id"], POLISH_VOICE);
 
-        // Plik urwany przy poprzednim starcie wraca do całości.
+        // Pliki urwane przy poprzednim starcie wracają do całości, bez plików `.tmp`.
         std::fs::write(&profile, b"GG").unwrap();
+        std::fs::write(&about_path, b"{").unwrap();
         install_polish_voice(&dir).unwrap();
         assert_eq!(std::fs::read(&profile).unwrap(), POLISH_VOICE_PROFILE);
+        assert_eq!(std::fs::read(&about_path).unwrap(), POLISH_VOICE_ABOUT);
+        assert!(!dir.join(format!("{POLISH_VOICE}.gguf.tmp")).exists());
+        assert!(!dir.join(format!("{POLISH_VOICE}.json.tmp")).exists());
+
+        // Błąd utworzenia katalogu (np. zwykły plik w jego miejscu) wraca jako `Err`.
+        let blocked = root.join("not-a-dir");
+        std::fs::write(&blocked, b"x").unwrap();
+        assert!(install_polish_voice(&blocked).is_err());
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -1995,6 +2048,13 @@ mod tests {
                 &app.join(r"engines\stt-b5907\Release\whisper-server.exe"),
             ),
             Path::new(r"..\..\..\models\ggml-small.bin")
+        );
+        assert_eq!(
+            model_argument(
+                &voice_dir(&app.join(r"models\chatterbox-mtl-q8_0.gguf")),
+                &app.join(r"engines\tts\tts-server.exe"),
+            ),
+            Path::new(r"..\..\models\voices")
         );
         let other_drive = Path::new(r"D:\models\mt.gguf");
         assert_eq!(
@@ -2066,7 +2126,7 @@ mod tests {
             mt_on_gpu: true,
             large_mt: true,
         };
-        let commands = engine_commands(&paths, &models, placement).unwrap();
+        let commands = engine_commands(&paths, &models, placement, true).unwrap();
         assert_eq!(commands.len(), 3);
         let no_gpu = || GpuStatus {
             available: false,
