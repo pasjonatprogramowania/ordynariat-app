@@ -459,10 +459,27 @@ describe('LiveMassView - status przy źródle Adres / Tunel (#664)', () => {
     play.mockRejectedValue(new Error('network'))
     const { wrapper } = await mountView()
     await wrapper.get('[data-testid="live-mass-source-address"]').trigger('click')
-    await wrapper.get('[data-testid="live-mass-address"] input').setValue(STREAM)
+    await wrapper
+      .get('[data-testid="live-mass-address"] input')
+      .setValue('https://radio.example.org/live.mp3')
     await wrapper.get('[data-testid="live-mass-listen"]').trigger('click')
     await flushPromises()
     expect(connection(wrapper).text()).toContain('Błąd połączenia')
+    wrapper.unmount()
+  })
+
+  it('Adres z tunelu, który jeszcze nie odpowiada: czekanie zamiast błędu i słabego zasięgu', async () => {
+    play.mockRejectedValue(new Error('network'))
+    const { wrapper } = await mountView()
+    await wrapper.get('[data-testid="live-mass-source-address"]').trigger('click')
+    await wrapper.get('[data-testid="live-mass-address"] input').setValue(STREAM)
+    await wrapper.get('[data-testid="live-mass-listen"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Czekamy na początek transmisji')
+    expect(wrapper.text()).not.toContain('Słaby zasięg')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(connection(wrapper).text()).toContain('Łączenie')
+    expect(wrapper.get('[data-testid="live-mass-listen"]').text()).toContain('Zatrzymaj')
     wrapper.unmount()
   })
 

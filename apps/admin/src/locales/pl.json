@@ -1110,6 +1110,7 @@
     "resume": "Wznów",
     "volume": "Głośność",
     "connecting": "Łączę z transmisją…",
+    "awaitingStart": "Czekamy na początek transmisji. Dźwięk włączy się sam, zwykle w ciągu minuty. Jeśli czekasz dłużej niż 3 minuty, zeskanuj nowy kod QR.",
     "reconnecting": "Słaby zasięg — łączę ponownie…",
     "error": "Nie udało się połączyć z transmisją.",
     "retry": "Spróbuj ponownie",

@@ -90,10 +90,7 @@ const refresh = async (): Promise<void> => {
     // Odrzucony wpis ma własny czerwony baner i „Wyślij teraz" go nie ruszy, więc na nic nie czeka.
     pending.value = list.length - failed.value.length
   } catch {
-    // Magazyn niedostępny - baner magazynu mówi o tym wprost, nie pokazujemy „0”.
-    entries.value = []
-    pending.value = 0
-    failed.value = []
+    // Nieudany odczyt nie znaczy, że kolejka jest pusta: zostają ostatnie znane liczby.
   }
   // Po `list()` wiadomo już, czy IndexedDB faktycznie się otworzyła.
   storageKind.value = writeQueue.storageKind()
@@ -107,6 +104,10 @@ watch(
     chatDisabledNotice.value = false
     pendingClosed.value = false
     closedFailures.value = new Set()
+    // Gdy odczyt się nie uda, nowa osoba nie może widzieć wpisów poprzedniej.
+    entries.value = []
+    pending.value = 0
+    failed.value = []
     void refresh()
   },
 )
