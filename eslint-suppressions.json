@@ -85,11 +85,6 @@
       "count": 1
     }
   },
-  "apps/admin/src/utils/planCsv.ts": {
-    "ordynariat/no-type-assertion": {
-      "count": 1
-    }
-  },
   "apps/admin/src/utils/uiPrefs.ts": {
     "ordynariat/no-type-assertion": {
       "count": 1

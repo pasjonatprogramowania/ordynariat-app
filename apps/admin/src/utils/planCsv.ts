@@ -3,7 +3,7 @@
  * kolorów i innych pól technicznych. Eksport i import dzielą jeden układ
  * kolumn, więc plik wyeksportowany wczytuje się z powrotem.
  */
-import type { Group, PilgrimageEvent, PlanDay } from '@ordynariat/shared'
+import { parseTimestamp, type Group, type PilgrimageEvent, type PlanDay } from '@ordynariat/shared'
 import type { ImportColumn } from '@/components/ImportDialog.vue'
 import { toCsv, type CsvColumn } from '@/utils/csv'
 import { parseCsv } from '@/utils/csvImport'
@@ -38,11 +38,25 @@ export const PLAN_IMPORT_COLUMNS: ImportColumn[] = [
   { key: 'eventGroups', label: 'Grupy wydarzenia', required: false, format: GROUP_HINT },
 ]
 
-/** `HH:MM` z daty ISO/PocketBase (`RRRR-MM-DDTHH:MM...` albo `RRRR-MM-DD HH:MM...`). */
+// Plan pokazujemy w czasie polskim, więc CSV też go używa - niezależnie od strefy komputera.
+// `sv-SE` daje `RRRR-MM-DD GG:MM:SS`.
+const WARSAW_CLOCK = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Warsaw',
+  dateStyle: 'short',
+  timeStyle: 'medium',
+})
+
+/** Polska godzina `HH:MM` z daty ISO/PocketBase (UTC). */
 export const formatTimeHm = (iso?: string): string => {
-  if (!iso) return ''
-  const match = /[T ](\d{2}:\d{2})/.exec(iso)
-  return match ? (match[1] as string) : ''
+  const parsed = parseTimestamp(iso)
+  return parsed ? WARSAW_CLOCK.format(parsed).slice(11, 16) : ''
+}
+
+/** Polska data i godzina -> ISO UTC. Drugi krok poprawia przesunięcie w dniu zmiany czasu. */
+const warsawToIso = (date: string, time: string): string => {
+  const wall = Date.parse(`${date}T${time}:00Z`)
+  const offset = (ms: number): number => Date.parse(`${WARSAW_CLOCK.format(ms).replace(' ', 'T')}Z`) - ms
+  return new Date(wall - offset(wall - offset(wall))).toISOString()
 }
 
 /** Eksport planu: dni po numerze i dacie, wydarzenia w dniu po godzinie. */
@@ -128,12 +142,14 @@ export interface ParsedPlanRow {
 }
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
-const TIME_PATTERN = /^\d{2}:\d{2}$/
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
 
 export const validatePlanRow = (row: Record<string, string>, groups: ReadonlyArray<Group>): string | null => {
   const dayNumber = Number(row.dayNumber)
   if (!Number.isInteger(dayNumber) || dayNumber <= 0) return 'Numer dnia musi być dodatnią liczbą całkowitą.'
-  if (!DATE_PATTERN.test(row.date ?? '')) return 'Data musi być w formacie RRRR-MM-DD.'
+  if (!DATE_PATTERN.test(row.date ?? '') || Number.isNaN(Date.parse(row.date ?? ''))) {
+    return 'Data musi być w formacie RRRR-MM-DD.'
+  }
   if (!(row.dayTitle ?? '').trim()) return 'Tytuł dnia jest wymagany.'
   if (!TIME_PATTERN.test(row.startTime ?? '')) return 'Godzina od musi być w formacie GG:MM.'
   if ((row.endTime ?? '').trim() && !TIME_PATTERN.test(row.endTime ?? '')) {
@@ -164,8 +180,8 @@ export const toParsedPlanRow = (row: Record<string, string>, groups: ReadonlyArr
     address: optional(row.address),
     description: optional(row.description),
     eventGroups: resolveGroupNames(row.eventGroups ?? '', groups).ids,
-    startsAt: `${date}T${startTime}:00.000Z`,
-    endsAt: endTime ? `${date}T${endTime}:00.000Z` : undefined,
+    startsAt: warsawToIso(date, startTime),
+    endsAt: endTime ? warsawToIso(date, endTime) : undefined,
   }
 }
 
