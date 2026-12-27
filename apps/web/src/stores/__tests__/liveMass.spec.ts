@@ -857,7 +857,58 @@ describe('liveMass store - trwały odtwarzacz (#617)', () => {
         play.mockRejectedValue(new DOMException('brak gestu', 'NotAllowedError'))
         const liveMass = await listenTo(STREAM)
         expect(liveMass.state).toBe('error')
+        expect(liveMass.awaitingStart).toBe(false)
         expect(play).toHaveBeenCalledTimes(1)
+        window.dispatchEvent(new Event('online'))
+        await flushPromises()
+        expect(play).toHaveBeenCalledTimes(1)
+        expect(liveMass.state).toBe('error')
+      })
+
+      it('blokada odtwarzania bez HLS czyści timer stalled i nie ponawia na online', async () => {
+        vi.useFakeTimers()
+        vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('')
+        play.mockRejectedValue(new DOMException('brak gestu', 'NotAllowedError'))
+        const liveMass = await listenTo(STREAM)
+        expect(liveMass.state).toBe('error')
+        expect(liveMass.awaitingStart).toBe(false)
+        expect(play).toHaveBeenCalledTimes(1)
+        window.dispatchEvent(new Event('online'))
+        await vi.advanceTimersByTimeAsync(30_000)
+        expect(play).toHaveBeenCalledTimes(1)
+        expect(liveMass.state).toBe('error')
+      })
+
+      it('częste zdarzenia online nie omijają limitu 3 min przy wiszącym tunelu', async () => {
+        vi.useFakeTimers()
+        hang()
+        const liveMass = await listenTo(STREAM)
+        for (let elapsed = 0; elapsed < TUNNEL_START_LIMIT_MS; elapsed += 4_000) {
+          await vi.advanceTimersByTimeAsync(4_000)
+          window.dispatchEvent(new Event('online'))
+        }
+        await vi.advanceTimersByTimeAsync(0)
+        expect(liveMass.state).toBe('error')
+        expect(liveMass.awaitingStart).toBe(false)
+        play.mockClear()
+        await vi.advanceTimersByTimeAsync(30_000)
+        expect(play).not.toHaveBeenCalled()
+      })
+
+      it('powrót do karty po upływie limitu 3 min kończy czekanie błędem bez nowej próby', async () => {
+        vi.useFakeTimers()
+        hang()
+        const liveMass = await listenTo(STREAM)
+        await vi.advanceTimersByTimeAsync(8_000 + RECONNECT_DELAY_MS)
+        expect(liveMass.state).toBe('reconnecting')
+        play.mockClear()
+        vi.setSystemTime(Date.now() + TUNNEL_START_LIMIT_MS + 1_000)
+        setHidden(false)
+        document.dispatchEvent(new Event('visibilitychange'))
+        await vi.advanceTimersByTimeAsync(0)
+        expect(liveMass.state).toBe('error')
+        expect(liveMass.awaitingStart).toBe(false)
+        expect(play).not.toHaveBeenCalled()
       })
 
       it('po upływie limitu 3 min zdarzenie online nie wznawia prób', async () => {

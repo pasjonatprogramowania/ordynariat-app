@@ -200,6 +200,16 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     stalledTimer = null
   }
 
+  /** Kończy czekanie na start tunelu albo blokadę odtwarzania: bez dalszych prób i bez zasobów. */
+  function stopWithError(): void {
+    shouldPlay = false
+    awaitingStart.value = false
+    clearReconnect()
+    clearStalledTimer()
+    state.value = 'error'
+    teardownAudio()
+  }
+
   function getSilentBlobUrl(): string | null {
     if (silentBlobUrl) return silentBlobUrl
     if (
@@ -428,7 +438,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
         hlsState = 'off'
         clearStalledTimer()
         if (isBlocked(error)) {
-          state.value = 'error'
+          stopWithError()
           return
         }
         if (hlsWorked || ++hlsRefusals < HLS_REFUSALS) {
@@ -444,9 +454,16 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
       await el.play()
     } catch (error) {
       if (current !== attempt || state.value === 'paused' || reconnectTimer !== null) return
-      const retry = state.value === 'reconnecting' || (awaitingStart.value && !isBlocked(error))
+      if (isBlocked(error)) {
+        stopWithError()
+        return
+      }
+      const retry = state.value === 'reconnecting' || awaitingStart.value
       if (retry && shouldPlay) onDropped()
-      else state.value = 'error'
+      else {
+        clearStalledTimer()
+        state.value = 'error'
+      }
     }
   }
 
@@ -632,6 +649,10 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     }
     if (keepAwake.value && shouldPlay && state.value !== 'error') void requestWakeLock()
     if (shouldPlay && audioEl?.paused && state.value === 'reconnecting') {
+      if (awaitingStart.value && Date.now() >= startDeadline) {
+        stopWithError()
+        return
+      }
       clearReconnect()
       void connect()
     }
@@ -639,6 +660,10 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
 
   function onOnline(): void {
     if (shouldPlay && (state.value === 'reconnecting' || state.value === 'error')) {
+      if (awaitingStart.value && Date.now() >= startDeadline) {
+        stopWithError()
+        return
+      }
       reconnects = 0
       if (!awaitingStart.value) {
         startDeadline = Date.now() + TUNNEL_START_LIMIT_MS
