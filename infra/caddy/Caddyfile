@@ -16,6 +16,14 @@
 	# ciało żądania, więc nadawca nigdy nie dowiaduje się, czy go wpuszczono.
 	servers {
 		enable_full_duplex
+		# Adres klienta z nagłówków bierzemy tylko od zaufanych pośredników
+		# (np. lokalny tunel Cloudflare). `trusted_proxies_strict` parsuje
+		# X-Forwarded-For od prawej, więc dopisany lewy adres nie omija limitów.
+		# Na produkcji bez odizolowanego tunelu zawęź CADDY_TRUSTED_PROXIES do
+		# dokładnego CIDR pośrednika (i stosuj CF-Connecting-IP tylko gdy pośrednik go nadpisuje).
+		trusted_proxies static {$CADDY_TRUSTED_PROXIES:private_ranges}
+		trusted_proxies_strict
+		client_ip_headers CF-Connecting-IP X-Forwarded-For
 	}
 }
 
@@ -139,10 +147,11 @@
 		reverse_proxy @hasToken api:8090 {
 			header_up Authorization "{http.request.header.X-PB-Token}"
 			header_up -X-PB-Token
-			# Nadpisujemy nagłówki adresem połączenia, żeby klient nie mógł
-			# podszyć się pod inny adres i obejść limitera per IP.
-			header_up X-Forwarded-For {remote_host}
-			header_up X-Real-IP {remote_host}
+			# Używamy `{client_ip}` (zweryfikowanego przez `trusted_proxies`), żeby
+			# ruch przez tunel Cloudflare nie dzielił jednego limitu, a obcy klient
+			# nie mógł podszyć się pod inny adres nagłówkiem X-Forwarded-For.
+			header_up X-Forwarded-For {client_ip}
+			header_up X-Real-IP {client_ip}
 			# PocketBase dokleja własne X-Frame-Options: SAMEORIGIN —
 			# kasujemy na poziomie proxy, żeby zewnętrzny `header`
 			# postawił dokładnie jeden DENY (R-06).
@@ -153,14 +162,14 @@
 		@basicAuth header_regexp Authorization ^Basic\s
 		reverse_proxy @basicAuth api:8090 {
 			header_up -Authorization
-			header_up X-Forwarded-For {remote_host}
-			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-For {client_ip}
+			header_up X-Real-IP {client_ip}
 			header_down -X-Frame-Options
 		}
 		# Domyślnie: Authorization to token PocketBase (gdy VITE_PB_TOKEN_HEADER jest puste).
 		reverse_proxy api:8090 {
-			header_up X-Forwarded-For {remote_host}
-			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-For {client_ip}
+			header_up X-Real-IP {client_ip}
 			header_down -X-Frame-Options
 		}
 	}

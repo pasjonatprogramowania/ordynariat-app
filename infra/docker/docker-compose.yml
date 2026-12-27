@@ -63,6 +63,9 @@ services:
       # Limit żądań OTP na adres i godzinę (hook onRecordRequestOTPRequest). CI E2E
       # podnosi go, bo jeden e-mail administratora loguje się w wielu specach.
       OTP_MAX_PER_HOUR: '${OTP_MAX_PER_HOUR:-60}'
+      # Limity per IP na godzinę dla zapisów bez logowania i formularza opinii (#920).
+      ANON_REG_MAX_PER_IP: '${ANON_REG_MAX_PER_IP:-30}'
+      FEEDBACK_MAX_PER_IP: '${FEEDBACK_MAX_PER_IP:-20}'
       # SMTP przekazywane do kontenera (hook OTP czyta je przy pierwszym żądaniu).
       SMTP_HOST: '${SMTP_HOST:-}'
       SMTP_PORT: '${SMTP_PORT:-}'
@@ -169,6 +172,7 @@ services:
       # portowi wewnętrznemu 80 - host mapuje go na 8080 w override.
       APP_ADDRESS: '${APP_ADDRESS:?APP_ADDRESS jest wymagane}'
       CADDY_EMAIL: '${CADDY_EMAIL:-admin@example.com}'
+      CADDY_TRUSTED_PROXIES: '${CADDY_TRUSTED_PROXIES:-private_ranges}'
       # Ingest transmisji mszy (ADR-0115): osobny host poza proxy Cloudflare.
       INGEST_ADDRESS: '${INGEST_ADDRESS:-ingest.localhost}'
       STAGING_BASIC_AUTH_USER: '${STAGING_BASIC_AUTH_USER:-}'

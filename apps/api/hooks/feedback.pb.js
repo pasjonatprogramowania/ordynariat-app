@@ -43,8 +43,11 @@ onRecordCreateRequest((e) => {
     } catch (err) {
       event = null
     }
+    const rawMax = String($os.getenv('FEEDBACK_MAX_PER_IP') || '').trim()
+    const parsedMax = /^[0-9]+$/.test(rawMax) ? Number(rawMax) : NaN
+    const maxPerIp = isFinite(parsedMax) && parsedMax >= 1 && parsedMax <= 1000 ? parsedMax : 20
     const count = event ? Number(event.get('count') || 0) : 0
-    if (count >= 20) {
+    if (count >= maxPerIp) {
       throw new ApiError(429, 'Zbyt wiele zgłoszeń. Spróbuj ponownie później.')
     }
     if (event) {
