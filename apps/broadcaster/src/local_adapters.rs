@@ -58,6 +58,10 @@ const LARGE_MT_RESERVE_MIB: u64 = 400;
 /// Najdłuższa wypowiedź głosu: 40 s (25 klatek na sekundę). Bez limitu silnik przy długim
 /// zdaniu dobierał 0,5 GB karty i odbierał ją rozpoznawaniu mowy.
 const MAX_VOICE_FRAMES: u32 = 1_000;
+/// Polski głos dla `tts-server` (ADR-0150): numer, pod którym serwer go zna, i jego pliki.
+const POLISH_VOICE: &str = "voice_0f4fe3e1042b9977";
+const POLISH_VOICE_PROFILE: &[u8] = include_bytes!("../data/voice-pl.gguf");
+const POLISH_VOICE_ABOUT: &[u8] = include_bytes!("../data/voice-pl.json");
 /// Na karcie NVIDIA rozpoznawanie trwa poniżej sekundy; dłuższe czekanie to zawieszony silnik.
 const CARD_STT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -397,6 +401,10 @@ impl LocalEngines {
         cancel: &AtomicBool,
     ) -> Result<Self, EngineError> {
         placement.check_ram(free_ram_mib())?;
+        if paths.tts.is_some() {
+            // Bez profilu mówi głos wbudowany w model, a dziennik to odnotuje (`CodecTtsServer`).
+            let _ = install_polish_voice(&voice_dir(&models.tts));
+        }
         let commands = engine_commands(paths, models, placement)?;
         let backups = backup_plans(paths, models, placement, &commands, gpu);
         let mut engines = Self::launch(
@@ -774,6 +782,23 @@ fn model_argument(model: &Path, binary: &Path) -> PathBuf {
     relative
 }
 
+/// Katalog głosów dla `tts-server`, obok modeli.
+fn voice_dir(tts_model: &Path) -> PathBuf {
+    tts_model.with_file_name("voices")
+}
+
+/// Zapisuje profil polskiego głosu; pliki takie same jak w programie zostawia.
+fn install_polish_voice(dir: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    for (extension, content) in [("gguf", POLISH_VOICE_PROFILE), ("json", POLISH_VOICE_ABOUT)] {
+        let file = dir.join(POLISH_VOICE).with_extension(extension);
+        if std::fs::read(&file).ok().as_deref() != Some(content) {
+            std::fs::write(&file, content)?;
+        }
+    }
+    Ok(())
+}
+
 /// Polecenia serwerów, każdy na własnym wolnym porcie.
 fn engine_commands(
     paths: &EnginePaths,
@@ -812,14 +837,17 @@ fn engine_commands(
     ];
     if let Some(tts) = &paths.tts {
         let port = free_local_port()?;
+        let mut args = codec_tts_server_args(
+            &model_argument(&models.tts, tts),
+            &model_argument(&models.tts_codec, tts),
+            port,
+        );
+        let voices = model_argument(&voice_dir(&models.tts), tts);
+        args.extend(["--voice-dir".to_string(), voices.display().to_string()]);
         commands.push(EngineCommand {
             name: "tts",
             binary: tts.clone(),
-            args: codec_tts_server_args(
-                &model_argument(&models.tts, tts),
-                &model_argument(&models.tts_codec, tts),
-                port,
-            ),
+            args,
             port,
         });
     }
@@ -1710,46 +1738,57 @@ fn speech_input(text: &str, lang: &str) -> String {
 /// Synteza mowy przez `tts-server` z codec.cpp (OpenAI-compatible).
 pub struct CodecTtsServer {
     config: LocalEndpointConfig,
-    voice: Option<String>,
+    /// Serwer zna polski głos (ADR-0150); `false` po pierwszej odmowie.
+    polish_voice: bool,
     agent: ureq::Agent,
 }
 
 impl CodecTtsServer {
-    /// Nowy adapter TTS z domyślnym głosem modelu.
+    /// Nowy adapter TTS: po polsku mówi polski głos, inaczej głos wbudowany w model.
     pub fn new(config: LocalEndpointConfig) -> Self {
         let agent = agent(config.timeout);
         Self {
             config,
-            voice: None,
+            polish_voice: true,
             agent,
         }
     }
 
-    /// Adapter TTS z nazwanym głosem serwera (`GET /v1/audio/voices`).
-    pub fn with_voice(config: LocalEndpointConfig, voice: impl Into<String>) -> Self {
-        let mut adapter = Self::new(config);
-        adapter.voice = Some(voice.into());
-        adapter
+    fn request(
+        &self,
+        text: &str,
+        lang: &str,
+        voice: Option<&str>,
+    ) -> Result<ureq::http::Response<ureq::Body>, EngineError> {
+        let request = SpeechRequest {
+            model: "tts",
+            input: speech_input(text, lang),
+            response_format: "wav",
+            voice,
+        };
+        let body = serde_json::to_vec(&request)
+            .map_err(|error| EngineError::Failed(format!("serializacja TTS: {error}")))?;
+        let url = format!("{}/v1/audio/speech", self.config.base_url);
+        self.agent
+            .post(&url)
+            .header("Content-Type", "application/json")
+            .send(body)
+            .map_err(map_error)
     }
 }
 
 impl Tts for CodecTtsServer {
     fn synthesize(&mut self, text: &str, lang: &str) -> Result<Vec<f32>, EngineError> {
-        let request = SpeechRequest {
-            model: "tts",
-            input: speech_input(text, lang),
-            response_format: "wav",
-            voice: self.voice.as_deref(),
-        };
-        let body = serde_json::to_vec(&request)
-            .map_err(|error| EngineError::Failed(format!("serializacja TTS: {error}")))?;
-        let url = format!("{}/v1/audio/speech", self.config.base_url);
-        let response = self
-            .agent
-            .post(&url)
-            .header("Content-Type", "application/json")
-            .send(body)
-            .map_err(map_error)?;
+        let voice = (self.polish_voice && lang == "pl").then_some(POLISH_VOICE);
+        let mut response = self.request(text, lang, voice)?;
+        if voice.is_some() && response.status().as_u16() == 400 {
+            // Serwer nie zna głosu: zdanie mówi głos wbudowany, zamiast przepaść.
+            response = self.request(text, lang, None)?;
+            if response.status().is_success() {
+                self.polish_voice = false;
+                session_log::event("polish_voice_missing", serde_json::json!({}));
+            }
+        }
         check_status(response.status().as_u16())?;
         let bytes = read_bytes(response)?;
         let mono = wav::parse_pcm16_mono(&bytes)
@@ -1863,6 +1902,32 @@ mod tests {
             gpu[2].args.windows(2).any(|args| args == limit),
             "limit pamięci głosu"
         );
+        let voices = ["--voice-dir".to_string(), "voices".to_string()];
+        assert!(gpu[2].args.windows(2).any(|args| args == voices));
+    }
+
+    #[test]
+    fn the_polish_voice_lies_next_to_the_models_and_is_written_once() {
+        // Katalog w target/: środowisko testowe może blokować zapis w %TEMP%.
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join(format!("test-tmp-voice-{}", std::process::id()));
+        let models = root.join("models");
+        std::fs::create_dir_all(&models).unwrap();
+        let dir = voice_dir(&models.join("tts.gguf"));
+        assert_eq!(dir, models.join("voices"));
+        install_polish_voice(&dir).unwrap();
+        let profile = dir.join(format!("{POLISH_VOICE}.gguf"));
+        assert!(std::fs::read(&profile).unwrap().starts_with(b"GGUF"));
+        let about = std::fs::read_to_string(dir.join(format!("{POLISH_VOICE}.json"))).unwrap();
+        let about: serde_json::Value = serde_json::from_str(&about).unwrap();
+        assert_eq!(about["id"], POLISH_VOICE);
+
+        // Plik urwany przy poprzednim starcie wraca do całości.
+        std::fs::write(&profile, b"GG").unwrap();
+        install_polish_voice(&dir).unwrap();
+        assert_eq!(std::fs::read(&profile).unwrap(), POLISH_VOICE_PROFILE);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
