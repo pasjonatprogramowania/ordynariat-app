@@ -38,6 +38,12 @@ const STATUS_POLL_MS = 10_000
 export const RECONNECT_DELAY_MS = 3_000
 export const MAX_RECONNECTS = 5
 export const STALLED_GRACE_MS = 8_000
+/** Świeży tunel odpowiada dopiero po ok. minucie; trzykrotny zapas, potem to już nieaktualny adres. */
+export const TUNNEL_START_LIMIT_MS = 180_000
+/** Pierwsze bajty długiego strumienia przychodzą przez tunel po 12-15 s (ADR-0144). */
+const TUNNEL_STREAM_GRACE_MS = 20_000
+/** Świeży tunel przez chwilę odmawia co drugiej prośbie; dopiero tyle odmów to starszy nadawca bez HLS. */
+export const HLS_REFUSALS = 3
 export const ADDRESS_KEY = 'ordynariat.liveMass.address'
 
 /**
@@ -99,6 +105,10 @@ const TUNNEL_STREAM = /\/s\/[^/]+\/stream\.mp3$/
 /** `readyState`, od którego jest co grać dalej (stała `HTMLMediaElement`, brak jej w happy-dom). */
 const HAVE_FUTURE_DATA = 3
 
+/** Przeglądarka czeka na gest użytkownika, więc kolejne próby nic nie dadzą. */
+const isBlocked = (error: unknown): boolean =>
+  error instanceof DOMException && error.name === 'NotAllowedError'
+
 type PlaybackState = 'playing' | 'paused' | 'none'
 
 export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
@@ -110,6 +120,11 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
   const live = ref(false)
   const mode = ref<LiveMassMode>('machine')
   const keepAwake = ref(false)
+  /**
+   * Adres z tunelu jeszcze ani razu nie zagrał. Strona nie zna stanu tej transmisji (status
+   * dotyczy Icecasta, CSP blokuje `fetch` do tunelu), więc do limitu czasu zakłada zimny start.
+   */
+  const awaitingStart = ref(false)
 
   const wakeLockSupported = computed(() => typeof navigator !== 'undefined' && 'wakeLock' in navigator)
   const listening = computed(
@@ -129,6 +144,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let stalledTimer: ReturnType<typeof setTimeout> | null = null
   let reconnects = 0
+  let startDeadline = 0
   /** Każde Słuchaj/Zatrzymaj unieważnia lotne żądanie biletu. */
   let attempt = 0
   /** Użytkownik chce słuchać - odróżnia pauzę systemową od świadomego stopu. */
@@ -139,6 +155,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
   let hlsState: 'off' | 'trying' | 'on' = 'off'
   /** Porcje HLS już grały w tym słuchaniu, więc nieudana próba to tylko słaby zasięg. */
   let hlsWorked = false
+  let hlsRefusals = 0
   /** Losowy numer, po którym aplikacja nadawcy liczy słuchaczy HLS. */
   const listenerId = Math.random().toString(36).slice(2)
   let audioUnlocked = false
@@ -235,6 +252,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     clearStalledTimer()
     clearReconnect()
     reconnects = 0
+    awaitingStart.value = false
     if (hlsState !== 'off') {
       hlsState = 'on'
       hlsWorked = true
@@ -258,10 +276,14 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     const retryingHls = state.value === 'reconnecting' && hlsState !== 'off' && reconnectTimer === null
     if (state.value !== 'playing' && state.value !== 'connecting' && !retryingHls) return
     if (stalledTimer !== null) return
-    stalledTimer = setTimeout(() => {
-      stalledTimer = null
-      onDropped(new Event('stalled'))
-    }, STALLED_GRACE_MS)
+    const slowStream = awaitingStart.value && hlsState === 'off'
+    stalledTimer = setTimeout(
+      () => {
+        stalledTimer = null
+        onDropped(new Event('stalled'))
+      },
+      slowStream ? TUNNEL_STREAM_GRACE_MS : STALLED_GRACE_MS,
+    )
   }
 
   /** Przy HLS koniec nadawania to tylko brak nowych porcji: przeglądarka czeka bez błędu. */
@@ -293,7 +315,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
       state.value === 'reconnecting' ||
       (state.value === 'paused' && streamInterrupted)
     if (!canReconnect) return
-    if (reconnects >= MAX_RECONNECTS) {
+    if (awaitingStart.value ? Date.now() >= startDeadline : reconnects >= MAX_RECONNECTS) {
       teardownAudio()
       state.value = 'error'
       return
@@ -394,12 +416,12 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
         await el.play()
         if (current === attempt) hlsState = 'on'
         return
-      } catch {
+      } catch (error) {
         // Pauza systemu (rozmowa) albo zaplanowana już kolejna próba: nic więcej nie uruchamiamy.
         if (current !== attempt || state.value === 'paused' || reconnectTimer !== null) return
         hlsState = 'off'
         clearStalledTimer()
-        if (hlsWorked) {
+        if (hlsWorked || (!isBlocked(error) && ++hlsRefusals < HLS_REFUSALS)) {
           onDropped()
           return
         }
@@ -409,9 +431,10 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     el.src = url
     try {
       await el.play()
-    } catch {
+    } catch (error) {
       if (current !== attempt) return
-      if (state.value === 'reconnecting' && shouldPlay) onDropped()
+      const retry = state.value === 'reconnecting' || (awaitingStart.value && !isBlocked(error))
+      if (retry && shouldPlay) onDropped()
       else state.value = 'error'
     }
   }
@@ -421,6 +444,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     clearStalledTimer()
     reconnects = 0
     hlsWorked = false
+    hlsRefusals = 0
     const el = ensureAudio()
     if (source.value === 'address') {
       const value = normalizedAddress()
@@ -431,6 +455,9 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
       }
       addressError.value = false
       localStorage.setItem(ADDRESS_KEY, value)
+      // Wznowienie po pauzie to nie początek transmisji.
+      if (state.value !== 'paused') awaitingStart.value = TUNNEL_STREAM.test(value)
+      startDeadline = Date.now() + TUNNEL_START_LIMIT_MS
     } else if (!audioUnlocked) {
       unlockAudioForGesture(el)
     }
@@ -483,6 +510,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
   function stop(): void {
     shouldPlay = false
     audioUnlocked = false
+    awaitingStart.value = false
     teardownAudio()
     state.value = 'idle'
   }
@@ -600,6 +628,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
   function onOnline(): void {
     if (shouldPlay && (state.value === 'reconnecting' || state.value === 'error')) {
       reconnects = 0
+      startDeadline = Date.now() + TUNNEL_START_LIMIT_MS
       state.value = 'reconnecting'
       clearReconnect()
       clearStalledTimer()
@@ -656,6 +685,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     mode,
     listening,
     keepAwake,
+    awaitingStart,
     wakeLockSupported,
     activeInBackground,
     ensureStatusPolling,

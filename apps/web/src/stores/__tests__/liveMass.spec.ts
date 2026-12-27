@@ -19,7 +19,11 @@ vi.mock('@/stores/session', () => ({
 }))
 
 import { ADDRESS_KEY, MAX_RECONNECTS, RECONNECT_DELAY_MS, useLiveMassStore } from '../liveMass'
-import { STALLED_GRACE_MS } from '@ordynariat/ui/composables/useLiveMassPlayer'
+import {
+  HLS_REFUSALS,
+  STALLED_GRACE_MS,
+  TUNNEL_START_LIMIT_MS,
+} from '@ordynariat/ui/composables/useLiveMassPlayer'
 
 interface MetadataLike {
   title?: string
@@ -647,15 +651,33 @@ describe('liveMass store - trwały odtwarzacz (#617)', () => {
       expect(audio().src).toBe('https://radio.example.org/live.mp3')
     })
 
-    it('starszy nadawca bez HLS: od razu wraca do starego strumienia', async () => {
-      play.mockImplementationOnce(() => {
+    /** Lista porcji odmawia od razu, jak starszy nadawca albo tunel w pierwszych sekundach. */
+    const refusePlaylist = (): void =>
+      void play.mockImplementation(() => {
+        if (!audio().src.includes('live.m3u8')) return Promise.resolve()
         audio().dispatchEvent(new Event('error'))
         return Promise.reject(unsupported())
       })
+
+    it('starszy nadawca bez HLS: po kilku odmowach wraca do starego strumienia', async () => {
+      vi.useFakeTimers()
+      refusePlaylist()
       const liveMass = await listenTo(STREAM)
-      expect(play).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync((HLS_REFUSALS - 1) * RECONNECT_DELAY_MS)
+      expect(play).toHaveBeenCalledTimes(HLS_REFUSALS + 1)
       expect(audio().src).toBe(STREAM)
-      expect(liveMass.state).toBe('connecting')
+      audio().dispatchEvent(new Event('playing'))
+      expect(liveMass.state).toBe('playing')
+    })
+
+    it('pojedyncza odmowa świeżego tunelu nie skazuje na strumień z dużym opóźnieniem', async () => {
+      vi.useFakeTimers()
+      play.mockImplementationOnce(() => Promise.reject(unsupported()))
+      const liveMass = await listenTo(STREAM)
+      expect(liveMass.state).toBe('reconnecting')
+      await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+      expect(play).toHaveBeenCalledTimes(2)
+      expect(audio().src).toMatch(PLAYLIST)
     })
 
     it('brak nowych porcji (koniec nadawania) łączy ponownie, choć przeglądarka nie zgłasza błędu', async () => {
@@ -684,14 +706,14 @@ describe('liveMass store - trwały odtwarzacz (#617)', () => {
 
     it('zwykły strumień przez tunel może czekać dłużej na początek', async () => {
       vi.useFakeTimers()
-      play.mockImplementationOnce(() => {
-        audio().dispatchEvent(new Event('waiting'))
-        return Promise.reject(unsupported())
-      })
-      const liveMass = await listenTo(STREAM)
+      const liveMass = await listenTo(STREAM, '')
       audio().dispatchEvent(new Event('waiting'))
-      await vi.advanceTimersByTimeAsync(STALLED_GRACE_MS)
+      // Pierwsze bajty przychodzą po 12-15 s (ADR-0144), a przeglądarka zgłasza `stalled` już po 3 s.
+      await vi.advanceTimersByTimeAsync(3_000)
+      audio().dispatchEvent(new Event('stalled'))
+      await vi.advanceTimersByTimeAsync(13_000)
       expect(liveMass.state).toBe('connecting')
+      expect(play).toHaveBeenCalledTimes(1)
     })
 
     it('zawieszone ponowne łączenie też ma limit czasu', async () => {
@@ -761,6 +783,87 @@ describe('liveMass store - trwały odtwarzacz (#617)', () => {
       await flushPromises()
       expect(play).toHaveBeenCalledTimes(1)
       expect(liveMass.state).toBe('idle')
+    })
+
+    describe('zimny tunel: pierwsza minuta transmisji bez odpowiedzi', () => {
+      /** Tunel jeszcze nie odpowiada: przeglądarka czeka bez błędu i bez dźwięku. */
+      const hang = (): void => void play.mockImplementation(() => new Promise(() => {}))
+      /** Tunel jeszcze nie odpowiada: przeglądarka od razu zgłasza błąd (502, 530, brak nazwy). */
+      const refuse = (): void =>
+        void play.mockImplementation(() => {
+          audio().dispatchEvent(new Event('error'))
+          return Promise.reject(unsupported())
+        })
+
+      it.each([
+        ['wisi', hang, 10],
+        ['odmawia', refuse, 70],
+      ])(
+        'gdy tunel %s przez 90 s, próbuje spokojnie dalej i sam zaczyna grać',
+        async (_, tunnel, maxPlays) => {
+          vi.useFakeTimers()
+          tunnel()
+          const liveMass = await listenTo(STREAM)
+          await vi.advanceTimersByTimeAsync(90_000)
+          expect(liveMass.state).toBe('reconnecting')
+          expect(liveMass.awaitingStart).toBe(true)
+          expect(play.mock.calls.length).toBeLessThanOrEqual(maxPlays)
+
+          play.mockReset().mockResolvedValue(undefined)
+          await vi.advanceTimersByTimeAsync(STALLED_GRACE_MS + RECONNECT_DELAY_MS)
+          expect(play).toHaveBeenCalled()
+          expect(audio().src).toMatch(PLAYLIST)
+          audio().dispatchEvent(new Event('playing'))
+          expect(liveMass.state).toBe('playing')
+          expect(liveMass.awaitingStart).toBe(false)
+        },
+      )
+
+      it('adres, który nie odpowiada do końca limitu, kończy się błędem i ciszą', async () => {
+        vi.useFakeTimers()
+        refuse()
+        const liveMass = await listenTo(STREAM)
+        await vi.advanceTimersByTimeAsync(TUNNEL_START_LIMIT_MS + RECONNECT_DELAY_MS)
+        expect(liveMass.state).toBe('error')
+        play.mockClear()
+        await vi.advanceTimersByTimeAsync(60_000)
+        expect(play).not.toHaveBeenCalled()
+      })
+
+      it('Zatrzymaj w trakcie czekania kończy próby', async () => {
+        vi.useFakeTimers()
+        hang()
+        const liveMass = await listenTo(STREAM)
+        await vi.advanceTimersByTimeAsync(30_000)
+        liveMass.stop()
+        play.mockClear()
+        await vi.advanceTimersByTimeAsync(60_000)
+        expect(liveMass.state).toBe('idle')
+        expect(liveMass.awaitingStart).toBe(false)
+        expect(play).not.toHaveBeenCalled()
+      })
+
+      it('po pierwszym dźwięku koniec transmisji nadal kończy się błędem po zwykłym limicie prób', async () => {
+        vi.useFakeTimers()
+        const liveMass = await listenTo(STREAM)
+        audio().dispatchEvent(new Event('playing'))
+        refuse()
+        audio().dispatchEvent(new Event('error'))
+        await vi.advanceTimersByTimeAsync(MAX_RECONNECTS * RECONNECT_DELAY_MS)
+        expect(liveMass.state).toBe('error')
+      })
+
+      it('blokada odtwarzania w przeglądarce to od razu błąd: pomoże tylko dotknięcie', async () => {
+        play.mockRejectedValue(new DOMException('brak gestu', 'NotAllowedError'))
+        const liveMass = await listenTo(STREAM)
+        expect(liveMass.state).toBe('error')
+      })
+
+      it('obcy adres, którego nie da się zagrać, to od razu błąd', async () => {
+        play.mockRejectedValue(unsupported())
+        const liveMass = await listenTo('https://radio.example.org/live.mp3')
+        expect(liveMass.state).toBe('error')
+      })
     })
   })
 })
