@@ -14,14 +14,16 @@ Powód: ADR-0137 wymaga, żeby każde usłyszane słowo było podobne do słowa 
 
 ## Decyzja
 
-1. Gdy trwa długa modlitwa (ponad 6 wierszy) i fragment nie pasuje według ADR-0137, porównujemy go z dalszym ciągiem tej modlitwy. Tekst oficjalny pada, gdy:
-   - co najmniej 3/4 usłyszanych słów stoi w modlitwie w tej samej kolejności,
+1. Gdy trwa długa modlitwa (ponad 6 wierszy) i fragment nie pasuje według ADR-0137, porównujemy go z dalszym ciągiem tej modlitwy. Liczymy każde słowo pominięte, dodane i zamienione. Tekst oficjalny pada, gdy:
+   - różnic jest najwyżej 30% liczby usłyszanych słów,
    - dalszy ciąg zaczyna się najwyżej 8 słów za miejscem, w którym skończył się poprzedni fragment (przy fragmencie krótszym niż 6 słów: najwyżej 1),
+   - jedno z dwóch pierwszych słów i ostatnie słowo są dokładnie z modlitwy, a gdy fragment kończy się w środku wiersza, to dwa ostatnie,
+   - fragment jest najwyżej o jedno słowo dłuższy niż ten kawałek modlitwy,
    - liczba przeczeń się zgadza.
-2. Fragment do 4 słów, który zaczyna się dokładnie od dalszego ciągu niedokończonego wiersza, wystarczy, że pasuje w połowie („le Père de Lucie” po „est assis à la droite de Dieu”).
-3. Jeden niepasujący fragment nie kończy długiej modlitwy: tłumaczy go model, a następny fragment może ją podjąć, jeśli ma co najmniej 6 słów i spełnia punkt 1. Wolno wtedy przeskoczyć 24 słowa. Drugi z rzędu kończy modlitwę.
+2. Fragment od 3 słów, nie dłuższy niż reszta zaczętego wiersza, uznajemy za jego koniec, gdy zgadzają się dwa pierwsze słowa („le Père de Lucie” po „est assis à la droite de Dieu”).
+3. Jeden niepasujący fragment nie kończy długiej modlitwy: tłumaczy go model, a następny fragment może ją podjąć, jeśli ma co najmniej 6 słów i spełnia punkt 1. Wolno wtedy przeskoczyć 24 słowa. Drugi z rzędu kończy modlitwę. Fragment bez słów niczego nie zmienia.
 4. Początek modlitwy, dialogi i słowa ustanowienia rozpoznajemy bez zmian (ADR-0137, ADR-0141).
-5. Do tabel dochodzą: Skład Apostolski po włosku i łacinie oraz „Pod Twoją obronę”, „Anioł Pański” (wezwania), „Wieczny odpoczynek” i „Duszo Chrystusowa” we wszystkich trzech językach.
+5. Do tabel dochodzą: Skład Apostolski po włosku i łacinie oraz „Pod Twoją obronę”, „Anioł Pański” (wezwania), „Wieczny odpoczynek” i „Duszo Chrystusowa” we wszystkich trzech językach. Polskie brzmienie pochodzi z listy właściciela, a „Duszo Chrystusowa” z [Wikiźródeł](https://pl.wikisource.org/wiki/Duszo_Chrystusowa).
 6. Zakończenie „Par le Christ, notre Seigneur” trafia do tabel, a zwroty tłumaczone źle w próbie („envoie ton esprit”, „non voyant”) do słowniczka (ADR-0130).
 7. Nie dodajemy tekstów, które ADR-0137 wyklucza (embolizm, modlitwy eucharystyczne, prefacje), bo repozytorium jest publiczne.
 
@@ -33,7 +35,9 @@ Powód: ADR-0137 wymaga, żeby każde usłyszane słowo było podobne do słowa 
 
 ### Negatywne / koszty
 
-- Słowa dodane przez kapłana w środku długiej modlitwy przepadną, jeśli stanowią najwyżej ćwierć fragmentu.
+- Obce słowa w środku fragmentu giną, a zamienione słowo dostaje brzmienie modlitwy, jeśli mieszczą się w 30% różnic. Zdania dodanego na końcu fragmentu nie zastępujemy: cały fragment idzie wtedy do modelu.
+- Własne słowa kapłana wtrącone w pół wiersza, które zaczynają się jak jego koniec („le Père nous aime” po „à la droite de Dieu”), przepadną. Nie da się ich odróżnić od przesłyszenia, a przesłyszenie jest w tym miejscu dużo częstsze.
+- Fragment, w którym modlitwa łączy się z następnym zdaniem („…délivre-nous du Mal. Délivre-nous de tout mal”), nadal tłumaczy model.
 
 ### Neutralne
 
@@ -45,6 +49,7 @@ Powód: ADR-0137 wymaga, żeby każde usłyszane słowo było podobne do słowa 
 | --- | --- |
 | Pełne modlitwy w poleceniu dla modelu | Małe modele gubią się w długich listach (ADR-0130), a brzmienie nadal nie byłoby pewne. |
 | Większy tłumacz (ADR-0142) | Na tych samych fragmentach też nie oddaje oficjalnego tekstu, bo błąd powstaje przy słuchaniu. |
+| Najdłuższy wspólny ciąg słów, 3/4 zgodnych | W przeglądzie dopowiadał wiersze, których nikt nie powiedział, i gubił zdania po modlitwie. |
 | Łagodniejszy próg także dla początku modlitwy | Zdania kazania zaczynałyby modlitwę. |
 
 ## Powiązane
