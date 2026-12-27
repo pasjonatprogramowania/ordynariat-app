@@ -30,9 +30,6 @@ const SKIPPED_WORDS: usize = 8;
 /// To samo, gdy poprzedni fragment nie pasował i przepadł cały.
 const SKIPPED_WORDS_LOST: usize = 24;
 
-/// Najdłuższa źle usłyszana końcówka wiersza („le Père de Lucie”).
-const MAX_TAIL_WORDS: usize = 4;
-
 const NEGATIONS: [&str; 6] = ["ne", "n", "pas", "jamais", "rien", "non"];
 
 /// Słowa ustanowienia (ADR-0141): wezwanie i rdzeń.
@@ -138,6 +135,10 @@ impl FixedTexts {
             .take()
             .filter(|place| now.saturating_duration_since(place.at) <= CONTINUE_WITHIN);
         if !is_language(to, "pl") {
+            return None;
+        }
+        if tokens(text).is_empty() {
+            self.place = place;
             return None;
         }
         let interrupted = place;
@@ -320,56 +321,44 @@ fn resume(words: &[String], place: Place, now: Instant) -> Option<(String, Place
     } else {
         1
     };
-    // Słowo na styku fragmentów bywa rozpoznane dwa razy.
-    let from = place.word.saturating_sub(1);
-    let to = (place.word + skipped + words.len()).min(prayer.words.len());
-    let (same, start, end) = common(words, &prayer.words[from..to])?;
-    let (start, end) = (from + start, from + end);
-    let ends_line = words.len() <= MAX_TAIL_WORDS
-        && start == place.word
-        && prayer.lines.iter().all(|line| line.start != start)
-        && same >= 2
-        && same * 2 >= words.len();
-    let fits = start <= place.word + skipped && same * 4 >= words.len() * 3;
-    if !(ends_line || fits) || negations(words) != negations(&prayer.words[start..end]) {
-        return None;
-    }
-    let found = Match {
+    let found = |start, end, cost| Match {
         prayer: place.prayer,
         start,
         end,
-        cost: words.len() - same,
+        cost,
         continues: true,
     };
-    Some(lines_of(&found, Some(place), now))
-}
-
-/// Ile słów stoi w modlitwie w tej samej kolejności i najkrótszy jej kawałek, który je obejmuje.
-fn common(words: &[String], prayer: &[String]) -> Option<(usize, usize, usize)> {
-    let mut same = vec![vec![0; prayer.len() + 1]; words.len() + 1];
-    for (i, word) in words.iter().enumerate() {
-        for (j, expected) in prayer.iter().enumerate() {
-            same[i + 1][j + 1] = if word == expected {
-                same[i][j] + 1
-            } else {
-                same[i][j + 1].max(same[i + 1][j])
-            };
-        }
+    let rest = &prayer.words[place.word..];
+    if let Some(line) = prayer.lines.iter().find(|line| line.end > place.word)
+        && line.start < place.word
+        && (3..=line.end - place.word).contains(&words.len())
+        && words[..2] == rest[..2]
+        && !denies(words)
+    {
+        // Źle usłyszany koniec zaczętego wiersza: „le Père de Lucie”.
+        return Some(lines_of(&found(place.word, line.end, 0), Some(place), now));
     }
-    let most = same[words.len()][prayer.len()];
-    let end = same[words.len()].iter().position(|&count| count == most)?;
-    let (mut i, mut j, mut start) = (words.len(), end, end);
-    while i > 0 && j > 0 && same[i][j] > 0 {
-        if same[i - 1][j] == same[i][j] {
-            i -= 1;
-        } else if words[i - 1] == prayer[j - 1] {
-            (i, j) = (i - 1, j - 1);
-            start = j;
-        } else {
-            j -= 1;
-        }
-    }
-    (most > 0).then_some((most, start, end))
+    // Słowo na styku fragmentów bywa rozpoznane dwa razy.
+    let (cost, start, end) = spans(words, &prayer.words)
+        .into_iter()
+        .filter(|(start, ..)| (place.word..=place.word + skipped + 1).contains(&(start + 1)))
+        .map(|(start, end, cost)| (cost, start, end))
+        .min()?;
+    let expected = &prayer.words[start..end];
+    // Obce słowa na brzegach to już wypowiedź kapłana, a nie przesłyszenie.
+    let begins = words
+        .iter()
+        .take(2)
+        .any(|word| expected.iter().take(2).any(|expected| expected == word));
+    let whole = prayer.lines.iter().any(|line| line.end == end);
+    let ends = words.last() == expected.last()
+        && (whole || words.iter().rev().nth(1) == expected.iter().rev().nth(1));
+    let fits = cost <= (words.len() as f32 * MISMATCH_INSIDE) as usize
+        && words.len() <= expected.len() + 1
+        && begins
+        && ends
+        && negations(words) == negations(expected);
+    fits.then(|| lines_of(&found(start, end, cost), Some(place), now))
 }
 
 /// Najlepsze dopasowania, po jednym z modlitwy; dalszy ciąg poprzedniego fragmentu wygrywa sam.
@@ -669,6 +658,99 @@ mod tests {
         ] {
             assert_eq!(say(&[begin, own])[1], None, "{own}");
         }
+    }
+
+    #[test]
+    fn own_words_joined_to_a_long_prayer_are_never_lost() {
+        let creed = "Je crois en Dieu, le Père tout-puissant, créateur du ciel et de la terre. \
+                     Et en Jésus Christ, son Fils unique, notre Seigneur,";
+        let father = "Notre Père, qui es aux cieux, que ton nom soit sanctifié,";
+        let bread = "Notre Père, qui es aux cieux, que ton nom soit sanctifié, que ton règne \
+                     vienne, que ta volonté soit faite sur la terre comme au ciel.";
+        let gloria = "Gloire à Dieu, au plus haut des cieux, et paix sur la terre aux hommes, \
+                      qu'il aime.";
+        for (begin, own) in [
+            (
+                bread,
+                "Et ne nous laisse pas entrer en tentation, mais délivre-nous du Mal. Délivre-nous de tout mal,",
+            ),
+            (
+                bread,
+                "Donne-nous aujourd'hui notre pain de ce jour et pour nous",
+            ),
+            (
+                bread,
+                "Donne-nous aujourd'hui notre pain de ce jour. Merci à",
+            ),
+            (
+                bread,
+                "Donne-nous aujourd'hui notre pain de ce jour, pour nous tous",
+            ),
+            (
+                bread,
+                "Et ne nous laisse pas entrer en tentation, mais délivre-nous du Mal. Délivre-nous de tout",
+            ),
+            (
+                bread,
+                "Et ne nous laisse pas entrer en tentation, mais délivre-nous du Mal. Délivre-nous",
+            ),
+            (
+                father,
+                "que ton règne vienne, que ta volonté soit faite dans la famille.",
+            ),
+            (
+                creed,
+                "qui a été conçu du Saint-Esprit, est né de la Vierge Marie. C'est notre foi et",
+            ),
+            (
+                creed,
+                "Merci à tous. qui a été conçu du Saint-Esprit, est né de la Vierge Marie",
+            ),
+            (
+                gloria,
+                "Nous te louons, nous te bénissons, nous t'adorons. Asseyez-vous, mes amis.",
+            ),
+        ] {
+            let said = say(&[begin, own]);
+            assert!(said[0].is_some(), "{begin}");
+            assert_eq!(said[1], None, "{own}");
+        }
+        for (line, own) in [
+            (
+                "Seigneur Dieu, Agneau de Dieu, le Fils du Père.",
+                "Toi qui enlèves les péchés du monde, prends pitié des malades.",
+            ),
+            (
+                "avec le Saint-Esprit, dans la gloire de Dieu le Père.",
+                "Amen. Asseyez-vous, mes amis.",
+            ),
+            (
+                "à la résurrection de la chair, à la vie éternelle.",
+                "Amen. Frères et sœurs,",
+            ),
+        ] {
+            assert_eq!(say(&[line, own])[1], None, "{own}");
+            assert_eq!(say(&[&format!("{line} {own}")]), [None], "{own}");
+        }
+        assert_eq!(
+            say(&[
+                "Je crois en Dieu, le Père tout-puissant, créateur du ciel",
+                "et la terre promise"
+            ])[1],
+            None
+        );
+    }
+
+    #[test]
+    fn a_fragment_without_words_does_not_interrupt_a_prayer() {
+        assert_eq!(
+            say(&[
+                "Notre Père, qui es aux cieux, que ton nom soit sanctifié, que ton",
+                "...",
+                "règne vienne"
+            ])[2],
+            Some(String::new())
+        );
     }
 
     #[test]
