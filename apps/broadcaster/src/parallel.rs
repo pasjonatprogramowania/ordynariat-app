@@ -31,6 +31,7 @@ use crate::session::{AlreadyLive, BroadcastGuard, BroadcastSlot};
 use crate::session_log::{self, State};
 use crate::sink::{OUTPUT_SAMPLE_RATE, Sink};
 use crate::transcript_filter::is_meaningful_transcript;
+use std::collections::VecDeque;
 use std::ops::ControlFlow;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -478,18 +479,20 @@ impl Playing {
         }
     }
 
-    /// Zapisuje oddanie `samples` próbek; pierwsze oddanie wyznacza opóźnienie zdania.
-    fn mark_sent(&mut self, samples: usize, now: Duration) {
+    /// Zapisuje oddanie `samples` próbek, które zabrzmią o `heard_at`; pierwsze oddanie
+    /// wyznacza opóźnienie zdania. `true` = to było pierwsze oddanie.
+    fn mark_sent(&mut self, samples: usize, heard_at: Duration) -> bool {
         self.samples += samples;
-        if self.latency.is_none() {
-            session_log::step(self.item.id, State::Playing, |_| {});
-            self.latency = Some(now.saturating_sub(self.item.started));
+        let first = self.latency.is_none();
+        if first {
+            self.latency = Some(heard_at.saturating_sub(self.item.started));
         }
+        first
     }
 
     /// Oddaje pacerowi zebrany dźwięk: początek po zapasie i zawsze tylko tyle, ile jest
     /// miejsca, żeby nowy dźwięk nie wypchnął z bufora niezagranej mowy.
-    fn feed(&mut self, pacer: &mut Pacer, now: Duration) {
+    fn feed(&mut self, pacer: &mut Pacer, waiting: &mut Waiting, now: Duration) {
         let started = self.latency.is_some();
         if !started && self.end.is_none() && self.pending.len() < PREBUFFER_SAMPLES {
             return;
@@ -498,9 +501,73 @@ impl Playing {
         if count == 0 && !self.pending.is_empty() {
             return;
         }
+        let from = pacer.fed_samples();
+        let ahead = pacer.pending_samples() as f64 / f64::from(OUTPUT_SAMPLE_RATE);
         pacer.feed(&self.pending[..count]);
         self.pending.drain(..count);
-        self.mark_sent(count, now);
+        if self.mark_sent(count, now + Duration::from_secs_f64(ahead)) {
+            waiting.begin(self.item.id, from);
+        }
+    }
+}
+
+/// Zdanie, którego dźwięk jest w buforze pacera. Miejsca liczy [`Pacer::fed_samples`].
+struct Buffered {
+    /// Numer w dzienniku sesji.
+    id: u64,
+    from: u64,
+    /// Koniec zdania; `None`, dopóki trwa jego synteza.
+    until: Option<u64>,
+    heard: bool,
+}
+
+/// Zdania w buforze pacera, od najstarszego. Dziennik dostaje „słychać” i „nadane” dopiero
+/// wtedy, gdy ich dźwięk naprawdę wyszedł z bufora.
+#[derive(Default)]
+struct Waiting(VecDeque<Buffered>);
+
+impl Waiting {
+    fn begin(&mut self, id: u64, from: u64) {
+        self.0.push_back(Buffered {
+            id,
+            from,
+            until: None,
+            heard: false,
+        });
+    }
+
+    fn end(&mut self, id: u64, until: u64) {
+        if let Some(sentence) = self.0.iter_mut().find(|sentence| sentence.id == id) {
+            sentence.until = Some(until);
+        }
+    }
+
+    /// Zdanie zakończone inaczej (błąd, pauza) ma już swój ostatni krok w dzienniku.
+    fn forget(&mut self, id: u64) {
+        self.0.retain(|sentence| sentence.id != id);
+    }
+
+    /// Zapisuje kroki zdań, gdy z bufora wyszło już `left` próbek.
+    fn advance(&mut self, left: u64) {
+        for sentence in &mut self.0 {
+            if !sentence.heard && left > sentence.from {
+                sentence.heard = true;
+                session_log::step(sentence.id, State::Playing, |_| {});
+            }
+        }
+        while let Some(sentence) = self
+            .0
+            .pop_front_if(|sentence| sentence.until.is_some_and(|until| left >= until))
+        {
+            session_log::step(sentence.id, State::Sent, |_| {});
+        }
+    }
+
+    /// Pauza wyrzuciła bufor: tych zdań nikt nie usłyszy do końca.
+    fn withdraw(&mut self) {
+        for sentence in self.0.drain(..) {
+            session_log::step(sentence.id, State::Paused, |_| {});
+        }
     }
 }
 
@@ -1290,6 +1357,7 @@ fn sink_worker<S: Sink>(
         // Próbki wycofane pauzą: pominięte celowo, więc nie są zgubioną mową.
         let mut withdrawn = 0u64;
         let mut playing: Option<Playing> = None;
+        let mut waiting = Waiting::default();
         loop {
             if shared.stopped.load(Ordering::SeqCst) {
                 break;
@@ -1297,6 +1365,11 @@ fn sink_worker<S: Sink>(
             // Pauza: mowa już w buforze pacera nie może zabrzmieć po pauzie.
             let pause = shared.pause.observe();
             if pause.epoch != pacer_epoch {
+                // Zdanie w trakcie nadawania dostanie swój krok niżej.
+                if let Some(sentence) = &playing {
+                    waiting.forget(sentence.item.id);
+                }
+                waiting.withdraw();
                 if let Some(pacer) = pacer.as_mut() {
                     withdrawn += pacer.discard() as u64;
                     shared.stats.store_pacer(pacer, withdrawn);
@@ -1333,6 +1406,7 @@ fn sink_worker<S: Sink>(
                                 &shared.pause,
                                 pacer_epoch,
                             );
+                            waiting.advance(pacer.left_samples());
                             shared.stats.store_pacer(pacer, withdrawn);
                         }
                     }
@@ -1351,6 +1425,7 @@ fn sink_worker<S: Sink>(
                                     &shared.pause,
                                     pacer_epoch,
                                 );
+                                waiting.advance(pacer.left_samples());
                                 queue.wait_timeout(tick_interval);
                             }
                             None => break,
@@ -1374,6 +1449,7 @@ fn sink_worker<S: Sink>(
                 Err(RecvTimeoutError::Disconnected) => {
                     // TTS przerwał zdanie: pauza albo stop (stop nie jest pauzą).
                     if !shared.stopped.load(Ordering::SeqCst) {
+                        waiting.forget(sentence.item.id);
                         shared.finish(sentence.item.id, Step::Paused);
                     }
                     playing = None;
@@ -1399,7 +1475,8 @@ fn sink_worker<S: Sink>(
                 if shared.stopped.load(Ordering::SeqCst) {
                     break;
                 }
-                sentence.feed(pacer, shared.clock.now());
+                waiting.advance(pacer.left_samples());
+                sentence.feed(pacer, &mut waiting, shared.clock.now());
                 shared.stats.store_pacer(pacer, withdrawn);
             } else if !sentence.pending.is_empty() {
                 if shared.stopped.load(Ordering::SeqCst) {
@@ -1419,7 +1496,9 @@ fn sink_worker<S: Sink>(
                     playing = None;
                     continue;
                 }
-                sentence.mark_sent(chunk.len(), sent_at);
+                if sentence.mark_sent(chunk.len(), sent_at) {
+                    session_log::step(sentence.item.id, State::Playing, |_| {});
+                }
             }
             if !sentence.pending.is_empty() {
                 continue;
@@ -1429,12 +1508,19 @@ fn sink_worker<S: Sink>(
                 Some(Ok(())) => {
                     if let Some(sentence) = playing.take() {
                         let id = sentence.item.id;
-                        shared.finish(id, sent_step(&shared.stats, mode, sentence));
+                        let step = sent_step(&shared.stats, mode, sentence);
+                        if let Some(pacer) = &pacer {
+                            waiting.end(id, pacer.fed_samples());
+                            let _ = shared.steps.send(step);
+                        } else {
+                            shared.finish(id, step);
+                        }
                     }
                 }
                 // Nadany początek zdania zostaje; reszta przepadła, bez powtórki.
                 Some(Err(error)) => {
                     SharedStats::bump(&shared.stats.failed);
+                    waiting.forget(sentence.item.id);
                     shared.finish(sentence.item.id, Step::Skipped(error));
                     playing = None;
                 }

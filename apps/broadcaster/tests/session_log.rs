@@ -1,14 +1,19 @@
 //! Dziennik sesji (ADR-0146). Dziennik jest jeden na proces, więc testy biorą blokadę.
 
-use broadcaster::parallel::ParallelPipeline;
-use broadcaster::pipeline::{EngineError, Engines, Languages, Mode, Step, Stt, Translator, Tts};
+use broadcaster::clock::ManualClock;
+use broadcaster::pacer::Pacer;
+use broadcaster::parallel::{ParallelPipeline, PauseControl};
+use broadcaster::pipeline::{
+    EngineError, Engines, Languages, Mode, Step, Stt, Translator, Tts, Utterance,
+};
 use broadcaster::session_log::{self, State};
-use broadcaster::sink::MemorySink;
+use broadcaster::sink::{MemorySink, OUTPUT_SAMPLE_RATE, Sink, SinkError};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
@@ -208,4 +213,133 @@ fn a_folder_that_cannot_be_used_does_not_stop_the_broadcast() {
     assert_eq!(session_log::rows()[0].state, State::Sent);
     session_log::stop();
     assert!(session_log::rows().is_empty());
+}
+
+/// Wyjście, które oddaje porcje testowi.
+struct Frames(Sender<Vec<f32>>);
+impl Sink for Frames {
+    fn send(&mut self, pcm: &[f32]) -> Result<(), SinkError> {
+        let _ = self.0.send(pcm.to_vec());
+        Ok(())
+    }
+}
+
+/// Dwa zdania po 100 ms w buforze wyjścia; zegar stoi, więc żadnego jeszcze nie słychać.
+struct TwoWaiting {
+    pipeline: ParallelPipeline<Frames>,
+    clock: Arc<ManualClock>,
+    pause: Arc<PauseControl>,
+    frames: Receiver<Vec<f32>>,
+    sent: Vec<Utterance>,
+}
+
+impl TwoWaiting {
+    fn new() -> Self {
+        let (tx, frames) = mpsc::channel();
+        let clock = Arc::new(ManualClock::new());
+        let pause = Arc::new(PauseControl::new());
+        let mut pacer = Pacer::new(OUTPUT_SAMPLE_RATE, 10);
+        pacer.tick(Duration::ZERO);
+        let engines = Engines {
+            mode: Mode::Local,
+            stt: Box::new(Ears),
+            translator: Box::new(Words),
+            tts: Box::new(Voice),
+        };
+        let languages = Languages {
+            source: "fr".into(),
+            target: "pl".into(),
+        };
+        let mut pipeline = ParallelPipeline::new(engines, Frames(tx), languages, 8)
+            .with_clock(Box::new(Arc::clone(&clock)))
+            .with_pause_control(Arc::clone(&pause))
+            .with_tick_interval(Duration::from_millis(1))
+            .with_pacer(pacer);
+        let mut sent = Vec::new();
+        for _ in 0..2 {
+            pipeline.push_segment(&[1.0; 16_000]);
+            match pipeline.steps().recv_timeout(Duration::from_secs(5)) {
+                Ok(Step::Sent(utterance)) => sent.push(utterance),
+                other => panic!("oczekiwano zdania, jest {other:?}"),
+            }
+        }
+        Self {
+            pipeline,
+            clock,
+            pause,
+            frames,
+            sent,
+        }
+    }
+
+    /// Odtwarza jedną porcję (10 ms).
+    fn play_frame(&self) {
+        self.clock.advance(Duration::from_millis(10));
+        self.frames.recv_timeout(Duration::from_secs(5)).unwrap();
+    }
+}
+
+/// Czeka, aż oba zdania będą na podanych krokach.
+fn wait_for_states(expected: [State; 2]) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let states: Vec<_> = session_log::rows().iter().map(|row| row.state).collect();
+        if states == expected {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "jest {states:?}, ma być {expected:?}"
+        );
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+#[test]
+fn a_sentence_waits_until_its_sound_really_leaves_the_buffer() {
+    let _alone = alone();
+    session_log::start(None, "2026-12-27_13-25-42", json!({})).unwrap();
+    let t = TwoWaiting::new();
+
+    let rows = session_log::rows();
+    assert!(
+        rows.iter().all(|row| row.state == State::Voiced),
+        "nic jeszcze nie zabrzmiało: {rows:?}"
+    );
+    assert!(rows.iter().all(|row| row.delay_ms.is_none()));
+    assert_eq!(t.sent[0].latency, Duration::ZERO);
+    assert_eq!(
+        t.sent[1].latency,
+        Duration::from_millis(100),
+        "drugie zdanie czeka, aż skończy się pierwsze"
+    );
+
+    t.play_frame();
+    wait_for_states([State::Playing, State::Voiced]);
+    for _ in 0..10 {
+        t.play_frame();
+    }
+    wait_for_states([State::Sent, State::Playing]);
+    for _ in 0..9 {
+        t.play_frame();
+    }
+    wait_for_states([State::Sent, State::Sent]);
+    assert!(session_log::rows().iter().all(|row| row.delay_ms.is_some()));
+    t.pipeline.stop();
+    session_log::stop();
+}
+
+#[test]
+fn a_pause_withdraws_sentences_that_still_wait_in_the_buffer() {
+    let _alone = alone();
+    session_log::start(None, "2026-12-27_13-25-43", json!({})).unwrap();
+    let t = TwoWaiting::new();
+    for _ in 0..11 {
+        t.play_frame();
+    }
+    wait_for_states([State::Sent, State::Playing]);
+    t.pause.set(true);
+    wait_for_states([State::Sent, State::Paused]);
+    t.pipeline.stop();
+    session_log::stop();
 }

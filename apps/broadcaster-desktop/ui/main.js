@@ -41,8 +41,9 @@ const logFolder = document.querySelector('#log-folder')
 const logError = document.querySelector('#log-error')
 const saveAudio = document.querySelector('#save-audio')
 const openLogFolder = document.querySelector('#open-log-folder')
-/** Co ile otwarta lista kroków pyta o nowe fragmenty. */
-const STEPS_POLL_MS = 1000
+/** Co ile otwarta lista kroków pyta o nowe fragmenty. Rozpoznanie i tłumaczenie trwają
+ * krócej niż sekundę, więc rzadsze pytanie pokazywało tam zwykle zero. */
+const STEPS_POLL_MS = 250
 const audioDevice = document.querySelector('#audio-device')
 const refreshAudioDevices = document.querySelector('#refresh-audio-devices')
 const audioDevicesStatus = document.querySelector('#audio-devices-status')
