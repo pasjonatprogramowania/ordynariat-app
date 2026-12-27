@@ -542,7 +542,8 @@ impl Waiting {
         }
     }
 
-    /// Zdanie zakończone inaczej (błąd, pauza) ma już swój ostatni krok w dzienniku.
+    /// Zdanie zakończone inaczej (błąd, pauza) ma już swój ostatni krok w dzienniku, nawet
+    /// gdy jego początek jeszcze wychodzi z bufora.
     fn forget(&mut self, id: u64) {
         self.0.retain(|sentence| sentence.id != id);
     }
@@ -555,11 +556,11 @@ impl Waiting {
                 session_log::step(sentence.id, State::Playing, |_| {});
             }
         }
-        while let Some(sentence) = self
-            .0
-            .pop_front_if(|sentence| sentence.until.is_some_and(|until| left >= until))
+        while let Some(sentence) = self.0.front()
+            && sentence.until.is_some_and(|until| left >= until)
         {
             session_log::step(sentence.id, State::Sent, |_| {});
+            self.0.pop_front();
         }
     }
 
@@ -1293,7 +1294,7 @@ fn tts_worker(
 ///
 /// Cisza keep-alive płynie także w pauzie (strumień nie może zamilknąć), więc
 /// pauza zatrzymuje tylko porcje z próbkami mowy. `false` = przerwano przez
-/// pauzę; wywołujący wraca do pętli, która odrzuci bufor pacera.
+/// pauzę albo stop: reszta porcji nie wyszła, a wywołujący wraca do początku pętli.
 fn send_frames<S: Sink>(
     sink: &mut S,
     frames: Vec<Vec<f32>>,
@@ -1305,7 +1306,7 @@ fn send_frames<S: Sink>(
 ) -> bool {
     for frame in frames {
         if stopped.load(Ordering::SeqCst) {
-            return true;
+            return false;
         }
         let now = pause.observe();
         let speech = frame.iter().any(|sample| *sample != 0.0);
@@ -1397,7 +1398,7 @@ fn sink_worker<S: Sink>(
                     Pop::Timeout => {
                         if let Some(pacer) = pacer.as_mut() {
                             let frames = pacer.tick(shared.clock.now());
-                            let _ = send_frames(
+                            let all_out = send_frames(
                                 &mut sink,
                                 frames,
                                 &shared.stats,
@@ -1406,7 +1407,9 @@ fn sink_worker<S: Sink>(
                                 &shared.pause,
                                 pacer_epoch,
                             );
-                            waiting.advance(pacer.left_samples());
+                            if all_out {
+                                waiting.advance(pacer.left_samples());
+                            }
                             shared.stats.store_pacer(pacer, withdrawn);
                         }
                     }
@@ -1416,7 +1419,7 @@ fn sink_worker<S: Sink>(
                             // ciszę keep-alive i dopełniamy bufor TTS, aż do stop().
                             Some(pacer) => {
                                 let frames = pacer.tick(shared.clock.now());
-                                let _ = send_frames(
+                                let all_out = send_frames(
                                     &mut sink,
                                     frames,
                                     &shared.stats,
@@ -1425,7 +1428,9 @@ fn sink_worker<S: Sink>(
                                     &shared.pause,
                                     pacer_epoch,
                                 );
-                                waiting.advance(pacer.left_samples());
+                                if all_out {
+                                    waiting.advance(pacer.left_samples());
+                                }
                                 queue.wait_timeout(tick_interval);
                             }
                             None => break,

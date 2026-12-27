@@ -10,7 +10,7 @@ use broadcaster::session_log::{self, State};
 use broadcaster::sink::{MemorySink, OUTPUT_SAMPLE_RATE, Sink, SinkError};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -215,11 +215,18 @@ fn a_folder_that_cannot_be_used_does_not_stop_the_broadcast() {
     assert!(session_log::rows().is_empty());
 }
 
-/// Wyjście, które oddaje porcje testowi.
-struct Frames(Sender<Vec<f32>>);
+/// Wyjście, które oddaje porcje testowi i na żądanie włącza pauzę w trakcie wysyłania.
+struct Frames {
+    out: Sender<Vec<f32>>,
+    pause: Arc<PauseControl>,
+    pause_on_send: Arc<AtomicBool>,
+}
 impl Sink for Frames {
     fn send(&mut self, pcm: &[f32]) -> Result<(), SinkError> {
-        let _ = self.0.send(pcm.to_vec());
+        if self.pause_on_send.load(Ordering::SeqCst) {
+            self.pause.set(true);
+        }
+        let _ = self.out.send(pcm.to_vec());
         Ok(())
     }
 }
@@ -229,6 +236,7 @@ struct TwoWaiting {
     pipeline: ParallelPipeline<Frames>,
     clock: Arc<ManualClock>,
     pause: Arc<PauseControl>,
+    pause_on_send: Arc<AtomicBool>,
     frames: Receiver<Vec<f32>>,
     sent: Vec<Utterance>,
 }
@@ -238,6 +246,12 @@ impl TwoWaiting {
         let (tx, frames) = mpsc::channel();
         let clock = Arc::new(ManualClock::new());
         let pause = Arc::new(PauseControl::new());
+        let pause_on_send = Arc::new(AtomicBool::new(false));
+        let sink = Frames {
+            out: tx,
+            pause: Arc::clone(&pause),
+            pause_on_send: Arc::clone(&pause_on_send),
+        };
         let mut pacer = Pacer::new(OUTPUT_SAMPLE_RATE, 10);
         pacer.tick(Duration::ZERO);
         let engines = Engines {
@@ -250,7 +264,7 @@ impl TwoWaiting {
             source: "fr".into(),
             target: "pl".into(),
         };
-        let mut pipeline = ParallelPipeline::new(engines, Frames(tx), languages, 8)
+        let mut pipeline = ParallelPipeline::new(engines, sink, languages, 8)
             .with_clock(Box::new(Arc::clone(&clock)))
             .with_pause_control(Arc::clone(&pause))
             .with_tick_interval(Duration::from_millis(1))
@@ -267,6 +281,7 @@ impl TwoWaiting {
             pipeline,
             clock,
             pause,
+            pause_on_send,
             frames,
             sent,
         }
@@ -340,6 +355,28 @@ fn a_pause_withdraws_sentences_that_still_wait_in_the_buffer() {
     wait_for_states([State::Sent, State::Playing]);
     t.pause.set(true);
     wait_for_states([State::Sent, State::Paused]);
+    t.pipeline.stop();
+    session_log::stop();
+}
+
+#[test]
+fn a_sentence_cut_by_a_pause_is_not_marked_as_sent() {
+    let _alone = alone();
+    session_log::start(None, "2026-12-27_13-25-44", json!({})).unwrap();
+    let t = TwoWaiting::new();
+    for _ in 0..8 {
+        t.play_frame();
+    }
+    wait_for_states([State::Playing, State::Voiced]);
+    // Dwie ostatnie porcje zdania naraz: pauza przychodzi po pierwszej, druga nie wychodzi.
+    t.pause_on_send.store(true, Ordering::SeqCst);
+    t.clock.advance(Duration::from_millis(20));
+    wait_for_states([State::Paused, State::Paused]);
+    let rows = session_log::rows();
+    assert!(
+        rows[1].delay_ms.is_none(),
+        "drugiego zdania nikt nie słyszał"
+    );
     t.pipeline.stop();
     session_log::stop();
 }
