@@ -20,7 +20,7 @@ Powód: ADR-0137 wymaga, żeby każde usłyszane słowo było podobne do słowa 
    - jedno z dwóch pierwszych słów i ostatnie słowo są dokładnie z modlitwy, a gdy fragment kończy się w środku wiersza, to dwa ostatnie,
    - fragment jest najwyżej o jedno słowo dłuższy niż ten kawałek modlitwy,
    - liczba przeczeń się zgadza.
-2. Fragment od 3 słów, nie dłuższy niż reszta zaczętego wiersza, uznajemy za jego koniec, gdy zgadzają się dwa pierwsze słowa („le Père de Lucie” po „est assis à la droite de Dieu”).
+2. Gdy poprzedni fragment pasował, fragment z 3 lub 4 słów, nie dłuższy niż reszta zaczętego wiersza, uznajemy za jego koniec, gdy zgadzają się dwa pierwsze słowa („le Père de Lucie” po „est assis à la droite de Dieu”).
 3. Jeden niepasujący fragment nie kończy długiej modlitwy: tłumaczy go model, a następny fragment może ją podjąć, jeśli ma co najmniej 6 słów i spełnia punkt 1. Wolno wtedy przeskoczyć 24 słowa. Drugi z rzędu kończy modlitwę. Fragment bez słów niczego nie zmienia.
 4. Początek modlitwy, dialogi i słowa ustanowienia rozpoznajemy bez zmian (ADR-0137, ADR-0141).
 5. Do tabel dochodzą: Skład Apostolski po włosku i łacinie oraz „Pod Twoją obronę”, „Anioł Pański” (wezwania), „Wieczny odpoczynek” i „Duszo Chrystusowa” we wszystkich trzech językach. Polskie brzmienie pochodzi z listy właściciela, a „Duszo Chrystusowa” z [Wikiźródeł](https://pl.wikisource.org/wiki/Duszo_Chrystusowa).

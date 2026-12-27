@@ -30,6 +30,9 @@ const SKIPPED_WORDS: usize = 8;
 /// To samo, gdy poprzedni fragment nie pasował i przepadł cały.
 const SKIPPED_WORDS_LOST: usize = 24;
 
+/// Najdłuższa źle usłyszana końcówka wiersza („le Père de Lucie”).
+const MAX_TAIL_WORDS: usize = 4;
+
 const NEGATIONS: [&str; 6] = ["ne", "n", "pas", "jamais", "rien", "non"];
 
 /// Słowa ustanowienia (ADR-0141): wezwanie i rdzeń.
@@ -331,7 +334,8 @@ fn resume(words: &[String], place: Place, now: Instant) -> Option<(String, Place
     let rest = &prayer.words[place.word..];
     if let Some(line) = prayer.lines.iter().find(|line| line.end > place.word)
         && line.start < place.word
-        && (3..=line.end - place.word).contains(&words.len())
+        && !place.lost
+        && (3..=MAX_TAIL_WORDS.min(line.end - place.word)).contains(&words.len())
         && words[..2] == rest[..2]
         && !denies(words)
     {
@@ -739,6 +743,17 @@ mod tests {
             ])[1],
             None
         );
+        // Cięcie w środku wiersza nie może zmienić wyniku.
+        for (cut, own) in [
+            ("que ta volonté", "soit faite dans la famille."),
+            (
+                "que ta",
+                "volonté soit accomplie dans chacune de nos familles",
+            ),
+        ] {
+            let begin = format!("{father} que ton règne vienne, {cut}");
+            assert_eq!(say(&[&begin, own])[1], None, "{own}");
+        }
     }
 
     #[test]
