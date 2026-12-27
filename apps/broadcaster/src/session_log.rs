@@ -32,9 +32,9 @@ pub enum State {
     Translated,
     /// Ma pierwszy dźwięk, czeka na swoją kolej.
     Voiced,
-    /// Słychać go na wyjściu.
+    /// Jego dźwięk wychodzi z bufora.
     Playing,
-    /// Nadany w całości.
+    /// Cały dźwięk wyszedł z bufora. Tunel i strona słuchacza dodają jeszcze swoje opóźnienie.
     Sent,
     /// Bez treści: cisza, śpiew, szum.
     Silent,

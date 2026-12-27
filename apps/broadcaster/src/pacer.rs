@@ -37,6 +37,7 @@ pub struct Pacer {
     to_skip: f32,
     next_at: Option<Duration>,
     queue: VecDeque<f32>,
+    fed: u64,
     dropped: u64,
     silence_frames: u64,
     late_frames: u64,
@@ -55,6 +56,7 @@ impl Pacer {
             to_skip: 0.0,
             next_at: None,
             queue: VecDeque::new(),
+            fed: 0,
             dropped: 0,
             silence_frames: 0,
             late_frames: 0,
@@ -75,6 +77,18 @@ impl Pacer {
     /// Próbki TTS czekające na wypuszczenie.
     pub fn pending_samples(&self) -> usize {
         self.queue.len()
+    }
+
+    /// Próbki TTS przyjęte od początku pracy. Miejsce w tym liczniku wskazuje początek albo
+    /// koniec zdania; [`Self::left_samples`] mówi, czy już wyszło.
+    pub fn fed_samples(&self) -> u64 {
+        self.fed
+    }
+
+    /// Próbki TTS, których nie ma już w kolejce: wypuszczone, wycięte przy przyspieszaniu
+    /// albo odrzucone.
+    pub fn left_samples(&self) -> u64 {
+        self.fed - self.queue.len() as u64
     }
 
     /// Ile próbek zmieści się jeszcze bez odrzucania najstarszych.
@@ -100,6 +114,7 @@ impl Pacer {
     /// Dokłada PCM TTS; ponad limit najstarsze próbki odpadają.
     pub fn feed(&mut self, pcm: &[f32]) {
         self.queue.extend(pcm.iter().copied());
+        self.fed += pcm.len() as u64;
         while self.queue.len() > self.max_queue {
             self.queue.pop_front();
             self.dropped += 1;
