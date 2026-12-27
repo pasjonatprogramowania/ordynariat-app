@@ -20,8 +20,19 @@
 
 var WINDOW_MS = 60 * 60 * 1000
 var SWEEP_INTERVAL_MS = 5 * 60 * 1000
-var MAX_PER_IP = 5
+var MAX_PER_IP = 30
+var MAX_PER_IP_LIMIT = 1000
 var MAX_PER_EMAIL = 3
+
+/** Waliduje limit per IP z env (`1..=1000`), przy błędnej/pustej wartości zwraca domyślne `30`. */
+function resolveMaxPerIp(raw) {
+  if (raw === null || raw === undefined) return MAX_PER_IP
+  var text = String(raw).trim()
+  if (!/^[0-9]+$/.test(text)) return MAX_PER_IP
+  var parsed = Number(text)
+  if (!isFinite(parsed) || parsed < 1 || parsed > MAX_PER_IP_LIMIT) return MAX_PER_IP
+  return parsed
+}
 var IP_PREFIX = 'anonRegLimit:ip:'
 var EMAIL_PREFIX = 'anonRegLimit:email:'
 var LAST_SWEEP_KEY = 'anonRegLimit:lastSweep'
@@ -198,7 +209,15 @@ function checkAndRecord(store, prefix, key, nowMs, max) {
  *   magazyn procesowy (`$app.store()`); pominięty → magazyn w pamięci modułu
  * @returns {boolean} true gdy próba mieści się w limicie
  */
-function allowAnonymousRegistration(ip, email, now, store) {
+function allowAnonymousRegistration(ip, email, now, store, maxPerIp) {
+  var ipLimit =
+    typeof maxPerIp === 'number' &&
+    isFinite(maxPerIp) &&
+    maxPerIp >= 1 &&
+    maxPerIp <= MAX_PER_IP_LIMIT &&
+    Math.floor(maxPerIp) === maxPerIp
+      ? maxPerIp
+      : MAX_PER_IP
   var target =
     store && typeof store.get === 'function' && typeof store.set === 'function' ? store : memoryStore
   var nowMs = typeof now === 'number' && isFinite(now) ? now : Date.now()
@@ -211,7 +230,7 @@ function allowAnonymousRegistration(ip, email, now, store) {
   var emailKey = String(email === null || email === undefined ? '' : email)
     .trim()
     .toLowerCase()
-  if (liveCount(target, IP_PREFIX, ipKey, nowMs) >= MAX_PER_IP) return false
+  if (liveCount(target, IP_PREFIX, ipKey, nowMs) >= ipLimit) return false
   if (emailKey && liveCount(target, EMAIL_PREFIX, emailKey, nowMs) >= MAX_PER_EMAIL) return false
   // E-mail przed IP: żądanie odrzucone przez limit e-mail nie zużywa miejsca IP.
   // Odwrotnie slot e-mail zostaje zużyty, gdy limit IP odrzuci próbę w wyścigu
@@ -219,7 +238,7 @@ function allowAnonymousRegistration(ip, email, now, store) {
   if (emailKey && !checkAndRecord(target, EMAIL_PREFIX, emailKey, nowMs, MAX_PER_EMAIL)) {
     return false
   }
-  if (!checkAndRecord(target, IP_PREFIX, ipKey, nowMs, MAX_PER_IP)) return false
+  if (!checkAndRecord(target, IP_PREFIX, ipKey, nowMs, ipLimit)) return false
   return true
 }
 
@@ -231,6 +250,7 @@ function resetAnonymousRegistrationLimit() {
 module.exports = {
   allowAnonymousRegistration: allowAnonymousRegistration,
   resetAnonymousRegistrationLimit: resetAnonymousRegistrationLimit,
+  resolveMaxPerIp: resolveMaxPerIp,
   WINDOW_MS: WINDOW_MS,
   SWEEP_INTERVAL_MS: SWEEP_INTERVAL_MS,
   MAX_PER_IP: MAX_PER_IP,

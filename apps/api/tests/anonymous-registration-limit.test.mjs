@@ -192,7 +192,7 @@ test('regresja wyścigu: sweep ze snapshotu nie gubi równoległego zapisu', () 
     return snapshot
   }
 
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < limiter.MAX_PER_IP + 3; i++) {
     if (allow(ip, `prob${i}@example.com`, NOW, store)) allowedTotal++
   }
   assert.equal(allowedTotal, limiter.MAX_PER_IP)
@@ -261,7 +261,7 @@ const AFTER_HOUR = BOUNDARY + 1
 test('wyścig na granicy godziny nie przekracza limitu IP', () => {
   const store = createRacingStore()
   const ip = 'ip-wyscig'
-  const previous = [4000, 3000, 2000, 1000].map((ms) => BEFORE_HOUR - ms)
+  const previous = Array.from({ length: limiter.MAX_PER_IP - 1 }, (_, i) => BEFORE_HOUR - (i + 1) * 1000)
   store.set(keyFor('anonRegLimit:ip:', BEFORE_HOUR, ip), JSON.stringify(previous))
 
   let nestedResult
@@ -301,7 +301,7 @@ test('wyścig na granicy godziny nie przekracza limitu e-mail', () => {
 test('cofnięcie zegara przez granicę godziny nie przekracza limitu IP', () => {
   const store = createRacingStore()
   const ip = 'ip-zegar'
-  const previous = [4000, 3000, 2000, 1000].map((ms) => BEFORE_HOUR - ms)
+  const previous = Array.from({ length: limiter.MAX_PER_IP - 1 }, (_, i) => BEFORE_HOUR - (i + 1) * 1000)
   store.set(keyFor('anonRegLimit:ip:', BEFORE_HOUR, ip), JSON.stringify(previous))
 
   let nestedResult
@@ -341,12 +341,12 @@ test('cofnięcie zegara przez granicę godziny nie przekracza limitu e-mail', ()
 test('po cofnięciu zegara licznik widzi następny koszyk', () => {
   const store = createFakeStore()
   const ip = 'ip-zegar-prosty'
-  const previous = [4000, 3000, 2000, 1000].map((ms) => BEFORE_HOUR - ms)
+  const previous = Array.from({ length: limiter.MAX_PER_IP - 1 }, (_, i) => BEFORE_HOUR - (i + 1) * 1000)
   store.set(keyFor('anonRegLimit:ip:', BEFORE_HOUR, ip), JSON.stringify(previous))
 
   assert.equal(allow(ip, '', AFTER_HOUR, store), true)
   assert.equal(allow(ip, '', BEFORE_HOUR, store), false)
-  assert.equal(limitCount(store, keyFor('anonRegLimit:ip:', BEFORE_HOUR, ip)), 4)
+  assert.equal(limitCount(store, keyFor('anonRegLimit:ip:', BEFORE_HOUR, ip)), limiter.MAX_PER_IP - 1)
   assert.equal(limitCount(store, keyFor('anonRegLimit:ip:', AFTER_HOUR, ip)), 1)
 })
 
@@ -369,6 +369,26 @@ test('sweep bez setFunc też przejmuje kontrolę po cofnięciu zegara', () => {
 
   assert.equal(allow('ip-a', 'a@example.com', NOW, store), true)
   assert.equal(store.has(oldKey), false)
+})
+
+test('domyślny limit na IP wynosi 30, a resolveMaxPerIp waliduje wartość z env', () => {
+  assert.equal(limiter.MAX_PER_IP, 30)
+  assert.equal(limiter.resolveMaxPerIp(undefined), 30)
+  assert.equal(limiter.resolveMaxPerIp(''), 30)
+  assert.equal(limiter.resolveMaxPerIp('0'), 30)
+  assert.equal(limiter.resolveMaxPerIp('-5'), 30)
+  assert.equal(limiter.resolveMaxPerIp('abc'), 30)
+  assert.equal(limiter.resolveMaxPerIp('999999'), 30)
+  assert.equal(limiter.resolveMaxPerIp('12'), 12)
+  assert.equal(limiter.resolveMaxPerIp(' 25 '), 25)
+})
+
+test('przekazany maxPerIp nadpisuje próg dla danego wywołania', () => {
+  for (let i = 0; i < 2; i++) {
+    assert.equal(allow('ip-custom', `c${i}@example.com`, NOW, undefined, 2), true)
+  }
+  assert.equal(allow('ip-custom', 'c3@example.com', NOW, undefined, 2), false)
+  assert.equal(allow('ip-inny', 'c4@example.com', NOW, undefined, 2), true)
 })
 
 function limitCount(store, key) {

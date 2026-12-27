@@ -638,7 +638,10 @@ fn codec_tts_server_synthesizes_wav_and_keeps_24k() {
             "{body}"
         );
         assert!(body.contains("\"response_format\":\"wav\""), "{body}");
-        assert!(!body.contains("\"voice\""), "domyślny głos modelu: {body}");
+        assert!(
+            body.contains("\"voice\":\"voice_0f4fe3e1042b9977\""),
+            "polski głos: {body}"
+        );
         let audio = wav::encode_pcm16_mono(&wav::Mono {
             sample_rate: 24_000,
             samples: (0..48).map(|i| (i as f32 / 48.0) - 0.5).collect(),
@@ -650,6 +653,111 @@ fn codec_tts_server_synthesizes_wav_and_keeps_24k() {
     assert_eq!(samples.len(), 48, "głos idzie bez przeliczania");
     assert!((samples[47] - 0.479).abs() < 0.001, "{}", samples[47]);
     handle.join().unwrap();
+}
+
+/// Odpowiedź serwera głosu z krótkim dźwiękiem.
+fn speech_answer() -> (u16, &'static str, Vec<u8>) {
+    let audio = wav::encode_pcm16_mono(&wav::Mono {
+        sample_rate: 24_000,
+        samples: vec![0.1; 48],
+    });
+    (200, "audio/wav", audio)
+}
+
+/// Polska próbka przeniosłaby polski akcent na inne języki (ADR-0150).
+#[test]
+fn other_languages_keep_the_voice_built_into_the_model() {
+    let (url, handle) = serve_once(|request| {
+        let body = String::from_utf8_lossy(request_body(request));
+        assert!(!body.contains("\"voice\""), "{body}");
+        speech_answer()
+    });
+    let mut tts = local_adapters::CodecTtsServer::new(config(&url, Duration::from_secs(2)));
+    assert!(tts.synthesize("Hello", "en").is_ok());
+    handle.join().unwrap();
+}
+
+/// Pomocnik: uruchamia lokalny serwer HTTP obsługujący kolejne odpowiedzi i zwraca (url, handle).
+fn serve_sequence(
+    replies: Vec<(u16, &'static str, Vec<u8>)>,
+) -> (String, thread::JoinHandle<Vec<bool>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let handle = thread::spawn(move || {
+        let mut asked_voice = Vec::with_capacity(replies.len());
+        for (status, kind, body) in replies {
+            let (mut stream, _) = listener.accept().unwrap();
+            let request = read_request(&mut stream);
+            let asked = String::from_utf8_lossy(request_body(&request)).contains("\"voice\"");
+            asked_voice.push(asked);
+            let head = format!(
+                "HTTP/1.1 {status} X\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            stream.write_all(head.as_bytes()).unwrap();
+            stream.write_all(&body).unwrap();
+        }
+        asked_voice
+    });
+    (url, handle)
+}
+
+/// Serwer bez profilu głosu odrzuca każde zdanie: mówi je wtedy głos wbudowany (ADR-0150).
+#[test]
+fn a_sentence_is_spoken_even_when_the_server_does_not_know_the_polish_voice() {
+    let unknown_voice = br#"{"error":{"code":null,"message":"unknown voice 'voice_0f4fe3e1042b9977' (available: default)","param":"voice","type":"invalid_request_error"}}"#.to_vec();
+    let (url, handle) = serve_sequence(vec![
+        (400, "application/json", unknown_voice),
+        speech_answer(),
+        speech_answer(),
+    ]);
+    let mut tts = local_adapters::CodecTtsServer::new(config(&url, Duration::from_secs(2)));
+    assert!(tts.synthesize("Pan z wami.", "pl").is_ok());
+    assert!(tts.synthesize("I z duchem twoim.", "pl").is_ok());
+    assert_eq!(
+        handle.join().unwrap(),
+        [true, false, false],
+        "o nieznany głos pytamy tylko raz"
+    );
+}
+
+/// Inne HTTP 400 (nie o braku głosu) ponawia zdanie, ale nie wyłącza polskiego głosu na stałe.
+#[test]
+fn unrelated_400_retries_once_without_disabling_the_polish_voice() {
+    let (url, handle) = serve_sequence(vec![
+        (400, "application/json", b"{}".to_vec()),
+        speech_answer(),
+        speech_answer(),
+    ]);
+    let mut tts = local_adapters::CodecTtsServer::new(config(&url, Duration::from_secs(2)));
+    assert!(tts.synthesize("Pierwsze.", "pl").is_ok());
+    assert!(tts.synthesize("Drugie.", "pl").is_ok());
+    assert_eq!(
+        handle.join().unwrap(),
+        [true, false, true],
+        "inne HTTP 400 nie powinno wyłączać polskiego głosu"
+    );
+}
+
+/// Błąd ponowionej próby (HTTP 500 lub uszkodzony WAV) nie wyłącza polskiego głosu na stałe.
+#[test]
+fn failed_fallback_keeps_asking_for_the_polish_voice_and_500_does_not_retry() {
+    let (url, handle) = serve_sequence(vec![
+        (400, "application/json", b"{}".to_vec()),
+        (500, "application/json", b"{}".to_vec()),
+        (400, "application/json", b"{}".to_vec()),
+        (200, "audio/wav", b"not-a-wav".to_vec()),
+        (500, "application/json", b"{}".to_vec()),
+    ]);
+    let mut tts = local_adapters::CodecTtsServer::new(config(&url, Duration::from_secs(2)));
+    assert!(tts.synthesize("Pierwsze.", "pl").is_err());
+    assert!(tts.synthesize("Drugie.", "pl").is_err());
+    assert!(tts.synthesize("Trzecie.", "pl").is_err());
+    assert_eq!(
+        handle.join().unwrap(),
+        [true, false, true, false, true],
+        "nieudany fallback nie wyłącza głosu, a HTTP 500 nie ponawia"
+    );
 }
 
 #[test]

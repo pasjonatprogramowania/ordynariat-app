@@ -58,6 +58,10 @@ const LARGE_MT_RESERVE_MIB: u64 = 400;
 /// Najdłuższa wypowiedź głosu: 40 s (25 klatek na sekundę). Bez limitu silnik przy długim
 /// zdaniu dobierał 0,5 GB karty i odbierał ją rozpoznawaniu mowy.
 const MAX_VOICE_FRAMES: u32 = 1_000;
+/// Polski głos dla `tts-server` (ADR-0150): numer, pod którym serwer go zna, i jego pliki.
+const POLISH_VOICE: &str = "voice_0f4fe3e1042b9977";
+const POLISH_VOICE_PROFILE: &[u8] = include_bytes!("../data/voice-pl.gguf");
+const POLISH_VOICE_ABOUT: &[u8] = include_bytes!("../data/voice-pl.json");
 /// Na karcie NVIDIA rozpoznawanie trwa poniżej sekundy; dłuższe czekanie to zawieszony silnik.
 const CARD_STT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -397,7 +401,22 @@ impl LocalEngines {
         cancel: &AtomicBool,
     ) -> Result<Self, EngineError> {
         placement.check_ram(free_ram_mib())?;
-        let commands = engine_commands(paths, models, placement)?;
+        let use_voice_dir = if paths.tts.is_some() {
+            match install_polish_voice(&voice_dir(&models.tts)) {
+                Ok(()) => true,
+                Err(error) => {
+                    // Bez katalogu głosów mówi głos wbudowany w model, zamiast zatrzymać TTS.
+                    session_log::event(
+                        "polish_voice_install_failed",
+                        serde_json::json!({ "kind": format!("{:?}", error.kind()) }),
+                    );
+                    false
+                }
+            }
+        } else {
+            false
+        };
+        let commands = engine_commands(paths, models, placement, use_voice_dir)?;
         let backups = backup_plans(paths, models, placement, &commands, gpu);
         let mut engines = Self::launch(
             commands,
@@ -774,11 +793,87 @@ fn model_argument(model: &Path, binary: &Path) -> PathBuf {
     relative
 }
 
+/// Katalog głosów dla `tts-server`, obok modeli.
+fn voice_dir(tts_model: &Path) -> PathBuf {
+    tts_model.with_file_name("voices")
+}
+
+/// Sprawdza bez wczytywania wielkich lub specjalnych plików, czy plik ma dokładnie oczekiwaną treść.
+fn file_matches(path: &Path, expected: &[u8]) -> bool {
+    std::fs::symlink_metadata(path)
+        .is_ok_and(|meta| meta.is_file() && meta.len() == expected.len() as u64)
+        && std::fs::read(path).ok().as_deref() == Some(expected)
+}
+
+/// Tworzy nowy unikalny plik tymczasowy (bez podążania za symlinkiem i bez kolizji nazw).
+fn write_unique_temp(dir: &Path, extension: &str, content: &[u8]) -> std::io::Result<PathBuf> {
+    use std::io::Write;
+    static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
+    let pid = std::process::id();
+    for _ in 0..16 {
+        let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let temp = dir.join(format!("{POLISH_VOICE}.{extension}.{pid}.{seq}.tmp"));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)
+        {
+            Ok(mut handle) => {
+                if let Err(error) = handle.write_all(content).and_then(|()| handle.flush()) {
+                    drop(handle);
+                    let _ = std::fs::remove_file(&temp);
+                    return Err(error);
+                }
+                return Ok(temp);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        "nie udało się utworzyć unikalnego pliku tymczasowego głosu",
+    ))
+}
+
+/// Zapisuje parę plików polskiego głosu atomowo (najpierw oba pliki tymczasowe, potem zamiana);
+/// pliki takie same jak w programie zostawia.
+fn install_polish_voice(dir: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let mut staged: Vec<(PathBuf, PathBuf)> = Vec::with_capacity(2);
+    for (extension, content) in [("gguf", POLISH_VOICE_PROFILE), ("json", POLISH_VOICE_ABOUT)] {
+        let file = dir.join(POLISH_VOICE).with_extension(extension);
+        if !file_matches(&file, content) {
+            match write_unique_temp(dir, extension, content) {
+                Ok(temp) => staged.push((temp, file)),
+                Err(error) => {
+                    for (leftover, _) in staged {
+                        let _ = std::fs::remove_file(leftover);
+                    }
+                    return Err(error);
+                }
+            }
+        }
+    }
+    let mut remaining = staged.into_iter();
+    while let Some((temp, file)) = remaining.next() {
+        if let Err(error) = std::fs::rename(&temp, &file) {
+            let _ = std::fs::remove_file(&temp);
+            for (leftover, _) in remaining {
+                let _ = std::fs::remove_file(leftover);
+            }
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
 /// Polecenia serwerów, każdy na własnym wolnym porcie.
 fn engine_commands(
     paths: &EnginePaths,
     models: &EngineModels,
     placement: Placement,
+    use_voice_dir: bool,
 ) -> Result<Vec<EngineCommand>, EngineError> {
     let stt_port = free_local_port()?;
     let mt_port = free_local_port()?;
@@ -812,14 +907,19 @@ fn engine_commands(
     ];
     if let Some(tts) = &paths.tts {
         let port = free_local_port()?;
+        let mut args = codec_tts_server_args(
+            &model_argument(&models.tts, tts),
+            &model_argument(&models.tts_codec, tts),
+            port,
+        );
+        if use_voice_dir {
+            let voices = model_argument(&voice_dir(&models.tts), tts);
+            args.extend(["--voice-dir".to_string(), voices.display().to_string()]);
+        }
         commands.push(EngineCommand {
             name: "tts",
             binary: tts.clone(),
-            args: codec_tts_server_args(
-                &model_argument(&models.tts, tts),
-                &model_argument(&models.tts_codec, tts),
-                port,
-            ),
+            args,
             port,
         });
     }
@@ -987,6 +1087,7 @@ fn agent(timeout: Duration) -> ureq::Agent {
     let config = ureq::Agent::config_builder()
         // Silniki są na 127.0.0.1: proxy z środowiska przejęłoby audio i tekst mszy.
         .proxy(None)
+        .max_redirects(0)
         .http_status_as_error(false)
         .timeout_connect(Some(timeout))
         .timeout_recv_response(Some(timeout))
@@ -1710,51 +1811,78 @@ fn speech_input(text: &str, lang: &str) -> String {
 /// Synteza mowy przez `tts-server` z codec.cpp (OpenAI-compatible).
 pub struct CodecTtsServer {
     config: LocalEndpointConfig,
-    voice: Option<String>,
+    /// Serwer zna polski głos (ADR-0150); `false` po pierwszej odmowie.
+    polish_voice: bool,
     agent: ureq::Agent,
 }
 
 impl CodecTtsServer {
-    /// Nowy adapter TTS z domyślnym głosem modelu.
+    /// Nowy adapter TTS: po polsku mówi polski głos, inaczej głos wbudowany w model.
     pub fn new(config: LocalEndpointConfig) -> Self {
         let agent = agent(config.timeout);
         Self {
             config,
-            voice: None,
+            polish_voice: true,
             agent,
         }
     }
 
-    /// Adapter TTS z nazwanym głosem serwera (`GET /v1/audio/voices`).
-    pub fn with_voice(config: LocalEndpointConfig, voice: impl Into<String>) -> Self {
-        let mut adapter = Self::new(config);
-        adapter.voice = Some(voice.into());
-        adapter
-    }
-}
-
-impl Tts for CodecTtsServer {
-    fn synthesize(&mut self, text: &str, lang: &str) -> Result<Vec<f32>, EngineError> {
+    fn request(
+        &self,
+        text: &str,
+        lang: &str,
+        voice: Option<&str>,
+    ) -> Result<ureq::http::Response<ureq::Body>, EngineError> {
         let request = SpeechRequest {
             model: "tts",
             input: speech_input(text, lang),
             response_format: "wav",
-            voice: self.voice.as_deref(),
+            voice,
         };
         let body = serde_json::to_vec(&request)
             .map_err(|error| EngineError::Failed(format!("serializacja TTS: {error}")))?;
         let url = format!("{}/v1/audio/speech", self.config.base_url);
-        let response = self
-            .agent
+        self.agent
             .post(&url)
             .header("Content-Type", "application/json")
             .send(body)
-            .map_err(map_error)?;
+            .map_err(map_error)
+    }
+}
+
+/// Czy odpowiedź HTTP 400 z `tts-server` mówi wprost o nieznanym głosie.
+fn is_unknown_voice_error(body: &[u8]) -> bool {
+    let Ok(json) = serde_json::from_slice::<serde_json::Value>(body) else {
+        return false;
+    };
+    json["error"]["param"].as_str() == Some("voice")
+        || json["error"]["message"]
+            .as_str()
+            .is_some_and(|message| message.to_ascii_lowercase().contains("unknown voice"))
+}
+
+impl Tts for CodecTtsServer {
+    fn synthesize(&mut self, text: &str, lang: &str) -> Result<Vec<f32>, EngineError> {
+        let voice = (self.polish_voice && lang == "pl").then_some(POLISH_VOICE);
+        let mut response = self.request(text, lang, voice)?;
+        let mut unknown_voice = false;
+        if voice.is_some() && response.status().as_u16() == 400 {
+            // `tts-server` zwraca HTTP 400 (param `voice`), gdy nie zna profilu:
+            // zdanie zawsze ponawiamy głosem wbudowanym, a wyłączamy polski głos
+            // na resztę sesji tylko wtedy, gdy serwer zgłosił brak głosu.
+            unknown_voice = read_bytes(response).is_ok_and(|bytes| is_unknown_voice_error(&bytes));
+            response = self.request(text, lang, None)?;
+        }
         check_status(response.status().as_u16())?;
         let bytes = read_bytes(response)?;
         let mono = wav::parse_pcm16_mono(&bytes)
             .map_err(|error| EngineError::Failed(format!("nieprawidłowy WAV z TTS: {error}")))?;
-        to_output_rate(mono)
+        let samples = to_output_rate(mono)?;
+        if unknown_voice {
+            self.polish_voice = false;
+            session_log::event("polish_voice_missing", serde_json::json!({}));
+        }
+        Ok(samples)
     }
 }
 
@@ -1835,7 +1963,7 @@ mod tests {
                 mt_on_gpu: on_gpu,
                 large_mt: on_gpu,
             };
-            engine_commands(&paths, &models, placement).unwrap()
+            engine_commands(&paths, &models, placement, true).unwrap()
         };
         let cpu = commands(None, false);
         assert_eq!(
@@ -1863,6 +1991,63 @@ mod tests {
             gpu[2].args.windows(2).any(|args| args == limit),
             "limit pamięci głosu"
         );
+        let voices = ["--voice-dir".to_string(), "voices".to_string()];
+        assert!(gpu[2].args.windows(2).any(|args| args == voices));
+        let paths_with_tts = EnginePaths {
+            stt: file("whisper-server"),
+            stt_cpu: file("whisper-server"),
+            mt: file("llama-server"),
+            tts: Some(file("tts-server")),
+        };
+        let gpu_placement = Placement {
+            stt_on_gpu: true,
+            tts_on_gpu: true,
+            mt_on_gpu: true,
+            large_mt: false,
+        };
+        let without_voices = engine_commands(&paths_with_tts, &models, gpu_placement, false)
+            .unwrap()
+            .pop()
+            .unwrap();
+        assert!(!without_voices.args.iter().any(|arg| arg == "--voice-dir"));
+    }
+
+    #[test]
+    fn the_polish_voice_lies_next_to_the_models_and_is_written_once() {
+        // Katalog w target/: środowisko testowe może blokować zapis w %TEMP%.
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join(format!("test-tmp-voice-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let models = root.join("models");
+        std::fs::create_dir_all(&models).unwrap();
+        let dir = voice_dir(&models.join("tts.gguf"));
+        assert_eq!(dir, models.join("voices"));
+        install_polish_voice(&dir).unwrap();
+        let profile = dir.join(format!("{POLISH_VOICE}.gguf"));
+        let about_path = dir.join(format!("{POLISH_VOICE}.json"));
+        assert!(std::fs::read(&profile).unwrap().starts_with(b"GGUF"));
+        let about = std::fs::read_to_string(&about_path).unwrap();
+        let about: serde_json::Value = serde_json::from_str(&about).unwrap();
+        assert_eq!(about["id"], POLISH_VOICE);
+
+        // Pliki urwane przy poprzednim starcie wracają do całości, bez plików `.tmp`.
+        std::fs::write(&profile, b"GG").unwrap();
+        std::fs::write(&about_path, b"{").unwrap();
+        install_polish_voice(&dir).unwrap();
+        assert_eq!(std::fs::read(&profile).unwrap(), POLISH_VOICE_PROFILE);
+        assert_eq!(std::fs::read(&about_path).unwrap(), POLISH_VOICE_ABOUT);
+        let leftover_tmp = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .any(|entry| entry.path().extension().is_some_and(|ext| ext == "tmp"));
+        assert!(!leftover_tmp, "nie powinny zostać pliki .tmp");
+
+        // Błąd utworzenia katalogu (np. zwykły plik w jego miejscu) wraca jako `Err`.
+        let blocked = root.join("not-a-dir");
+        std::fs::write(&blocked, b"x").unwrap();
+        assert!(install_polish_voice(&blocked).is_err());
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
@@ -1930,6 +2115,13 @@ mod tests {
                 &app.join(r"engines\stt-b5907\Release\whisper-server.exe"),
             ),
             Path::new(r"..\..\..\models\ggml-small.bin")
+        );
+        assert_eq!(
+            model_argument(
+                &voice_dir(&app.join(r"models\chatterbox-mtl-q8_0.gguf")),
+                &app.join(r"engines\tts\tts-server.exe"),
+            ),
+            Path::new(r"..\..\models\voices")
         );
         let other_drive = Path::new(r"D:\models\mt.gguf");
         assert_eq!(
@@ -2001,7 +2193,7 @@ mod tests {
             mt_on_gpu: true,
             large_mt: true,
         };
-        let commands = engine_commands(&paths, &models, placement).unwrap();
+        let commands = engine_commands(&paths, &models, placement, true).unwrap();
         assert_eq!(commands.len(), 3);
         let no_gpu = || GpuStatus {
             available: false,
