@@ -13,6 +13,7 @@ vi.mock('@/stores/session', () => ({ useSessionStore: () => sessionState }))
 const queueState = reactive({
   entries: [] as { id: string; state: string; kind?: string; ownerId?: string; lastError?: string | null }[],
   storage: 'indexeddb' as string,
+  broken: false,
 })
 
 const changed = vi.hoisted(() => ({ notify: () => undefined as void }))
@@ -36,7 +37,8 @@ const textOf = (testId: string): string =>
 vi.mock('@/app/queue', () => ({
   isSessionReady: () => true,
   writeQueue: {
-    list: () => Promise.resolve(queueState.entries),
+    list: () =>
+      queueState.broken ? Promise.reject(new Error('Baza zamknięta')) : Promise.resolve(queueState.entries),
     subscribe: (listener: () => void) => {
       changed.notify = listener
       return () => undefined
@@ -79,6 +81,7 @@ beforeEach(() => {
     { id: 'b', kind: 'chat.message.send', state: 'queued', ownerId: 'u-a' },
   ]
   queueState.storage = 'indexeddb'
+  queueState.broken = false
   groupState.disabled = []
   discardMock.mockReset()
   discardMock.mockImplementation(async (id: string) => {
@@ -249,6 +252,21 @@ describe('OfflineQueueBanner — zmiana konta na tym samym telefonie (#768)', ()
     login('u-a')
     await flushPromises()
     expect(textOf('offline-queue-banner')).toContain('Zapisów czeka na wysłanie: 2')
+  })
+
+  it('nieudany odczyt zostawia ostatnią liczbę, ale nie pokazuje jej następnej osobie', async () => {
+    login('u-a')
+    mountBanner()
+    await flushPromises()
+
+    queueState.broken = true
+    changed.notify()
+    await flushPromises()
+    expect(textOf('offline-queue-banner')).toContain('Zapisów czeka na wysłanie: 2')
+
+    login('u-b')
+    await flushPromises()
+    expect(document.body.querySelector('[data-testid="offline-queue-banner"]')).toBeNull()
   })
 
   it('gość nie widzi treści błędów cudzych wpisów i nie może ich odrzucić', async () => {
