@@ -65,7 +65,7 @@ export const createMemoryStorage = (seed: QueuedWrite[] = []): WriteQueueStorage
   }
 }
 
-const openDatabase = (timeoutMs: number): Promise<IDBDatabase> =>
+const openDatabase = (timeoutMs: number, onClosed: () => void): Promise<IDBDatabase> =>
   new Promise((resolve, reject) => {
     let settled = false
     const finish = (action: () => void): void => {
@@ -98,7 +98,12 @@ const openDatabase = (timeoutMs: number): Promise<IDBDatabase> =>
         return
       }
       finish(() => {
-        db.onversionchange = () => db.close()
+        // Telefon potrafi zamknąć bazę aplikacji w tle; własne `close()` nie wywołuje `onclose`.
+        db.onclose = onClosed
+        db.onversionchange = () => {
+          db.close()
+          onClosed()
+        }
         resolve(db)
       })
     }
@@ -121,10 +126,18 @@ export const createIndexedDbStorage = (timeoutMs: number = IDB_OPEN_TIMEOUT_MS):
 
   const memoryStorage = (): WriteQueueStorage => (memory ??= createMemoryStorage())
 
+  const forget = (closed: Promise<IDBDatabase> | null): void => {
+    if (database === closed) database = null
+  }
+
   const connection = async (): Promise<IDBDatabase | null> => {
     if (failed) return null
     try {
-      database ??= openDatabase(timeoutMs)
+      if (!database) {
+        // Późne zamknięcie starego połączenia nie może skasować nowego.
+        const opened: Promise<IDBDatabase> = openDatabase(timeoutMs, () => forget(opened))
+        database = opened
+      }
       return await database
     } catch {
       failed = true
@@ -151,7 +164,17 @@ export const createIndexedDbStorage = (timeoutMs: number = IDB_OPEN_TIMEOUT_MS):
     fallback: (storage: WriteQueueStorage) => Promise<T>,
   ): Promise<T> => {
     const db = await connection()
-    return db ? idb(db) : fallback(memoryStorage())
+    if (!db) return fallback(memoryStorage())
+    const used = database
+    try {
+      return await idb(db)
+    } catch (error) {
+      // Tylko zamknięta baza: jedno ponowne otwarcie. Inne błędy (np. brak miejsca) widzi użytkownik.
+      if (!(error instanceof DOMException) || error.name !== 'InvalidStateError') throw error
+      forget(used)
+      const reopened = await connection()
+      return reopened ? idb(reopened) : fallback(memoryStorage())
+    }
   }
 
   // Otwórz bazę przy inicjalizacji, a nie dopiero przy pierwszym zapisie.

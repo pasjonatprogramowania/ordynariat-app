@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fail, ok } from '@ordynariat/shared'
 import type { QueuedWrite, WriteSender } from '../types.js'
 import {
@@ -538,5 +538,103 @@ describe('writeQueue', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  describe('baza zamknięta w trakcie działania', () => {
+    interface FakeDb {
+      onclose: (() => void) | null
+      onversionchange: (() => void) | null
+      close: () => void
+      kill: () => void
+    }
+
+    /** Mała atrapa IndexedDB: wpisy są wspólne, a zamknięte połączenie rzuca jak przeglądarka. */
+    const stubDatabase = (failWith?: string) => {
+      const rows = new Map<string, QueuedWrite>()
+      const opened: FakeDb[] = []
+      const succeed = <T>(result: T) => {
+        const request = { result, onsuccess: null as (() => void) | null }
+        queueMicrotask(() => request.onsuccess?.())
+        return request
+      }
+      const open = vi.fn(() => {
+        let closed = false
+        const db = {
+          onclose: null,
+          onversionchange: null,
+          close: () => {
+            closed = true
+          },
+          kill: () => {
+            closed = true
+          },
+          transaction: () => {
+            if (closed) throw new DOMException('Połączenie zamknięte', 'InvalidStateError')
+            if (failWith) throw new DOMException('Błąd zapisu', failWith)
+            return {
+              objectStore: () => ({
+                getAll: () => succeed([...rows.values()]),
+                put: (write: QueuedWrite) => succeed(void rows.set(write.id, write)),
+              }),
+            }
+          },
+        }
+        opened.push(db)
+        return succeed(db)
+      })
+      vi.stubGlobal('indexedDB', { open })
+      return { open, opened }
+    }
+
+    const enqueueOne = (queue: ReturnType<typeof createWriteQueue>) =>
+      queue.enqueue({ kind: 'registration.submit', payload: {} })
+
+    afterEach(() => vi.unstubAllGlobals())
+
+    it.each<[string, (db: FakeDb) => void]>([
+      ['bez zdarzenia', (db) => db.kill()],
+      [
+        'ze zdarzeniem close',
+        (db) => {
+          db.kill()
+          db.onclose?.()
+        },
+      ],
+      ['przez inną kartę', (db) => db.onversionchange?.()],
+    ])('otwiera się ponownie, a oba wpisy zostają (%s)', async (_name, close) => {
+      const { open, opened } = stubDatabase()
+      const queue = createWriteQueue(senderReturning(ok(null)), createIndexedDbStorage(50))
+      await enqueueOne(queue)
+
+      close(opened[0]!)
+      await enqueueOne(queue)
+
+      expect(await queue.pendingCount()).toBe(2)
+      expect(queue.storageKind()).toBe('indexeddb')
+      expect(open).toHaveBeenCalledTimes(2)
+    })
+
+    it('późne zamknięcie starego połączenia nie kasuje nowego', async () => {
+      const { open, opened } = stubDatabase()
+      const queue = createWriteQueue(senderReturning(ok(null)), createIndexedDbStorage(50))
+      await enqueueOne(queue)
+      opened[0]!.kill()
+      await enqueueOne(queue)
+
+      opened[0]!.onclose?.()
+      await enqueueOne(queue)
+
+      expect(open).toHaveBeenCalledTimes(2)
+    })
+
+    it('brak miejsca nie otwiera bazy ponownie i nie przechodzi na pamięć', async () => {
+      const { open } = stubDatabase('QuotaExceededError')
+      const storage = createIndexedDbStorage(50)
+
+      await expect(storage.getAll()).rejects.toMatchObject({ name: 'QuotaExceededError' })
+
+      expect(open).toHaveBeenCalledTimes(1)
+      expect(storage.kind).toBe('indexeddb')
+    })
   })
 })

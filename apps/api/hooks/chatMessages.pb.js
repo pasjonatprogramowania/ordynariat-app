@@ -219,7 +219,7 @@ onRecordAfterCreateSuccess((e) => {
     try {
       var pgId = String(room.get('pilgrimage') || '')
       if (groupFeatures.isPilgrimageChatDisabled($app, pgId)) return
-      var gId = String(room.get('group') || '')
+      var roomGroupIds = helpers.roomGroupIds(room)
       var roomType = helpers.getRoomType(room)
       var roomName =
         roomType === 'direct'
@@ -282,16 +282,39 @@ onRecordAfterCreateSuccess((e) => {
         }
       } else {
         try {
-          var filter = gId
-            ? 'group = {:grp} && status != "cancelled" && user != ""'
-            : 'pilgrimage = {:pg} && status != "cancelled" && user != ""'
-          var params = gId ? { grp: gId } : { pg: pgId }
-          var parts = $app.findRecordsByFilter('participants', filter, '', 0, 0, params)
-          for (var i = 0; i < (parts || []).length; i++) {
-            try {
-              addRecipient(String(parts[i].get('user') || ''))
-            } catch (_e) {
-              /* ignore */
+          if (roomGroupIds.length > 0) {
+            for (var gi = 0; gi < roomGroupIds.length; gi++) {
+              var partsG = $app.findRecordsByFilter(
+                'participants',
+                'pilgrimage = {:pg} && group = {:grp} && status != "cancelled" && user != ""',
+                '',
+                0,
+                0,
+                { pg: pgId, grp: roomGroupIds[gi] },
+              )
+              for (var pi = 0; pi < (partsG || []).length; pi++) {
+                try {
+                  addRecipient(String(partsG[pi].get('user') || ''))
+                } catch (_e) {
+                  /* ignore */
+                }
+              }
+            }
+          } else {
+            var parts = $app.findRecordsByFilter(
+              'participants',
+              'pilgrimage = {:pg} && status != "cancelled" && user != ""',
+              '',
+              0,
+              0,
+              { pg: pgId },
+            )
+            for (var i = 0; i < (parts || []).length; i++) {
+              try {
+                addRecipient(String(parts[i].get('user') || ''))
+              } catch (_e) {
+                /* ignore */
+              }
             }
           }
         } catch (_e) {
@@ -319,16 +342,39 @@ onRecordAfterCreateSuccess((e) => {
         }
 
         try {
-          var q = gId
-            ? 'role = "opiekun" && guardian_group = {:grp}'
-            : 'role = "opiekun" && assigned_pilgrimage = {:pg}'
-          var gParams = gId ? { grp: gId } : { pg: pgId }
-          var guardians = $app.findRecordsByFilter('users', q, '', 0, 0, gParams)
-          for (var k = 0; k < (guardians || []).length; k++) {
-            try {
-              addRecipient(String(guardians[k].id || ''))
-            } catch (_e) {
-              /* ignore */
+          if (roomGroupIds.length > 0) {
+            for (var gg = 0; gg < roomGroupIds.length; gg++) {
+              var guardiansG = $app.findRecordsByFilter(
+                'users',
+                'role = "opiekun" && guardian_group = {:grp} && assigned_pilgrimage = {:pg}',
+                '',
+                0,
+                0,
+                { grp: roomGroupIds[gg], pg: pgId },
+              )
+              for (var kg = 0; kg < (guardiansG || []).length; kg++) {
+                try {
+                  addRecipient(String(guardiansG[kg].id || ''))
+                } catch (_e) {
+                  /* ignore */
+                }
+              }
+            }
+          } else {
+            var guardians = $app.findRecordsByFilter(
+              'users',
+              'role = "opiekun" && assigned_pilgrimage = {:pg}',
+              '',
+              0,
+              0,
+              { pg: pgId },
+            )
+            for (var k = 0; k < (guardians || []).length; k++) {
+              try {
+                addRecipient(String(guardians[k].id || ''))
+              } catch (_e) {
+                /* ignore */
+              }
             }
           }
         } catch (_e) {
