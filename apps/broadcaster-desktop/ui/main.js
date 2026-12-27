@@ -41,8 +41,9 @@ const logFolder = document.querySelector('#log-folder')
 const logError = document.querySelector('#log-error')
 const saveAudio = document.querySelector('#save-audio')
 const openLogFolder = document.querySelector('#open-log-folder')
-/** Co ile otwarta lista kroków pyta o nowe fragmenty. */
-const STEPS_POLL_MS = 1000
+/** Co ile otwarta lista kroków pyta o nowe fragmenty. Rozpoznanie i tłumaczenie trwają
+ * krócej niż sekundę, więc rzadsze pytanie pokazywało tam zwykle zero. */
+const STEPS_POLL_MS = 250
 const audioDevice = document.querySelector('#audio-device')
 const refreshAudioDevices = document.querySelector('#refresh-audio-devices')
 const audioDevicesStatus = document.querySelector('#audio-devices-status')
@@ -1520,8 +1521,10 @@ async function refreshSteps() {
   if (!invoke) return
   try {
     const log = await invoke('get_session_log')
-    logFolder.textContent = log.folder
-    logError.textContent = log.error ? `Dziennik nie zapisuje się na dysku: ${log.error}` : ''
+    // Zapis tego samego tekstu kasowałby zaznaczenie ścieżki do skopiowania.
+    if (logFolder.textContent !== log.folder) logFolder.textContent = log.folder
+    const error = log.error ? `Dziennik nie zapisuje się na dysku: ${log.error}` : ''
+    if (logError.textContent !== error) logError.textContent = error
     const steps = JSON.stringify(log.steps)
     if (steps === shownSteps) return
     shownSteps = steps
