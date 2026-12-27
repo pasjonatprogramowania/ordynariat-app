@@ -15,7 +15,9 @@ const liveMass = useLiveMassStore()
 const visible = computed(() => liveMass.activeInBackground && route.name !== 'msza')
 
 const label = computed(() => {
-  if (liveMass.state === 'reconnecting') return t('liveMass.miniBarReconnecting')
+  if (liveMass.state === 'reconnecting') {
+    return liveMass.awaitingStart ? t('liveMass.miniBarAwaitingStart') : t('liveMass.miniBarReconnecting')
+  }
   if (liveMass.state === 'paused') return t('liveMass.miniBarPaused')
   return t('liveMass.miniBarPlaying')
 })
