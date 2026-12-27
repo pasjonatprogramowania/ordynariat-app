@@ -70,9 +70,9 @@ onRecordDelete(function (e) {
     // ADR-0104: pokój może należeć do wielu grup - szukamy w `group` i `groups`.
     rooms = $app.findRecordsByFilter(
       'chat_rooms',
-      'room_type = "group" && (group = {:gid} || groups ?= {:gid})',
+      'room_type = "group" && (group = {:gid} || groups.id ?= {:gid})',
       '',
-      100,
+      0,
       0,
       { gid: groupId },
     )
