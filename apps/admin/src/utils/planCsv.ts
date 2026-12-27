@@ -144,10 +144,16 @@ export interface ParsedPlanRow {
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
 
+/** `Date.parse` przyjmuje 30 lutego jako 2 marca, więc porównujemy dzień po odczycie. */
+const isCalendarDate = (value: string): boolean => {
+  const ms = DATE_PATTERN.test(value) ? Date.parse(value) : Number.NaN
+  return !Number.isNaN(ms) && new Date(ms).toISOString().startsWith(value)
+}
+
 export const validatePlanRow = (row: Record<string, string>, groups: ReadonlyArray<Group>): string | null => {
   const dayNumber = Number(row.dayNumber)
   if (!Number.isInteger(dayNumber) || dayNumber <= 0) return 'Numer dnia musi być dodatnią liczbą całkowitą.'
-  if (!DATE_PATTERN.test(row.date ?? '') || Number.isNaN(Date.parse(row.date ?? ''))) {
+  if (!isCalendarDate(row.date ?? '')) {
     return 'Data musi być w formacie RRRR-MM-DD.'
   }
   if (!(row.dayTitle ?? '').trim()) return 'Tytuł dnia jest wymagany.'

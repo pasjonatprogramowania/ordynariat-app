@@ -120,6 +120,7 @@ describe('planCsv (issue #582)', () => {
 
     expect(errorOf('2026-03-29', '02:30')).toBeNull()
     expect(errorOf('2026-08-01', '25:00')).toBe('Godzina od musi być w formacie GG:MM.')
+    expect(errorOf('2026-02-30', '07:00')).toBe('Data musi być w formacie RRRR-MM-DD.')
     expect(errorOf('2026-13-01', '07:00')).toBe('Data musi być w formacie RRRR-MM-DD.')
   })
 
