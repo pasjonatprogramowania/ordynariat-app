@@ -115,8 +115,9 @@ const participantRulesHandler = () => (e) => {
     }
   }
 
-  // Issue #187: limit anonimowych zapisów (create bez auth): 5/h na IP i 3/h
-  // na e-mail. Zalogowany użytkownik (i admin) nie podlega temu limitowi.
+  // Issue #187 / #920: limit anonimowych zapisów (create bez auth): domyślnie
+  // 30/h na IP (ANON_REG_MAX_PER_IP) i 3/h na e-mail. Zalogowany użytkownik
+  // (i admin) nie podlega temu limitowi.
   // Licznik żyje w $app.store() wspólnym dla runtime'ów JSVM (#656) — patrz
   // lib/anonymousRegistrationLimit.js.
   if (!isUpdate && !requesterId && !isAdmin) {
@@ -136,11 +137,13 @@ const participantRulesHandler = () => (e) => {
         'ordynariat-dev-pepper'
       const hash = (value) => $security.sha256(value + ':' + pepper)
       const email = str(get('email')).trim().toLowerCase()
+      const maxPerIp = limiter.resolveMaxPerIp($os.getenv('ANON_REG_MAX_PER_IP'))
       allowed = limiter.allowAnonymousRegistration(
         hash(ip || 'unknown'),
         email ? hash(email) : '',
         Date.now(),
         $app.store(),
+        maxPerIp,
       )
     } catch (limitErr) {
       // Awaria limitera nie może blokować zapisu (dostępność > ochrona).

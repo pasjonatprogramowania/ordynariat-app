@@ -60,7 +60,7 @@ test('kolejność bloków: /api, potem /admin, na końcu ogólny handle', () => 
 
 test('ingest mszy: pełny dupleks HTTP/1.1, bez logu dostępu i tylko PUT źródła (ADR-0115)', () => {
   // Bez pełnego dupleksu Caddy nie odda nadawcy odpowiedzi 200/401 w trakcie PUT.
-  assert.match(tresc, /servers \{\s*enable_full_duplex\s*\}/)
+  assert.match(tresc, /servers \{[^}]*enable_full_duplex/)
   const ingest = tresc.slice(tresc.indexOf('{$INGEST_ADDRESS'))
   assert.match(ingest, /method PUT\s+path \/live\/msza\.mp3/)
   assert.match(ingest, /respond 404/)
