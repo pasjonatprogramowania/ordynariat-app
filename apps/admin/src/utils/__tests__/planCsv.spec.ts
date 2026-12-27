@@ -92,10 +92,36 @@ describe('planCsv (issue #582)', () => {
   })
 
   it('formatuje godzinę z daty ISO i PocketBase', () => {
-    expect(formatTimeHm('2026-08-01T07:05:00.000Z')).toBe('07:05')
-    expect(formatTimeHm('2026-08-01 07:05:00.000Z')).toBe('07:05')
+    expect(formatTimeHm('2026-08-01T07:05:00.000Z')).toBe('09:05')
+    expect(formatTimeHm('2026-01-01 07:05:00.000Z')).toBe('08:05')
     expect(formatTimeHm('')).toBe('')
     expect(formatTimeHm('brak daty')).toBe('')
+  })
+
+  it.each([
+    ['lato', '2026-08-01', '07:00', '2026-08-01T05:00:00.000Z'],
+    ['zima', '2026-01-10', '07:00', '2026-01-10T06:00:00.000Z'],
+    ['późny wieczór', '2026-08-01', '23:30', '2026-08-01T21:30:00.000Z'],
+    ['tuż po północy', '2026-08-01', '00:30', '2026-07-31T22:30:00.000Z'],
+    ['dzień zmiany czasu, przed', '2026-03-29', '01:30', '2026-03-29T00:30:00.000Z'],
+    ['dzień zmiany czasu, po', '2026-03-29', '03:30', '2026-03-29T01:30:00.000Z'],
+    ['jesienna zmiana czasu', '2026-10-25', '07:00', '2026-10-25T06:00:00.000Z'],
+  ])('czyta godziny jako czas polski: %s', (_name, date, time, iso) => {
+    const [parsed] = parsePlanCsv([HEADER, `1;${date};Dzień;;${time};${time};Msza;;;;`].join('\r\n'), groups)
+
+    expect(parsed?.row?.startsAt).toBe(iso)
+    expect(parsed?.row?.endsAt).toBe(iso)
+    expect(formatTimeHm(iso)).toBe(time)
+  })
+
+  it('godzina pominięta wiosną nie wywraca importu, a niemożliwa data lub godzina jest odrzucana', () => {
+    const errorOf = (date: string, time: string): string | null | undefined =>
+      parsePlanCsv([HEADER, `1;${date};Dzień;;${time};;Msza;;;;`].join('\r\n'), groups)[0]?.error
+
+    expect(errorOf('2026-03-29', '02:30')).toBeNull()
+    expect(errorOf('2026-08-01', '25:00')).toBe('Godzina od musi być w formacie GG:MM.')
+    expect(errorOf('2026-02-30', '07:00')).toBe('Data musi być w formacie RRRR-MM-DD.')
+    expect(errorOf('2026-13-01', '07:00')).toBe('Data musi być w formacie RRRR-MM-DD.')
   })
 
   it('eksport → import zwraca te same dane (round-trip)', () => {
@@ -107,7 +133,7 @@ describe('planCsv (issue #582)', () => {
         date: '2026-08-01',
         dayTitle: 'Dzień pierwszy',
         dayGroups: ['g-a'],
-        startTime: '07:00',
+        startTime: '09:00',
         endTime: undefined,
         eventTitle: 'Msza poranna',
         placeName: 'Sanktuarium',
@@ -122,8 +148,8 @@ describe('planCsv (issue #582)', () => {
         date: '2026-08-01',
         dayTitle: 'Dzień pierwszy',
         dayGroups: ['g-a'],
-        startTime: '08:30',
-        endTime: '09:00',
+        startTime: '10:30',
+        endTime: '11:00',
         eventTitle: 'Śniadanie',
         placeName: undefined,
         address: undefined,
@@ -137,7 +163,7 @@ describe('planCsv (issue #582)', () => {
         date: '2026-08-02',
         dayTitle: 'Dzień drugi',
         dayGroups: [],
-        startTime: '10:00',
+        startTime: '12:00',
         endTime: undefined,
         eventTitle: 'Modlitwa',
         placeName: undefined,
