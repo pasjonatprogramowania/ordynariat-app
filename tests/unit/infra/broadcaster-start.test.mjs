@@ -13,6 +13,7 @@ import {
   BROADCAST_BUSY_POLL_MS,
   BROADCAST_POLL_MS,
   audioChoice,
+  deviceForAudioSource,
   describeBroadcastState,
   installUpdateState,
   isBroadcastActive,
@@ -416,6 +417,7 @@ async function createApp({
     installUpdateState,
     isBroadcastActive,
     audioChoice,
+    deviceForAudioSource,
     countSteps,
     describeStep,
     sessionName: () => SESSION,
@@ -1618,15 +1620,41 @@ test('zmiana źródła na USB bez urządzenia USB: wyłączona pozycja „Brak u
   })
 })
 
-test('zmiana źródła przy zapisanym urządzeniu na liście: lista dalej pokazuje zapisane', async () => {
+test('zmiana źródła przy zapisanym urządzeniu innego rodzaju: lista i zapis przechodzą na nowy rodzaj', async () => {
   const app = await createApp({
     audioDevices: DEVICES,
     savedDevice: 'mic-1',
     savedSource: 'microphone',
   })
   app.choice.audio_source = 'usb'
+  const mark = app.mark()
   await app.change('audio_source')
-  assert.equal(app.audioDeviceValue(), 'mic-1', 'lista przeszła na urządzenie, którego Rust nie użyje')
+  assert.equal(app.audioDeviceValue(), 'usb-1', 'lista została przy starym mikrofonie')
+  const saved = app.argsSince(mark).find(({ command }) => command === 'save_settings')
+  assert.equal(saved.args.settings.selected_device_id, null, 'stare urządzenie zostało w zapisie')
+})
+
+test('zmiana źródła czeka na trwające przełączenie urządzenia, więc jej zapis jest ostatni', async () => {
+  const app = await createApp({
+    audioDevices: DEVICES,
+    savedDevice: 'mic-1',
+    savedSource: 'microphone',
+    switches: ['pending'],
+  })
+  const switching = app.selectAudioDevice('jack-1')
+  await settle()
+  const mark = app.mark()
+  app.choice.audio_source = 'usb'
+  const change = app.change('audio_source')
+  await settle()
+  assert.deepEqual(app.commandsSince(mark), [], 'zapis wyprzedził trwające przełączenie')
+  app.resolveSwitch('ok')
+  await switching
+  await change
+  const saves = app.argsSince(mark).filter(({ command }) => command === 'save_settings')
+  assert.equal(saves.length, 1)
+  assert.equal(saves[0].args.settings.audio_source, 'usb')
+  assert.equal(saves[0].args.settings.selected_device_id, null)
 })
 
 test('test mikrofonu przy odłączonym urządzeniu: odmowa startu, bez wysłania innego urządzenia', async () => {

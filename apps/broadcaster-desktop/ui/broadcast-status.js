@@ -128,6 +128,20 @@ export function audioChoice(settings, devices = []) {
 }
 
 /**
+ * Zapisane urządzenie do zachowania po zmianie rodzaju źródła dźwięku (`audio_source`).
+ * Zostawia wybór tylko wtedy, gdy urządzenie jest na liście i ma wybrany rodzaj;
+ * inny rodzaj albo urządzenie spoza listy (odłączone) daje `null`, żeby program
+ * wybrał urządzenie nowego rodzaju.
+ */
+export function deviceForAudioSource(selectedDeviceId, audioSource, devices = []) {
+  const saved = text(selectedDeviceId).trim()
+  const source = text(audioSource).trim()
+  if (!saved || !source) return null
+  const device = (devices ?? []).find((item) => item?.id === saved)
+  return device?.kind === source ? saved : null
+}
+
+/**
  * Stan przycisku instalacji aktualizacji: każda aktywna transmisja (także zmiana trybu,
  * która ją na chwilę zatrzymuje) blokuje instalację, bo aktualizacja restartuje aplikację
  * i przerwałaby transmisję.
