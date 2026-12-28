@@ -13,6 +13,7 @@ import {
   BROADCAST_BUSY_POLL_MS,
   BROADCAST_POLL_MS,
   audioChoice,
+  deviceForAudioSource,
   describeBroadcastState,
   installUpdateState,
   isBroadcastActive,
@@ -416,6 +417,7 @@ async function createApp({
     installUpdateState,
     isBroadcastActive,
     audioChoice,
+    deviceForAudioSource,
     countSteps,
     describeStep,
     sessionName: () => SESSION,
@@ -491,7 +493,7 @@ async function createApp({
     argsSince: (mark) => invocations.slice(mark).filter(({ command }) => !READ_ONLY.includes(command)),
     status: () => get('#status').textContent,
     state: () => get('#broadcast-state').dataset.state,
-    change: (name) => get('#settings').handlers.change({ target: { name } }),
+    change: (name) => get('#settings').handlers.change({ target: { name, value: choice[name] } }),
     click: () => get('#toggle-broadcast').handlers.click(),
     startCalls: () => invocations.map(({ command }) => command).filter((name) => name.startsWith('start_')),
     resolveSave: () => pendingSaves.shift()?.resolve(),
@@ -1618,15 +1620,97 @@ test('zmiana źródła na USB bez urządzenia USB: wyłączona pozycja „Brak u
   })
 })
 
-test('zmiana źródła przy zapisanym urządzeniu na liście: lista dalej pokazuje zapisane', async () => {
+test('zmiana źródła przy zapisanym urządzeniu innego rodzaju: lista i zapis przechodzą na nowy rodzaj', async () => {
   const app = await createApp({
     audioDevices: DEVICES,
     savedDevice: 'mic-1',
     savedSource: 'microphone',
   })
   app.choice.audio_source = 'usb'
+  const mark = app.mark()
   await app.change('audio_source')
-  assert.equal(app.audioDeviceValue(), 'mic-1', 'lista przeszła na urządzenie, którego Rust nie użyje')
+  assert.equal(app.audioDeviceValue(), 'usb-1', 'lista została przy starym mikrofonie')
+  const saved = app.argsSince(mark).find(({ command }) => command === 'save_settings')
+  assert.equal(saved.args.settings.selected_device_id, null, 'stare urządzenie zostało w zapisie')
+})
+
+for (const [name, pick, expected] of [
+  ['urządzenie z listy', (app) => app.selectAudioDevice('mic-1'), 'mic-1'],
+  [
+    'powrót do poprzedniego źródła',
+    (app) => {
+      app.choice.audio_source = 'jack'
+      return app.change('audio_source')
+    },
+    'jack-1',
+  ],
+]) {
+  test(`wybór po zmianie źródła w trakcie przełączania wygrywa: ${name}`, async () => {
+    const app = await createApp({
+      audioDevices: DEVICES,
+      savedDevice: 'mic-1',
+      savedSource: 'microphone',
+      switches: ['pending', 'ok'],
+    })
+    const switching = app.selectAudioDevice('jack-1')
+    await settle()
+    const mark = app.mark()
+    app.choice.audio_source = 'usb'
+    const older = app.change('audio_source')
+    const newer = pick(app)
+    app.resolveSwitch('ok')
+    await Promise.all([switching, older, newer])
+    const saves = app.argsSince(mark).filter(({ command }) => command === 'save_settings')
+    assert.equal(saves.at(-1).args.settings.selected_device_id, expected)
+  })
+}
+
+test('start w trakcie zmiany źródła czeka na jej zapis', async () => {
+  const app = await createApp({
+    audioDevices: DEVICES,
+    savedDevice: 'mic-1',
+    savedSource: 'microphone',
+    switches: ['pending'],
+  })
+  const switching = app.selectAudioDevice('jack-1')
+  await settle()
+  const mark = app.mark()
+  app.choice.audio_source = 'usb'
+  const change = app.change('audio_source')
+  const start = app.click()
+  await settle()
+  assert.ok(!app.commandsSince(mark).includes('start_broadcast'), 'start wyprzedził zmianę źródła')
+  app.resolveSwitch('ok')
+  await Promise.all([switching, change, start])
+  const calls = app.argsSince(mark)
+  const startAt = calls.findIndex(({ command }) => command === 'start_broadcast')
+  const saved = calls.slice(0, startAt).findLast(({ command }) => command === 'save_settings')
+  assert.ok(startAt > 0, 'transmisja nie ruszyła')
+  assert.equal(saved.args.settings.audio_source, 'usb')
+  assert.equal(saved.args.settings.selected_device_id, null)
+})
+
+test('zmiana źródła czeka na trwające przełączenie urządzenia, więc jej zapis jest ostatni', async () => {
+  const app = await createApp({
+    audioDevices: DEVICES,
+    savedDevice: 'mic-1',
+    savedSource: 'microphone',
+    switches: ['pending'],
+  })
+  const switching = app.selectAudioDevice('jack-1')
+  await settle()
+  const mark = app.mark()
+  app.choice.audio_source = 'usb'
+  const change = app.change('audio_source')
+  await settle()
+  assert.deepEqual(app.commandsSince(mark), [], 'zapis wyprzedził trwające przełączenie')
+  app.resolveSwitch('ok')
+  await switching
+  await change
+  const saves = app.argsSince(mark).filter(({ command }) => command === 'save_settings')
+  assert.equal(saves.length, 1)
+  assert.equal(saves[0].args.settings.audio_source, 'usb')
+  assert.equal(saves[0].args.settings.selected_device_id, null)
 })
 
 test('test mikrofonu przy odłączonym urządzeniu: odmowa startu, bez wysłania innego urządzenia', async () => {

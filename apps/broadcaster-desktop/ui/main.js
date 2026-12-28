@@ -3,6 +3,7 @@ import {
   BROADCAST_POLL_MS,
   audioChoice,
   describeBroadcastState,
+  deviceForAudioSource,
   installUpdateState,
   isBroadcastActive,
 } from './broadcast-status.js'
@@ -165,8 +166,8 @@ let currentSettings = null
 let audioDevices = []
 // Trwa odczyt listy na żądanie: drugie kliknięcie nie powtarza odczytu.
 let readingAudioDevices = false
-// Urządzenie wybrane ręcznie w tej sesji: dopiero ono trafia do zapisu zamiast wartości z dysku.
-let pickedDeviceId = null
+// Urządzenie wybrane lub wyczyszczone w tej sesji (`undefined` = zostaje wartość z dysku).
+let pickedDeviceId
 let audioTestTimer = null
 let modelsRefreshTimer = null
 let translationPaused = false
@@ -330,6 +331,8 @@ async function startLocalEngines() {
 
 /** Czy ustawienia są zapisane. Nieudany zapis ponawiamy raz: formularz mógł się poprawić. */
 async function settingsSaved() {
+  // Zmiana źródła dźwięku zapisuje się dopiero po trwającym przełączeniu urządzenia.
+  await audioSwitchQueue
   return (await pendingSave) || saveSettings()
 }
 
@@ -515,6 +518,12 @@ function applyStatus(broadcast) {
   return view
 }
 
+/** Wybrane urządzenie wejściowe: decyzja z tej sesji albo wartość zapisana na dysku. */
+function selectedDeviceId() {
+  if (pickedDeviceId !== undefined) return pickedDeviceId
+  return currentSettings?.selected_device_id ?? null
+}
+
 /** Ustawienia z formularza (dokładnie pola `Settings` w Rust). */
 function formSettings() {
   const data = new FormData(form)
@@ -523,7 +532,7 @@ function formSettings() {
     translation: data.get('translation') ?? 'machine_online',
     distribution: data.get('distribution') ?? 'server',
     // Pokazane zastępstwo nie jest wyborem: bez kliknięcia urządzenia idzie to, co na dysku.
-    selected_device_id: pickedDeviceId ?? currentSettings?.selected_device_id ?? null,
+    selected_device_id: selectedDeviceId(),
     online: settingsFromForm(onlineValues()),
     app_url: appUrl.value.trim() || null,
     server_url: serverUrl.value.trim() || null,
@@ -568,7 +577,7 @@ async function loadSettings() {
   }
   try {
     currentSettings = await invoke('load_settings')
-    pickedDeviceId = null
+    pickedDeviceId = undefined
     // Tylko pola radio: wartości tekstowe (np. app_url) nie mogą trafić do selektora CSS.
     for (const key of ['audio_source', 'translation', 'distribution']) {
       const input = form.querySelector(`input[name="${key}"][value="${currentSettings[key]}"]`)
@@ -1154,6 +1163,15 @@ form.addEventListener('change', async (event) => {
   ) {
     syncOnlineSections()
   }
+  if (event.target.name === 'audio_source') {
+    // Zmiana rodzaju źródła unieważnia trwający wybór z listy i kasuje urządzenie innego rodzaju.
+    const seq = ++audioSwitchSeq
+    // Spóźniona odpowiedź programu nie może nadpisać na dysku nowego źródła.
+    await audioSwitchQueue
+    // Nowszy wybór źródła albo urządzenia zapisuje się sam.
+    if (seq !== audioSwitchSeq) return
+    pickedDeviceId = deviceForAudioSource(selectedDeviceId(), event.target.value, audioDevices)
+  }
   previousDistribution = currentDistribution()
   const accepted = await saveSettings()
   // Odrzucone źródło dźwięku zostawiłoby radio na wartości, której program nie przyjął,
@@ -1171,7 +1189,7 @@ function renderedDevices() {
 
 /** Po odmowie programu albo nieudanym zapisie okno pokazuje dźwięk naprawdę zapisany na dysku. */
 function restoreAudioChoice() {
-  pickedDeviceId = null
+  pickedDeviceId = undefined
   const { audioSource } = audioChoice(currentSettings, renderedDevices())
   const input = form.querySelector(`input[name="audio_source"][value="${audioSource}"]`)
   if (input) input.checked = true

@@ -7,6 +7,7 @@ import {
   BROADCAST_POLL_MS,
   audioChoice,
   describeBroadcastState,
+  deviceForAudioSource,
   installUpdateState,
   isBroadcastActive,
 } from '../../apps/broadcaster-desktop/ui/broadcast-status.js'
@@ -224,6 +225,46 @@ test('odmowa zmiany bez wczytanych ustawień ani urządzeń nie wywraca okna', (
     audioSource: 'microphone',
     reason: 'system-default',
   })
+})
+
+test('zmiana źródła z mikrofonu laptopa na USB kasuje zapisany mikrofon i daje urządzenie USB', () => {
+  const nextId = deviceForAudioSource('mic-1', 'usb', AUDIO_DEVICES)
+  assert.equal(nextId, null)
+  const choice = audioChoice({ audio_source: 'usb', selected_device_id: nextId }, AUDIO_DEVICES)
+  assert.deepEqual(choice, { deviceId: 'usb-2', audioSource: 'usb', reason: 'program' })
+})
+
+test('odłączone USB: zmiana źródła na mikrofon kasuje stare urządzenie i pozwala zacząć', () => {
+  const nextId = deviceForAudioSource('usb-9', 'microphone', AUDIO_DEVICES)
+  assert.equal(nextId, null)
+  const choice = audioChoice({ audio_source: 'microphone', selected_device_id: nextId }, AUDIO_DEVICES)
+  assert.deepEqual(choice, { deviceId: 'mic-1', audioSource: 'microphone', reason: 'program' })
+  // Pusta lista: też kasuje odłączone USB, więc mikrofon użyje domyślnego wejścia.
+  assert.equal(deviceForAudioSource('usb-9', 'microphone', []), null)
+  const fallback = audioChoice({ audio_source: 'microphone', selected_device_id: null }, [])
+  assert.deepEqual(fallback, { deviceId: null, audioSource: 'microphone', reason: 'system-default' })
+  // Odłączone urządzenie znika też, gdy nowe źródło ma ten sam rodzaj.
+  assert.equal(deviceForAudioSource('usb-9', 'usb', AUDIO_DEVICES), null)
+})
+
+test('zmiana źródła zostawia zapisane urządzenie tylko tego samego rodzaju', () => {
+  assert.equal(deviceForAudioSource('usb-1', 'usb', AUDIO_DEVICES), 'usb-1')
+  assert.equal(deviceForAudioSource('mic-1', 'microphone', AUDIO_DEVICES), 'mic-1')
+  assert.equal(deviceForAudioSource(' usb-1 ', 'usb', AUDIO_DEVICES), 'usb-1')
+  assert.equal(deviceForAudioSource('mic-1', 'jack', AUDIO_DEVICES), null)
+  assert.equal(deviceForAudioSource('mic-1', 'file', AUDIO_DEVICES), null)
+  assert.equal(deviceForAudioSource(null, 'usb', AUDIO_DEVICES), null)
+  assert.equal(deviceForAudioSource('   ', 'usb', AUDIO_DEVICES), null)
+  assert.equal(deviceForAudioSource('mic-1', null, AUDIO_DEVICES), null)
+  assert.equal(deviceForAudioSource('mic-1', 'microphone', null), null)
+})
+
+test('main.js czyści zapisane urządzenie przy zmianie źródła przed zapisem', () => {
+  assert.match(MAIN_JS, /if \(pickedDeviceId !== undefined\) return pickedDeviceId/)
+  const clearIndex = MAIN_JS.indexOf('pickedDeviceId = deviceForAudioSource(')
+  const saveIndex = MAIN_JS.indexOf('const accepted = await saveSettings()')
+  assert.ok(clearIndex > 0, 'main.js nie wywołuje deviceForAudioSource')
+  assert.ok(saveIndex > clearIndex, 'deviceForAudioSource musi wywołać się przed zapisem formularza')
 })
 
 test('instalacja zablokowana też w trakcie zmiany trybu transmisji', () => {
