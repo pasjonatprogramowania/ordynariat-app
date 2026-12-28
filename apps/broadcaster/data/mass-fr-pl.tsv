@@ -1,6 +1,5 @@
-# Stałe części mszy: francuski <TAB> polski (ADR-0137). Linia „## nazwa” zaczyna nową część.
-# Zdania stoją w kolejności, w jakiej padają. Tylko dialogi, modlitwy wiernych i słowa ustanowienia:
-# pozostałe teksty mszału są chronione prawem autorskim, a repozytorium jest publiczne.
+# Stałe części mszy: francuski <TAB> polski (ADR-0137, ADR-0153). Linia „## nazwa” zaczyna nową część.
+# Zdania stoją w kolejności, w jakiej padają. Zawiera także stałe modlitwy kapłana i modlitwy dodatkowe (ADR-0153).
 ## Znak krzyża i pozdrowienie
 Au nom du Père, et du Fils, et du Saint-Esprit.	W imię Ojca i Syna, i Ducha Świętego.
 Amen.	Amen.
@@ -275,3 +274,45 @@ Par le Christ, notre Seigneur.	Przez Chrystusa, Pana naszego.
 Amen.	Amen.
 ## Po Ewangelii (tak słyszy to Whisper)
 Acclamant la parole de Dieu.	Oto słowo Pańskie.
+## Aklamacja wielkopostna przed Ewangelią
+Gloire à toi, Roi des siècles.	Chwała Tobie, Królu wieków.
+## Po Ewangelii (wariant)
+Gloire à toi, Christ.	Chwała Tobie, Chryste.
+## Modlitwa powszechna (wezwanie i odpowiedź)
+Nous t'en prions.	Ciebie prosimy.
+Écoute-nous, Seigneur.	Wysłuchaj nas, Panie.
+## Ofiarowanie chleba
+Béni sois-tu, Seigneur, Dieu de l'univers, toi qui, par ta générosité, nous avons reçu le pain,	Błogosławiony jesteś, Panie, Boże wszechświata, bo dzięki Twojej hojności otrzymaliśmy chleb,
+fruit de la terre et du travail des hommes ;	który jest owocem ziemi i pracy rąk ludzkich;
+nous te l'apportons, pour qu'il devienne pour nous le pain de vie.	Tobie go przynosimy, aby stał się dla nas chlebem życia.
+## Ofiarowanie wina
+Béni sois-tu, Seigneur, Dieu de l'univers, toi qui, par ta générosité, nous avons reçu le vin,	Błogosławiony jesteś, Panie, Boże wszechświata, bo dzięki Twojej hojności otrzymaliśmy wino,
+fruit de la vigne et du travail des hommes ;	które jest owocem winnego krzewu i pracy rąk ludzkich;
+nous te l'apportons, pour qu'il devienne pour nous la boisson spirituelle.	Tobie je przynosimy, aby stało się dla nas napojem duchowym.
+## Prefacja (zwykła)
+Vraiment, il est juste et bon de te rendre grâce,	Zaprawdę godne to i sprawiedliwe, słuszne i zbawienne,
+toujours et en tout lieu,	abyśmy Tobie, Ojcze Święty, zawsze i wszędzie
+à toi, Père saint, Dieu éternel et tout-puissant,	składali dziękczynienie
+par Jésus Christ, ton Fils bien-aimé.	przez umiłowanego Syna Twojego, Jezusa Chrystusa.
+## Epikleza (II Modlitwa Eucharystyczna)
+Sanctifie ces offrandes en répandant sur elles ton Esprit ;	Uświęć te dary mocą Twojego Ducha,
+qu'elles deviennent ainsi le Corps et le Sang de Jésus, ton Fils, notre Seigneur.	aby stały się dla nas Ciałem i Krwią naszego Pana Jezusa Chrystusa.
+## Anamneza
+En célébrant le mémorial de la mort et de la résurrection de ton Fils,	Wspominając więc śmierć i zmartwychwstanie Twojego Syna,
+nous t'offrons, Père, le pain de la vie et la coupe du salut.	składamy Ci, Ojcze, Ofiarę, która pojednuje nas z Tobą.
+## Tajemnica wiary (wezwanie 2)
+Voici le grand mystère de la foi.	Oto wielka tajemnica wiary.
+## Doksologia (początek wariantowy)
+Par le Christ, avec lui et en lui,	Przez Chrystusa, z Chrystusem i w Chrystusie,
+## Embolizm
+Délivre-nous de tout mal, Seigneur, et donne la paix à notre temps ;	Wybaw nas, Panie, od zła wszelkiego i obdarz nasze czasy pokojem.
+par ta miséricorde, libère-nous du péché,	Wspomóż nas w swoim miłosierdziu, abyśmy zawsze wolni od grzechu
+rassure-nous devant les épreuves,	i bezpieczni od wszelkiego zamętu,
+en cette vie où nous espérons le bonheur que tu promets	pełni nadziei oczekiwali przyjścia
+et l'avènement de Jésus Christ, notre Sauveur.	naszego Zbawiciela, Jezusa Chrystusa.
+## Modlitwa o pokój
+Seigneur Jésus Christ, tu as dit à tes Apôtres :	Panie Jezu Chryste, Ty powiedziałeś swoim Apostołom:
+« Je vous laisse la paix, je vous donne ma paix ».	Pokój zostawiam wam, pokój mój wam daję.
+Ne regarde pas nos péchés, mais la foi de ton Église ;	Nie zważaj na grzechy nasze, lecz na wiarę swojego Kościoła
+pour que ta volonté s'accomplisse, donne-lui toujours cette paix,	i zgodnie z Twoją wolą napełniaj go pokojem
+et conduis-la vers l'unité parfaite.	i doprowadź do pełnej jedności.

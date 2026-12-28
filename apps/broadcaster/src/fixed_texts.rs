@@ -815,11 +815,33 @@ mod tests {
             }
             for cut in (MIN_LOOSE_WORDS..prayer.words.len()).step_by(3) {
                 let (before, after) = prayer.words.split_at(cut);
-                assert_eq!(
-                    joined(&[&before.join(" "), &after.join(" ")]),
-                    whole,
-                    "{cut}"
+                // Ofiarowanie chleba i wina zaczynają się od tych samych słów (FR/IT/LA):
+                // cięcie przed „pain/vin” („pane/vino”, „panem/vinum”) jest świadomym remisem.
+                let shares_offering_prefix = whole
+                    .starts_with("Błogosławiony jesteś, Panie, Boże wszechświata")
+                    && !before.iter().any(|w| {
+                        matches!(
+                            w.as_str(),
+                            "pain" | "vin" | "pane" | "vino" | "panem" | "vinum"
+                        )
+                    });
+                if shares_offering_prefix {
+                    continue;
+                }
+                let parts = [before.join(" "), after.join(" ")];
+                let refs = [parts[0].as_str(), parts[1].as_str()];
+                let got = say(&refs);
+                assert!(
+                    got.iter().all(Option::is_some),
+                    "cut={cut} whole={whole}\nparts={refs:?}\ngot={got:?}"
                 );
+                let text = got
+                    .into_iter()
+                    .flatten()
+                    .filter(|t| !t.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                assert_eq!(text, whole, "cut={cut} whole={whole}");
             }
         }
     }
@@ -985,6 +1007,219 @@ mod tests {
             ),
         ] {
             assert_eq!(joined(fragments), polish);
+        }
+    }
+
+    #[test]
+    fn full_mass_texts_and_priest_prayers_from_953_match_in_fr_it_la() {
+        for (fragments, polish) in [
+            // Aklamacja wielkopostna przed Ewangelią (FR/IT/LA).
+            (
+                &["Gloire à toi, Roi des siècles."][..],
+                "Chwała Tobie, Królu wieków.",
+            ),
+            (
+                &["Gloria a te, Re dei secoli."],
+                "Chwała Tobie, Królu wieków.",
+            ),
+            (
+                &["Gloria tibi, Rex saeculorum."],
+                "Chwała Tobie, Królu wieków.",
+            ),
+            // Warianty aklamacji po Ewangelii.
+            (&["Gloire à toi, Christ."], "Chwała Tobie, Chryste."),
+            (&["Gloria a te, Cristo."], "Chwała Tobie, Chryste."),
+            (&["Gloria tibi, Christe."], "Chwała Tobie, Chryste."),
+            // Modlitwa powszechna (FR/IT/LA).
+            (
+                &["Nous t'en prions.", "Écoute-nous, Seigneur."],
+                "Ciebie prosimy. Wysłuchaj nas, Panie.",
+            ),
+            (
+                &["Ti preghiamo.", "Ascoltaci, Signore."],
+                "Ciebie prosimy. Wysłuchaj nas, Panie.",
+            ),
+            (
+                &["Te rogamus.", "Exaudi nos, Domine."],
+                "Ciebie prosimy. Wysłuchaj nas, Panie.",
+            ),
+            // Ofiarowanie chleba (FR/IT/LA).
+            (
+                &[
+                    "Béni sois-tu, Seigneur, Dieu de l'univers, toi qui, par ta générosité, nous avons reçu le pain, fruit de la terre et du travail des hommes ; nous te l'apportons, pour qu'il devienne pour nous le pain de vie.",
+                ],
+                "Błogosławiony jesteś, Panie, Boże wszechświata, bo dzięki Twojej hojności otrzymaliśmy chleb, który jest owocem ziemi i pracy rąk ludzkich; Tobie go przynosimy, aby stał się dla nas chlebem życia.",
+            ),
+            (
+                &[
+                    "Benedetto sei tu, Signore, Dio dell'universo: dalla tua bontà abbiamo ricevuto questo pane, frutto della terra e del lavoro dell'uomo; lo presentiamo a te, perché diventi per noi cibo di vita eterna.",
+                ],
+                "Błogosławiony jesteś, Panie, Boże wszechświata, bo dzięki Twojej hojności otrzymaliśmy chleb, który jest owocem ziemi i pracy rąk ludzkich; Tobie go przynosimy, aby stał się dla nas chlebem życia.",
+            ),
+            (
+                &[
+                    "Benedictus es, Domine, Deus universi, quia de tua largitate accepimus panem, quem tibi offerimus, fructum terrae et operis manuum hominum, ut fiat nobis panis vitae.",
+                ],
+                "Błogosławiony jesteś, Panie, Boże wszechświata, bo dzięki Twojej hojności otrzymaliśmy chleb, który jest owocem ziemi i pracy rąk ludzkich; Tobie go przynosimy, aby stał się dla nas chlebem życia.",
+            ),
+            // Ofiarowanie wina (FR/IT/LA).
+            (
+                &[
+                    "Béni sois-tu, Seigneur, Dieu de l'univers, toi qui, par ta générosité, nous avons reçu le vin, fruit de la vigne et du travail des hommes ; nous te l'apportons, pour qu'il devienne pour nous la boisson spirituelle.",
+                ],
+                "Błogosławiony jesteś, Panie, Boże wszechświata, bo dzięki Twojej hojności otrzymaliśmy wino, które jest owocem winnego krzewu i pracy rąk ludzkich; Tobie je przynosimy, aby stało się dla nas napojem duchowym.",
+            ),
+            (
+                &[
+                    "Benedetto sei tu, Signore, Dio dell'universo: dalla tua bontà abbiamo ricevuto questo vino, frutto della vite e del lavoro dell'uomo; lo presentiamo a te, perché diventi per noi bevanda di salvezza.",
+                ],
+                "Błogosławiony jesteś, Panie, Boże wszechświata, bo dzięki Twojej hojności otrzymaliśmy wino, które jest owocem winnego krzewu i pracy rąk ludzkich; Tobie je przynosimy, aby stało się dla nas napojem duchowym.",
+            ),
+            (
+                &[
+                    "Benedictus es, Domine, Deus universi, quia de tua largitate accepimus vinum, quem tibi offerimus, fructum vitis et operis manuum hominum, ut fiat nobis potus spiritualis.",
+                ],
+                "Błogosławiony jesteś, Panie, Boże wszechświata, bo dzięki Twojej hojności otrzymaliśmy wino, które jest owocem winnego krzewu i pracy rąk ludzkich; Tobie je przynosimy, aby stało się dla nas napojem duchowym.",
+            ),
+            // Prefacja zwykła – początek (FR/IT/LA).
+            (
+                &[
+                    "Vraiment, il est juste et bon de te rendre grâce, toujours et en tout lieu, à toi, Père saint, Dieu éternel et tout-puissant, par Jésus Christ, ton Fils bien-aimé.",
+                ],
+                "Zaprawdę godne to i sprawiedliwe, słuszne i zbawienne, abyśmy Tobie, Ojcze Święty, zawsze i wszędzie składali dziękczynienie przez umiłowanego Syna Twojego, Jezusa Chrystusa.",
+            ),
+            (
+                &[
+                    "È veramente cosa buona e giusta, nostro dovere e fonte di salvezza, rendere grazie sempre e in ogni luogo a te, Signore, Padre santo, Dio onnipotente ed eterno, per Cristo nostro Signore.",
+                ],
+                "Zaprawdę godne to i sprawiedliwe, słuszne i zbawienne, abyśmy Tobie, Ojcze Święty, zawsze i wszędzie składali dziękczynienie przez Chrystusa, Pana naszego.",
+            ),
+            (
+                &[
+                    "È veramente cosa buona e giusta, nostro dovere e fonte di salvezza, rendere grazie sempre e in ogni luogo a te, Signore, Padre santo, Dio onnipotente ed eterno,",
+                    "per Cristo nostro Signore.",
+                ],
+                "Zaprawdę godne to i sprawiedliwe, słuszne i zbawienne, abyśmy Tobie, Ojcze Święty, zawsze i wszędzie składali dziękczynienie przez Chrystusa, Pana naszego.",
+            ),
+            (
+                &[
+                    "Vere dignum et iustum est, aequum et salutare, nos tibi semper et ubique gratias agere: Domine, sancte Pater, omnipotens aeterne Deus, per Christum Dominum nostrum.",
+                ],
+                "Zaprawdę godne to i sprawiedliwe, słuszne i zbawienne, abyśmy Tobie, Ojcze Święty, zawsze i wszędzie składali dziękczynienie przez Chrystusa, Pana naszego.",
+            ),
+            (
+                &[
+                    "Vere dignum et iustum est, aequum et salutare, nos tibi semper et ubique gratias agere: Domine, sancte Pater, omnipotens aeterne Deus,",
+                    "per Christum Dominum nostrum.",
+                ],
+                "Zaprawdę godne to i sprawiedliwe, słuszne i zbawienne, abyśmy Tobie, Ojcze Święty, zawsze i wszędzie składali dziękczynienie przez Chrystusa, Pana naszego.",
+            ),
+            // Epikleza (II Modlitwa Eucharystyczna).
+            (
+                &[
+                    "Sanctifie ces offrandes en répandant sur elles ton Esprit ; qu'elles deviennent ainsi le Corps et le Sang de Jésus, ton Fils, notre Seigneur.",
+                ],
+                "Uświęć te dary mocą Twojego Ducha, aby stały się dla nas Ciałem i Krwią naszego Pana Jezusa Chrystusa.",
+            ),
+            (
+                &[
+                    "Santifica questi doni con l'effusione del tuo Spirito, perché diventino il Corpo e il Sangue di Gesù Cristo, nostro Signore.",
+                ],
+                "Uświęć te dary mocą Twojego Ducha, aby stały się dla nas Ciałem i Krwią naszego Pana Jezusa Chrystusa.",
+            ),
+            (
+                &[
+                    "Haec ergo dona, quaesumus, Spiritus tui rore sanctifica, ut nobis Corpus et Sanguis fiant Domini nostri Iesu Christi.",
+                ],
+                "Uświęć te dary mocą Twojego Ducha, aby stały się dla nas Ciałem i Krwią naszego Pana Jezusa Chrystusa.",
+            ),
+            // Anamneza (FR/IT/LA).
+            (
+                &[
+                    "En célébrant le mémorial de la mort et de la résurrection de ton Fils, nous t'offrons, Père, le pain de la vie et la coupe du salut.",
+                ],
+                "Wspominając więc śmierć i zmartwychwstanie Twojego Syna, składamy Ci, Ojcze, Ofiarę, która pojednuje nas z Tobą.",
+            ),
+            (
+                &[
+                    "Celebriamo il memoriale della morte e risurrezione del tuo Figlio, offrendoti il pane della vita e il calice della salvezza.",
+                ],
+                "Wspominając więc śmierć i zmartwychwstanie Twojego Syna, składamy Ci, Ojcze, Ofiarę, która pojednuje nas z Tobą.",
+            ),
+            (
+                &[
+                    "Memores igitur mortis et resurrectionis eius, tibi, Domine, panem vitae et calicem salutis offerimus.",
+                ],
+                "Wspominając więc śmierć i zmartwychwstanie Twojego Syna, składamy Ci, Ojcze, Ofiarę, która pojednuje nas z Tobą.",
+            ),
+            // Warianty FR: Tajemnica wiary i Doksologia.
+            (
+                &[
+                    "Voici le grand mystère de la foi.",
+                    "Nous annonçons ta mort, Seigneur Jésus, nous proclamons ta résurrection, nous attendons ta venue dans la gloire.",
+                ],
+                "Oto wielka tajemnica wiary. Głosimy śmierć Twoją, Panie Jezu, wyznajemy Twoje zmartwychwstanie i oczekujemy Twego przyjścia w chwale.",
+            ),
+            (
+                &["Par le Christ, avec lui et en lui,"],
+                "Przez Chrystusa, z Chrystusem i w Chrystusie,",
+            ),
+            // Embolizm (FR/IT/LA).
+            (
+                &[
+                    "Délivre-nous de tout mal, Seigneur, et donne la paix à notre temps ; par ta miséricorde, libère-nous du péché, rassure-nous devant les épreuves, en cette vie où nous espérons le bonheur que tu promets et l'avènement de Jésus Christ, notre Sauveur.",
+                ],
+                "Wybaw nas, Panie, od zła wszelkiego i obdarz nasze czasy pokojem. Wspomóż nas w swoim miłosierdziu, abyśmy zawsze wolni od grzechu i bezpieczni od wszelkiego zamętu, pełni nadziei oczekiwali przyjścia naszego Zbawiciela, Jezusa Chrystusa.",
+            ),
+            (
+                &[
+                    "Liberaci, o Signore, da tutti i mali, concedi la pace ai nostri giorni, e con l'aiuto della tua misericordia vivremo sempre liberi dal peccato e sicuri da ogni turbamento, nell'attesa che si compia la beata speranza e venga il nostro Salvatore Gesù Cristo.",
+                ],
+                "Wybaw nas, Panie, od zła wszelkiego i obdarz nasze czasy pokojem. Wspomóż nas w swoim miłosierdziu, abyśmy zawsze wolni od grzechu i bezpieczni od wszelkiego zamętu, pełni nadziei oczekiwali przyjścia naszego Zbawiciela, Jezusa Chrystusa.",
+            ),
+            (
+                &[
+                    "Libera nos, quaesumus, Domine, ab omnibus malis, da propitius pacem in diebus nostris, ut, ope misericordiae tuae adiuti, et a peccato simus semper liberi et ab omni perturbatione securi: exspectantes beatam spem et adventum Salvatoris nostri Iesu Christi.",
+                ],
+                "Wybaw nas, Panie, od zła wszelkiego i obdarz nasze czasy pokojem. Wspomóż nas w swoim miłosierdziu, abyśmy zawsze wolni od grzechu i bezpieczni od wszelkiego zamętu, pełni nadziei oczekiwali przyjścia naszego Zbawiciela, Jezusa Chrystusa.",
+            ),
+            // Modlitwa o pokój (FR/IT/LA).
+            (
+                &[
+                    "Seigneur Jésus Christ, tu as dit à tes Apôtres : « Je vous laisse la paix, je vous donne ma paix ». Ne regarde pas nos péchés, mais la foi de ton Église ; pour que ta volonté s'accomplisse, donne-lui toujours cette paix, et conduis-la vers l'unité parfaite.",
+                ],
+                "Panie Jezu Chryste, Ty powiedziałeś swoim Apostołom: Pokój zostawiam wam, pokój mój wam daję. Nie zważaj na grzechy nasze, lecz na wiarę swojego Kościoła i zgodnie z Twoją wolą napełniaj go pokojem i doprowadź do pełnej jedności.",
+            ),
+            (
+                &[
+                    "Signore Gesù Cristo, che hai detto ai tuoi Apostoli: “Vi lascio la pace, vi do la mia pace”, non guardare ai nostri peccati, ma alla fede della tua Chiesa, e donale unità e pace secondo la tua volontà.",
+                ],
+                "Panie Jezu Chryste, Ty powiedziałeś swoim Apostołom: Pokój zostawiam wam, pokój mój wam daję. Nie zważaj na grzechy nasze, lecz na wiarę swojego Kościoła i zgodnie z Twoją wolą napełniaj go pokojem i doprowadź do pełnej jedności.",
+            ),
+            (
+                &[
+                    "Domine Iesu Christe, qui dixisti Apostolis tuis: Pacem relinquo vobis, pacem meam do vobis: ne respicias peccata nostra, sed fidem Ecclesiae tuae; eamque secundum voluntatem tuam pacificare et coadunare digneris.",
+                ],
+                "Panie Jezu Chryste, Ty powiedziałeś swoim Apostołom: Pokój zostawiam wam, pokój mój wam daję. Nie zważaj na grzechy nasze, lecz na wiarę swojego Kościoła i zgodnie z Twoją wolą napełniaj go pokojem i doprowadź do pełnej jedności.",
+            ),
+            // Krótki znak pokoju w LA.
+            (
+                &["Pax vobiscum."],
+                "Pokój Pański niech zawsze będzie z wami.",
+            ),
+        ] {
+            let got = say(fragments);
+            assert!(
+                got.iter().all(Option::is_some),
+                "brak dopasowania dla {fragments:?}: {got:?}"
+            );
+            let text = got
+                .into_iter()
+                .flatten()
+                .filter(|t| !t.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
+            assert_eq!(text, polish, "{fragments:?}");
         }
     }
 }
