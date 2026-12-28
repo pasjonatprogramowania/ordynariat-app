@@ -2680,3 +2680,64 @@ fn a_log_name_cannot_leave_its_folder() {
         assert_eq!(name(bad), None, "{bad}");
     }
 }
+
+#[test]
+fn local_engine_start_waits_for_slow_teardown() {
+    let controller = controller();
+    let cancel = controller.engine_start_cancel();
+    let released = Arc::new(AtomicBool::new(false));
+    let token = TeardownToken::new(Arc::clone(&controller.teardowns));
+    let worker = {
+        let released = Arc::clone(&released);
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(150));
+            released.store(true, Ordering::SeqCst);
+            drop(token);
+        })
+    };
+
+    controller
+        .wait_for_teardowns(&cancel)
+        .expect("powinien poczekać na zamknięcie poprzedniej transmisji");
+    assert!(
+        released.load(Ordering::SeqCst),
+        "start silników nie poczekał na koniec zamykania"
+    );
+    worker.join().expect("wątek zamykania");
+}
+
+#[test]
+fn stop_interrupts_waiting_for_teardown_before_engine_start() {
+    let controller = controller();
+    let cancel = controller.engine_start_cancel();
+    let token = TeardownToken::new(Arc::clone(&controller.teardowns));
+    let stopper = {
+        let controller = Arc::new(controller);
+        let cancel_clone = Arc::clone(&cancel);
+        let controller_ref = Arc::clone(&controller);
+        let stopper = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(50));
+            let _ = controller_ref.stop();
+        });
+        let started = Instant::now();
+        let error = controller
+            .wait_for_teardowns(&cancel_clone)
+            .expect_err("Stop powinien przerwać czekanie");
+        assert_eq!(error, ENGINE_START_CANCELLED);
+        assert!(started.elapsed() < Duration::from_secs(1));
+        (stopper, token)
+    };
+    drop(stopper.1);
+    stopper.0.join().expect("wątek stop");
+}
+
+#[test]
+fn wait_for_teardowns_times_out_when_teardown_hangs() {
+    let controller = controller();
+    let cancel = controller.engine_start_cancel();
+    let _token = TeardownToken::new(Arc::clone(&controller.teardowns));
+    let error = controller
+        .wait_for_teardowns_within(&cancel, Duration::from_millis(80))
+        .expect_err("powinien zwrócić błąd po upływie limitu");
+    assert_eq!(error, TEARDOWN_TIMEOUT);
+}

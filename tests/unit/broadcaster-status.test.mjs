@@ -366,3 +366,11 @@ test('lista urządzeń: przycisk odświeżania i status pod listą, bez nazwy po
   const audioTest = INDEX_HTML.indexOf('class="audio-test"')
   assert.ok(select < refresh && refresh < audioTest, 'przycisk nie jest pod listą urządzeń')
 })
+
+test('test mikrofonu: krok ciszy/mowy, oś czasu, wynik i przyciski odsłuchu w index.html', () => {
+  assert.match(INDEX_HTML, /id="audio-test-step"/)
+  assert.match(INDEX_HTML, /id="audio-test-timeline"/)
+  assert.match(INDEX_HTML, /id="audio-test-result"/)
+  assert.match(INDEX_HTML, /id="play-audio-raw"[\s\S]*?Przed filtrem/)
+  assert.match(INDEX_HTML, /id="play-audio-filtered"[\s\S]*?Po filtrze/)
+})

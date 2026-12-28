@@ -270,10 +270,18 @@ pub struct AudioDeviceDto {
     pub is_default: bool,
 }
 
+/// Przedział wykrytej mowy na osi czasu testu mikrofonu.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AudioTestSpanDto {
+    pub start_s: f32,
+    pub end_s: f32,
+}
+
 /// Stan 10-sekundowego testu mikrofonu dla UI (bez próbek audio).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct AudioTestStatusDto {
     pub active: bool,
+    pub phase: String,
     pub device_id: Option<String>,
     pub elapsed_s: f32,
     pub duration_s: f32,
@@ -282,12 +290,21 @@ pub struct AudioTestStatusDto {
     pub rms_dbfs: Option<f32>,
     pub complete: bool,
     pub error: Option<String>,
+    pub verdict: Option<String>,
+    pub verdict_title: Option<String>,
+    pub verdict_advice: Option<String>,
+    pub verdict_note: Option<String>,
+    pub used_filter: bool,
+    pub has_raw_audio: bool,
+    pub has_filtered_audio: bool,
+    pub spans: Vec<AudioTestSpanDto>,
 }
 
 impl Default for AudioTestStatusDto {
     fn default() -> Self {
         Self {
             active: false,
+            phase: "idle".to_string(),
             device_id: None,
             elapsed_s: 0.0,
             duration_s: AUDIO_TEST_DURATION_S,
@@ -296,6 +313,14 @@ impl Default for AudioTestStatusDto {
             rms_dbfs: None,
             complete: false,
             error: None,
+            verdict: None,
+            verdict_title: None,
+            verdict_advice: None,
+            verdict_note: None,
+            used_filter: false,
+            has_raw_audio: false,
+            has_filtered_audio: false,
+            spans: Vec::new(),
         }
     }
 }
@@ -851,12 +876,50 @@ fn switch_audio_device(
     Ok(settings)
 }
 
+fn mic_test_mode_from_settings(settings: &Settings) -> broadcaster::mic_test::MicTestMode {
+    use broadcaster::mic_test::MicTestMode;
+    use online_stages::OnlinePreset;
+    match settings.translation {
+        TranslationMode::MachineLocal => MicTestMode::Local,
+        TranslationMode::Voice => MicTestMode::Voice,
+        TranslationMode::MachineOnline => match settings.online.preset {
+            OnlinePreset::OpenRouterSpeech => MicTestMode::OpenRouterSpeech,
+            OnlinePreset::SpeechToSpeech => MicTestMode::Voice,
+            OnlinePreset::Gemini | OnlinePreset::Custom => MicTestMode::Online,
+        },
+    }
+}
+
 #[tauri::command]
 fn start_audio_test(
+    app: tauri::AppHandle,
     controller: tauri::State<BroadcastController>,
     device_id: Option<String>,
+    mode: Option<String>,
 ) -> Result<AudioTestStatusDto, String> {
-    controller.start_audio_test(device_id)
+    let test_mode = match mode.as_deref() {
+        Some(code) => broadcaster::mic_test::MicTestMode::from_code(code),
+        None => {
+            let settings = SettingsStore::new(settings_path(&app)?).load();
+            mic_test_mode_from_settings(&settings)
+        }
+    };
+    let denoiser_path = if test_mode == broadcaster::mic_test::MicTestMode::Local {
+        models_dir(&app)
+            .ok()
+            .and_then(|dir| model_file(&dir, "denoiser").ok())
+    } else {
+        None
+    };
+    controller.start_audio_test_with_mode(device_id, test_mode, denoiser_path)
+}
+
+#[tauri::command]
+fn get_audio_test_audio(
+    controller: tauri::State<BroadcastController>,
+    filtered: bool,
+) -> Result<Vec<u8>, String> {
+    controller.audio_test_audio(filtered)
 }
 
 #[tauri::command]
@@ -1097,6 +1160,12 @@ async fn start_local_engines(
         if controller.local_engines_ready() {
             return Ok(());
         }
+        // Czekaj, aż poprzednia transmisja i stare silniki zwolnią pamięć karty przed pomiarem.
+        controller.wait_for_teardowns(&cancel)?;
+        controller.ensure_engines_allowed()?;
+        if controller.local_engines_ready() {
+            return Ok(());
+        }
         let placement =
             with_downloaded_translator(Placement::for_gpu(&detect_gpu_status()), &models);
         let (paths, models) = resolve_engine_paths(&engines, &models, placement, &cancel, &handle)?;
@@ -1248,6 +1317,7 @@ pub fn run() {
             switch_audio_device,
             start_audio_test,
             get_audio_test_status,
+            get_audio_test_audio,
             stop_audio_test,
             list_local_models,
             check_gpu_status,
