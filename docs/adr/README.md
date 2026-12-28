@@ -198,6 +198,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0149](0149-modlitwa-mimo-przeslyszen.md) | Modlitwa trwa mimo przesłyszeń | Proponowany | 2026-12-27 |
 | [0150](0150-polski-glos-lokalny.md) | Polski głos w trybie lokalnym | Proponowany | 2026-12-27 |
 | [0151](0151-czekanie-na-start-tunelu.md) | Odtwarzacz czeka, aż świeży tunel zacznie odpowiadać | Proponowany | 2026-12-27 |
+| [0152](0152-rozwiazania-lokalne-w-trybie-online.md) | Rozwiązania lokalne przeniesione do trybu online | Proponowany | 2026-12-28 |
 | [0153](0153-pelne-teksty-mszy-i-modlitw-w-tabelach.md) | Pełne teksty stałe mszy i modlitw w tabelach nadawcy | Proponowany | 2026-12-28 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)

@@ -1470,7 +1470,7 @@ impl OpenRouterTranslator {
         previous: &[String],
     ) -> Result<String, EngineError> {
         // Rozpoznana mowa nigdy nie trafia do instrukcji systemowej (#669).
-        let system = format!(
+        let mut system = format!(
             "You translate a live Catholic Mass into natural liturgical {to} for listeners. \
              The primary language is {from}, but the speaker may switch at any moment to Italian or Latin \
              (including phonetically transcribed Latin), or occasionally another language. \
@@ -1478,6 +1478,10 @@ impl OpenRouterTranslator {
              and never leave Latin untranslated. If the sentence is already in {to}, return it unchanged. \
              Never invent or add sentences. Return only the translation, nothing else."
         );
+        // Tylko statyczne pary z `glossary-fr-pl.tsv` — nigdy tekst z mikrofonu.
+        if let Some(terms) = crate::glossary::format_prompt_terms(text, from, to) {
+            system.push_str(&format!("\nLiturgical wording to use:\n{terms}"));
+        }
         let user = match context_block(previous) {
             Some(block) => format!(
                 "{block}\n\nTranslate ONLY the sentence below and return only its translation:\n\

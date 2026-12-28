@@ -2741,3 +2741,220 @@ fn wait_for_teardowns_times_out_when_teardown_hangs() {
         .expect_err("powinien zwrócić błąd po upływie limitu");
     assert_eq!(error, TEARDOWN_TIMEOUT);
 }
+
+/// Brama z `Condvar` bez `sleep`: budzi zablokowane `SlowStt` natychmiast i zwalnia je przy panice.
+struct SlowGate {
+    open: Mutex<bool>,
+    changed: std::sync::Condvar,
+}
+
+impl SlowGate {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            open: Mutex::new(false),
+            changed: std::sync::Condvar::new(),
+        })
+    }
+
+    fn wait(&self) {
+        let guard = lock(&self.open);
+        let _ = self
+            .changed
+            .wait_timeout_while(guard, Duration::from_secs(10), |open| !*open);
+    }
+
+    fn release(&self) {
+        *lock(&self.open) = true;
+        self.changed.notify_all();
+    }
+}
+
+struct GateGuard(Arc<SlowGate>);
+
+impl Drop for GateGuard {
+    fn drop(&mut self) {
+        self.0.release();
+    }
+}
+
+/// Źródło podaje skrypt, a potem cichy ton, żeby `InputWatch` nie wywołał ostrzeżenia o ciszy.
+struct KeepAliveScriptedSource {
+    data: Vec<f32>,
+    position: usize,
+}
+
+impl PcmSource for KeepAliveScriptedSource {
+    fn read(&mut self, max: usize) -> Vec<f32> {
+        if self.position >= self.data.len() {
+            return tone(0.01, max.min(1600));
+        }
+        let end = (self.position + max.min(1600)).min(self.data.len());
+        let samples = self.data[self.position..end].to_vec();
+        self.position = end;
+        samples
+    }
+
+    fn error(&self) -> Option<String> {
+        None
+    }
+}
+
+/// STT blokujący się na bramce, żeby szybkie wypowiedzi przepełniły kolejkę (`dropped > 0`).
+struct SlowStt {
+    gate: Arc<SlowGate>,
+}
+
+impl Stt for SlowStt {
+    fn transcribe(&mut self, _pcm: &[f32], _lang: &str) -> Result<String, EngineError> {
+        self.gate.wait();
+        Ok("Ave Maria".into())
+    }
+}
+
+fn lagging_backends(fixture: &Fixture, gate: Arc<SlowGate>) -> Backends {
+    let mut data = Vec::new();
+    for _ in 0..12 {
+        data.extend(utterance());
+    }
+    Backends {
+        source: Arc::new(move |_device, _rate| {
+            Ok(Box::new(KeepAliveScriptedSource {
+                data: data.clone(),
+                position: 0,
+            }) as Box<dyn PcmSource>)
+        }),
+        engines: Some(Arc::new(move || {
+            Ok(Engines {
+                mode: Mode::Local,
+                stt: Box::new(SlowStt {
+                    gate: Arc::clone(&gate),
+                }),
+                translator: Box::new(FakeTranslator),
+                tts: Box::new(FakeTts),
+            })
+        })),
+        ..fixture.backends()
+    }
+}
+
+#[test]
+fn local_lag_warning_triggers_on_high_latency_or_dropped() {
+    assert_eq!(local_lag_warning(0, 0), None);
+    assert_eq!(local_lag_warning(14_999, 0), None);
+    assert_eq!(
+        local_lag_warning(15_000, 0).as_deref(),
+        Some(LOCAL_LAG_RECOMMEND_ONLINE)
+    );
+    assert_eq!(
+        local_lag_warning(0, 1).as_deref(),
+        Some(LOCAL_LAG_RECOMMEND_ONLINE)
+    );
+}
+
+#[test]
+fn local_lag_recommends_online_mode_in_status_warning() {
+    let fixture = Fixture::default();
+    let gate = SlowGate::new();
+    let _guard = GateGuard(Arc::clone(&gate));
+    let controller = controller_with(lagging_backends(&fixture, Arc::clone(&gate)));
+    install_engine(&controller, test_engine(41_090, 60));
+    let settings = Settings {
+        translation: TranslationMode::MachineLocal,
+        distribution: Distribution::Tunnel,
+        ..Settings::default()
+    };
+    controller
+        .start(Distribution::Tunnel, None, &settings)
+        .expect("start");
+
+    wait_until("zalecenie trybu online przy opóźnieniu lokalnym", || {
+        controller.status().warning.as_deref() == Some(LOCAL_LAG_RECOMMEND_ONLINE)
+    });
+
+    // Martwy silnik lokalny ma wyższy priorytet niż zalecenie trybu online.
+    use broadcaster::local_adapters::{EngineCommand, WaitPolicy};
+    let (binary, args) = if cfg!(windows) {
+        ("cmd", vec!["/C", "exit", "0"])
+    } else {
+        ("/bin/sh", vec!["-c", "exit 0"])
+    };
+    let dead = LocalEngines::launch(
+        vec![EngineCommand {
+            name: "mt",
+            binary: binary.into(),
+            args: args.into_iter().map(String::from).collect(),
+            port: 41_091,
+        }],
+        WaitPolicy::default(),
+        &AtomicBool::new(false),
+        &mut |process, _, _| {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while process.is_running() && Instant::now() < deadline {
+                std::thread::yield_now();
+            }
+            Ok(())
+        },
+    )
+    .expect("uruchomienie martwego silnika");
+    {
+        let mut slot = lock(&controller.local_engines);
+        let old = slot.replace(dead);
+        if let Some(mut engines) = old {
+            engines.stop();
+        }
+    }
+    wait_until("martwy silnik zasłania zalecenie online", || {
+        controller
+            .status()
+            .warning
+            .as_deref()
+            .is_some_and(|w| w.contains("tłumaczenia"))
+    });
+
+    // Martwy tunel nadal ma wyższy priorytet niż martwy silnik i zalecenie trybu online.
+    fixture.tunnel_running.store(false, Ordering::SeqCst);
+    assert_eq!(controller.status().warning.as_deref(), Some(TUNNEL_DEAD));
+
+    gate.release();
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn online_mode_does_not_show_local_lag_recommendation() {
+    let fixture = Fixture::default();
+    let gate = SlowGate::new();
+    let _guard = GateGuard(Arc::clone(&gate));
+    let controller = controller_with(lagging_backends(&fixture, Arc::clone(&gate)));
+    let settings = Settings {
+        translation: TranslationMode::MachineOnline,
+        distribution: Distribution::Tunnel,
+        online: OnlineStages {
+            preset: OnlinePreset::Gemini,
+            ..OnlineStages::default()
+        },
+        ..Settings::default()
+    };
+    controller
+        .set_secret("gemini_api_key", "klucz-testowy")
+        .expect("klucz");
+    controller
+        .start(Distribution::Tunnel, None, &settings)
+        .expect("start");
+
+    wait_until("utrata porcji w trybie online", || {
+        let session = lock(&controller.session);
+        session
+            .live
+            .as_ref()
+            .is_some_and(|live| live.snapshot().dropped > 0)
+    });
+    assert_ne!(
+        controller.status().warning.as_deref(),
+        Some(LOCAL_LAG_RECOMMEND_ONLINE)
+    );
+
+    gate.release();
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
