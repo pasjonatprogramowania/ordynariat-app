@@ -21,11 +21,11 @@
     "leaflet": "^1.9.4",
     "linkifyjs": "^4.4.0",
     "pinia": "^4.1.1",
-    "quasar": "^2.36.0",
+    "quasar": "^2.37.0",
     "vue": "^3.5.48",
     "vue-easy-lightbox": "^1.19.0",
-    "vue-i18n": "^11.5.2",
-    "vue-router": "^5.7.6"
+    "vue-i18n": "^11.6.0",
+    "vue-router": "^5.7.7"
   },
   "devDependencies": {
     "@quasar/vite-plugin": "^2.0.2",
@@ -36,7 +36,7 @@
     "happy-dom": "^21.0.4",
     "sass-embedded": "^1.109.0",
     "typescript": "^6.0.3",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vite-plugin-vue-devtools": "^9.0.0-rc.6",
     "vitest": "^5.0.5",
     "vue-tsc": "^3.4.4"
