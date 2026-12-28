@@ -376,6 +376,40 @@ impl PcmSource for DenoisedSource {
     }
 }
 
+/// Źródło dźwięku z samym wyrównaniem głośności (bez filtra szumu), dla trybu online (#899).
+///
+/// Wskaźnik poziomu i zapis surowego audio widzą dźwięk sprzed wzmocnienia (`watch.observe`),
+/// a `clean()` podnosi cichy mikrofon do docelowego RMS (`0,05`) bez ruszania głośnej mowy i ciszy.
+pub struct LeveledSource {
+    inner: Box<dyn PcmSource>,
+    leveler: Leveler,
+}
+
+impl LeveledSource {
+    /// Dokłada wyrównanie głośności do źródła.
+    pub fn new(inner: Box<dyn PcmSource>) -> Self {
+        Self {
+            inner,
+            leveler: Leveler::default(),
+        }
+    }
+}
+
+impl PcmSource for LeveledSource {
+    fn read(&mut self, max: usize) -> Vec<f32> {
+        self.inner.read(max)
+    }
+
+    fn error(&self) -> Option<String> {
+        self.inner.error()
+    }
+
+    fn clean(&mut self, samples: &mut [f32]) -> Option<Vec<f32>> {
+        self.leveler.process(samples);
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -647,5 +681,30 @@ mod tests {
             error.starts_with("Nie można wczytać filtra szumu"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn leveled_source_raises_quiet_speech_and_keeps_loud_and_silence_unchanged() {
+        let loud = tone(40 * 16_000);
+        let mut loud_src = LeveledSource::new(Box::new(Silent));
+        let mut loud_buf = loud.clone();
+        assert!(loud_src.clean(&mut loud_buf).is_none());
+        assert_eq!(loud_buf, loud);
+
+        let quiet_gain = 0.004 / rms(&loud);
+        let mut quiet_buf: Vec<f32> = loud.iter().map(|sample| sample * quiet_gain).collect();
+        let mut quiet_src = LeveledSource::new(Box::new(Silent));
+        for chunk in quiet_buf.chunks_mut(512) {
+            assert!(quiet_src.clean(chunk).is_none());
+        }
+        let end_rms = rms(&quiet_buf[39 * 16_000..40 * 16_000]);
+        assert!((0.8 * LEVEL..1.2 * LEVEL).contains(&end_rms), "{end_rms}");
+
+        let hiss: Vec<f32> = loud.iter().map(|sample| sample * 0.001).collect();
+        assert!(rms(&hiss) < SILENCE);
+        let mut hiss_buf = hiss.clone();
+        let mut hiss_src = LeveledSource::new(Box::new(Silent));
+        assert!(hiss_src.clean(&mut hiss_buf).is_none());
+        assert_eq!(hiss_buf, hiss);
     }
 }

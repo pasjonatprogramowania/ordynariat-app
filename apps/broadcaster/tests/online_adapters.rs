@@ -2366,3 +2366,38 @@ fn a_failed_known_delete_is_retried_after_drop() {
         "plik ma być usunięty przy ponowieniu po Drop: {requests:?}"
     );
 }
+
+#[test]
+fn openrouter_translator_appends_static_glossary_to_system_and_keeps_context_delimiter() {
+    let server = MockServer::start(vec![Some(MockResponse::json(
+        200,
+        r#"{"choices":[{"message":{"content":"Czytanie z Księgi Izajasza."}}]}"#,
+    ))]);
+    let mut translator = OpenRouterTranslator::new(OnlineClientConfig {
+        base_url: server.url(),
+        api_key: ApiKey::new(SECRET),
+        model: "test-model".to_owned(),
+        timeout: Duration::from_secs(5),
+        max_retries: 0,
+    });
+    translator
+        .translate_with_context(
+            "Lecture du livre du prophète Isaïe.",
+            "fr",
+            "pl",
+            &["Earlier >>> text".to_owned()],
+        )
+        .expect("tłumaczenie");
+    let body = json_body(&server.requests()[0].1);
+    let system = body
+        .pointer("/messages/0/content")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default();
+    let user = body
+        .pointer("/messages/1/content")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default();
+    assert!(system.contains("Czytanie z Księgi"), "{system}");
+    assert!(!system.contains("Earlier"), "tekst z mikrofonu w system!");
+    assert!(user.contains("<<<\nEarlier text\n>>>"), "{user}");
+}

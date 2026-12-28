@@ -11,6 +11,7 @@ use super::{
 use crate::gemini_translate::{OUTPUT_RATE, TranslateEvent};
 use crate::pacer::Pacer;
 use crate::parallel::PauseControl;
+use crate::session_log::{self, State};
 use crate::sink::{OUTPUT_SAMPLE_RATE, Sink};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::Sender;
@@ -30,6 +31,8 @@ const PAUSE_TAIL: Duration = Duration::from_secs(2);
 const RESUME_TAIL: Duration = Duration::from_millis(1500);
 /// Najdłuższy podgląd tekstu w oknie (znaki, zostaje koniec).
 const PREVIEW_CHARS: usize = 300;
+/// Po tylu ms ciszy po ostatnim audio zamykamy bieżący wpis tury w dzienniku sesji.
+const LOG_TURN_IDLE: Duration = Duration::from_millis(600);
 /// Klucz jest pobierany przy starcie, więc poprawiony działa dopiero w następnej transmisji.
 const REJECTED_HINT: &str =
     "Słuchacze słyszą ciszę. Po poprawieniu klucza zatrzymaj i uruchom transmisję ponownie.";
@@ -55,6 +58,42 @@ fn append_preview(preview: &mut String, fragment: &str) {
     let excess = preview.chars().count().saturating_sub(PREVIEW_CHARS);
     if excess > 0 {
         *preview = preview.chars().skip(excess).collect();
+    }
+}
+
+/// Tura mowy w dzienniku sesji: tekst gromadzony w pamięci (z limitem `PREVIEW_CHARS`)
+/// i zapisywany do pliku dopiero przy przejściu stanu, żeby nie cofać `Playing` i nie
+/// zaśmiecać JSONL pojedynczymi tokenami.
+struct LogTurn {
+    id: u64,
+    source: String,
+    translated: String,
+    playing: bool,
+    last_at: Instant,
+}
+
+impl LogTurn {
+    fn open() -> Self {
+        Self {
+            id: session_log::caught(Duration::ZERO, 0.0),
+            source: String::new(),
+            translated: String::new(),
+            playing: false,
+            last_at: Instant::now(),
+        }
+    }
+
+    fn close(self, state: State) {
+        let source = self.source;
+        let translated = self.translated;
+        session_log::step(self.id, state, |row| {
+            if !source.is_empty() {
+                row.source = source;
+            }
+            if !translated.is_empty() {
+                row.translated = translated;
+            }
+        });
     }
 }
 
@@ -92,14 +131,16 @@ pub(super) fn spawn_capture(
         // Dźwięk wycofany pauzą to decyzja nadawcy, a nie strata.
         let mut withdrawn = 0u64;
         let (mut heard, mut spoken) = (String::new(), String::new());
+        let mut log_turn: Option<LogTurn> = None;
         while !state.stop.load(Ordering::SeqCst) {
-            let samples = source.read(READ_SAMPLES);
+            let mut samples = source.read(READ_SAMPLES);
             if let Some(error) = source.error() {
                 state.set_device_error(error);
                 state.request_stop();
                 break;
             }
             watch.observe(&samples, &state);
+            let _ = source.clean(&mut samples);
             let epoch = pause.epoch();
             let paused = pause.is_paused();
             if epoch != last_epoch {
@@ -107,6 +148,9 @@ pub(super) fn spawn_capture(
                 translator.discard_pending();
                 withdrawn += lock(&speaker).discard() as u64;
                 muted_until = Some(Instant::now() + PAUSE_TAIL);
+                if let Some(turn) = log_turn.take() {
+                    turn.close(State::Paused);
+                }
             }
             if paused {
                 muted_until = muted_until.max(Some(Instant::now() + RESUME_TAIL));
@@ -121,21 +165,76 @@ pub(super) fn spawn_capture(
                         state.clear_engine_error();
                         if !muted {
                             lock(&speaker).feed(&pcm);
+                            let turn = log_turn.get_or_insert_with(LogTurn::open);
+                            turn.last_at = Instant::now();
+                            if !turn.playing {
+                                turn.playing = true;
+                                let src = turn.source.clone();
+                                let dst = turn.translated.clone();
+                                session_log::step(turn.id, State::Playing, |row| {
+                                    if !src.is_empty() {
+                                        row.source = src;
+                                    }
+                                    if !dst.is_empty() {
+                                        row.translated = dst;
+                                    }
+                                });
+                            }
                         }
                     }
-                    TranslateEvent::InputText(text) => append_preview(&mut heard, &text),
-                    TranslateEvent::OutputText(text) => append_preview(&mut spoken, &text),
+                    TranslateEvent::InputText(text) => {
+                        append_preview(&mut heard, &text);
+                        if !muted {
+                            let turn = log_turn.get_or_insert_with(LogTurn::open);
+                            append_preview(&mut turn.source, &text);
+                            turn.last_at = Instant::now();
+                        }
+                    }
+                    TranslateEvent::OutputText(text) => {
+                        append_preview(&mut spoken, &text);
+                        if !muted {
+                            let turn = log_turn.get_or_insert_with(LogTurn::open);
+                            append_preview(&mut turn.translated, &text);
+                            turn.last_at = Instant::now();
+                        }
+                    }
                     TranslateEvent::Connected => state.clear_streaming_warning(),
                     TranslateEvent::Unavailable(error) => {
+                        session_log::event(
+                            "speech_unavailable",
+                            serde_json::json!({ "error": error.to_string() }),
+                        );
                         state
                             .set_streaming_warning(format!("{UNAVAILABLE_WARNING} Powód: {error}"));
                     }
-                    TranslateEvent::FormatError(error) => state.set_engine_error(error.to_string()),
+                    TranslateEvent::FormatError(error) => {
+                        session_log::event(
+                            "speech_format_error",
+                            serde_json::json!({ "error": error.to_string() }),
+                        );
+                        state.set_engine_error(error.to_string());
+                    }
                     // Klient już nie ponawia, a transmisja trwa: ciszę kończy decyzja nadawcy.
                     TranslateEvent::Rejected(error) => {
+                        session_log::event(
+                            "speech_rejected",
+                            serde_json::json!({ "error": error.to_string() }),
+                        );
                         state.set_fatal_error(format!("{error} {REJECTED_HINT}"));
                     }
                 }
+            }
+            if log_turn
+                .as_ref()
+                .is_some_and(|turn| turn.last_at.elapsed() >= LOG_TURN_IDLE)
+                && let Some(turn) = log_turn.take()
+            {
+                let final_state = if turn.playing {
+                    State::Sent
+                } else {
+                    State::Silent
+                };
+                turn.close(final_state);
             }
             if !heard.is_empty() || !spoken.is_empty() {
                 state.set_texts(heard.clone(), spoken.clone());
@@ -147,6 +246,14 @@ pub(super) fn spawn_capture(
             if samples.is_empty() {
                 thread::sleep(POLL_INTERVAL);
             }
+        }
+        if let Some(turn) = log_turn.take() {
+            let final_state = if turn.playing {
+                State::Sent
+            } else {
+                State::Silent
+            };
+            turn.close(final_state);
         }
         translator.stop();
     })

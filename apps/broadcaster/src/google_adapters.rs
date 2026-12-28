@@ -946,6 +946,9 @@ impl GeminiTranslator {
         {
             prompt.push_str(&format!("\nGlossary of liturgical terms:\n{glossary}"));
         }
+        if let Some(terms) = crate::glossary::format_prompt_terms(text, from, to) {
+            prompt.push_str(&format!("\nLiturgical wording to use:\n{terms}"));
+        }
         match context_block(previous) {
             Some(block) => {
                 prompt.push('\n');
