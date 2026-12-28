@@ -282,10 +282,8 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
 
   function onStalled(): void {
     if (!shouldPlay || unlocking) return
-    // Ponowna próba HLS albo czekanie na pierwszy dźwięk przez tunel bez HLS
-    // też mogą zawisnąć bez błędu przeglądarki.
-    const retrying =
-      state.value === 'reconnecting' && (hlsState !== 'off' || awaitingStart.value) && reconnectTimer === null
+    // Ponowna próba (HLS i zwykły strumień) też może zawisnąć bez błędu przeglądarki.
+    const retrying = state.value === 'reconnecting' && reconnectTimer === null
     if (state.value !== 'playing' && state.value !== 'connecting' && !retrying) return
     if (stalledTimer !== null) return
     const slowStream = awaitingStart.value && hlsState === 'off'
@@ -449,7 +447,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
       }
     }
     el.src = url
-    if (awaitingStart.value) onStalled()
+    if (awaitingStart.value || state.value === 'reconnecting') onStalled()
     try {
       await el.play()
     } catch (error) {
