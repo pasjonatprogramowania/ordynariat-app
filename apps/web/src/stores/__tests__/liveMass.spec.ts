@@ -482,6 +482,83 @@ describe('liveMass store - trwały odtwarzacz (#617)', () => {
     expect(harness.repos.liveMass.ticket).toHaveBeenCalledTimes(2)
   })
 
+  it('tryb Serwer: zawieszone ponowne połączenie (stalled bez playing) ponawia i kończy się błędem', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const liveMass = createStore()
+    liveMass.listen()
+    await vi.advanceTimersByTimeAsync(0)
+    audio().dispatchEvent(new Event('playing'))
+
+    // Zerwanie i kolejna próba, która wisi bez `playing` ani `error`.
+    play.mockImplementation(() => new Promise<void>(() => {}))
+    audio().dispatchEvent(new Event('error'))
+    expect(liveMass.state).toBe('reconnecting')
+
+    for (let i = 0; i < MAX_RECONNECTS; i++) {
+      await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+      audio().dispatchEvent(new Event('stalled'))
+      await vi.advanceTimersByTimeAsync(STALLED_GRACE_MS)
+    }
+    expect(liveMass.state).toBe('error')
+  })
+
+  it('tryb Serwer: ciche zawieszenie el.play() przy ponownym łączeniu bez zdarzenia stalled kończy się błędem', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const liveMass = createStore()
+    liveMass.listen()
+    await vi.advanceTimersByTimeAsync(0)
+    audio().dispatchEvent(new Event('playing'))
+
+    play.mockImplementation(() => new Promise<void>(() => {}))
+    audio().dispatchEvent(new Event('error'))
+    expect(liveMass.state).toBe('reconnecting')
+
+    for (let i = 0; i < MAX_RECONNECTS; i++) {
+      await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS + STALLED_GRACE_MS)
+    }
+    expect(liveMass.state).toBe('error')
+  })
+
+  it('tryb Adres bez HLS po pierwszym dźwięku: zawieszone ponowne łączenie kończy się błędem', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('')
+    const liveMass = createStore()
+    liveMass.setSource('address')
+    liveMass.setAddress('https://example.trycloudflare.com/live/abc123')
+    liveMass.listen()
+    await vi.advanceTimersByTimeAsync(0)
+    audio().dispatchEvent(new Event('playing'))
+    expect(liveMass.awaitingStart).toBe(false)
+
+    play.mockImplementation(() => new Promise<void>(() => {}))
+    audio().dispatchEvent(new Event('error'))
+    expect(liveMass.state).toBe('reconnecting')
+
+    for (let i = 0; i < MAX_RECONNECTS; i++) {
+      await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+      audio().dispatchEvent(new Event('stalled'))
+      await vi.advanceTimersByTimeAsync(STALLED_GRACE_MS)
+    }
+    expect(liveMass.state).toBe('error')
+  })
+
+  it('tryb Serwer: playing przed końcem limitu stalled przy ponownym łączeniu anuluje timer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const liveMass = createStore()
+    liveMass.listen()
+    await vi.advanceTimersByTimeAsync(0)
+    audio().dispatchEvent(new Event('playing'))
+
+    play.mockImplementation(() => new Promise<void>(() => {}))
+    audio().dispatchEvent(new Event('error'))
+    await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+    audio().dispatchEvent(new Event('stalled'))
+    await vi.advanceTimersByTimeAsync(STALLED_GRACE_MS / 2)
+    audio().dispatchEvent(new Event('playing'))
+    await vi.advanceTimersByTimeAsync(STALLED_GRACE_MS * 2)
+    expect(liveMass.state).toBe('playing')
+  })
+
   it('po limicie prób zerwanie kończy się błędem', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
     const liveMass = createStore()
