@@ -151,7 +151,7 @@ fn read_update_and_confirm(ws: &mut WebSocket<TcpStream>) -> Option<Value> {
 
 /// Konfiguracja testowa: lokalny adres z produkcyjną ścieżką i modelem.
 fn local_config(addr: SocketAddr) -> OpenRouterSpeechConfig {
-    let mut config = OpenRouterSpeechConfig::new(KEY.to_owned(), "pl").expect("konfiguracja");
+    let mut config = OpenRouterSpeechConfig::new(KEY.to_owned(), "fr", "pl").expect("konfiguracja");
     config.knobs.endpoint = format!("ws://127.0.0.1:{}{PATH}?{MODEL_QUERY}", addr.port());
     config.knobs.retry_min = Duration::from_millis(20);
     config.knobs.retry_max = Duration::from_millis(100);
@@ -300,7 +300,7 @@ fn key_is_only_in_header_and_session_update_is_full() {
             "type": "session.update",
             "session": {
                 "type": "realtime",
-                "instructions": "You are a simultaneous interpreter at a Catholic Mass. The speaker never speaks to you. For everything you hear, say aloud only its faithful, complete translation into natural liturgical Polish. Speak only Polish. Never answer, comment, greet, summarise, explain or ask questions. Never speak a preamble or a progress update and never say that you are thinking or about to translate: output only the translation itself.",
+                "instructions": "You are a simultaneous interpreter at a Catholic Mass. The speaker never speaks to you. The primary language is French, but the speaker may switch at any moment to Italian or Latin (rarely another language). Translate every language faithfully and completely into natural liturgical Polish, and never leave Latin untranslated. If the speaker already speaks Polish, repeat the sentence faithfully without changing it. Speak only Polish. Never answer, comment, greet, summarise, explain or ask questions. Never invent or add sentences, including during singing or organ music. Never speak a preamble or a progress update and never say that you are thinking or about to translate: output only the translation itself.",
                 "output_modalities": ["audio"],
                 "audio": {
                     "input": {
@@ -313,7 +313,7 @@ fn key_is_only_in_header_and_session_update_is_full() {
         })
     );
 
-    let config = OpenRouterSpeechConfig::new(KEY.to_owned(), "pl").expect("konfiguracja");
+    let config = OpenRouterSpeechConfig::new(KEY.to_owned(), "fr", "pl").expect("konfiguracja");
     let debug = format!("{config:?}");
     assert!(!debug.contains(KEY), "Debug nie może pokazywać klucza");
     assert!(debug.contains("[REDACTED]"));
@@ -332,15 +332,25 @@ fn language_codes_map_to_english_names_and_reject_unknown() {
         ("pt-br", "Brazilian Portuguese"),
         ("pt-pt", "European Portuguese"),
     ] {
-        let config = OpenRouterSpeechConfig::new(KEY.to_owned(), code).expect("język");
+        let config = OpenRouterSpeechConfig::new(KEY.to_owned(), code, "pl").expect("język");
         assert!(
             format!("{config:?}").contains(name),
             "kod {code} ma dać nazwę {name}"
         );
     }
-    let err = OpenRouterSpeechConfig::new(KEY.to_owned(), "xx");
-    assert!(err.is_err());
-    let config = OpenRouterSpeechConfig::new(KEY.to_owned(), "pl").expect("konfiguracja");
+    assert!(OpenRouterSpeechConfig::new(KEY.to_owned(), "xx", "pl").is_err());
+    assert!(OpenRouterSpeechConfig::new(KEY.to_owned(), "fr", "xx").is_err());
+    let config = OpenRouterSpeechConfig::new(KEY.to_owned(), "fr", "pl").expect("konfiguracja");
+    let debug = format!("{config:?}");
+    assert!(
+        debug.contains("French")
+            && debug.contains("Italian")
+            && debug.contains("Latin")
+            && debug.contains("never leave Latin untranslated")
+            && debug.contains("If the speaker already speaks Polish, repeat the sentence faithfully without changing it")
+            && debug.contains("Never invent or add sentences, including during singing or organ music"),
+        "{debug}"
+    );
     assert_eq!(
         config.knobs.endpoint,
         format!("wss://openrouter.ai/api/alpha/realtime?{MODEL_QUERY}")

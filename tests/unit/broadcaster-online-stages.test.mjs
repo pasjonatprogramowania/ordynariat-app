@@ -16,6 +16,7 @@ import {
   needsWorkersAccount,
   settingsFromForm,
   showsCustomStages,
+  showsMultiLangHint,
   needsReorder,
   speechCost,
   visibleKeyFields,
@@ -262,4 +263,23 @@ test('pytanie o koszt mowy na mowę OpenRouter', () => {
   assert.equal(speechCost('openrouter_speech'), OPENROUTER_SPEECH_COST)
   assert.equal(speechCost('speech_to_speech'), SPEECH_COST)
   assert.notEqual(OPENROUTER_SPEECH_COST, SPEECH_COST)
+})
+
+test('podpowiedź o włoskim i łacinie zależy od wybranych usług', () => {
+  assert.equal(showsMultiLangHint({ ...BASE, preset: 'openrouter_speech' }), true)
+  assert.equal(showsMultiLangHint({ ...BASE, preset: 'gemini' }), true)
+  assert.equal(showsMultiLangHint({ ...BASE, preset: 'custom', mt: 'gemini' }), true)
+  assert.equal(showsMultiLangHint({ ...BASE, preset: 'custom', mt: 'open_router' }), true)
+  assert.equal(showsMultiLangHint({ ...BASE, preset: 'custom', mt: 'workers_ai' }), false)
+  assert.equal(showsMultiLangHint({ ...BASE, preset: 'speech_to_speech' }), false)
+})
+
+test('okno ustawień opisuje główny język mszy i podpowiedź wielojęzyczności', () => {
+  const html = readFileSync(
+    fileURLToPath(new URL('../../apps/broadcaster-desktop/ui/index.html', import.meta.url)),
+    'utf8',
+  )
+  assert.match(html, /<span>Główny język mszy<\/span>/)
+  assert.match(html, /aria-describedby="source-lang-hint"/)
+  assert.match(html, /<span id="source-lang-hint" class="hint">Włoski i łacinę program rozpozna sam<\/span>/)
 })
