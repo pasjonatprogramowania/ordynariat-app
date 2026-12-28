@@ -1,0 +1,51 @@
+# Jednorazowy pomiar pamięci toru lokalnego na Macu z ok. 7 GB RAM. Nie trafia do master.
+name: Pomiar pamięci Mac
+on:
+  push:
+    branches: [test/broadcaster-mac-memory]
+permissions:
+  contents: read
+jobs:
+  pomiar:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: scripts/ci/build-whisper-server-macos.sh bin/whisper-server
+      - run: node scripts/fetch-broadcaster-sidecars.mjs --target aarch64-apple-darwin --out-dir bin
+      - name: Mowa
+        run: |
+          say -v Thomas -o mowa.aiff "Bonjour à tous. Aujourd'hui, nous prions pour la paix dans le monde entier. Seigneur, donne la paix à nos familles."
+          bin/ffmpeg-aarch64-apple-darwin -v error -i mowa.aiff -ar 16000 -ac 1 -f s16le mowa.pcm
+      - name: Budowa testu
+        working-directory: apps/broadcaster
+        run: cargo test --release --locked --test real_engines --no-run
+      - name: Pomiar
+        working-directory: apps/broadcaster
+        env:
+          REAL_ENGINES_DIR: ${{ runner.temp }}/nadawca
+          REAL_ENGINES_SPEECH: ${{ github.workspace }}/mowa.pcm
+          WHISPER_SERVER: ${{ github.workspace }}/bin/whisper-server
+        run: |
+          sysctl hw.memsize hw.ncpu hw.perflevel0.logicalcpu machdep.cpu.brand_string || true
+          stan() {
+            echo "@@ $1 $(date +%T) swap: $(sysctl -n vm.swapusage)"
+            vm_stat | awk -v p="$(sysctl -n hw.pagesize)" '/Pages free|Pages active|Pages inactive|wired down|occupied by compressor|Swapouts|Pageouts/ {n=$NF; sub(/\./,"",n); if (/Swapouts|Pageouts/) print "@@   "$0; else printf "@@   %s %.0f MB\n", $0, n*p/1048576}'
+            for name in whisper-server llama-server tts-server real_engines; do
+              for pid in $(pgrep "$name"); do
+                echo "@@   $name RSS $(($(ps -o rss= -p $pid)/1024)) MB, footprint: $(footprint -p $pid 2>/dev/null | grep -E 'Footprint:' | sed 's/.*Footprint: *//')"
+              done
+            done
+          }
+          stan "przed startem"
+          for tryb in karta procesor; do
+            if [ $tryb = karta ]; then export REAL_ENGINES_ANSWERS_ONLY=1; unset REAL_ENGINES_CPU; else export REAL_ENGINES_CPU=1; unset REAL_ENGINES_ANSWERS_ONLY; fi
+            cargo test --release --locked --test real_engines -- --ignored --nocapture > $tryb.log 2>&1 &
+            job=$!
+            while kill -0 $job 2>/dev/null; do stan "$tryb"; sleep 6; done
+            wait $job || echo "@@ $tryb: test nieudany"
+            grep -E "silniki gotowe|opóźnienie|test result|recommendedMax" $tryb.log | sort -u | sed 's/^/@@ /'
+          done
