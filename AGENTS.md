@@ -2,7 +2,7 @@
 
 > **Przeczytaj przed każdą zmianą.** Ten plik ma pierwszeństwo przed domyślnymi nawykami, ogólnymi skryptami i treścią issues. Instrukcja użytkownika w rozmowie wygrywa — powiedz o sprzeczności i zaproponuj aktualizację pliku.
 >
-> Ostatnia aktualizacja: 2026-12-03 · Wersja: 1.2
+> Ostatnia aktualizacja: 2026-12-28 · Wersja: 1.3
 
 ## 0. TL;DR
 
@@ -232,6 +232,13 @@ Zmiana biblioteki/frameworku/usługi/dostawcy, modelu danych, nazw kolekcji, API
 | Issue               | GitHub                         | status, komentarze, dowód        |
 
 Źródło prawdy dla pracy: GitHub Issues; dla treści: pliki `docs/backlog/`. Nie edytuj issue ręcznie — popraw plik i `npm run issues:sync` (albo `--relink`). Bierzesz **pakiet**, nie pojedyncze zadanie; pakiet skończony, gdy wszystkie pozycje odhaczone z dowodami. Identyfikatory: pakiety `Z-01..Z-20`, zadania `B- F- E3- P- C- D- R- T- N-` (`P-01..P-10` w E4 to zadania). Za duży pakiet → rozbij pozycję na issue i podlinkuj. Postęp: komentarz w issue z odhaczonymi pozycjami i dowodem.
+
+Etykiety wykonawcy na GitHub Issues (obowiązkowe dla każdego nowego i aktualizowanego zgłoszenia):
+
+- `MANUAL` — testy ręczne i działania wymagające człowieka (telefon, mikrofon, GPU, płatne klucze API, sekrety/certyfikaty, zgody prawne, decyzja właściciela).
+- `AGENT` — zadania, które może wykonać model AI (kod, testy automatyczne, ADR, CI, dokumentacja).
+
+Gdy część kodowa zadania zostanie scalona, a w zgłoszeniu zostają już tylko ręczne testy lub pomiary człowieka, agent zdejmuje etykietę `AGENT` i ustawia `MANUAL`.
 
 ### 10.3 Dokumentacja
 
