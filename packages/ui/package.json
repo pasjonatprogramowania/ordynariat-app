@@ -65,14 +65,14 @@
   "peerDependencies": {
     "quasar": "^2.35.0",
     "vue": "^3.5.0",
-    "vue-i18n": "^11.5.2"
+    "vue-i18n": "^11.6.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@vitejs/plugin-vue": "^6.1.2",
     "@vue/test-utils": "^2.5.1",
     "happy-dom": "^21.0.4",
-    "quasar": "^2.36.0",
+    "quasar": "^2.37.0",
     "svguitar": "^2.11.1",
     "typescript": "^6.0.3",
     "vitest": "^5.0.5",
