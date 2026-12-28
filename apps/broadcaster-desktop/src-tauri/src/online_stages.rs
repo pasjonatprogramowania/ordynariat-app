@@ -741,7 +741,7 @@ pub fn build_speech_translator(
     })?;
     if stages.preset == OnlinePreset::OpenRouterSpeech {
         let key = secret(OPENROUTER_KEY).unwrap_or_default();
-        let mut config = OpenRouterSpeechConfig::new(key, &stages.target_lang)
+        let mut config = OpenRouterSpeechConfig::new(key, &stages.source_lang, &stages.target_lang)
             .map_err(|error| error.to_string())?;
         if let Some(endpoint) = &endpoints.openrouter_speech {
             config.knobs.endpoint = endpoint.clone();
@@ -1762,7 +1762,7 @@ mod tests {
             "/v1beta/models/gemini-transcribe-1:generateContent",
         );
         assert_header(&headers, "x-goog-api-key", SECRET);
-        assert_mentions("Gemini STT", &body, r#""languageCodes":["fr-FR"]"#);
+        assert_mentions("Gemini STT", &body, r#""languageCodes":["fr-FR","it-IT"]"#);
 
         // Google Cloud: ścieżka recognize, klucz Google Cloud, język BCP-47.
         let server = MockServer::start(vec![
@@ -1816,7 +1816,7 @@ mod tests {
         assert_mentions("Soniox STT", request_line(headers), "/v1/transcriptions");
         assert_header(headers, "authorization", "Bearer soniox-klucz");
         assert_mentions("Soniox STT", &body, r#""model":"stt-async-v6""#);
-        assert_mentions("Soniox STT", &body, r#""language_hints":["fr"]"#);
+        assert_mentions("Soniox STT", &body, r#""language_hints":["fr","it"]"#);
     }
 
     #[test]
@@ -1844,7 +1844,10 @@ mod tests {
             "/v1beta/models/gemini-3.5-flash-lite:generateContent",
         );
         assert_header(&headers, "x-goog-api-key", SECRET);
-        assert_mentions("Gemini MT", &body, "Translate from fr to pl");
+        assert_mentions("Gemini MT", &body, "fr");
+        assert_mentions("Gemini MT", &body, "pl");
+        assert_mentions("Gemini MT", &body, "Italian");
+        assert_mentions("Gemini MT", &body, "Latin");
         assert_mentions("Gemini MT", &body, r#""thinkingLevel":"minimal""#);
 
         // OpenRouter: ścieżka czatu, klucz OpenRouter, model i języki w ciele.
@@ -1874,7 +1877,9 @@ mod tests {
             &body,
             r#""model":"google/gemini-2.5-flash-lite""#,
         );
-        assert_mentions("OpenRouter MT", &body, "from fr to pl");
+        assert_mentions("OpenRouter MT", &body, "primary language is fr");
+        assert_mentions("OpenRouter MT", &body, "liturgical pl");
+        assert_mentions("OpenRouter MT", &body, "Italian or Latin");
 
         // Workers AI: konto i model w ścieżce, klucz Workers AI, języki w ciele.
         let server = MockServer::start(vec![

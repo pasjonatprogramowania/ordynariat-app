@@ -890,7 +890,7 @@ fn soniox_stt_uploads_polls_and_fetches_transcript() {
     let json = json_body(body);
     assert_eq!(json["file_id"], "file-1");
     assert_eq!(json["model"], "stt-async-v6");
-    assert_eq!(json["language_hints"], serde_json::json!(["pl"]));
+    assert_eq!(json["language_hints"], serde_json::json!(["pl", "it"]));
 
     // 3. Polling statusu.
     assert!(
@@ -933,6 +933,30 @@ fn soniox_stt_uploads_polls_and_fetches_transcript() {
         "{}",
         requests[6].0
     );
+}
+
+#[test]
+fn soniox_stt_does_not_duplicate_italian_hint() {
+    for (lang, expected) in [
+        ("it", Some(serde_json::json!(["it"]))),
+        ("it-IT", Some(serde_json::json!(["it-IT"]))),
+        ("", None),
+    ] {
+        let server = Soniox::ok().start();
+        let mut stt = soniox(&server, ONE_SWEEP);
+        stt.transcribe(&[0.1], lang).expect("transkrypcja");
+        let transcription = server
+            .requests()
+            .into_iter()
+            .find(|(headers, _)| headers.starts_with("POST /v1/transcriptions "))
+            .expect("żądanie transkrypcji");
+        let body = json_body(&transcription.1);
+        match expected {
+            Some(value) => assert_eq!(body["language_hints"], value, "język {lang}"),
+            None => assert!(body.get("language_hints").is_none(), "język pusty: {body}"),
+        }
+        drop(stt);
+    }
 }
 
 #[test]
@@ -1015,7 +1039,13 @@ fn openrouter_translator_parses_chat_completion() {
     assert_eq!(json["messages"][0]["role"], "system");
     let system = json["messages"][0]["content"].as_str().unwrap();
     assert!(system.contains("Catholic Mass"), "{system}");
-    assert!(system.contains("from en to fr"), "{system}");
+    assert!(
+        system.contains("The primary language is en")
+            && system.contains("Italian or Latin")
+            && system.contains("never leave Latin untranslated")
+            && system.contains("If the sentence is already in fr, return it unchanged"),
+        "{system}"
+    );
     assert_eq!(json["messages"][1]["role"], "user");
     assert_eq!(json["messages"][1]["content"], "Hello");
 }

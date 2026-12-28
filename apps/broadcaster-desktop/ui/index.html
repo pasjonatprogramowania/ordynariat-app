@@ -309,8 +309,8 @@
           </div>
 
           <label class="field" for="source-lang">
-            <span>Język mszy</span>
-            <select id="source-lang" name="source_lang">
+            <span>Główny język mszy</span>
+            <select id="source-lang" name="source_lang" aria-describedby="source-lang-hint">
               <option value="fr">francuski</option>
               <option value="it">włoski</option>
               <option value="es">hiszpański</option>
@@ -319,6 +319,7 @@
               <option value="en">angielski</option>
               <option value="pl">polski</option>
             </select>
+            <span id="source-lang-hint" class="hint">Włoski i łacinę program rozpozna sam</span>
           </label>
           <label class="field" for="target-lang">
             <span>Język tłumaczenia</span>

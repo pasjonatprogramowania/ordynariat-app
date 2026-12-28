@@ -131,6 +131,14 @@ export function showsCustomStages(preset) {
   return preset === 'custom'
 }
 
+/** Czy wybrane usługi rozumieją włoski i łacinę obok głównego języka mszy (#900). */
+export function showsMultiLangHint(values) {
+  const settings = normalize(values)
+  if (settings.preset === 'openrouter_speech' || settings.preset === 'gemini') return true
+  if (settings.preset === 'custom') return settings.mt !== 'workers_ai'
+  return false
+}
+
 /** Czy potrzebne jest pole identyfikatora konta Cloudflare. */
 export function needsWorkersAccount(values) {
   return effectiveStages(values).mt === 'workers_ai'

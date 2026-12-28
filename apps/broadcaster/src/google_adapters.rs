@@ -173,24 +173,44 @@ pub fn map_bcp47(lang: &str) -> String {
 /// Warianty regionalne są takie, jakie wymienia usługa Gemini: hiszpański tylko
 /// `es-419` i `es-US` (brak `es-ES`), więc `es` daje `es-419`; portugalski `pt-BR`.
 /// Pełny kod (z `-`) zostaje bez zmian, a nieznany krótki kod daje pustą listę.
+///
+/// Według oficjalnej dokumentacji Gemini API (sprawdzone 2026-12-28) modele
+/// Gemini 3.5 Transcribe / Transcribe Live nie obsługują kodu BCP-47 dla łaciny
+/// (`la`), więc wysyłamy język główny oraz `"it-IT"` (bez duplikatów).
+/// Fonetycznie przepisana łacina jest tłumaczona na etapie MT.
 pub fn gemini_language_codes(lang: &str) -> Vec<String> {
     let lang = lang.trim();
     if lang.is_empty() {
         return Vec::new();
     }
-    if lang.contains('-') {
-        return vec![lang.to_string()];
+    let primary = if lang.contains('-') {
+        lang.to_string()
+    } else {
+        match lang.to_ascii_lowercase().as_str() {
+            "fr" => "fr-FR",
+            "it" => "it-IT",
+            "es" => "es-419",
+            "pt" => "pt-BR",
+            "de" => "de-DE",
+            "en" => "en-US",
+            "pl" => "pl-PL",
+            _ => return Vec::new(),
+        }
+        .to_string()
+    };
+    let mut codes = vec![primary.clone()];
+    if !primary.eq_ignore_ascii_case("it-IT") {
+        codes.push("it-IT".into());
     }
-    match lang.to_ascii_lowercase().as_str() {
-        "fr" => vec!["fr-FR".into()],
-        "it" => vec!["it-IT".into()],
-        "es" => vec!["es-419".into()],
-        "pt" => vec!["pt-BR".into()],
-        "de" => vec!["de-DE".into()],
-        "en" => vec!["en-US".into()],
-        "pl" => vec!["pl-PL".into()],
-        _ => Vec::new(),
-    }
+    codes
+}
+
+/// Alternatywny język dla STT Google Cloud V1; brak, gdy główny to już włoski.
+///
+/// Google Cloud STT V1 nie ma kodu BCP-47 dla łaciny (`la`), więc podajemy
+/// włoski jako alternatywę dla przełączeń mówcy podczas mszy.
+fn google_alternative_language_codes(primary: &str) -> Option<[&'static str; 1]> {
+    (!primary.eq_ignore_ascii_case("it-IT")).then_some(["it-IT"])
 }
 
 /// Agent HTTP z limitami czasu i statusami HTTP jako zwykłą odpowiedzią.
@@ -440,13 +460,20 @@ impl std::fmt::Debug for GoogleCloudStt {
 
 impl Stt for GoogleCloudStt {
     fn transcribe(&mut self, pcm: &[f32], lang: &str) -> Result<String, EngineError> {
+        let primary = map_bcp47(lang);
+        let mut config = serde_json::json!({
+            "encoding": "LINEAR16",
+            "sampleRateHertz": SAMPLE_RATE,
+            "languageCode": primary,
+            "enableAutomaticPunctuation": self.config.enable_punctuation,
+        });
+        // Google Cloud STT V1 nie ma kodu BCP-47 dla łaciny (`la`), więc podajemy
+        // włoski jako język alternatywny na wypadek przełączenia mówcy na łacinę.
+        if let Some(alternatives) = google_alternative_language_codes(&primary) {
+            config["alternativeLanguageCodes"] = serde_json::json!(alternatives);
+        }
         let request = serde_json::json!({
-            "config": {
-                "encoding": "LINEAR16",
-                "sampleRateHertz": SAMPLE_RATE,
-                "languageCode": map_bcp47(lang),
-                "enableAutomaticPunctuation": self.config.enable_punctuation,
-            },
+            "config": config,
             "audio": { "content": base64_encode(&linear16_le(pcm)) },
         });
         let body = encode_request(&request)?;
@@ -903,7 +930,14 @@ impl GeminiTranslator {
         to: &str,
         previous: &[String],
     ) -> Result<String, EngineError> {
-        let mut prompt = format!("Translate from {from} to {to}. Return only the translation.");
+        let mut prompt = format!(
+            "Translate a live Catholic Mass into {to}. The primary language is {from}, \
+             but the speaker may switch at any moment to Italian or Latin \
+             (including phonetically transcribed Latin), or occasionally another language. \
+             Translate every language into natural liturgical {to} and never leave Latin untranslated. \
+             If the sentence is already in {to}, return it unchanged. \
+             Never add commentary or invent sentences. Return only the translation, nothing else."
+        );
         if let Some(glossary) = self
             .config
             .glossary
@@ -1007,7 +1041,11 @@ impl SpeechTranslator for GeminiSpeechTranslator {
             samples: pcm.to_vec(),
         });
         let mut prompt = format!(
-            "Transcribe the audio in {from} and translate it to {to}. \
+            "Transcribe the audio of a live Catholic Mass and translate it into natural liturgical {to}. \
+             The primary language is {from}, but the speaker may switch at any moment to Italian or Latin, \
+             or occasionally another language. Translate every language and never leave Latin untranslated. \
+             If the speaker already speaks {to}, keep the sentence unchanged in translated_text. \
+             Never invent or add sentences, including during singing or organ music. \
              Return JSON with source_text and translated_text. \
              If there is no speech in the audio, return both fields as empty strings."
         );

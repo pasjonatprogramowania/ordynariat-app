@@ -274,9 +274,38 @@ fn setup_message_and_key_header_are_exact() {
         json!({"setup": {
             "model": "models/gemini-transcribe-live-1",
             "generationConfig": {"responseModalities": ["TEXT"]},
-            "inputAudioTranscription": {"languageCodes": ["pl-PL"]}
+            "inputAudioTranscription": {"languageCodes": ["pl-PL", "it-IT"]}
         }})
     );
+}
+
+#[test]
+fn setup_handles_italian_without_duplicates_spanish_and_unknown_language() {
+    for (lang, expected) in [
+        ("it", json!(["it-IT"])),
+        ("es", json!(["es-419", "it-IT"])),
+        ("xx", json!([])),
+    ] {
+        let (setup_tx, setup_rx) = mpsc::channel();
+        let addr = serve(move |_, stream| {
+            let Some(mut ws) = accept_ws(stream, None, discard()) else {
+                return;
+            };
+            if let Some(msg) = next_json(&mut ws) {
+                let _ = setup_tx.send(msg);
+            }
+            let _ = ws.send(setup_complete());
+            let _ = next_json(&mut ws);
+        });
+        let mut config = GeminiLiveConfig::new(KEY.to_owned(), lang);
+        config.knobs = local_config(addr).knobs;
+        let _stt = GeminiLiveStt::with_config(config);
+        let setup: Value = setup_rx.recv_timeout(WAIT).expect("setup");
+        assert_eq!(
+            setup["setup"]["inputAudioTranscription"]["languageCodes"], expected,
+            "język {lang}"
+        );
+    }
 }
 
 #[test]

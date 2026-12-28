@@ -15,6 +15,7 @@ import {
   needsWorkersAccount,
   settingsFromForm,
   showsCustomStages,
+  showsMultiLangHint,
   speechCost,
   visibleKeyFields,
   visibleVoiceFields,
@@ -106,6 +107,7 @@ const onlineTts = document.querySelector('#online-tts')
 const workersAccountId = document.querySelector('#workers-account-id')
 const onlineSecrets = document.querySelector('#online-secrets')
 const sourceLang = document.querySelector('#source-lang')
+const sourceLangHint = document.querySelector('#source-lang-hint')
 const targetLang = document.querySelector('#target-lang')
 const voiceInputs = {
   gemini: document.querySelector('#online-voice-gemini'),
@@ -280,6 +282,7 @@ function onlineValues() {
 function syncOnlineSections() {
   const values = onlineValues()
   customStages.hidden = !showsCustomStages(values.preset)
+  if (sourceLangHint) sourceLangHint.hidden = !showsMultiLangHint(values)
   workersAccountId.closest('.field').hidden = !needsWorkersAccount(values)
   syncSecretRows(visibleKeyFields(values))
   const voices = visibleVoiceFields(values)
