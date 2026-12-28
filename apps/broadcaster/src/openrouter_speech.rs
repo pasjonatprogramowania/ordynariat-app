@@ -429,6 +429,15 @@ struct Worker {
     terminal: bool,
 }
 
+/// Parametry detektora mowy dla trybu OpenRouter Speech (wspólne z testem mikrofonu).
+pub fn vad_options() -> VadOptions {
+    VadOptions {
+        max_segment_ms: 9000,
+        silence_hold_ms: 300,
+        ..VadOptions::default()
+    }
+}
+
 impl Worker {
     fn new(
         config: Arc<OpenRouterSpeechConfig>,
@@ -436,11 +445,7 @@ impl Worker {
         output: Arc<Mutex<Output>>,
         dropped_input: Arc<AtomicU64>,
     ) -> Self {
-        let vad = Vad::new(VadOptions {
-            max_segment_ms: 9000,
-            silence_hold_ms: 300,
-            ..VadOptions::default()
-        });
+        let vad = Vad::new(vad_options());
         Self {
             config,
             shared,

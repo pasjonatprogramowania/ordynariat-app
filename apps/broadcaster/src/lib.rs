@@ -19,6 +19,7 @@ pub(crate) mod hls;
 pub mod http_retry;
 pub mod live;
 pub mod local_adapters;
+pub mod mic_test;
 pub mod models;
 pub mod mp3_sidecar;
 pub mod online_adapters;

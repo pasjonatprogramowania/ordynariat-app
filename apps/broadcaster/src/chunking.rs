@@ -162,6 +162,11 @@ impl Vad {
         self.silence_samples
     }
 
+    /// Czy detektor jest w trakcie otwartego segmentu mowy (diagnostyka i test mikrofonu).
+    pub fn is_active(&self) -> bool {
+        self.active
+    }
+
     /// Długość otwartego segmentu: tyle ostatnich próbek leży za granicą ostatnio oddanego.
     pub(crate) fn open_samples(&self) -> usize {
         self.samples
