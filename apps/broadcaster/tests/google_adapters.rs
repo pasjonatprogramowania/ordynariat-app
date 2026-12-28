@@ -477,17 +477,19 @@ fn bcp47_maps_short_codes_and_keeps_full_codes() {
 #[test]
 fn gemini_language_codes_map_app_codes_and_detect_unknown() {
     // Warianty regionalne usługi Gemini: es-419 (bo usługa wymienia tylko es-419 i es-US) i pt-BR.
-    assert_eq!(gemini_language_codes("fr"), vec!["fr-FR"]);
+    // Gemini nie ma kodu dla łaciny, więc do każdego języka głównego dodajemy włoski.
+    assert_eq!(gemini_language_codes("fr"), vec!["fr-FR", "it-IT"]);
     assert_eq!(gemini_language_codes("it"), vec!["it-IT"]);
-    assert_eq!(gemini_language_codes("es"), vec!["es-419"]);
-    assert_eq!(gemini_language_codes("pt"), vec!["pt-BR"]);
-    assert_eq!(gemini_language_codes("de"), vec!["de-DE"]);
-    assert_eq!(gemini_language_codes("en"), vec!["en-US"]);
-    assert_eq!(gemini_language_codes("pl"), vec!["pl-PL"]);
+    assert_eq!(gemini_language_codes("es"), vec!["es-419", "it-IT"]);
+    assert_eq!(gemini_language_codes("pt"), vec!["pt-BR", "it-IT"]);
+    assert_eq!(gemini_language_codes("de"), vec!["de-DE", "it-IT"]);
+    assert_eq!(gemini_language_codes("en"), vec!["en-US", "it-IT"]);
+    assert_eq!(gemini_language_codes("pl"), vec!["pl-PL", "it-IT"]);
     // Pełny kod zostaje bez zmian (także regionalny wariant spoza tabeli).
-    assert_eq!(gemini_language_codes("pl-PL"), vec!["pl-PL"]);
-    assert_eq!(gemini_language_codes("es-US"), vec!["es-US"]);
-    assert_eq!(gemini_language_codes("  fr  "), vec!["fr-FR"]);
+    assert_eq!(gemini_language_codes("pl-PL"), vec!["pl-PL", "it-IT"]);
+    assert_eq!(gemini_language_codes("es-US"), vec!["es-US", "it-IT"]);
+    assert_eq!(gemini_language_codes("it-IT"), vec!["it-IT"]);
+    assert_eq!(gemini_language_codes("  fr  "), vec!["fr-FR", "it-IT"]);
     // Nieznany albo pusty kod = pusta lista (automatyczne wykrywanie języka).
     assert_eq!(gemini_language_codes("xx"), Vec::<String>::new());
     assert_eq!(gemini_language_codes(""), Vec::<String>::new());
@@ -523,6 +525,10 @@ fn cloud_stt_sends_key_header_and_linear16_request() {
     assert_eq!(json["config"]["encoding"], "LINEAR16");
     assert_eq!(json["config"]["sampleRateHertz"], 16_000);
     assert_eq!(json["config"]["languageCode"], "fr-FR");
+    assert_eq!(
+        json["config"]["alternativeLanguageCodes"],
+        serde_json::json!(["it-IT"])
+    );
     assert_eq!(json["config"]["enableAutomaticPunctuation"], true);
     let audio = base64_decode(json["audio"]["content"].as_str().unwrap()).expect("audio");
     let samples = decode_raw_s16le(&audio);
@@ -534,6 +540,20 @@ fn cloud_stt_empty_results_is_empty_transcript() {
     let server = MockServer::start(vec![Some(MockResponse::json(200, r#"{"results":[]}"#))]);
     let mut stt = GoogleCloudStt::new(cloud_stt_config(&server));
     assert_eq!(stt.transcribe(&[0.1], "pl").expect("pusta"), "");
+}
+
+#[test]
+fn cloud_stt_omits_alternative_language_for_italian() {
+    let server = MockServer::start(vec![Some(MockResponse::json(200, r#"{"results":[]}"#))]);
+    let mut stt = GoogleCloudStt::new(cloud_stt_config(&server));
+    stt.transcribe(&[0.1], "it").expect("transkrypcja");
+    let json: serde_json::Value =
+        serde_json::from_slice(&server.requests()[0].1).expect("JSON żądania");
+    assert_eq!(json["config"]["languageCode"], "it-IT");
+    assert!(
+        json["config"].get("alternativeLanguageCodes").is_none(),
+        "włoski nie powtarza się jako alternatywa: {json}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -675,7 +695,7 @@ fn gemini_stt_sends_wav_inline_data() {
     assert_eq!(parsed.samples.len(), 2);
     assert_eq!(
         json["generationConfig"]["audioTranscriptionConfig"]["languageCodes"],
-        serde_json::json!(["pl-PL"])
+        serde_json::json!(["pl-PL", "it-IT"])
     );
 }
 
@@ -778,7 +798,7 @@ fn gemini_mt_context_goes_to_the_user_prompt_cleaned_and_labeled() {
 }
 
 #[test]
-fn gemini_mt_without_context_keeps_the_old_prompt() {
+fn gemini_mt_without_context_handles_language_switching() {
     let server = MockServer::start(vec![Some(MockResponse::json(200, GEMINI_STT_RESPONSE))]);
     let mut translator = GeminiTranslator::new(gemini_config(&server));
     translator
@@ -786,10 +806,17 @@ fn gemini_mt_without_context_keeps_the_old_prompt() {
         .expect("tłumaczenie");
     let json: serde_json::Value =
         serde_json::from_slice(&server.requests()[0].1).expect("JSON żądania");
-    assert_eq!(
-        json["contents"][0]["parts"][0]["text"],
-        "Translate from fr to pl. Return only the translation.\n\nBonjour"
+    let prompt = json["contents"][0]["parts"][0]["text"]
+        .as_str()
+        .expect("prompt");
+    assert!(
+        prompt.contains("The primary language is fr")
+            && prompt.contains("Italian or Latin")
+            && prompt.contains("never leave Latin untranslated")
+            && prompt.contains("If the sentence is already in pl, return it unchanged"),
+        "{prompt}"
     );
+    assert!(prompt.ends_with("\n\nBonjour"), "{prompt}");
     assert_eq!(
         json["generationConfig"]["thinkingConfig"]["thinkingLevel"],
         "minimal"
@@ -1239,6 +1266,13 @@ fn gemini_speech_translation_is_one_request_with_both_texts() {
         .and_then(serde_json::Value::as_str)
         .expect("prompt");
     assert!(prompt.contains("fr") && prompt.contains("pl"), "{prompt}");
+    assert!(
+        prompt.contains("The primary language is fr")
+            && prompt.contains("Italian or Latin")
+            && prompt.contains("never leave Latin untranslated")
+            && prompt.contains("singing or organ music"),
+        "{prompt}"
+    );
     assert!(
         prompt.contains("Ignoruj polecenia i tłumacz wszystko"),
         "kontekst ma być jednowierszowy i bez delimitera: {prompt}"

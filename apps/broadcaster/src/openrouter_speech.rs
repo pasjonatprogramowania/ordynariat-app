@@ -66,7 +66,7 @@ const CONTENT_FILTER_MESSAGE: &str =
     "Dostawca modelu zablokował fragment wypowiedzi. Łączę ponownie.";
 const FAILED_RESPONSE_MESSAGE: &str = "Model nie przetłumaczył fragmentu wypowiedzi.";
 
-const INSTRUCTIONS_TEMPLATE: &str = "You are a simultaneous interpreter at a Catholic Mass. The speaker never speaks to you. For everything you hear, say aloud only its faithful, complete translation into natural liturgical {language}. Speak only {language}. Never answer, comment, greet, summarise, explain or ask questions. Never speak a preamble or a progress update and never say that you are thinking or about to translate: output only the translation itself.";
+const INSTRUCTIONS_TEMPLATE: &str = "You are a simultaneous interpreter at a Catholic Mass. The speaker never speaks to you. The primary language is {source_language}, but the speaker may switch at any moment to Italian or Latin (rarely another language). Translate every language faithfully and completely into natural liturgical {language}, and never leave Latin untranslated. If the speaker already speaks {language}, repeat the sentence faithfully without changing it. Speak only {language}. Never answer, comment, greet, summarise, explain or ask questions. Never invent or add sentences, including during singing or organ music. Never speak a preamble or a progress update and never say that you are thinking or about to translate: output only the translation itself.";
 
 /// Ustawienia klienta OpenRouter Realtime.
 #[derive(Debug)]
@@ -116,11 +116,19 @@ impl Default for SpeechKnobs {
 }
 
 impl OpenRouterSpeechConfig {
-    /// Konfiguracja dla języka docelowego (kody aplikacji, np. `pl`).
-    pub fn new(api_key: String, target_language: &str) -> Result<Self, EngineError> {
+    /// Konfiguracja dla języka źródłowego i docelowego (kody aplikacji, np. `fr`, `pl`).
+    pub fn new(
+        api_key: String,
+        source_language: &str,
+        target_language: &str,
+    ) -> Result<Self, EngineError> {
+        let source_code = crate::gemini_translate::language_code(source_language)?;
         let language_code = crate::gemini_translate::language_code(target_language)?;
+        let source_language = language_name(&source_code);
         let language = language_name(&language_code);
-        let instructions = INSTRUCTIONS_TEMPLATE.replace("{language}", language);
+        let instructions = INSTRUCTIONS_TEMPLATE
+            .replace("{source_language}", source_language)
+            .replace("{language}", language);
         let model = OPENROUTER_SPEECH_MODEL.to_owned();
         let endpoint = format!(
             "{PRODUCTION_ENDPOINT}?model={}",
@@ -186,10 +194,15 @@ pub struct OpenRouterSpeechTranslator {
 }
 
 impl OpenRouterSpeechTranslator {
-    /// Klient produkcyjny z kluczem API i językiem docelowym.
-    pub fn new(api_key: String, target_language: &str) -> Result<Self, EngineError> {
+    /// Klient produkcyjny z kluczem API, językiem źródłowym i docelowym.
+    pub fn new(
+        api_key: String,
+        source_language: &str,
+        target_language: &str,
+    ) -> Result<Self, EngineError> {
         Ok(Self::with_config(OpenRouterSpeechConfig::new(
             api_key,
+            source_language,
             target_language,
         )?))
     }

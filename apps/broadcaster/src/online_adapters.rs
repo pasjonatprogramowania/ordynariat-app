@@ -616,7 +616,22 @@ struct SonioxTranscriptionRequest<'a> {
     model: &'a str,
     client_reference_id: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    language_hints: Option<[&'a str; 1]>,
+    language_hints: Option<Vec<&'a str>>,
+}
+
+/// Podpowiedzi języków dla Soniox: język główny oraz włoski przy przełączeniu mówcy.
+///
+/// Soniox nie ma kodu BCP-47 dla łaciny (`la`), więc podajemy włoski jako
+/// drugą podpowiedź; fonetycznie przepisana łacina jest tłumaczona na etapie MT.
+fn soniox_language_hints(lang: &str) -> Option<Vec<&str>> {
+    if lang.is_empty() {
+        return None;
+    }
+    let mut hints = vec![lang];
+    if !lang.eq_ignore_ascii_case("it") && !lang.to_ascii_lowercase().starts_with("it-") {
+        hints.push("it");
+    }
+    Some(hints)
 }
 
 /// Treść żądania syntezy Inworld.
@@ -1265,7 +1280,7 @@ impl SonioxStt {
                 file_id,
                 model: &self.config.model,
                 client_reference_id: &utterance.reference,
-                language_hints: (!lang.is_empty()).then_some([lang]),
+                language_hints: soniox_language_hints(lang),
             };
             serde_json::to_vec(&request)
                 .map_err(|error| EngineError::Failed(format!("błąd kodowania żądania: {error}")))?
@@ -1456,9 +1471,12 @@ impl OpenRouterTranslator {
     ) -> Result<String, EngineError> {
         // Rozpoznana mowa nigdy nie trafia do instrukcji systemowej (#669).
         let system = format!(
-            "You translate a live Catholic Mass from {from} to {to} for listeners. \
-             Use the standard liturgical wording of the Roman Missal in the target language. \
-             Return only the translation, nothing else."
+            "You translate a live Catholic Mass into natural liturgical {to} for listeners. \
+             The primary language is {from}, but the speaker may switch at any moment to Italian or Latin \
+             (including phonetically transcribed Latin), or occasionally another language. \
+             Translate every language into the standard liturgical wording of the Roman Missal in {to} \
+             and never leave Latin untranslated. If the sentence is already in {to}, return it unchanged. \
+             Never invent or add sentences. Return only the translation, nothing else."
         );
         let user = match context_block(previous) {
             Some(block) => format!(

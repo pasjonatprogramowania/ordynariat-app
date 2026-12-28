@@ -6,6 +6,20 @@
       "tbtMs": 5,
       "startJsKb": 238.1,
       "measuredAt": "2026-12-22T20:00:00.000Z"
+    },
+    "/modlitwy": {
+      "lcpMs": 607.4,
+      "cls": 0.0088,
+      "tbtMs": 72,
+      "startJsKb": 236.1,
+      "measuredAt": "2026-12-28T10:56:00.000Z"
+    },
+    "/spiewnik": {
+      "lcpMs": 607.5,
+      "cls": 0.0088,
+      "tbtMs": 114.5,
+      "startJsKb": 236.1,
+      "measuredAt": "2026-12-28T10:56:00.000Z"
     }
   }
 }
