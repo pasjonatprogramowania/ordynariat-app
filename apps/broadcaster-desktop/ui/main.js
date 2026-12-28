@@ -95,6 +95,7 @@ const playAudioRaw = document.querySelector('#play-audio-raw')
 const playAudioFiltered = document.querySelector('#play-audio-filtered')
 let audioTestPlayback = null
 let audioTestObjectUrl = null
+let audioTestPlaybackSeq = 0
 const onlineKeysSection = document.querySelector('#online-keys-section')
 const localModelsSection = document.querySelector('#local-models-section')
 const keyringWarning = document.querySelector('#keyring-warning')
@@ -769,6 +770,7 @@ function audioTestMode() {
 
 /** Zwalnia nagranie testowe z pamięci przeglądarki (przed startem mszy albo kolejnym testem). */
 function clearAudioTestPlayback() {
+  audioTestPlaybackSeq += 1
   if (audioTestPlayback) {
     audioTestPlayback.pause?.()
     audioTestPlayback = null
@@ -876,18 +878,23 @@ function applyAudioTest(result) {
 async function playAudioTest(filtered) {
   if (!invoke) return
   clearAudioTestPlayback()
+  const seq = audioTestPlaybackSeq
   try {
     const bytes = await invoke('get_audio_test_audio', { filtered })
+    if (seq !== audioTestPlaybackSeq) return
     const blob = new Blob([new Uint8Array(bytes)], { type: 'audio/wav' })
     const url = URL.createObjectURL(blob)
     audioTestObjectUrl = url
     const playerAudio = new Audio(url)
     audioTestPlayback = playerAudio
-    playerAudio.addEventListener('ended', () => {
+    const cleanup = () => {
       if (audioTestObjectUrl === url) clearAudioTestPlayback()
-    })
+    }
+    playerAudio.addEventListener('ended', cleanup)
+    playerAudio.addEventListener('error', cleanup)
     await playerAudio.play()
   } catch (error) {
+    if (seq !== audioTestPlaybackSeq) return
     clearAudioTestPlayback()
     audioTestStatus.textContent = String(error)
   }

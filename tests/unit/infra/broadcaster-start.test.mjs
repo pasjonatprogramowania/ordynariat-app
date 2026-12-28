@@ -171,6 +171,7 @@ async function createApp({
   audioDevices = [],
   deviceReads = [],
   audioTestReplies = [],
+  audioBytesReplies = [],
   switches = [],
   onlinePreset,
   update = null,
@@ -192,6 +193,11 @@ async function createApp({
     ...(onlinePreset ? { online_preset: onlinePreset } : {}),
   }
   let audioTestReplyIndex = 0
+  const pendingAudioBytes = []
+  const createdUrls = []
+  const revokedUrls = []
+  const audioInstances = []
+  let nextUrlId = 1
   let controllerMode = mode
   // Ustawienia na dysku: zmienia je tylko udany zapis.
   let savedDistribution = saved
@@ -357,6 +363,13 @@ async function createApp({
             error: null,
           }
         )
+      case 'get_audio_test_audio': {
+        const next = audioBytesReplies.shift()
+        if (next === 'pending') {
+          return new Promise((resolve) => pendingAudioBytes.push(() => resolve([82, 73, 70, 70])))
+        }
+        return next ?? [82, 73, 70, 70]
+      }
       case 'switch_audio_device': {
         const result = switches[switchIndex++] ?? 'ok'
         if (result === 'error') throw 'Zatrzymaj transmisję, aby zmienić urządzenie wejściowe.'
@@ -448,6 +461,33 @@ async function createApp({
     describeStep,
     sessionName: () => SESSION,
     Blob,
+    URL: {
+      createObjectURL: () => {
+        const url = `blob:test-${nextUrlId++}`
+        createdUrls.push(url)
+        return url
+      },
+      revokeObjectURL: (url) => revokedUrls.push(url),
+    },
+    Audio: class {
+      constructor(url) {
+        this.url = url
+        this.handlers = {}
+        this.played = 0
+        this.paused = 0
+        audioInstances.push(this)
+      }
+      addEventListener(name, handler) {
+        this.handlers[name] = handler
+      }
+      play() {
+        this.played += 1
+        return Promise.resolve()
+      }
+      pause() {
+        this.paused += 1
+      }
+    },
     // Odtwarzacz w przeglądarce sprawdza próba okna; tu liczy się, kiedy main.js go używa.
     createPlayer: ({ onReady }) => ({
       hasMedia: () => true,
@@ -620,6 +660,13 @@ async function createApp({
         await callback()
       }
     },
+    playRawClick: () => clickButton(get('#play-audio-raw'), '„Przed filtrem”'),
+    resolveAudioBytes: () => pendingAudioBytes.shift()?.(),
+    playbackState: () => ({
+      createdUrls: [...createdUrls],
+      revokedUrls: [...revokedUrls],
+      audioInstances,
+    }),
     /** Źródło dźwięku pokazane radiem. */
     audioSource: () => choice.audio_source,
     /** Urządzenie i źródło zapisane na dysku. */
@@ -2263,4 +2310,63 @@ test('zakończony test mikrofonu pokazuje wynik, oś czasu i przyciski odsłuchu
   assert.equal(view.noteHidden, true)
   assert.equal(view.filteredHidden, false)
   assert.equal(view.filteredDisabled, false)
+})
+
+test('odsłuch testu mikrofonu ignoruje spóźnioną odpowiedź po starcie transmisji i zwalnia ObjectURL', async () => {
+  const doneReply = {
+    active: false,
+    phase: 'done',
+    device_id: 'mic-1',
+    elapsed_s: 10,
+    duration_s: 10,
+    rms_dbfs: null,
+    level_ratio: 0,
+    complete: true,
+    error: null,
+    verdict: 'ok',
+    verdict_title: 'Słychać dobrze',
+    verdict_advice: 'Możesz zaczynać',
+    verdict_note: null,
+    used_filter: false,
+    has_raw_audio: true,
+    has_filtered_audio: false,
+    spans: [{ start_s: 3.5, end_s: 6.5 }],
+  }
+  const app = await createApp({
+    translation: 'voice',
+    audioDevices: DEVICES,
+    audioTestReplies: [doneReply],
+    audioBytesReplies: ['pending'],
+  })
+  await app.audioTestClick()
+  const pendingPlay = app.playRawClick()
+  await app.click()
+  app.resolveAudioBytes()
+  await pendingPlay
+  assert.deepEqual(app.playbackState().createdUrls, [])
+  assert.equal(app.playbackState().audioInstances.length, 0)
+
+  const app2 = await createApp({
+    translation: 'voice',
+    audioDevices: DEVICES,
+    audioTestReplies: [doneReply],
+  })
+  await app2.audioTestClick()
+  await app2.playRawClick()
+  let pb = app2.playbackState()
+  assert.equal(pb.createdUrls.length, 1)
+  assert.equal(pb.audioInstances[0].played, 1)
+  pb.audioInstances[0].handlers.ended()
+  assert.deepEqual(app2.playbackState().revokedUrls, [pb.createdUrls[0]])
+
+  await app2.playRawClick()
+  pb = app2.playbackState()
+  pb.audioInstances[1].handlers.error()
+  assert.deepEqual(app2.playbackState().revokedUrls, [pb.createdUrls[0], pb.createdUrls[1]])
+
+  await app2.playRawClick()
+  pb = app2.playbackState()
+  await app2.click()
+  assert.equal(pb.audioInstances[2].paused, 1)
+  assert.deepEqual(app2.playbackState().revokedUrls, pb.createdUrls)
 })

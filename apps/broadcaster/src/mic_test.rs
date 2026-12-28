@@ -192,17 +192,31 @@ pub fn analyze(
         if !was_active && now_active {
             open_start = Some(frame_index);
             open_last_speech = Some(frame_index);
+        } else if !emitted.is_empty() && now_active {
+            // `force_cut`: oddany segment kończy się przed przeniesionymi ramkami (`open_samples`).
+            let carried_frames = vad.open_samples() / FRAME_SAMPLES;
+            let split_frame = (frame_index + 1).saturating_sub(carried_frames);
+            if let Some(start) = open_start.take()
+                && split_frame > start
+            {
+                spans.push(frames_to_span(start, split_frame - 1, sample_rate));
+            }
+            let trailing_silence = vad.silence_samples() / FRAME_SAMPLES;
+            open_start = Some(split_frame);
+            open_last_speech = Some(
+                frame_index
+                    .saturating_sub(trailing_silence)
+                    .max(split_frame),
+            );
         } else if now_active && vad.silence_samples() == 0 {
             open_last_speech = Some(frame_index);
         }
         if !emitted.is_empty() {
             segments.extend(emitted);
-            if let (Some(start), Some(end)) = (open_start.take(), open_last_speech.take()) {
+            if !now_active
+                && let (Some(start), Some(end)) = (open_start.take(), open_last_speech.take())
+            {
                 spans.push(frames_to_span(start, end, sample_rate));
-            }
-            if now_active {
-                open_start = Some(frame_index);
-                open_last_speech = Some(frame_index);
             }
         } else if was_active && !now_active {
             // Segment był za krótki (np. kliknięcie) i nie został wyemitowany.
@@ -407,6 +421,29 @@ mod tests {
         assert!(!report.used_filter);
         assert!(report.filtered_samples.is_none());
         assert!(report.note.is_some());
+    }
+
+    #[test]
+    fn force_cut_spans_do_not_overlap_or_skip_frames() {
+        // Ciągła mowa 3,2..9,8 s (6,6 s) wymusza `force_cut` w trybie Online (limit 5 s).
+        let raw = recording_with_speech_window(3.2, 9.8, 0.05);
+        let report = analyze(&raw, SAMPLE_RATE, MicTestMode::Online, None);
+        assert!(report.segments.len() >= 2, "oczekiwano podziału force_cut");
+        assert_eq!(report.spans.len(), report.segments.len());
+        for pair in report.spans.windows(2) {
+            assert!(
+                pair[0].end_s <= pair[1].start_s + f32::EPSILON,
+                "przedziały nachodzą na siebie: {:?} vs {:?}",
+                pair[0],
+                pair[1]
+            );
+            assert!(
+                (pair[1].start_s - pair[0].end_s).abs() < 0.001,
+                "przerwa między podzielonymi przedziałami: {:?} vs {:?}",
+                pair[0],
+                pair[1]
+            );
+        }
     }
 
     #[test]
