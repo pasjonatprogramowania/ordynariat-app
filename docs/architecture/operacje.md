@@ -98,8 +98,9 @@ DEPLOY_ENV=production BASE_URL=https://<domena> \
 (dodaj pole → wypełnij → dopiero w kolejnym wydaniu usuwaj stare). Jeśli wydanie
 zawiera migrację nieodwracalną, rollback wymaga odtworzenia backupu — patrz § 4.
 
-`rollback.sh` akceptuje obraz obecny lokalnie (nie wymaga wtedy rejestru) i uruchamia
-kontrolę migracji przez Node, a gdy serwer go nie ma - w kontenerze bieżącego obrazu
+`rollback.sh` pomija `docker compose pull`, gdy wszystkie obrazy usług z compose
+są już lokalnie (nie wymaga wtedy rejestru; w przeciwnym razie pobiera je z rejestru),
+i uruchamia kontrolę migracji przez Node, a gdy serwer go nie ma - w kontenerze bieżącego obrazu
 API (`--entrypoint node`). Gdy brakuje także obrazu bieżącej wersji (np. deploy
 przerwał się przed pobraniem nowego), kontrola używa obrazu docelowego, a nie
 pomija sprawdzenia. Dzięki temu rollback działa na serwerze, na którym jest
@@ -181,7 +182,7 @@ obrazu nie cofa migracji bazy — patrz § 6.
 buduje obrazy z bieżącego commita, publikuje je w lokalnym rejestrze
 (`registry:2.8.3`), podnosi compose stagingowy z nakładką
 `infra/docker/docker-compose.drill.yml`, robi backup (age), smoke, deploy nowego
-tagu, rollback do poprzedniego i dwa testy negatywne.
+tagu, rollback do poprzedniego, dwa testy negatywne oraz rollback przy zatrzymanym rejestrze.
 
 ```bash
 bash infra/scripts/verify-deploy-runtime.sh
