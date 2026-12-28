@@ -1068,6 +1068,29 @@ impl BroadcastController {
         *cancel = Arc::new(AtomicBool::new(false));
     }
 
+    /// Czeka na koniec zamykania poprzedniej transmisji przed pomiarem pamięci i startem
+    /// silników lokalnych (issue #928). „Stop” przerywa czekanie przez `cancel`.
+    pub(crate) fn wait_for_teardowns(&self, cancel: &AtomicBool) -> Result<(), String> {
+        self.wait_for_teardowns_within(cancel, TEARDOWN_WAIT)
+    }
+
+    fn wait_for_teardowns_within(
+        &self,
+        cancel: &AtomicBool,
+        timeout: Duration,
+    ) -> Result<(), String> {
+        let cleared = self
+            .teardowns
+            .wait_for(0, timeout, || cancel.load(Ordering::SeqCst));
+        if cancel.load(Ordering::SeqCst) {
+            return Err(ENGINE_START_CANCELLED.to_string());
+        }
+        if !cleared {
+            return Err(TEARDOWN_TIMEOUT.to_string());
+        }
+        Ok(())
+    }
+
     /// Zatrzymuje wszystko przed wyjściem z aplikacji: transmisję (do 5 s) i start silników.
     ///
     /// Procesy silników w trakcie startu należą do wątku roboczego, a wyjście z aplikacji

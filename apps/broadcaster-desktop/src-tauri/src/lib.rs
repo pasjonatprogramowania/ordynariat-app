@@ -1097,6 +1097,12 @@ async fn start_local_engines(
         if controller.local_engines_ready() {
             return Ok(());
         }
+        // Czekaj, aż poprzednia transmisja i stare silniki zwolnią pamięć karty przed pomiarem.
+        controller.wait_for_teardowns(&cancel)?;
+        controller.ensure_engines_allowed()?;
+        if controller.local_engines_ready() {
+            return Ok(());
+        }
         let placement =
             with_downloaded_translator(Placement::for_gpu(&detect_gpu_status()), &models);
         let (paths, models) = resolve_engine_paths(&engines, &models, placement, &cancel, &handle)?;
