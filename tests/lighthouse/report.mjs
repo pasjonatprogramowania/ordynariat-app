@@ -15,6 +15,7 @@ import { computeStartJs } from '../../scripts/check-bundle-size.mjs'
 const HERE = dirname(fileURLToPath(import.meta.url))
 const DEFAULT_BASELINE = join(HERE, 'baseline.json')
 const REPORT_DIR = join(HERE, 'reports')
+const defaultReportDir = () => process.env.LIGHTHOUSE_REPORT_DIR || REPORT_DIR
 export const LCP_REGRESSION_LIMIT = 0.15
 /** Symulowany LCP jest kwantowany przez RTT (150 ms); 175 ms to jedno RTT plus margines. */
 export const LCP_RTT_TOLERANCE_MS = 175
@@ -140,7 +141,7 @@ export const lowestRouteLcp = (dir, route) => {
  * Reprezentatywne raporty wszystkich tras z manifestu LHCI, po jednym na trasę.
  * @returns {Array<{ route: string, path: string }>}
  */
-export const findRepresentativeReports = (dir = REPORT_DIR) => {
+export const findRepresentativeReports = (dir = defaultReportDir()) => {
   const manifest = readManifest(dir)
   if (!manifest) return []
   const reports = []
@@ -160,7 +161,7 @@ export const findRepresentativeReports = (dir = REPORT_DIR) => {
  * Wybiera reprezentatywny raport JSON z katalogu artefaktów LHCI: z manifestu
  * (`isRepresentativeRun`, preferując `/plan`), a bez manifestu przebieg z medianą LCP.
  */
-export const findLatestReport = (dir = REPORT_DIR) => {
+export const findLatestReport = (dir = defaultReportDir()) => {
   if (!existsSync(dir)) return null
   const manifest = readManifest(dir)
   if (manifest) {
@@ -191,9 +192,9 @@ const summaryRow = (path) => {
   }
 }
 
-/** Zwięzła tabela wszystkich tras; porównanie z bazą zostaje na `/plan`. */
-const printRouteSummary = () => {
-  const reports = findRepresentativeReports()
+/** Zwięzła tabela wszystkich tras z manifestu; porównanie z bazą obejmuje trasy z baseline.json. */
+const printRouteSummary = (dir = defaultReportDir()) => {
+  const reports = findRepresentativeReports(dir)
   if (!reports.length) return
   console.log('Podsumowanie tras (mediana z 3 przebiegów):')
   console.log(`${'Trasa'.padEnd(12)}${'LCP (ms)'.padStart(10)}${'CLS'.padStart(9)}${'TBT (ms)'.padStart(11)}`)
@@ -203,30 +204,22 @@ const printRouteSummary = () => {
   console.log('')
 }
 
-const main = () => {
-  if (!process.argv[2]) printRouteSummary()
-  const reportPath = process.argv[2] ?? findLatestReport()
-  if (!reportPath || !existsSync(reportPath)) {
-    console.error('Brak raportu Lighthouse. Uruchom `npx lhci autorun` albo podaj ścieżkę.')
-    process.exitCode = 2
-    return
-  }
+/** Porównuje jeden raport z bazą; zwraca false przy nieaktualnej bazie lub regresji LCP. */
+const evaluateReport = ({ reportPath, baselineFile, distDir, manifestRouteHint } = {}) => {
   const report = JSON.parse(readFileSync(reportPath, 'utf8'))
-  const baselineFile = JSON.parse(readFileSync(process.argv[3] ?? DEFAULT_BASELINE, 'utf8'))
   const reportUrl = report.finalDisplayedUrl ?? report.finalUrl ?? report.requestedUrl
   const route = decodeURIComponent(new URL(reportUrl).pathname)
-  const manifestRoute = routeFromUrl(reportUrl) ?? route
-  const baseline = baselineFile.routes?.[route]
+  const manifestRoute = manifestRouteHint ?? routeFromUrl(reportUrl) ?? route
+  const baseline = baselineFile.routes?.[route] ?? baselineFile.routes?.[manifestRoute]
   if (!baseline) {
     console.error(`Brak baseline dla trasy ${route}.`)
-    process.exitCode = 1
-    return
+    return false
   }
 
   const measured = metricsFromLighthouse(report)
   const current = {
     ...measured,
-    startJsKb: computeStartJs(process.argv[4]).totalBytes / 1024,
+    startJsKb: computeStartJs(distDir).totalBytes / 1024,
   }
   const manifestLowestLcpMs = lowestRouteLcp(dirname(reportPath), manifestRoute)
   const lowestLcpMs = manifestLowestLcpMs ?? measured.lcpMs
@@ -247,18 +240,64 @@ const main = () => {
   console.log(
     `TBT: budżet ${TBT_BUDGET_MS} ms (mediana z 3 przebiegów, egzekwowany przez lighthouserc.json).`,
   )
+  let ok = true
   if (!isBaselineFresh(baseline)) {
     console.error(
       `NIEAKTUALNA BAZA: pomiar dla ${route} przekroczył ${BASELINE_MAX_AGE_DAYS} dni lub ma błędną datę.`,
     )
-    process.exitCode = 1
+    ok = false
   }
   if (lcpRegressed) {
     console.error(
-      `REGRESJA: LCP: najniższe ${lowestLcpMs.toFixed(1)} ms przekracza limit ${lcpLimitMs.toFixed(1)} ms.`,
+      `REGRESJA: LCP (${route}): najniższe ${lowestLcpMs.toFixed(1)} ms przekracza limit ${lcpLimitMs.toFixed(1)} ms.`,
     )
-    process.exitCode = 1
+    ok = false
   }
+  return ok
+}
+
+const main = () => {
+  const explicitReport = process.argv[2]
+  const distDir = process.argv[4]
+
+  if (explicitReport) {
+    if (!existsSync(explicitReport)) {
+      console.error('Brak raportu Lighthouse. Uruchom `npx lhci autorun` albo podaj ścieżkę.')
+      process.exitCode = 2
+      return
+    }
+    const baselineFile = JSON.parse(readFileSync(process.argv[3] ?? DEFAULT_BASELINE, 'utf8'))
+    if (!evaluateReport({ reportPath: explicitReport, baselineFile, distDir })) process.exitCode = 1
+    return
+  }
+
+  const reportDir = defaultReportDir()
+  printRouteSummary(reportDir)
+  const baselineFile = JSON.parse(readFileSync(process.argv[3] ?? DEFAULT_BASELINE, 'utf8'))
+  const reports = findRepresentativeReports(reportDir)
+  if (!reports.length) {
+    const reportPath = findLatestReport(reportDir)
+    if (!reportPath || !existsSync(reportPath)) {
+      console.error('Brak raportu Lighthouse. Uruchom `npx lhci autorun` albo podaj ścieżkę.')
+      process.exitCode = 2
+      return
+    }
+    if (!evaluateReport({ reportPath, baselineFile, distDir })) process.exitCode = 1
+    return
+  }
+
+  const byRoute = new Map(reports.map(({ route, path }) => [route, path]))
+  let failed = false
+  for (const route of Object.keys(baselineFile.routes ?? {})) {
+    const reportPath = byRoute.get(route)
+    if (!reportPath) {
+      console.error(`Brak raportu Lighthouse dla trasy ${route}.`)
+      failed = true
+      continue
+    }
+    if (!evaluateReport({ reportPath, baselineFile, distDir, manifestRouteHint: route })) failed = true
+  }
+  if (failed) process.exitCode = 1
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) main()

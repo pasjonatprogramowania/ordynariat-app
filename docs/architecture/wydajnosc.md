@@ -138,17 +138,21 @@ nieaktualnego pomiaru. Baseline z pomiarem 2026-12-22 traci ważność 2027-03-2
 termin to zawsze `measuredAt` + 90 dni.
 
 <!-- lighthouse-baseline -->
-Z bazą porównywana jest tylko trasa `/logowanie`. Raport bierze jeden przebieg
-reprezentatywny, a pozostałe mierzone trasy mają tylko limity z `lighthouserc.json`,
-więc pogorszenie LCP poniżej tych limitów nic nie zablokuje.
-Liczby w bazie pochodzą z pomiaru z 2026-12-15 dla dawnej trasy; PR #744 zmienił
-nazwę trasy i datę. Ostatni sprawdzony przebieg CI dał dla `/logowanie` 604,1 ms
-przy bazie 604,2 ms. Gdy wybrana trasa nie ma wpisu w `routes`, `report.mjs` kończy
-się kodem 1 i komunikatem `Brak baseline dla trasy <trasa>.`
+Z bazą porównywane są trasy `/logowanie`, `/modlitwy` i `/spiewnik`.
+Trasy `/plan` i `/mapa` wymagają sesji (`requiresAuth: true`), więc w statycznym
+`vite preview` bez API nie da się zmierzyć ich pełnej zawartości; ich ciężkie
+chunki (Leaflet, `svguitar`) i rozmiar startu chronią `chunks.spec.ts` oraz
+`check-bundle-size.mjs`.
+Wpis dla `/logowanie` pochodzi z przebiegu CI (baza 604,2 ms), a wpisy dla
+`/modlitwy` (607,4 ms) i `/spiewnik` (607,5 ms) z lokalnego pomiaru `lhci`
+z 2026-12-28 (wartości z linii „najniższe z przebiegów”). Gdy trasa z bazy
+nie ma raportu w manifeście albo wybrana trasa nie ma wpisu w `routes`,
+`report.mjs` kończy się kodem 1.
 
-Aktualizacja: uruchom job `lighthouse` w CI, odczytaj z jego logu (krok „Raport
-porównawczy z bazą”) wartości dla `/logowanie` i wpisz je do `baseline.json` z datą
-`measuredAt`: LCP z linii „najniższe z przebiegów”, pozostałe z kolumny „bieżąco”.
+Aktualizacja: uruchom job `lighthouse` w CI (lub lokalny `npx lhci autorun`),
+odczytaj z jego logu (krok „Raport porównawczy z bazą”) wartości dla każdej trasy
+i wpisz je do `baseline.json` z datą `measuredAt`: LCP z linii „najniższe z
+przebiegów”, pozostałe z kolumny „bieżąco”.
 Mediana LCP potrafi zawierać dodatkowe RTT i zawyżyłaby limit. Baseline aktualizuj w tym samym PR co
 świadoma zmiana progów (nowy ADR) albo gdy pomiar przekroczy 90 dni - nigdy po
 to, żeby przepuścić regresję.
