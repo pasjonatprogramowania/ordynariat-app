@@ -170,7 +170,9 @@ async function createApp({
   savedSource = 'microphone',
   audioDevices = [],
   deviceReads = [],
+  audioTestReplies = [],
   switches = [],
+  onlinePreset,
   update = null,
   enginesError = null,
   enginesPending = false,
@@ -183,7 +185,13 @@ async function createApp({
   switchError = null,
   playerError = null,
 } = {}) {
-  const choice = { translation, distribution: 'server', audio_source: savedSource }
+  const choice = {
+    translation,
+    distribution: 'server',
+    audio_source: savedSource,
+    ...(onlinePreset ? { online_preset: onlinePreset } : {}),
+  }
+  let audioTestReplyIndex = 0
   let controllerMode = mode
   // Ustawienia na dysku: zmienia je tylko udany zapis.
   let savedDistribution = saved
@@ -322,16 +330,33 @@ async function createApp({
         return audioDevices.map((device) => ({ ...device }))
       }
       case 'start_audio_test':
-        return {
-          active: true,
-          device_id: args.deviceId,
-          elapsed_s: 0,
-          duration_s: 10,
-          rms_dbfs: null,
-          level_ratio: 0,
-          complete: false,
-          error: null,
-        }
+        return (
+          audioTestReplies[audioTestReplyIndex++] ?? {
+            active: true,
+            phase: 'silence',
+            device_id: args.deviceId,
+            elapsed_s: 0,
+            duration_s: 10,
+            rms_dbfs: null,
+            level_ratio: 0,
+            complete: false,
+            error: null,
+          }
+        )
+      case 'get_audio_test_status':
+        return (
+          audioTestReplies[audioTestReplyIndex++] ?? {
+            active: false,
+            phase: 'done',
+            device_id: null,
+            elapsed_s: 10,
+            duration_s: 10,
+            rms_dbfs: null,
+            level_ratio: 0,
+            complete: true,
+            error: null,
+          }
+        )
       case 'switch_audio_device': {
         const result = switches[switchIndex++] ?? 'ok'
         if (result === 'error') throw 'Zatrzymaj transmisję, aby zmienić urządzenie wejściowe.'
@@ -406,6 +431,7 @@ async function createApp({
   // Zegar pod kontrolą testu: odpytanie stanu rusza dopiero, gdy test wywoła fireTimer().
   let nextTimerId = 1
   const timers = new Map()
+  const intervals = new Map()
   const context = vm.createContext({
     window,
     document,
@@ -436,13 +462,19 @@ async function createApp({
         onReady()
       },
     }),
-    setInterval() {},
+    setInterval(fn) {
+      const id = nextTimerId++
+      intervals.set(id, fn)
+      return id
+    },
     setTimeout(fn, delay) {
       const id = nextTimerId++
       timers.set(id, { fn, delay })
       return id
     },
-    clearInterval() {},
+    clearInterval(id) {
+      intervals.delete(id)
+    },
     clearTimeout(id) {
       timers.delete(id)
     },
@@ -568,6 +600,26 @@ async function createApp({
     /** Urządzenie w ostatnim wywołaniu `start_audio_test` (null = domyślne). */
     audioTestDevice: () =>
       invocations.filter(({ command }) => command === 'start_audio_test').at(-1)?.args?.deviceId ?? null,
+    audioTestMode: () =>
+      invocations.filter(({ command }) => command === 'start_audio_test').at(-1)?.args?.mode ?? null,
+    audioTestView: () => ({
+      step: get('#audio-test-step').textContent,
+      stepHidden: get('#audio-test-step').hidden === true,
+      timelineHidden: get('#audio-test-timeline').hidden === true,
+      resultHidden: get('#audio-test-result').hidden === true,
+      title: get('#audio-test-verdict-title').textContent,
+      advice: get('#audio-test-verdict-advice').textContent,
+      note: get('#audio-test-verdict-note').textContent,
+      noteHidden: get('#audio-test-verdict-note').hidden === true,
+      rawDisabled: get('#play-audio-raw').disabled === true,
+      filteredHidden: get('#play-audio-filtered').hidden === true,
+      filteredDisabled: get('#play-audio-filtered').disabled === true,
+    }),
+    runAudioTestPoll: async () => {
+      for (const callback of [...intervals.values()]) {
+        await callback()
+      }
+    },
     /** Źródło dźwięku pokazane radiem. */
     audioSource: () => choice.audio_source,
     /** Urządzenie i źródło zapisane na dysku. */
@@ -2097,4 +2149,118 @@ test('nagranie: spóźniony link nie podmienia wybranego pliku', async () => {
   await onAir
   assert.deepEqual(app.playerCalls(), [], 'link podmienił nadawane nagranie')
   assert.equal(app.playerStatus(), 'Gotowe: dźwięk z linku. Link pominięty.')
+})
+
+test('test mikrofonu wysyła tryb transmisji i pokazuje krok ciszy oraz mowy', async () => {
+  const localApp = await createApp({
+    translation: 'machine_local',
+    audioDevices: DEVICES,
+    audioTestReplies: [
+      {
+        active: true,
+        phase: 'silence',
+        device_id: 'mic-1',
+        elapsed_s: 1,
+        duration_s: 10,
+        rms_dbfs: null,
+        level_ratio: 0,
+        complete: false,
+        error: null,
+      },
+      {
+        active: true,
+        phase: 'speech',
+        device_id: 'mic-1',
+        elapsed_s: 5,
+        duration_s: 10,
+        rms_dbfs: -24,
+        level_ratio: 0.4,
+        complete: false,
+        error: null,
+      },
+    ],
+  })
+  await localApp.audioTestClick()
+  assert.equal(localApp.audioTestMode(), 'machine_local')
+  assert.equal(localApp.audioTestView().stepHidden, false)
+  assert.match(localApp.audioTestView().step, /Krok 1 z 2.*ciszę/)
+  await localApp.runAudioTestPoll()
+  assert.match(localApp.audioTestView().step, /Krok 2 z 2.*mów/)
+
+  const orApp = await createApp({
+    translation: 'machine_online',
+    onlinePreset: 'openrouter_speech',
+    audioDevices: DEVICES,
+  })
+  await orApp.audioTestClick()
+  assert.equal(orApp.audioTestMode(), 'openrouter_speech')
+
+  const voiceApp = await createApp({ translation: 'voice', audioDevices: DEVICES })
+  await voiceApp.audioTestClick()
+  assert.equal(voiceApp.audioTestMode(), 'voice')
+})
+
+test('zakończony test mikrofonu pokazuje wynik, oś czasu i przyciski odsłuchu zależnie od filtra', async () => {
+  const app = await createApp({
+    translation: 'machine_local',
+    audioDevices: DEVICES,
+    audioTestReplies: [
+      {
+        active: false,
+        phase: 'done',
+        device_id: 'mic-1',
+        elapsed_s: 10,
+        duration_s: 10,
+        rms_dbfs: null,
+        level_ratio: 0,
+        complete: true,
+        error: null,
+        verdict: 'ok',
+        verdict_title: 'Słychać dobrze',
+        verdict_advice: 'Możesz zaczynać',
+        verdict_note: 'Model filtra szumu nie jest pobrany — test wykonano bez filtra.',
+        used_filter: false,
+        has_raw_audio: true,
+        has_filtered_audio: false,
+        spans: [{ start_s: 3.5, end_s: 6.5 }],
+      },
+      {
+        active: false,
+        phase: 'done',
+        device_id: 'mic-1',
+        elapsed_s: 10,
+        duration_s: 10,
+        rms_dbfs: null,
+        level_ratio: 0,
+        complete: true,
+        error: null,
+        verdict: 'ok',
+        verdict_title: 'Słychać dobrze',
+        verdict_advice: 'Możesz zaczynać',
+        verdict_note: null,
+        used_filter: true,
+        has_raw_audio: true,
+        has_filtered_audio: true,
+        spans: [{ start_s: 3.5, end_s: 6.5 }],
+      },
+    ],
+  })
+
+  await app.audioTestClick()
+  let view = app.audioTestView()
+  assert.equal(view.resultHidden, false)
+  assert.equal(view.timelineHidden, false)
+  assert.equal(view.title, 'Słychać dobrze')
+  assert.equal(view.advice, 'Możesz zaczynać')
+  assert.equal(view.noteHidden, false)
+  assert.match(view.note, /bez filtra/)
+  assert.equal(view.rawDisabled, false)
+  assert.equal(view.filteredHidden, true)
+  assert.equal(view.filteredDisabled, true)
+
+  await app.audioTestClick()
+  view = app.audioTestView()
+  assert.equal(view.noteHidden, true)
+  assert.equal(view.filteredHidden, false)
+  assert.equal(view.filteredDisabled, false)
 })

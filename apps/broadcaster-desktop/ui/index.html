@@ -65,6 +65,7 @@
                 <button id="stop-audio-test" type="button" class="secondary" disabled>Zatrzymaj test</button>
                 <span id="audio-test-status" class="hint">Test nieuruchomiony.</span>
               </div>
+              <p id="audio-test-step" class="hint audio-test-step" role="status" hidden></p>
               <div
                 id="audio-test-meter"
                 class="meter"
@@ -75,6 +76,26 @@
                 aria-valuenow="0"
               >
                 <div id="audio-test-fill" class="meter-fill"></div>
+              </div>
+              <div
+                id="audio-test-timeline"
+                class="audio-test-timeline"
+                role="img"
+                aria-label="Oś czasu testu mikrofonu: 3 sekundy ciszy i 7 sekund mowy"
+                hidden
+              >
+                <div class="audio-test-silence-zone" aria-hidden="true"></div>
+              </div>
+              <div id="audio-test-result" class="audio-test-result" hidden>
+                <strong id="audio-test-verdict-title"></strong>
+                <p id="audio-test-verdict-advice" class="hint"></p>
+                <p id="audio-test-verdict-note" class="hint" hidden></p>
+                <div class="actions">
+                  <button id="play-audio-raw" type="button" class="secondary" disabled>Przed filtrem</button>
+                  <button id="play-audio-filtered" type="button" class="secondary" disabled hidden>
+                    Po filtrze
+                  </button>
+                </div>
               </div>
             </div>
           </div>

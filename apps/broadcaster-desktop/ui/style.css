@@ -271,6 +271,50 @@ button:focus-visible {
   margin-top: 8px;
 }
 
+.audio-test-step {
+  margin: 6px 0 0;
+}
+
+.audio-test-timeline {
+  position: relative;
+  height: 16px;
+  margin-top: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+}
+
+.audio-test-silence-zone {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 30%;
+  border-right: 1px dashed var(--muted);
+  opacity: 0.45;
+}
+
+.audio-test-span {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  border-radius: 4px;
+  background: var(--primary);
+}
+
+.audio-test-result {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+}
+
+.audio-test-result p {
+  margin: 0;
+}
+
 .hint {
   color: var(--muted);
   font-size: 14px;

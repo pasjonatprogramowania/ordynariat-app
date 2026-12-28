@@ -223,6 +223,19 @@ impl Denoiser {
         Ok(Self::with_model(Box::new(model)))
     }
 
+    /// Przepuszczający filtr bez sieci ONNX (testy wyrównania głośności i detekcji mowy).
+    #[doc(hidden)]
+    pub fn pass_through() -> Self {
+        struct Identity;
+        impl SpectralModel for Identity {
+            fn run(&mut self, _spectrum: &mut Spectrum) -> Result<(), String> {
+                Ok(())
+            }
+            fn reset(&mut self) {}
+        }
+        Self::with_model(Box::new(Identity))
+    }
+
     fn with_model(model: Box<dyn SpectralModel>) -> Self {
         let angle = |index: usize| TAU * index as f32 / WINDOW as f32;
         Self {

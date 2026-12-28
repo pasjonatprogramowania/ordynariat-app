@@ -83,8 +83,18 @@ const statFailed = document.querySelector('#stat-failed')
 const audioTestStart = document.querySelector('#start-audio-test')
 const audioTestStop = document.querySelector('#stop-audio-test')
 const audioTestStatus = document.querySelector('#audio-test-status')
+const audioTestStep = document.querySelector('#audio-test-step')
 const audioTestMeter = document.querySelector('#audio-test-meter')
 const audioTestFill = document.querySelector('#audio-test-fill')
+const audioTestTimeline = document.querySelector('#audio-test-timeline')
+const audioTestResult = document.querySelector('#audio-test-result')
+const audioTestVerdictTitle = document.querySelector('#audio-test-verdict-title')
+const audioTestVerdictAdvice = document.querySelector('#audio-test-verdict-advice')
+const audioTestVerdictNote = document.querySelector('#audio-test-verdict-note')
+const playAudioRaw = document.querySelector('#play-audio-raw')
+const playAudioFiltered = document.querySelector('#play-audio-filtered')
+let audioTestPlayback = null
+let audioTestObjectUrl = null
 const onlineKeysSection = document.querySelector('#online-keys-section')
 const localModelsSection = document.querySelector('#local-models-section')
 const keyringWarning = document.querySelector('#keyring-warning')
@@ -343,6 +353,7 @@ function startsSpeechMode() {
 
 /** Tryb lokalny: silniki muszą działać przed transmisją (działające zostają bez zmian). */
 async function startBroadcast(mode) {
+  clearAudioTestPlayback()
   // Zapis mógł zostać odrzucony (np. błędny identyfikator konta): nie startuj
   // ze starymi ustawieniami z dysku, gdy okno pokazuje nowe. Wciąż błędny
   // formularz pokaże błąd i nie wystartuje (nigdy ciche nic).
@@ -745,6 +756,52 @@ async function loadBroadcastStatus() {
   }
 }
 
+/** Tryb transmisji przekazywany do analizy testu mikrofonu. */
+function audioTestMode() {
+  const translation = currentTranslation()
+  if (translation === 'machine_local') return 'machine_local'
+  if (translation === 'voice') return 'voice'
+  const preset = onlineValues().preset
+  if (preset === 'openrouter_speech') return 'openrouter_speech'
+  if (preset === 'speech_to_speech') return 'voice'
+  return 'machine_online'
+}
+
+/** Zwalnia nagranie testowe z pamięci przeglądarki (przed startem mszy albo kolejnym testem). */
+function clearAudioTestPlayback() {
+  if (audioTestPlayback) {
+    audioTestPlayback.pause?.()
+    audioTestPlayback = null
+  }
+  if (audioTestObjectUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    URL.revokeObjectURL(audioTestObjectUrl)
+  }
+  audioTestObjectUrl = null
+}
+
+function renderAudioTestTimeline(spans, durationS) {
+  if (!audioTestTimeline) return
+  const total = Number.isFinite(durationS) && durationS > 0 ? durationS : 10
+  const hasSpans = Array.isArray(spans)
+  audioTestTimeline.hidden = !hasSpans
+  if (!hasSpans || typeof document.createElement !== 'function') return
+  const nodes = []
+  const silenceZone = document.createElement('div')
+  silenceZone.className = 'audio-test-silence-zone'
+  silenceZone.setAttribute('aria-hidden', 'true')
+  nodes.push(silenceZone)
+  for (const span of spans) {
+    const bar = document.createElement('span')
+    bar.className = 'audio-test-span'
+    const startPct = Math.max(0, Math.min(100, (span.start_s / total) * 100))
+    const widthPct = Math.max(1, Math.min(100 - startPct, ((span.end_s - span.start_s) / total) * 100))
+    bar.style.left = `${startPct}%`
+    bar.style.width = `${widthPct}%`
+    nodes.push(bar)
+  }
+  audioTestTimeline.replaceChildren(...nodes)
+}
+
 function applyAudioTest(result) {
   const ratio = Number.isFinite(result.level_ratio) ? result.level_ratio : 0
   const percent = Math.round(Math.min(1, Math.max(0, ratio)) * 100)
@@ -754,18 +811,86 @@ function applyAudioTest(result) {
   audioTestStart.disabled = result.active
   audioTestStop.disabled = !result.active
 
+  const phase = result.phase ?? (result.complete ? 'done' : result.active ? 'speech' : 'idle')
+  if (audioTestStep) {
+    if (result.active && phase === 'silence') {
+      audioTestStep.hidden = false
+      audioTestStep.textContent = 'Krok 1 z 2: zachowaj ciszę przez 3 s (pomiar tła pomieszczenia).'
+    } else if (result.active && phase === 'speech') {
+      audioTestStep.hidden = false
+      audioTestStep.textContent = 'Krok 2 z 2: mów normalnie z miejsca księdza przez 7 s.'
+    } else if (result.active && phase === 'analyzing') {
+      audioTestStep.hidden = false
+      audioTestStep.textContent = 'Analizowanie nagrania na tym samym torze co transmisja…'
+    } else {
+      audioTestStep.hidden = true
+      audioTestStep.textContent = ''
+    }
+  }
+
   if (result.error) {
     audioTestStatus.textContent = result.error
+  } else if (result.active && phase === 'analyzing') {
+    audioTestStatus.textContent = 'Analizowanie…'
   } else if (result.active) {
     const dbfs = result.rms_dbfs == null ? 'cisza' : `${result.rms_dbfs.toFixed(1)} dBFS`
     audioTestStatus.textContent = `Nagrywanie… ${Math.round(result.elapsed_s)}/${Math.round(result.duration_s)} s · ${dbfs}`
   } else if (result.complete) {
-    audioTestStatus.textContent = 'Test zakończony.'
+    audioTestStatus.textContent = result.verdict_title
+      ? `Wynik: ${result.verdict_title}.`
+      : 'Test zakończony.'
   } else {
     audioTestStatus.textContent = 'Test nieuruchomiony.'
   }
 
+  if (audioTestResult) {
+    const showResult = Boolean(result.complete && !result.error)
+    audioTestResult.hidden = !showResult
+    if (showResult) {
+      if (audioTestVerdictTitle) audioTestVerdictTitle.textContent = result.verdict_title ?? 'Test zakończony'
+      if (audioTestVerdictAdvice) audioTestVerdictAdvice.textContent = result.verdict_advice ?? ''
+      if (audioTestVerdictNote) {
+        audioTestVerdictNote.hidden = !result.verdict_note
+        audioTestVerdictNote.textContent = result.verdict_note ?? ''
+      }
+      if (playAudioRaw) playAudioRaw.disabled = !result.has_raw_audio
+      if (playAudioFiltered) {
+        playAudioFiltered.hidden = !result.has_filtered_audio
+        playAudioFiltered.disabled = !result.has_filtered_audio
+      }
+      renderAudioTestTimeline(result.spans ?? [], result.duration_s)
+    } else {
+      clearAudioTestPlayback()
+      if (playAudioRaw) playAudioRaw.disabled = true
+      if (playAudioFiltered) {
+        playAudioFiltered.hidden = true
+        playAudioFiltered.disabled = true
+      }
+      if (audioTestTimeline) audioTestTimeline.hidden = true
+    }
+  }
+
   if (!result.active) stopAudioTestPolling()
+}
+
+async function playAudioTest(filtered) {
+  if (!invoke) return
+  clearAudioTestPlayback()
+  try {
+    const bytes = await invoke('get_audio_test_audio', { filtered })
+    const blob = new Blob([new Uint8Array(bytes)], { type: 'audio/wav' })
+    const url = URL.createObjectURL(blob)
+    audioTestObjectUrl = url
+    const playerAudio = new Audio(url)
+    audioTestPlayback = playerAudio
+    playerAudio.addEventListener('ended', () => {
+      if (audioTestObjectUrl === url) clearAudioTestPlayback()
+    })
+    await playerAudio.play()
+  } catch (error) {
+    clearAudioTestPlayback()
+    audioTestStatus.textContent = String(error)
+  }
 }
 
 function stopAudioTestPolling() {
@@ -1263,8 +1388,12 @@ audioTestStart.addEventListener('click', async () => {
     return
   }
   audioTestStart.disabled = true
+  clearAudioTestPlayback()
   try {
-    const result = await invoke('start_audio_test', { deviceId: shownDeviceId })
+    const result = await invoke('start_audio_test', {
+      deviceId: shownDeviceId,
+      mode: audioTestMode(),
+    })
     applyAudioTest(result)
     if (result.active) startAudioTestPolling()
   } catch (error) {
@@ -1276,12 +1405,16 @@ audioTestStart.addEventListener('click', async () => {
 audioTestStop.addEventListener('click', async () => {
   if (!invoke) return
   stopAudioTestPolling()
+  clearAudioTestPlayback()
   try {
     applyAudioTest(await invoke('stop_audio_test'))
   } catch (error) {
     audioTestStatus.textContent = String(error)
   }
 })
+
+playAudioRaw?.addEventListener('click', () => playAudioTest(false))
+playAudioFiltered?.addEventListener('click', () => playAudioTest(true))
 
 onlineKeysSection.addEventListener('click', async (event) => {
   if (!invoke) return
