@@ -179,3 +179,34 @@ test('obraz API zawiera importer i wygenerowany katalog, bez źródłowych .md',
 test('package.json udostępnia content:build', () => {
   assert.equal(rootPackage.scripts['content:build'], 'node scripts/content-build.mjs')
 })
+
+test('workflow deploy przekazuje SMOKE_AUTH na staging przez stdin, nigdy w poleceniu SSH', () => {
+  const yaml = YAML.parse(read('.github', 'workflows', 'deploy.yml'))
+  const steps = yaml.jobs.deploy.steps
+  const step = (name) => {
+    const found = steps.find((item) => item.name === name)
+    assert.ok(found, `brak kroku ${name}`)
+    return found
+  }
+  for (const name of ['Deploy na staging (SSH)', 'Rollback na stagingu (SSH)']) {
+    const { env, run } = step(name)
+    assert.equal(env.SMOKE_AUTH, '${{ secrets.STAGING_SMOKE_AUTH }}', `${name}: env.SMOKE_AUTH`)
+    assert.match(
+      run,
+      /printf '%s\\n%s\\n%s\\n' "\$DEPLOY_TAG" "\$BASE_URL" "\$\{SMOKE_AUTH:-\}" \| ssh/,
+      name,
+    )
+    assert.match(run, /'[^']*IFS= read -r SMOKE_AUTH[^']*'/, name)
+    assert.match(run, /'[^']*export TAG BASE_URL SMOKE_AUTH[^']*'/, name)
+    assert.doesNotMatch(
+      run,
+      /secrets\.STAGING_SMOKE_AUTH/,
+      `${name}: sekret nie może być interpolowany do run`,
+    )
+  }
+  for (const name of ['Deploy na produkcję (SSH)', 'Rollback na produkcji (SSH)']) {
+    const { env, run } = step(name)
+    assert.equal(env.SMOKE_AUTH, undefined, `${name}: env.SMOKE_AUTH`)
+    assert.doesNotMatch(run, /STAGING_SMOKE_AUTH|SMOKE_AUTH/, name)
+  }
+})

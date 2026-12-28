@@ -140,8 +140,11 @@ zależność od `APP_ENV`). Ćwiczenie runtime (`verify-deploy-runtime.sh`) usta
 
 Na stagingu cały ruch poza `/healthz` jest chroniony Basic Auth (D-13), dlatego
 smoke test potrzebuje danych logowania w zmiennej `SMOKE_AUTH` (format
-`użytkownik:hasło`). `/healthz` jest wyłączony z Basic Auth, żeby healthcheck
-Dockera, deploy i monitoring działały bez sekretów w adresie.
+`użytkownik:hasło`). Workflow GitHub Actions dla stagingu (deploy i rollback)
+czyta `SMOKE_AUTH` z sekretu `STAGING_SMOKE_AUTH` (ustawia właściciel) i przekazuje
+go na serwer przez stdin, nigdy w treści polecenia SSH. `/healthz` jest wyłączony
+z Basic Auth, żeby healthcheck Dockera, deploy i monitoring działały bez sekretów
+w adresie.
 
 ### 2.6 Środowiska
 
