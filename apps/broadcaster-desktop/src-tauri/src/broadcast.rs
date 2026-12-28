@@ -93,6 +93,17 @@ const TUNNEL_DEAD: &str = "Tunel przestał działać, słuchacze nie słyszą tr
 /// Ostrzeżenie, gdy serwer tunelu nie przyjmuje nowych słuchaczy.
 const TUNNEL_ACCEPT_FAILING: &str =
     "Nowi słuchacze nie mogą dołączyć. Zatrzymaj i uruchom transmisję ponownie.";
+/// Próg opóźnienia lokalnego tłumaczenia (ms), od którego polecamy tryb online (#864).
+const LOCAL_LAG_WARNING_MS: u64 = 15_000;
+/// Komunikat polecający tryb online, gdy lokalne tłumaczenie nie nadąża za mszą.
+const LOCAL_LAG_RECOMMEND_ONLINE: &str =
+    "Tłumaczenie lokalne nie nadąża za mszą. Przełącz w ustawieniach na tryb online.";
+
+/// Ostrzeżenie, gdy tłumaczenie lokalne ma duże opóźnienie lub gubi porcje dźwięku.
+fn local_lag_warning(latency_ms: u64, dropped: u64) -> Option<String> {
+    (dropped > 0 || latency_ms >= LOCAL_LAG_WARNING_MS)
+        .then(|| LOCAL_LAG_RECOMMEND_ONLINE.to_string())
+}
 
 /// Stan transmisji widoczny w UI.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -603,6 +614,8 @@ impl BroadcastController {
             tunnel_url,
             listeners,
             output_error,
+            latency_ms,
+            dropped,
             tunnel_dead,
             accept_failing,
         ) = {
@@ -619,7 +632,11 @@ impl BroadcastController {
                 .as_mut()
                 .and_then(|output| output.tunnel.as_mut())
                 .is_some_and(|tunnel| !tunnel.process.is_running());
-            let output_error = session.live.as_ref().and_then(|live| live.snapshot().error);
+            let snapshot = session.live.as_ref().map(LiveBroadcast::snapshot);
+            let (output_error, latency_ms, dropped) = match snapshot {
+                Some(snapshot) => (snapshot.error, snapshot.latency_ms, snapshot.dropped),
+                None => (None, 0, 0),
+            };
             let tunnel = session
                 .output
                 .as_ref()
@@ -633,14 +650,17 @@ impl BroadcastController {
                 tunnel.map(|tunnel| tunnel.url.clone()),
                 tunnel.map_or(0, |tunnel| tunnel.server.listener_count()),
                 output_error,
+                latency_ms,
+                dropped,
                 tunnel_dead,
                 accept_failing,
             )
         };
         // Silniki sprawdzamy poza blokadą stanu: wolna kontrola nie opóźnia Stop.
         // Kolejność wg wagi: martwy tunel, błąd migawki, nieświeża awaria accept (bez
-        // nowego nasłuchu mogła już nie opisywać bieżącego stanu), a na końcu silnik
-        // lokalny, bo wznawia się sam.
+        // nowego nasłuchu mogła już nie opisywać bieżącego stanu), martwy silnik lokalny,
+        // zaległość lokalnego tłumaczenia (przed `moved_stages`, żeby nie zasłonić
+        // rekomendacji trybu online) i na końcu informacja o przeniesieniu na procesor.
         let warning = if state == "live" {
             tunnel_dead
                 .then(|| TUNNEL_DEAD.to_string())
@@ -648,7 +668,11 @@ impl BroadcastController {
                 .or_else(|| accept_failing.then(|| TUNNEL_ACCEPT_FAILING.to_string()))
                 .or_else(|| {
                     (translation == TranslationMode::MachineLocal)
-                        .then(|| self.local_engine_warning())
+                        .then(|| {
+                            self.local_dead_engine_warning()
+                                .or_else(|| local_lag_warning(latency_ms, dropped))
+                                .or_else(|| self.local_moved_stages_warning())
+                        })
                         .flatten()
                 })
         } else {
@@ -1221,22 +1245,25 @@ impl BroadcastController {
         }
     }
 
-    /// Informacja o silniku lokalnym, który padł albo po awarii pracuje na procesorze.
-    ///
-    /// Rozpoznawanie i tłumaczenie wznawia ich adapter przy następnej wypowiedzi, a głos
-    /// ma zapas na procesorze (ADR-0134), więc transmisji nie trzeba zatrzymywać.
-    fn local_engine_warning(&self) -> Option<String> {
+    /// Informacja o silniku lokalnym, który przestał działać i wznowi się sam.
+    fn local_dead_engine_warning(&self) -> Option<String> {
         let slot = lock(&self.local_engines);
         let engines = slot.as_ref()?;
         let restarts = |role: &str| {
             format!("Silnik {role} przestał działać. Uruchomi się sam przy następnej wypowiedzi.")
         };
         match engines.dead_engine() {
-            Some("stt") => return Some(restarts("rozpoznawania mowy")),
-            Some("mt") => return Some(restarts("tłumaczenia")),
+            Some("stt") => Some(restarts("rozpoznawania mowy")),
+            Some("mt") => Some(restarts("tłumaczenia")),
             // Martwy głos z karty zgłasza `moved_stages`, gdy zapas już mówi.
-            _ => {}
+            _ => None,
         }
+    }
+
+    /// Informacja o etapach przeniesionych na procesor po awarii na karcie (ADR-0134).
+    fn local_moved_stages_warning(&self) -> Option<String> {
+        let slot = lock(&self.local_engines);
+        let engines = slot.as_ref()?;
         let moved = engines.moved_stages();
         (!moved.is_empty()).then(|| {
             format!(
@@ -1244,6 +1271,16 @@ impl BroadcastController {
                 moved.join(", ")
             )
         })
+    }
+
+    /// Informacja o silniku lokalnym, który padł albo po awarii pracuje na procesorze.
+    ///
+    /// Rozpoznawanie i tłumaczenie wznawia ich adapter przy następnej wypowiedzi, a głos
+    /// ma zapas na procesorze (ADR-0134), więc transmisji nie trzeba zatrzymywać.
+    #[cfg(test)]
+    fn local_engine_warning(&self) -> Option<String> {
+        self.local_dead_engine_warning()
+            .or_else(|| self.local_moved_stages_warning())
     }
 
     /// Zmienia tryb dystrybucji. Bez transmisji tylko zapamiętuje tryb; w trakcie transmisji
