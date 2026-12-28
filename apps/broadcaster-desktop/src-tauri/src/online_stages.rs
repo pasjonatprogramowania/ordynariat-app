@@ -4,6 +4,7 @@
 //! Moduł mówi, których kluczy brakuje, i buduje z nich silniki potoku.
 //! Ścieżkę audio prowadzi `broadcast.rs`.
 
+use broadcaster::fixed_texts::FixedTextsTranslator;
 use broadcaster::gemini_live::{GeminiLiveConfig, GeminiLiveStt, StreamingStt};
 use broadcaster::gemini_translate::{GeminiLiveTranslator, GeminiTranslateConfig, LiveTranslator};
 use broadcaster::google_adapters::{
@@ -797,16 +798,15 @@ pub fn build_engines(
         MtProvider::Gemini => {
             let mut config = GeminiConfig::mt(key(GEMINI_KEY));
             config.base_url = endpoints.gemini_url();
-            Box::new(GeminiTranslator::new(config))
+            Box::new(FixedTextsTranslator::new(GeminiTranslator::new(config)))
         }
-        MtProvider::OpenRouter => Box::new(OpenRouterTranslator::new(online_config(
-            endpoints.openrouter_url(),
-            key(OPENROUTER_KEY),
+        MtProvider::OpenRouter => Box::new(FixedTextsTranslator::new(OpenRouterTranslator::new(
+            online_config(endpoints.openrouter_url(), key(OPENROUTER_KEY)),
         ))),
-        MtProvider::WorkersAi => Box::new(WorkersAiTranslator::new(
+        MtProvider::WorkersAi => Box::new(FixedTextsTranslator::new(WorkersAiTranslator::new(
             online_config(endpoints.workers_ai_url(), key(WORKERS_AI_KEY)),
             stages.workers_ai_account_id.trim(),
-        )),
+        ))),
     };
 
     let tts_provider = stages.effective_tts();
@@ -2031,5 +2031,38 @@ mod tests {
             &body,
             &format!(r#""voiceId":"{inworld_voice}""#),
         );
+    }
+
+    #[test]
+    fn online_three_stage_engines_serve_fixed_mass_texts_without_http_call() {
+        let secrets = MemorySecrets::all();
+        // Pusty serwer: każde wywołanie HTTP zakończyłoby się błędem.
+        let server = MockServer::start(vec![]);
+        let endpoints = Endpoints {
+            openrouter: Some(server.url()),
+            ..Endpoints::default()
+        };
+        let stages = custom_stages(
+            SttProvider::Gemini,
+            MtProvider::OpenRouter,
+            TtsProvider::Gemini,
+        );
+        let mut engines =
+            build_engines(&stages, |key| secrets.get(key), &endpoints).expect("silniki");
+        assert_eq!(
+            engines
+                .translator
+                .translate("Le Seigneur soit avec vous.", "fr", "pl")
+                .expect("stała część FR"),
+            "Pan z wami."
+        );
+        assert_eq!(
+            engines
+                .translator
+                .translate("Dominus vobiscum.", "la", "pl")
+                .expect("stała część LA"),
+            "Pan z wami."
+        );
+        assert!(server.requests().is_empty(), "nie powinno być żądania HTTP");
     }
 }

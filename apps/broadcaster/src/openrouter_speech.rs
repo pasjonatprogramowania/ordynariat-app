@@ -126,9 +126,15 @@ impl OpenRouterSpeechConfig {
         let language_code = crate::gemini_translate::language_code(target_language)?;
         let source_language = language_name(&source_code);
         let language = language_name(&language_code);
-        let instructions = INSTRUCTIONS_TEMPLATE
+        let mut instructions = INSTRUCTIONS_TEMPLATE
             .replace("{source_language}", source_language)
             .replace("{language}", language);
+        if let Some(glossary) =
+            crate::glossary::speech_instruction_glossary(&source_code, &language_code)
+        {
+            instructions.push('\n');
+            instructions.push_str(&glossary);
+        }
         let model = OPENROUTER_SPEECH_MODEL.to_owned();
         let endpoint = format!(
             "{PRODUCTION_ENDPOINT}?model={}",

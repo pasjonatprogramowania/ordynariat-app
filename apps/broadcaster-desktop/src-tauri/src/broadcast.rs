@@ -16,7 +16,7 @@ use crate::{
 };
 use broadcaster::capture::{CpalCapture, InputDeviceInfo, TARGET_SAMPLE_RATE, list_input_devices};
 use broadcaster::cloudflared::Cloudflared;
-use broadcaster::denoise::{DenoisedSource, Denoiser};
+use broadcaster::denoise::{DenoisedSource, Denoiser, LeveledSource};
 use broadcaster::live::{LiveBroadcast, LiveMode, PcmSource, SOURCE_OPEN_TIMEOUT};
 use broadcaster::local_adapters::{
     BackupVoice, CodecTtsServer, LlamaServerTranslator, LocalEngines, Placement, WhisperServerStt,
@@ -1026,12 +1026,14 @@ impl BroadcastController {
         }
         let cell = Arc::new(OutputCell::default());
         cell.install(sink);
+        let is_online = settings.translation == TranslationMode::MachineOnline;
         let live = LiveBroadcast::start_with_timeout(
             &self.slot,
             move || {
                 let source = factory(device, rate)?;
                 Ok(match denoiser {
                     Some(filter) => Box::new(DenoisedSource::new(source, filter)),
+                    None if is_online => Box::new(LeveledSource::new(source)),
                     None => source,
                 })
             },

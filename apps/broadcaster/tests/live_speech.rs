@@ -286,3 +286,79 @@ fn a_microphone_error_opens_no_paid_session() {
     );
     assert!(!fake.created.load(Ordering::SeqCst), "sesja nie powstała");
 }
+
+#[test]
+fn speech_mode_runs_source_clean_before_push_and_logs_turns() {
+    use broadcaster::session_log::{self, State};
+    struct ScalingSource(f32);
+    impl PcmSource for ScalingSource {
+        fn read(&mut self, _max: usize) -> Vec<f32> {
+            thread::sleep(Duration::from_millis(20));
+            vec![0.01; 320]
+        }
+        fn error(&self) -> Option<String> {
+            None
+        }
+        fn clean(&mut self, samples: &mut [f32]) -> Option<Vec<f32>> {
+            for sample in samples {
+                *sample *= self.0;
+            }
+            None
+        }
+    }
+
+    session_log::start(None, "2026-12-28_15-30-00", serde_json::json!({})).unwrap();
+    let fake = Arc::new(Fake::default());
+    let (sink, _heard) = mpsc::channel();
+    let live = start(
+        Arc::clone(&fake),
+        || Ok(Box::new(ScalingSource(4.0)) as Box<dyn PcmSource>),
+        sink,
+    )
+    .expect("start");
+    wait_until("wzmocnione próbki u tłumacza", || {
+        fake.pushed.lock().unwrap().iter().any(|s| *s > 0.03)
+    });
+    // Wskaźnik poziomu widzi dźwięk sprzed `clean()` (~0,01).
+    let rms = live.snapshot().input_rms;
+    assert!(rms > 0.005 && rms < 0.02, "rms sprzed clean(): {rms}");
+
+    // Transkrypcja po rozpoczęciu audio nie cofa stanu z `Playing` i zamyka się po LOG_TURN_IDLE.
+    fake.deliver(TranslateEvent::InputText("Dominus vobiscum.".into()));
+    fake.speak(TRANSLATION, Duration::from_millis(200));
+    fake.deliver(TranslateEvent::OutputText("Pan z wami.".into()));
+    wait_until("zamknięcie tury po ciszy", || {
+        session_log::rows().iter().any(|row| {
+            row.source == "Dominus vobiscum."
+                && row.translated == "Pan z wami."
+                && row.state == State::Sent
+        })
+    });
+    // Tura z samym tekstem (bez audio) również zamyka się po ciszy jako `Silent`.
+    fake.deliver(TranslateEvent::InputText("Kyrie.".into()));
+    wait_until("zamknięcie tury bez audio", || {
+        session_log::rows()
+            .iter()
+            .any(|row| row.source == "Kyrie." && row.state == State::Silent)
+    });
+    live.stop();
+    session_log::stop();
+}
+
+#[test]
+fn speech_mode_pacer_speeds_up_backlog_over_three_seconds_without_dropping() {
+    let kit = Kit::start();
+    // 5 s naraz przekracza próg 3 s przyspieszania w Pacer (ADR-0132), ale mieści się w limicie 10 s.
+    kit.fake.speak(TRANSLATION, Duration::from_secs(5));
+    let mut heard = 0usize;
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_millis(4500) {
+        heard += loud(&kit.listen(Duration::from_millis(100)));
+    }
+    assert_eq!(kit.snapshot().dropped, 0, "przyspieszenie bez utraty zdań");
+    assert!(
+        heard > 24_000 * 3,
+        "zbyt mało dźwięku doszło do słuchaczy: {heard}"
+    );
+    kit.live.stop();
+}

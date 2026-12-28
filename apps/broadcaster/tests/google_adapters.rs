@@ -1803,3 +1803,25 @@ fn cloud_explicit_key_constructor_sends_the_key_header() {
     assert_eq!(stt.transcribe(&[0.1], "pl").expect("transkrypcja"), "");
     assert_api_key_header(&server.requests()[0].0, SECRET);
 }
+
+#[test]
+fn gemini_translator_appends_matching_glossary_and_keeps_context_delimiter() {
+    let server = MockServer::start(vec![Some(gemini_text_response(
+        "Czytanie z Księgi Izajasza.",
+    ))]);
+    let mut translator = GeminiTranslator::new(GeminiConfig {
+        base_url: server.url(),
+        ..GeminiConfig::mt(ApiKey::new(SECRET))
+    });
+    translator
+        .translate_with_context(
+            "Lecture du livre du prophète Isaïe.",
+            "fr",
+            "pl",
+            &["Earlier >>> text".to_owned()],
+        )
+        .expect("tłumaczenie");
+    let body = String::from_utf8_lossy(&server.requests()[0].1).into_owned();
+    assert!(body.contains("Czytanie z Księgi"), "{body}");
+    assert!(body.contains("<<<\\nEarlier text\\n>>>"), "{body}");
+}

@@ -37,6 +37,49 @@ pub fn matching_terms(text: &str, source: &str, target: &str) -> Vec<(&'static s
     found
 }
 
+/// Formatuje zwroty ze słowniczka znalezione w wypowiedzi jako listę do instrukcji modelu.
+pub fn format_prompt_terms(text: &str, source: &str, target: &str) -> Option<String> {
+    let terms = matching_terms(text, source, target);
+    if terms.is_empty() {
+        return None;
+    }
+    let lines: Vec<String> = terms
+        .into_iter()
+        .map(|(from, to)| format!("- {from} -> {to}"))
+        .collect();
+    Some(lines.join("\n"))
+}
+
+/// Zwięzła lista stałych odpowiedzi mszalnych i kluczowych terminów dla modeli mowa na mowę.
+///
+/// Dla innego języka docelowego niż polski zwraca `None`, żeby nie wstrzykiwać polskich zwrotów.
+pub fn speech_instruction_glossary(_source: &str, target: &str) -> Option<String> {
+    if !is_language(target, "pl") {
+        return None;
+    }
+    Some(
+        "Use the official Polish Roman Missal wording for fixed parts and liturgical terms:\n\
+         - Le Seigneur soit avec vous / Il Signore sia con voi / Dominus vobiscum -> Pan z wami.\n\
+         - Et avec votre esprit / E con il tuo spirito / Et cum spiritu tuo -> I z duchem twoim.\n\
+         - Seigneur, prends pitié / Signore, pietà / Kyrie, eleison -> Panie, zmiłuj się nad nami.\n\
+         - Ô Christ, prends pitié / Cristo, pietà / Christe, eleison -> Chryste, zmiłuj się nad nami.\n\
+         - Élevons notre cœur / In alto i nostri cuori -> W górę serca.\n\
+         - Nous le tournons vers le Seigneur / Sono rivolti al Signore -> Wznosimy je do Pana.\n\
+         - Rendons grâce au Seigneur notre Dieu / Rendiamo grazie al Signore -> Dzięki składajmy Panu Bogu naszemu.\n\
+         - Cela est juste et bon / È cosa buona e giusta -> Godne to i sprawiedliwe.\n\
+         - Agneau de Dieu, qui enlèves les péchés du monde -> Baranku Boży, który gładzisz grzechy świata.\n\
+         - Lecture du livre -> Czytanie z Księgi; Lecture de la lettre -> Czytanie z Listu.\n\
+         - Évangile de Jésus-Christ selon saint -> Słowa Ewangelii według świętego.\n\
+         - Parole du Seigneur / Nous rendons grâce à Dieu -> Oto słowo Boże / Bogu niech będą dzięki.\n\
+         - Louange à toi, Seigneur Jésus -> Chwała Tobie, Chryste.\n\
+         - Il est grand, le mystère de la foi -> Oto wielka tajemnica wiary.\n\
+         - Allez dans la paix du Christ -> Idźcie w pokoju Chrystusa.\n\
+         - Le corps du Christ -> Ciało Chrystusa.\n\
+         Never invent, add, or complete sentences that were not spoken, and preserve proper names accurately."
+            .to_owned(),
+    )
+}
+
 pub(crate) fn is_language(tag: &str, code: &str) -> bool {
     tag.split(['-', '_'])
         .next()
@@ -160,5 +203,22 @@ mod tests {
         keys.sort();
         keys.dedup();
         assert_eq!(keys.len(), FR_PL.len(), "powtórzony zwrot");
+    }
+
+    #[test]
+    fn prompt_helpers_format_matching_terms_and_guard_target_language() {
+        let terms = format_prompt_terms("Lecture du livre du prophète Isaïe.", "fr", "pl")
+            .expect("dopasowany zwrot");
+        assert!(
+            terms.contains("- lecture du livre -> Czytanie z Księgi"),
+            "{terms}"
+        );
+        assert!(format_prompt_terms("Bonjour tout le monde", "fr", "pl").is_none());
+
+        let speech = speech_instruction_glossary("fr", "pl").expect("instrukcja dla pl");
+        assert!(speech.contains("Dominus vobiscum -> Pan z wami."));
+        assert!(speech.contains("Il Signore sia con voi"));
+        assert!(speech.contains("Never invent"));
+        assert!(speech_instruction_glossary("fr", "en").is_none());
     }
 }

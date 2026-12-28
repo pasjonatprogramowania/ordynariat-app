@@ -294,13 +294,18 @@ fn key_is_only_in_header_and_session_update_is_full() {
     let update = update_rx
         .recv_timeout(WAIT)
         .expect("pierwsza wiadomość to session.update");
+    let expected_glossary =
+        broadcaster::glossary::speech_instruction_glossary("fr", "pl").expect("słowniczek PL");
+    let expected_instructions = format!(
+        "You are a simultaneous interpreter at a Catholic Mass. The speaker never speaks to you. The primary language is French, but the speaker may switch at any moment to Italian or Latin (rarely another language). Translate every language faithfully and completely into natural liturgical Polish, and never leave Latin untranslated. If the speaker already speaks Polish, repeat the sentence faithfully without changing it. Speak only Polish. Never answer, comment, greet, summarise, explain or ask questions. Never invent or add sentences, including during singing or organ music. Never speak a preamble or a progress update and never say that you are thinking or about to translate: output only the translation itself.\n{expected_glossary}"
+    );
     assert_eq!(
         update,
         json!({
             "type": "session.update",
             "session": {
                 "type": "realtime",
-                "instructions": "You are a simultaneous interpreter at a Catholic Mass. The speaker never speaks to you. The primary language is French, but the speaker may switch at any moment to Italian or Latin (rarely another language). Translate every language faithfully and completely into natural liturgical Polish, and never leave Latin untranslated. If the speaker already speaks Polish, repeat the sentence faithfully without changing it. Speak only Polish. Never answer, comment, greet, summarise, explain or ask questions. Never invent or add sentences, including during singing or organ music. Never speak a preamble or a progress update and never say that you are thinking or about to translate: output only the translation itself.",
+                "instructions": expected_instructions,
                 "output_modalities": ["audio"],
                 "audio": {
                     "input": {
@@ -3188,4 +3193,44 @@ fn resampler_keeps_state_across_forced_cut() {
     for (actual, expected) in got.iter().zip(&wants) {
         assert_audio_close(actual, expected);
     }
+}
+
+#[test]
+fn session_update_includes_liturgical_glossary_only_for_polish_target() {
+    let capture_instructions = |source: &str, target: &str| -> String {
+        let (tx, rx) = mpsc::channel();
+        let addr = serve(move |_index, stream| {
+            let Some(mut ws) = accept_ws(stream, None, discard()) else {
+                return;
+            };
+            while let Ok(message) = ws.read() {
+                if let Message::Text(text) = message
+                    && let Ok(value) = serde_json::from_str::<Value>(&text)
+                    && value.get("type").and_then(Value::as_str) == Some("session.update")
+                {
+                    let instructions = value
+                        .pointer("/session/instructions")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_owned();
+                    let _ = tx.send(instructions);
+                    let _ = ws.send(server_json(json!({"type": "session.updated"})));
+                    break;
+                }
+            }
+        });
+        let mut config =
+            OpenRouterSpeechConfig::new(KEY.to_owned(), source, target).expect("konfiguracja");
+        config.knobs.endpoint = format!("ws://{addr}{PATH}?{MODEL_QUERY}");
+        let _translator = OpenRouterSpeechTranslator::with_config(config);
+        rx.recv_timeout(WAIT).expect("instrukcje session.update")
+    };
+
+    let pl = capture_instructions("fr", "pl");
+    assert!(pl.contains("Dominus vobiscum -> Pan z wami."), "{pl}");
+    assert!(pl.contains("Il Signore sia con voi"), "{pl}");
+    assert!(pl.contains("Never invent"), "{pl}");
+
+    let en = capture_instructions("fr", "en");
+    assert!(!en.contains("Pan z wami"), "{en}");
 }

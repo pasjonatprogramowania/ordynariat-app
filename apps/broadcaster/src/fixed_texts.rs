@@ -4,6 +4,7 @@
 //! obejmuje. Czego nie da się dopasować, tłumaczy model.
 
 use crate::glossary::{is_language, normalize};
+use crate::pipeline::{EngineError, Translator};
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
@@ -473,6 +474,49 @@ fn spans(words: &[String], prayer: &[String]) -> Vec<(usize, usize, usize)> {
         .filter(|&(end, (_, start))| end > start)
         .map(|(end, (cost, start))| (start, end, cost))
         .collect()
+}
+
+/// Tłumacz, który zwraca oficjalny polski tekst stałych części mszy (FR/IT/LA → PL)
+/// bez pytania modelu sieciowego (ADR-0137, ADR-0152).
+pub struct FixedTextsTranslator<T> {
+    inner: T,
+    fixed: FixedTexts,
+}
+
+impl<T> FixedTextsTranslator<T> {
+    /// Owija istniejący tłumacz dopasowaniem stałych części mszy.
+    pub fn new(inner: T) -> Self {
+        Self {
+            inner,
+            fixed: FixedTexts::default(),
+        }
+    }
+}
+
+impl<T: Translator> Translator for FixedTextsTranslator<T> {
+    fn translate(&mut self, text: &str, from: &str, to: &str) -> Result<String, EngineError> {
+        self.fixed.reset();
+        if let Some(official) = self.fixed.translate(text, to, Instant::now()) {
+            return Ok(official);
+        }
+        self.inner.translate(text, from, to)
+    }
+
+    fn translate_with_context(
+        &mut self,
+        text: &str,
+        from: &str,
+        to: &str,
+        previous: &[String],
+    ) -> Result<String, EngineError> {
+        if previous.is_empty() {
+            self.fixed.reset();
+        }
+        if let Some(official) = self.fixed.translate(text, to, Instant::now()) {
+            return Ok(official);
+        }
+        self.inner.translate_with_context(text, from, to, previous)
+    }
 }
 
 #[cfg(test)]
@@ -986,5 +1030,107 @@ mod tests {
         ] {
             assert_eq!(joined(fragments), polish);
         }
+    }
+
+    #[test]
+    fn wrapper_serves_fixed_texts_for_fr_it_la_and_delegates_other_text() {
+        struct CountingTranslator {
+            calls: usize,
+        }
+
+        impl Translator for CountingTranslator {
+            fn translate(
+                &mut self,
+                text: &str,
+                _from: &str,
+                _to: &str,
+            ) -> Result<String, EngineError> {
+                self.calls += 1;
+                Ok(format!("MT:{text}"))
+            }
+
+            fn translate_with_context(
+                &mut self,
+                text: &str,
+                _from: &str,
+                _to: &str,
+                previous: &[String],
+            ) -> Result<String, EngineError> {
+                self.calls += 1;
+                Ok(format!("MT[{}]:{text}", previous.len()))
+            }
+        }
+
+        let mut translator = FixedTextsTranslator::new(CountingTranslator { calls: 0 });
+        assert_eq!(
+            translator
+                .translate("Le Seigneur soit avec vous.", "fr", "pl")
+                .unwrap(),
+            "Pan z wami."
+        );
+        assert_eq!(
+            translator
+                .translate("Il Signore sia con voi.", "it", "pl")
+                .unwrap(),
+            "Pan z wami."
+        );
+        assert_eq!(
+            translator
+                .translate("Dominus vobiscum.", "la", "pl")
+                .unwrap(),
+            "Pan z wami."
+        );
+        assert_eq!(translator.inner.calls, 0);
+
+        assert_eq!(
+            translator
+                .translate("Aujourd'hui nous méditons sur la paix.", "fr", "pl")
+                .unwrap(),
+            "MT:Aujourd'hui nous méditons sur la paix."
+        );
+        assert_eq!(
+            translator
+                .translate_with_context("Dominus vobiscum.", "la", "en", &[])
+                .unwrap(),
+            "MT[0]:Dominus vobiscum."
+        );
+        assert_eq!(translator.inner.calls, 2);
+
+        assert_eq!(
+            translator
+                .translate_with_context("Seigneur, prends pitié.", "fr", "pl", &[])
+                .unwrap(),
+            "Panie, zmiłuj się nad nami."
+        );
+        assert_eq!(
+            translator
+                .translate_with_context("Seigneur, prends pitié.", "fr", "pl", &[])
+                .unwrap(),
+            "Panie, zmiłuj się nad nami."
+        );
+        // Niepuste `previous` nie resetuje miejsca w modlitwie wielofragmentowej.
+        assert_eq!(
+            translator
+                .translate_with_context(
+                    "Prenez et mangez-en tous,",
+                    "fr",
+                    "pl",
+                    &["Dans la nuit où il fut livré.".to_owned()],
+                )
+                .unwrap(),
+            "Bierzcie i jedzcie z tego wszyscy:"
+        );
+        assert_eq!(
+            translator
+                .translate_with_context(
+                    "car ceci est mon corps livré pour vous.",
+                    "fr",
+                    "pl",
+                    &["Prenez et mangez-en tous,".to_owned()],
+                )
+                .unwrap(),
+            "to jest bowiem Ciało moje, które za was będzie wydane."
+        );
+        assert_eq!(translator.inner.calls, 2);
     }
 }
