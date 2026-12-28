@@ -1,8 +1,8 @@
 # ADR-0100: Zakres budżetów bramki Lighthouse
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-15
-- **Decydenci:** agent (poprawki PR #555 fali 3), do akceptacji właściciela w PR
+- **Decydenci:** właściciel (akceptacja 2026-12-28 w ramach Fali 2), agent (poprawki PR #555 fali 3)
 - **Dotyczy:** #393, [ADR-0094](0094-budzet-initial-js-275-kb.md), [ADR-0005](0005-pwa-offline-first.md) pkt 7, `tests/lighthouse/budgets.json`, `tests/lighthouse/lighthouserc.json`, `scripts/check-bundle-size.mjs`, [`docs/architecture/wydajnosc.md`](../architecture/wydajnosc.md)
 
 ## Kontekst

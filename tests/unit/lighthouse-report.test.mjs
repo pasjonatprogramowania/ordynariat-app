@@ -280,3 +280,124 @@ test('lowestRouteLcp pomija brakujące i uszkodzone przebiegi', () => {
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+const writeMultiRouteFixture = (dir, routeData, measuredAt = new Date().toISOString()) => {
+  const distDir = join(dir, 'dist')
+  mkdirSync(join(distDir, '.vite'), { recursive: true })
+  mkdirSync(join(distDir, 'assets'), { recursive: true })
+  writeFileSync(join(distDir, 'assets', 'index.js'), ENTRY_JS)
+  writeFileSync(join(distDir, 'assets', 'bootstrap.js'), BOOTSTRAP_JS)
+  writeFileSync(
+    join(distDir, '.vite', 'manifest.json'),
+    JSON.stringify({
+      'index.html': {
+        file: 'assets/index.js',
+        isEntry: true,
+        dynamicImports: ['bootstrap'],
+      },
+      bootstrap: { file: 'assets/bootstrap.js' },
+    }),
+  )
+  const reportsDir = join(dir, 'reports')
+  mkdirSync(reportsDir, { recursive: true })
+  const manifest = []
+  const routes = {}
+  let idx = 0
+  for (const [route, cfg] of Object.entries(routeData)) {
+    routes[route] = {
+      lcpMs: cfg.baselineLcpMs,
+      cls: 0.01,
+      tbtMs: 10,
+      startJsKb: 200,
+      measuredAt: cfg.measuredAt ?? measuredAt,
+    }
+    if (cfg.lcps) {
+      cfg.lcps.forEach((lcpMs, runIndex) => {
+        idx += 1
+        const path = join(reportsDir, `lhr-${idx}.json`)
+        writeFileSync(
+          path,
+          JSON.stringify({
+            requestedUrl: `http://localhost:4173${route}`,
+            finalDisplayedUrl: `http://localhost:4173${route}`,
+            audits: {
+              'largest-contentful-paint': { numericValue: lcpMs },
+              'cumulative-layout-shift': { numericValue: 0.01 },
+              'total-blocking-time': { numericValue: 10 },
+              'resource-summary:script:size': { numericValue: 200000 },
+            },
+          }),
+        )
+        manifest.push({
+          url: `http://localhost:4173${route}`,
+          isRepresentativeRun: runIndex === 0,
+          htmlPath: path.replace(/\.json$/, '.html'),
+          jsonPath: path,
+        })
+      })
+    }
+  }
+  writeFileSync(join(reportsDir, 'manifest.json'), JSON.stringify(manifest))
+  const baselinePath = join(dir, 'baseline.json')
+  writeFileSync(baselinePath, JSON.stringify({ routes }))
+  return { reportsDir, baselinePath, distDir }
+}
+
+test('porównanie wszystkich tras z baseline.json bez podania pliku kończy się kodem 0', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ordynariat-lighthouse-multi-'))
+  try {
+    const { reportsDir, baselinePath, distDir } = writeMultiRouteFixture(dir, {
+      '/logowanie': { baselineLcpMs: 600, lcps: [620, 630] },
+      '/modlitwy': { baselineLcpMs: 700, lcps: [710, 720] },
+      '/spiewnik': { baselineLcpMs: 800, lcps: [810, 820] },
+    })
+    const result = spawnSync(process.execPath, [REPORT_SCRIPT, '', baselinePath, distDir], {
+      encoding: 'utf8',
+      env: { ...process.env, LIGHTHOUSE_REPORT_DIR: reportsDir },
+    })
+    assert.equal(result.status, 0, result.stderr + result.stdout)
+    assert.match(result.stdout, /Trasa: \/logowanie/)
+    assert.match(result.stdout, /Trasa: \/modlitwy/)
+    assert.match(result.stdout, /Trasa: \/spiewnik/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('regresja LCP na jednej z wielu tras (/spiewnik) kończy raport kodem 1', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ordynariat-lighthouse-multi-'))
+  try {
+    const { reportsDir, baselinePath, distDir } = writeMultiRouteFixture(dir, {
+      '/logowanie': { baselineLcpMs: 600, lcps: [620] },
+      '/modlitwy': { baselineLcpMs: 700, lcps: [710] },
+      '/spiewnik': { baselineLcpMs: 800, lcps: [1200] },
+    })
+    const result = spawnSync(process.execPath, [REPORT_SCRIPT, '', baselinePath, distDir], {
+      encoding: 'utf8',
+      env: { ...process.env, LIGHTHOUSE_REPORT_DIR: reportsDir },
+    })
+    assert.equal(result.status, 1, result.stdout)
+    assert.match(result.stderr, /\/spiewnik/)
+    assert.match(result.stderr, /REGRESJA: LCP/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('brak raportu w manifeście dla trasy z baseline.json kończy raport kodem 1', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ordynariat-lighthouse-multi-'))
+  try {
+    const { reportsDir, baselinePath, distDir } = writeMultiRouteFixture(dir, {
+      '/logowanie': { baselineLcpMs: 600, lcps: [620] },
+      '/modlitwy': { baselineLcpMs: 700 },
+    })
+    const result = spawnSync(process.execPath, [REPORT_SCRIPT, '', baselinePath, distDir], {
+      encoding: 'utf8',
+      env: { ...process.env, LIGHTHOUSE_REPORT_DIR: reportsDir },
+    })
+    assert.equal(result.status, 1, result.stdout)
+    assert.match(result.stderr, /\/modlitwy/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
