@@ -1,6 +1,6 @@
 # Wdrożenie przez SSH: backup -> pull -> up -d -> smoke, rollback przy błędzie.
 # Wyzwalacze: tag v* (produkcja) albo ręcznie z wyborem środowiska i akcji.
-# Sekrety ustawia człowiek (AGENTS.md §3): DEPLOY_* (produkcja), STAGING_DEPLOY_*.
+# Sekrety ustawia człowiek (AGENTS.md §3): DEPLOY_* (produkcja), STAGING_DEPLOY_*, STAGING_SMOKE_AUTH.
 # Bramka (S-10/PR-14): tag walidowany regexem, zielone CI dla SHA, udany
 # release z Trivy przed push; tag i adresy idą do skryptu przez env/stdin,
 # nigdy przez interpolację do treści polecenia SSH.
@@ -189,15 +189,16 @@ jobs:
           SSH_HOST: ${{ secrets.STAGING_DEPLOY_HOST }}
           BASE_URL: ${{ secrets.STAGING_DEPLOY_BASE_URL }}
           DEPLOY_TAG: ${{ needs.gate.outputs.tag }}
+          SMOKE_AUTH: ${{ secrets.STAGING_SMOKE_AUTH }}
         run: |
           KEY_FILE="$(mktemp)"
           trap 'rm -f "$KEY_FILE"' EXIT
           printf '%s' "$SSH_KEY" > "$KEY_FILE"
           chmod 600 "$KEY_FILE"
-          printf '%s\n%s\n' "$DEPLOY_TAG" "$BASE_URL" | ssh -i "$KEY_FILE" \
+          printf '%s\n%s\n%s\n' "$DEPLOY_TAG" "$BASE_URL" "${SMOKE_AUTH:-}" | ssh -i "$KEY_FILE" \
             -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
             "$SSH_USER@$SSH_HOST" \
-            'cd /srv/ordynariat && IFS= read -r TAG && IFS= read -r BASE_URL && export TAG BASE_URL && DEPLOY_ENV=staging ./infra/scripts/deploy.sh'
+            'cd /srv/ordynariat && IFS= read -r TAG && IFS= read -r BASE_URL && { IFS= read -r SMOKE_AUTH || true; } && export TAG BASE_URL SMOKE_AUTH && DEPLOY_ENV=staging ./infra/scripts/deploy.sh'
 
       # Rollback na produkcję.
       - name: Rollback na produkcji (SSH)
@@ -227,15 +228,16 @@ jobs:
           SSH_HOST: ${{ secrets.STAGING_DEPLOY_HOST }}
           BASE_URL: ${{ secrets.STAGING_DEPLOY_BASE_URL }}
           DEPLOY_TAG: ${{ needs.gate.outputs.tag }}
+          SMOKE_AUTH: ${{ secrets.STAGING_SMOKE_AUTH }}
         run: |
           KEY_FILE="$(mktemp)"
           trap 'rm -f "$KEY_FILE"' EXIT
           printf '%s' "$SSH_KEY" > "$KEY_FILE"
           chmod 600 "$KEY_FILE"
-          printf '%s\n%s\n' "$DEPLOY_TAG" "$BASE_URL" | ssh -i "$KEY_FILE" \
+          printf '%s\n%s\n%s\n' "$DEPLOY_TAG" "$BASE_URL" "${SMOKE_AUTH:-}" | ssh -i "$KEY_FILE" \
             -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
             "$SSH_USER@$SSH_HOST" \
-            'cd /srv/ordynariat && IFS= read -r TAG && IFS= read -r BASE_URL && export TAG BASE_URL && DEPLOY_ENV=staging ./infra/scripts/rollback.sh --reason workflow_dispatch'
+            'cd /srv/ordynariat && IFS= read -r TAG && IFS= read -r BASE_URL && { IFS= read -r SMOKE_AUTH || true; } && export TAG BASE_URL SMOKE_AUTH && DEPLOY_ENV=staging ./infra/scripts/rollback.sh --reason workflow_dispatch'
 
   notify:
     name: Powiadomienie o wyniku
