@@ -20,6 +20,10 @@ vi.mock('@/stores/session', () => ({
 
 import { ADDRESS_KEY, MAX_RECONNECTS, RECONNECT_DELAY_MS, useLiveMassStore } from '../liveMass'
 import {
+  CATCHUP_DURATION_MS,
+  CATCHUP_MIN_BUFFER_S,
+  CATCHUP_RATE,
+  CATCHUP_WARMUP_MS,
   HLS_REFUSALS,
   STALLED_GRACE_MS,
   TUNNEL_START_LIMIT_MS,
@@ -1039,6 +1043,148 @@ describe('liveMass store - trwały odtwarzacz (#617)', () => {
         const liveMass = await listenTo('https://radio.example.org/live.mp3')
         expect(liveMass.state).toBe('error')
       })
+    })
+  })
+
+  describe('adaptacyjne doganianie transmisji (#866)', () => {
+    const setBuffer = (el: HTMLAudioElement, currentTime: number, end: number, start = 0): void => {
+      Object.defineProperty(el, 'currentTime', { value: currentTime, configurable: true })
+      Object.defineProperty(el, 'buffered', {
+        value: {
+          length: end > start ? 1 : 0,
+          start: () => start,
+          end: () => end,
+        },
+        configurable: true,
+      })
+    }
+
+    it('po starcie przyspiesza do 1.08 przez 18 s z preservesPitch i wraca do 1.0', async () => {
+      vi.useFakeTimers()
+      const liveMass = createStore()
+      liveMass.listen()
+      await vi.advanceTimersByTimeAsync(0)
+      const el = audio()
+      setBuffer(el, 0, 2.3)
+      el.dispatchEvent(new Event('playing'))
+      expect(el.playbackRate).toBe(CATCHUP_RATE)
+      expect(el.playbackRate).toBeLessThanOrEqual(1.1)
+      expect(el.preservesPitch).toBe(true)
+
+      await vi.advanceTimersByTimeAsync(CATCHUP_DURATION_MS - 1)
+      expect(el.playbackRate).toBe(CATCHUP_RATE)
+
+      await vi.advanceTimersByTimeAsync(1)
+      expect(el.playbackRate).toBe(1)
+    })
+
+    it('spadek bufferedAhead poniżej 0.9 s nie przerywa w rozgrzewce, a po 2 s kończy przyspieszanie', async () => {
+      vi.useFakeTimers()
+      const liveMass = createStore()
+      liveMass.listen()
+      await vi.advanceTimersByTimeAsync(0)
+      const el = audio()
+      setBuffer(el, 0, 0.5)
+      el.dispatchEvent(new Event('playing'))
+      expect(el.playbackRate).toBe(CATCHUP_RATE)
+
+      // W oknie rozgrzewki dekodera chwilowy niski zapas nie zatrzymuje doganiania.
+      await vi.advanceTimersByTimeAsync(CATCHUP_WARMUP_MS - 1)
+      el.dispatchEvent(new Event('timeupdate'))
+      expect(el.playbackRate).toBe(CATCHUP_RATE)
+
+      // Po rozgrzewce spadek poniżej 0.9 s natychmiast kończy doganianie.
+      await vi.advanceTimersByTimeAsync(1)
+      setBuffer(el, 1.5, 2.3)
+      expect(2.3 - 1.5).toBeLessThan(CATCHUP_MIN_BUFFER_S)
+      el.dispatchEvent(new Event('timeupdate'))
+      expect(el.playbackRate).toBe(1)
+
+      // Ponowne `playing` w tym samym połączeniu nie restartuje przyspieszania.
+      setBuffer(el, 1.5, 3.8)
+      el.dispatchEvent(new Event('playing'))
+      expect(el.playbackRate).toBe(1)
+    })
+
+    it('zacięcia skracają czas przyspieszania po reconnect (18 s → 9 s → wyłączone), waiting+stalled to jedno zacięcie, a stop resetuje', async () => {
+      vi.useFakeTimers()
+      const liveMass = createStore()
+      liveMass.listen()
+      await vi.advanceTimersByTimeAsync(0)
+      const el = audio()
+      setBuffer(el, 0, 2.3)
+      el.dispatchEvent(new Event('playing'))
+      expect(el.playbackRate).toBe(CATCHUP_RATE)
+
+      // Pierwsze zacięcie (waiting + stalled w tym samym połączeniu) liczy się raz.
+      el.dispatchEvent(new Event('waiting'))
+      el.dispatchEvent(new Event('stalled'))
+      expect(el.playbackRate).toBe(1)
+
+      // Po pierwszym reconnect przyspieszanie trwa już tylko połowę (9 s).
+      el.dispatchEvent(new Event('error'))
+      await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+      el.dispatchEvent(new Event('playing'))
+      expect(el.playbackRate).toBe(CATCHUP_RATE)
+      await vi.advanceTimersByTimeAsync(CATCHUP_DURATION_MS / 2 - 1)
+      expect(el.playbackRate).toBe(CATCHUP_RATE)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(el.playbackRate).toBe(1)
+
+      // Drugie zacięcie wyłącza przyspieszanie dla kolejnych reconnectów.
+      el.dispatchEvent(new Event('stalled'))
+      el.dispatchEvent(new Event('error'))
+      await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+      el.dispatchEvent(new Event('playing'))
+      expect(el.playbackRate).toBe(1)
+
+      // stop() + listen() resetuje licznik zacięć do pełnych 18 s.
+      liveMass.stop()
+      liveMass.listen()
+      await vi.advanceTimersByTimeAsync(0)
+      setBuffer(el, 0, 2.3)
+      el.dispatchEvent(new Event('playing'))
+      expect(el.playbackRate).toBe(CATCHUP_RATE)
+      await vi.advanceTimersByTimeAsync(CATCHUP_DURATION_MS / 2)
+      expect(el.playbackRate).toBe(CATCHUP_RATE)
+      await vi.advanceTimersByTimeAsync(CATCHUP_DURATION_MS / 2)
+      expect(el.playbackRate).toBe(1)
+    })
+
+    it('pause() i stop() przywracają playbackRate = 1 i czyszczą timer', async () => {
+      vi.useFakeTimers()
+      const liveMass = createStore()
+      liveMass.listen()
+      await vi.advanceTimersByTimeAsync(0)
+      const el = audio()
+      setBuffer(el, 0, 2.3)
+      el.dispatchEvent(new Event('playing'))
+      expect(el.playbackRate).toBe(CATCHUP_RATE)
+
+      liveMass.pause()
+      expect(el.playbackRate).toBe(1)
+
+      liveMass.listen()
+      await vi.advanceTimersByTimeAsync(0)
+      setBuffer(el, 0, 2.3)
+      el.dispatchEvent(new Event('playing'))
+      expect(el.playbackRate).toBe(CATCHUP_RATE)
+
+      liveMass.stop()
+      expect(el.playbackRate).toBe(1)
+    })
+
+    it('dla HLS nie zmienia playbackRate', async () => {
+      vi.useFakeTimers()
+      vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('maybe')
+      const liveMass = createStore()
+      liveMass.pair({ source: 'address', address: 'https://tunel.example.org/s/tok/stream.mp3' })
+      liveMass.listen()
+      await flushPromises()
+      const el = audio()
+      setBuffer(el, 0, 8)
+      el.dispatchEvent(new Event('playing'))
+      expect(el.playbackRate).toBe(1)
     })
   })
 })

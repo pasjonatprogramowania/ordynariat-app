@@ -45,6 +45,11 @@ const TUNNEL_STREAM_GRACE_MS = 20_000
 /** Świeży tunel przez chwilę odmawia co drugiej prośbie; dopiero tyle odmów to starszy nadawca bez HLS. */
 export const HLS_REFUSALS = 3
 export const ADDRESS_KEY = 'ordynariat.liveMass.address'
+export const CATCHUP_RATE = 1.08
+export const CATCHUP_DURATION_MS = 18_000
+export const CATCHUP_WARMUP_MS = 2_000
+export const CATCHUP_MIN_BUFFER_S = 0.9
+export const CATCHUP_MAX_STUTTERS = 2
 
 /**
  * Minimalny 46-bajtowy plik WAV (RIFF/WAVE 8kHz 8-bit mono PCM, 2 próbki ciszy 0x80).
@@ -109,6 +114,27 @@ const HAVE_FUTURE_DATA = 3
 const isBlocked = (error: unknown): boolean =>
   error instanceof DOMException && error.name === 'NotAllowedError'
 
+/** Zachowanie wysokości dźwięku przy przyspieszeniu, także w starszych przeglądarkach. */
+function enablePreservesPitch(el: HTMLAudioElement): void {
+  el.preservesPitch = true
+  if ('mozPreservesPitch' in el) el.mozPreservesPitch = true
+  if ('webkitPreservesPitch' in el) el.webkitPreservesPitch = true
+}
+
+/** Zapas zbuforowanego strumienia przed bieżącą pozycją odtwarzania. */
+function bufferedAheadSeconds(el: HTMLAudioElement): number | null {
+  const ranges = el.buffered
+  const now = el.currentTime
+  if (!ranges || ranges.length === 0) return null
+  for (let i = 0; i < ranges.length; i++) {
+    if (ranges.start(i) <= now + 0.1 && ranges.end(i) >= now) {
+      return Math.max(0, ranges.end(i) - now)
+    }
+  }
+  const lastEnd = ranges.end(ranges.length - 1)
+  return lastEnd > now ? lastEnd - now : 0
+}
+
 type PlaybackState = 'playing' | 'paused' | 'none'
 
 export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
@@ -163,6 +189,60 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
   let wakeLockSentinel: WakeLockSentinel | null = null
   /** Panel mszy poprosił o polling — ukrycie karty tylko wstrzymuje timer. */
   let pollingRequested = false
+  let catchupTimer: ReturnType<typeof setTimeout> | null = null
+  let catchupStutters = 0
+  let catchupDoneForConnection = false
+  let catchupStartedAt = 0
+  let stutteredInConnection = false
+
+  // Bez detekcji ciszy przez Web Audio API: strumień z tunelu jest cross-origin bez CORS (CSP connect-src 'self'), więc createMediaElementSource wyciszyłoby dźwięk.
+  // Dla progresywnego MP3 Chromium raportuje w `buffered` tylko ~2,3 s zdekodowanego zapasu, więc używamy czasowego przyspieszenia z gardem minimalnego bufora po krótkiej rozgrzewce dekodera.
+  function stopCatchupTimer(): void {
+    if (catchupTimer) clearTimeout(catchupTimer)
+    catchupTimer = null
+  }
+
+  function resetPlaybackRate(): void {
+    if (!audioEl) return
+    enablePreservesPitch(audioEl)
+    audioEl.playbackRate = 1
+  }
+
+  function finishCatchup(): void {
+    stopCatchupTimer()
+    catchupDoneForConnection = true
+    resetPlaybackRate()
+  }
+
+  function startCatchup(): void {
+    if (
+      !audioEl ||
+      unlocking ||
+      state.value !== 'playing' ||
+      hlsState !== 'off' ||
+      catchupDoneForConnection ||
+      catchupStutters >= CATCHUP_MAX_STUTTERS
+    ) {
+      return
+    }
+    const durationMs = Math.floor(CATCHUP_DURATION_MS / (1 << catchupStutters))
+    catchupStartedAt = Date.now()
+    enablePreservesPitch(audioEl)
+    audioEl.playbackRate = CATCHUP_RATE
+    stopCatchupTimer()
+    catchupTimer = setTimeout(() => {
+      finishCatchup()
+    }, durationMs)
+  }
+
+  function onPlaybackStutter(): void {
+    if (state.value !== 'playing' || unlocking || hlsState !== 'off') return
+    if (!stutteredInConnection) {
+      stutteredInConnection = true
+      catchupStutters = Math.min(CATCHUP_MAX_STUTTERS, catchupStutters + 1)
+    }
+    finishCatchup()
+  }
 
   function setPlaybackState(value: PlaybackState): void {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
@@ -269,11 +349,14 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     }
     state.value = 'playing'
     setPlaybackState('playing')
+    startCatchup()
   }
 
   /** Zewnętrzna pauza: połączenie telefoniczne, odłączenie słuchawek, system. */
   function onPause(): void {
     if (unlocking) return
+    stopCatchupTimer()
+    resetPlaybackRate()
     clearStalledTimer()
     if (!shouldPlay || stopping || audioEl?.ended || audioEl?.error) return
     state.value = 'paused'
@@ -282,6 +365,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
 
   function onStalled(): void {
     if (!shouldPlay || unlocking) return
+    onPlaybackStutter()
     // Ponowna próba (HLS i zwykły strumień) też może zawisnąć bez błędu przeglądarki.
     const retrying = state.value === 'reconnecting' && reconnectTimer === null
     if (state.value !== 'playing' && state.value !== 'connecting' && !retrying) return
@@ -298,6 +382,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
 
   /** Przy HLS koniec nadawania to tylko brak nowych porcji: przeglądarka czeka bez błędu. */
   function onWaiting(): void {
+    onPlaybackStutter()
     if (hlsState !== 'off') onStalled()
   }
 
@@ -305,11 +390,17 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
   function onTimeUpdate(): void {
     const starved = (audioEl?.readyState ?? 0) < HAVE_FUTURE_DATA
     if (hlsState === 'off' || !starved) clearStalledTimer()
+    if (catchupTimer !== null && audioEl && Date.now() - catchupStartedAt >= CATCHUP_WARMUP_MS) {
+      const ahead = bufferedAheadSeconds(audioEl)
+      if (ahead !== null && ahead < CATCHUP_MIN_BUFFER_S) finishCatchup()
+    }
   }
 
   /** Zerwany strumień (słaby zasięg, koniec transmisji): nowy bilet po chwili, z limitem prób. */
   function onDropped(ev?: Event): void {
     if (!shouldPlay || unlocking || stopping) return
+    stopCatchupTimer()
+    resetPlaybackRate()
     if (hlsState === 'trying' && ev?.type === 'error') return
     clearStalledTimer()
     // Chromium potrafi wyemitować `pause` tuż przed `ended`/`error` przy zerwaniu
@@ -353,6 +444,8 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     el.setAttribute('data-testid', 'live-mass-audio')
     el.setAttribute('aria-hidden', 'true')
     el.style.display = 'none'
+    enablePreservesPitch(el)
+    el.playbackRate = 1
     el.addEventListener('playing', onPlaying)
     el.addEventListener('pause', onPause)
     el.addEventListener('error', onDropped)
@@ -391,6 +484,10 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     const current = ++attempt
     hlsState = 'off'
     const el = ensureAudio()
+    stopCatchupTimer()
+    catchupDoneForConnection = false
+    stutteredInConnection = false
+    resetPlaybackRate()
     let url: string
     if (source.value === 'address') {
       const value = normalizedAddress()
@@ -494,6 +591,8 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
 
   function pause(): void {
     const wasActive = shouldPlay
+    stopCatchupTimer()
+    resetPlaybackRate()
     attempt++
     shouldPlay = false
     unlocking = false
@@ -520,6 +619,8 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     attempt++
     clearReconnect()
     clearStalledTimer()
+    stopCatchupTimer()
+    resetPlaybackRate()
     unlocking = false
     stopping = true
     if (audioEl) {
@@ -537,6 +638,11 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     shouldPlay = false
     audioUnlocked = false
     awaitingStart.value = false
+    stopCatchupTimer()
+    catchupStutters = 0
+    catchupDoneForConnection = false
+    stutteredInConnection = false
+    catchupStartedAt = 0
     teardownAudio()
     state.value = 'idle'
   }

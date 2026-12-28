@@ -23,7 +23,7 @@ use crate::gemini_socket::{
     TICK, WRITE_TIMEOUT, Ws, clear_deadline, connect, io_failure, ping_message, read_frame,
     stream_end_message, temporary, time_left,
 };
-use crate::google_adapters::{base64_encode, linear16_le, map_bcp47};
+use crate::google_adapters::{base64_encode, linear16_le};
 use crate::http_retry::MAX_BACKOFF;
 use crate::online_adapters::ApiKey;
 use crate::pipeline::EngineError;
@@ -131,7 +131,7 @@ impl GeminiLiveConfig {
     pub fn new(api_key: String, lang: &str) -> Self {
         Self {
             api_key: ApiKey::new(api_key),
-            language: map_bcp47(lang),
+            language: lang.trim().to_owned(),
             knobs: TestKnobs::default(),
         }
     }
@@ -1079,10 +1079,11 @@ fn transcript(value: &Value, pointer: &str) -> Option<String> {
 }
 
 fn setup_message(language: &str) -> Value {
+    let codes = crate::google_adapters::gemini_language_codes(language);
     json!({"setup": {
         "model": MODEL,
         "generationConfig": {"responseModalities": ["TEXT"]},
-        "inputAudioTranscription": {"languageCodes": [language]}
+        "inputAudioTranscription": {"languageCodes": codes}
     }})
 }
 
