@@ -27,6 +27,7 @@ import {
   HLS_REFUSALS,
   STALLED_GRACE_MS,
   TUNNEL_START_LIMIT_MS,
+  TUNNEL_STREAM_GRACE_MS,
 } from '@ordynariat/ui/composables/useLiveMassPlayer'
 
 interface MetadataLike {
@@ -795,6 +796,57 @@ describe('liveMass store - trwały odtwarzacz (#617)', () => {
       await vi.advanceTimersByTimeAsync(13_000)
       expect(liveMass.state).toBe('connecting')
       expect(play).toHaveBeenCalledTimes(1)
+    })
+
+    it('ponowne łączenie zwykłego strumienia z tunelu czeka 20 s na pierwsze bajty', async () => {
+      vi.useFakeTimers()
+      const liveMass = await listenTo(STREAM, '')
+      audio().dispatchEvent(new Event('playing'))
+      expect(liveMass.awaitingStart).toBe(false)
+
+      // Po pierwszym zagraniu tunel znów zrywa, a kolejna próba buforuje pierwsze bajty przez 15 s.
+      play.mockImplementation(() => new Promise<void>(() => {}))
+      audio().dispatchEvent(new Event('error'))
+      expect(liveMass.state).toBe('reconnecting')
+      await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+      expect(play).toHaveBeenCalledTimes(2)
+
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(liveMass.state).toBe('reconnecting')
+      expect(play).toHaveBeenCalledTimes(2)
+
+      audio().dispatchEvent(new Event('playing'))
+      expect(liveMass.state).toBe('playing')
+    })
+
+    it('zawieszone ponowne łączenie zwykłego strumienia z tunelu ma limit 20 s i kończy się błędem', async () => {
+      vi.useFakeTimers()
+      const liveMass = await listenTo(STREAM, '')
+      audio().dispatchEvent(new Event('playing'))
+      play.mockImplementation(() => new Promise<void>(() => {}))
+
+      audio().dispatchEvent(new Event('error'))
+      for (let i = 0; i < MAX_RECONNECTS; i++) {
+        await vi.advanceTimersByTimeAsync(RECONNECT_DELAY_MS)
+        // Przed upływem 20 s próba nadal trwa.
+        await vi.advanceTimersByTimeAsync(TUNNEL_STREAM_GRACE_MS - 1)
+        expect(liveMass.state).toBe('reconnecting')
+        await vi.advanceTimersByTimeAsync(1)
+      }
+      expect(liveMass.state).toBe('error')
+    })
+
+    it('podczas odtwarzania zwykłego strumienia z tunelu stalled nadal reaguje po 8 s', async () => {
+      vi.useFakeTimers()
+      const liveMass = await listenTo(STREAM, '')
+      audio().dispatchEvent(new Event('playing'))
+      expect(liveMass.state).toBe('playing')
+
+      audio().dispatchEvent(new Event('stalled'))
+      await vi.advanceTimersByTimeAsync(STALLED_GRACE_MS - 1)
+      expect(liveMass.state).toBe('playing')
+      await vi.advanceTimersByTimeAsync(1)
+      expect(liveMass.state).toBe('reconnecting')
     })
 
     it('zawieszone ponowne łączenie też ma limit czasu', async () => {

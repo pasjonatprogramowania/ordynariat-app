@@ -41,7 +41,7 @@ export const STALLED_GRACE_MS = 8_000
 /** Świeży tunel odpowiada dopiero po ok. minucie; trzykrotny zapas, potem to już nieaktualny adres. */
 export const TUNNEL_START_LIMIT_MS = 180_000
 /** Pierwsze bajty długiego strumienia przychodzą przez tunel po 12-15 s (ADR-0144). */
-const TUNNEL_STREAM_GRACE_MS = 20_000
+export const TUNNEL_STREAM_GRACE_MS = 20_000
 /** Świeży tunel przez chwilę odmawia co drugiej prośbie; dopiero tyle odmów to starszy nadawca bez HLS. */
 export const HLS_REFUSALS = 3
 export const ADDRESS_KEY = 'ordynariat.liveMass.address'
@@ -370,7 +370,11 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter) => {
     const retrying = state.value === 'reconnecting' && reconnectTimer === null
     if (state.value !== 'playing' && state.value !== 'connecting' && !retrying) return
     if (stalledTimer !== null) return
-    const slowStream = awaitingStart.value && hlsState === 'off'
+    const isTunnelStream = source.value === 'address' && TUNNEL_STREAM.test(address.value.trim())
+    const slowStream =
+      hlsState === 'off' &&
+      (awaitingStart.value ||
+        (isTunnelStream && (state.value === 'reconnecting' || state.value === 'connecting')))
     stalledTimer = setTimeout(
       () => {
         stalledTimer = null
