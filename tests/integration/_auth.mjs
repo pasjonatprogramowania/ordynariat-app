@@ -31,8 +31,12 @@ export async function loginAs(base, email) {
   while (Date.now() < deadline) {
     const lr = await fetch(`${base}/api/ordynariat/test/last-otp?email=${encodeURIComponent(email)}`)
     if (lr.status === 200) {
-      mb = await lr.json()
-      break
+      const box = await lr.json()
+      // Przy drugim logowaniu na ten sam adres w skrzynce leży jeszcze poprzedni kod.
+      if (box.otpId === otpId) {
+        mb = box
+        break
+      }
     }
     await new Promise((res) => setTimeout(res, 500))
   }

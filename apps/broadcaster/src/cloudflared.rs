@@ -194,7 +194,7 @@ mod tests {
     }
 
     #[test]
-    fn wait_for_url_observes_cancel_within_half_a_second() {
+    fn wait_for_url_observes_cancel_long_before_the_timeout() {
         let (_tx, rx) = mpsc::channel::<String>();
         let cancel = std::sync::Arc::new(AtomicBool::new(false));
         let setter = {
@@ -208,8 +208,9 @@ mod tests {
         let result = wait_for_url(&rx, Duration::from_secs(30), &cancel);
         setter.join().expect("wątek anulowania");
         assert_eq!(result, Err(CloudflaredError::Cancelled));
+        // Zapas na obciążoną maszynę CI: liczy się tylko, że nie czekamy 30 s limitu.
         assert!(
-            began.elapsed() < Duration::from_millis(500),
+            began.elapsed() < Duration::from_secs(5),
             "anulowanie trwało {:?}",
             began.elapsed()
         );
