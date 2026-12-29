@@ -31,12 +31,16 @@ Przyjmujemy **czekanie na pierwszy dźwięk do 3 minut** dla adresów z aplikacj
 
 1. Dopóki adres ani razu nie zagrał, odtwarzacz ponawia próbę co 3 s po błędzie albo po 8 s ciszy. Zamiast błędu strona pisze, że czeka na początek transmisji.
 2. Po 3 minutach bez dźwięku pokazuje błąd. To prawie na pewno adres z poprzedniej mszy.
-3. Po pierwszym dźwięku zostaje dawny limit 5 prób, więc koniec transmisji nadal kończy słuchanie.
+3. Po pierwszym dźwięku odtwarzacz ponawia próby przez 3 minuty, a nie 5 razy (zmiana z 2026-12-29, #958). To dłużej niż ok. 2 minuty prób nadajnika, więc jego przerwa nie kończy słuchania.
+   - Odstępy rosną: 3, 5, 10, 15 s, każdy z losową zmianą ±30%, żeby słuchacze nie łączyli się w tej samej chwili. Losowa zmiana dotyczy też czekania na start (pkt 1).
+   - Źródło Serwer: gdy status mówi „na żywo”, próby trwają bez limitu. Gdy mówi, że transmisji nie ma, po 3 minutach strona wraca do spokojnego „Brak transmisji”, bez błędu.
+   - Źródło Adres: strona nie zna statusu, więc po 3 minutach pokazuje błąd.
+   - Gdy próby ustały same, dźwięk wraca po statusie „na żywo” (Serwer) albo po jednej próbie przy powrocie do karty (Adres). „Zatrzymaj” i pauza to wyłączają.
 4. Na zwykły strumień `stream.mp3` strona przechodzi dopiero po trzeciej odmowie listy porcji, a nie po pierwszej. Jedna odmowa świeżego tunelu dawała 15 s opóźnienia do końca mszy zamiast 5 s.
 5. Pierwszy dźwięk zwykłego strumienia przez tunel ma 20 s zamiast 8 s, bo pierwsze bajty przychodzą po 12–15 s (ADR-0144).
 6. Blokada odtwarzania przez przeglądarkę to od razu błąd: pomaga tylko dotknięcie przycisku.
 
-Źródło Serwer (Icecast) i obce adresy działają bez zmian.
+Punkty 1, 2, 4 i 5 nie dotyczą źródła Serwer (Icecast) ani obcych adresów.
 
 ## Konsekwencje
 
@@ -48,6 +52,7 @@ Przyjmujemy **czekanie na pierwszy dźwięk do 3 minut** dla adresów z aplikacj
 ### Negatywne / koszty
 
 - Stary adres pokazuje błąd dopiero po 3 minutach. Tekst na stronie podpowiada wtedy nowy kod QR.
+- Po końcu mszy przez tunel błąd pojawia się po 3 minutach, a nie po kilkunastu sekundach.
 - Ze starszym nadawcą bez HLS dźwięk rusza o 6 s później.
 
 ### Neutralne
@@ -64,4 +69,4 @@ Przyjmujemy **czekanie na pierwszy dźwięk do 3 minut** dla adresów z aplikacj
 
 ## Powiązane
 
-- Issues: #878, #866
+- Issues: #878, #866, #958

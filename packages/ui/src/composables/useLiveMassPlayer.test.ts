@@ -1,0 +1,226 @@
+/**
+ * Przerwa nadajnika (#958, ADR-0151): odtwarzacz wraca sam, a koniec transmisji
+ * kończy próby. Zegar i generator losowy są sztuczne, nadajnik udaje `play()`.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createLiveMassPlayer, type LiveMassResult, type LiveMassStatus } from './useLiveMassPlayer'
+
+const TUNNEL = 'https://tunel.example.org/s/tok/stream.mp3'
+const LIMIT_MS = 180_000
+
+let player: ReturnType<typeof createLiveMassPlayer> | null = null
+let onAir = true
+let blocked = false
+/** Chwile prób połączenia ze strumieniem (bez cichego odblokowania dźwięku). */
+let tries: number[] = []
+const getStatus = vi.fn<() => Promise<LiveMassResult<LiveMassStatus>>>()
+const getTicket = vi.fn()
+
+const audio = (): HTMLAudioElement =>
+  document.querySelector('[data-testid="live-mass-audio"]') as HTMLAudioElement
+const emit = (type: string): boolean => audio().dispatchEvent(new Event(type))
+const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+
+const start = async (source: 'server' | 'address' = 'server', random = () => 0.5) => {
+  player = createLiveMassPlayer({ getStatus, getTicket, getBaseUrl: () => 'https://app.example.org' }, random)
+  if (source === 'address') player.pair({ source, address: TUNNEL })
+  player.listen()
+  await advance(0)
+  expect(player.state.value).toBe('playing')
+  tries = []
+  return player
+}
+
+/** Nadajnik traci internet: Icecast albo tunel rozłącza słuchaczy. */
+const breakOff = (): void => {
+  onAir = false
+  emit('error')
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  localStorage.clear()
+  onAir = true
+  blocked = false
+  tries = []
+  getStatus.mockReset().mockImplementation(async () => ({ ok: true, data: { live: onAir, mode: 'machine' } }))
+  getTicket.mockReset().mockResolvedValue({
+    ok: true,
+    data: { ticket: 't', streamUrl: '/live/msza.mp3?ticket=t', expiresAt: '2026-12-29T10:05:00Z' },
+  })
+  vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('')
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async () => {
+    if (audio().src.startsWith('blob:')) return
+    tries.push(Date.now())
+    if (blocked) throw new DOMException('brak gestu', 'NotAllowedError')
+    if (!onAir) {
+      emit('error')
+      throw new DOMException('brak źródła', 'NotSupportedError')
+    }
+    emit('playing')
+  })
+})
+
+afterEach(() => {
+  player?.dispose()
+  player = null
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe('przerwa nadajnika (#958)', () => {
+  it.each([
+    ['server', 20],
+    ['server', 60],
+    ['server', 120],
+    ['address', 20],
+    ['address', 60],
+    ['address', 120],
+  ] as const)('źródło %s: po przerwie %i s gra dalej bez dotykania ekranu', async (source, seconds) => {
+    const p = await start(source)
+    breakOff()
+    await advance(seconds * 1_000)
+    expect(p.state.value).toBe('reconnecting')
+    onAir = true
+    await advance(20_000)
+    expect(p.state.value).toBe('playing')
+  })
+
+  it('odstępy rosną 3, 5, 10, 15 s i dalej nie rosną', async () => {
+    await start()
+    const dropped = Date.now()
+    breakOff()
+    await advance(65_000)
+    expect(tries.map((at) => at - dropped)).toEqual([3_000, 8_000, 18_000, 33_000, 48_000, 63_000])
+  })
+
+  it.each([
+    [0, [2_100, 3_500, 7_000, 10_500, 10_500]],
+    [1, [3_900, 6_500, 13_000, 19_500, 19_500]],
+  ])('losowość %i przesuwa odstępy o 30%%', async (value, expected) => {
+    await start('server', () => value)
+    let previous = Date.now()
+    breakOff()
+    await advance(65_000)
+    const gaps = tries.slice(0, 5).map((at) => {
+      const gap = at - previous
+      previous = at
+      return gap
+    })
+    expect(gaps).toEqual(expected)
+  })
+
+  it('koniec transmisji: próby ustają po limicie, bez błędu i bez timerów', async () => {
+    const p = await start()
+    breakOff()
+    await advance(LIMIT_MS - 1_000)
+    expect(p.state.value).toBe('reconnecting')
+    await advance(21_000)
+    expect(p.state.value).toBe('idle')
+    expect(p.live.value).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('koniec transmisji przez tunel: próby ustają po limicie z błędem, bo strona nie zna statusu', async () => {
+    const p = await start('address')
+    breakOff()
+    await advance(LIMIT_MS + 20_000)
+    expect(p.state.value).toBe('error')
+    expect(getStatus).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('status „na żywo” utrzymuje próby dłużej niż limit, a brak odpowiedzi API ich nie przedłuża', async () => {
+    const p = await start()
+    getStatus.mockResolvedValue({ ok: true, data: { live: true, mode: 'machine' } })
+    breakOff()
+    await advance(3 * LIMIT_MS)
+    expect(p.state.value).toBe('reconnecting')
+
+    getStatus.mockResolvedValue({ ok: false })
+    await advance(LIMIT_MS + 40_000)
+    expect(p.state.value).toBe('error')
+  })
+
+  it.each(['server', 'address'] as const)('źródło %s: Zatrzymaj kończy próby od razu', async (source) => {
+    const p = await start(source)
+    breakOff()
+    await advance(30_000)
+    p.stop()
+    expect(p.state.value).toBe('idle')
+    expect(vi.getTimerCount()).toBe(0)
+    tries = []
+    onAir = true
+    window.dispatchEvent(new Event('online'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    await p.refreshStatus()
+    await advance(LIMIT_MS)
+    expect(tries).toEqual([])
+    expect(p.state.value).toBe('idle')
+  })
+
+  it('usunięcie odtwarzacza w trakcie prób nie zostawia timerów', async () => {
+    const p = await start()
+    breakOff()
+    await advance(30_000)
+    p.dispose()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('po limicie status „na żywo” sam wznawia dźwięk', async () => {
+    const p = await start()
+    breakOff()
+    await advance(LIMIT_MS + 20_000)
+    await p.refreshStatus()
+    expect(p.state.value).toBe('idle')
+    onAir = true
+    await p.refreshStatus()
+    await advance(0)
+    expect(p.state.value).toBe('playing')
+  })
+
+  it('zablokowany dźwięk po wznowieniu: jedna próba, potem błąd z czynnym przyciskiem Słuchaj', async () => {
+    const p = await start()
+    breakOff()
+    await advance(LIMIT_MS + 20_000)
+    tries = []
+    onAir = true
+    blocked = true
+    await p.refreshStatus()
+    await advance(0)
+    expect(p.state.value).toBe('error')
+    expect(p.live.value).toBe(true)
+    await p.refreshStatus()
+    await advance(LIMIT_MS)
+    expect(tries).toHaveLength(1)
+  })
+
+  it.each(['server', 'address'] as const)(
+    'źródło %s: iPhone uśpił stronę na dłużej niż limit, odblokowanie ekranu wznawia dźwięk',
+    async (source) => {
+      const p = await start(source)
+      breakOff()
+      vi.setSystemTime(Date.now() + 2 * LIMIT_MS)
+      // Po uśpieniu zaległy timer rusza przed `visibilitychange`, a sieci jeszcze nie ma.
+      await advance(3_000)
+      expect(p.state.value).not.toBe('reconnecting')
+      onAir = true
+      document.dispatchEvent(new Event('visibilitychange'))
+      await advance(0)
+      expect(p.state.value).toBe('playing')
+    },
+  )
+
+  it('powrót do karty ze starym adresem tunelu to jedna próba, nie kolejne 3 minuty', async () => {
+    const p = await start('address')
+    breakOff()
+    await advance(LIMIT_MS + 20_000)
+    tries = []
+    document.dispatchEvent(new Event('visibilitychange'))
+    await advance(60_000)
+    expect(tries).toHaveLength(1)
+    expect(p.state.value).toBe('error')
+  })
+})
