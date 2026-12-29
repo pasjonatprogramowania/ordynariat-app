@@ -535,6 +535,7 @@ pub struct LocalEngines {
     denoiser: Option<PathBuf>,
     cpu_voice: Option<PathBuf>,
     placement: Option<Placement>,
+    integrated_error: Option<String>,
 }
 
 impl LocalEngines {
@@ -551,6 +552,19 @@ impl LocalEngines {
         start_or_leave_integrated(placement, cancel, |placement| {
             Self::start_with_free_ram(paths, models, placement, gpu, free_ram_mib(), cancel)
         })
+        .map(|(engines, error)| engines.with_integrated_error(error))
+    }
+
+    /// Zapamiętuje, dlaczego grafika zintegrowana nie ruszyła: dziennik sesji powstaje
+    /// dopiero po starcie silników.
+    pub fn with_integrated_error(mut self, error: Option<String>) -> Self {
+        self.integrated_error = error;
+        self
+    }
+
+    /// Dlaczego zestaw liczy na procesorze mimo włączonej grafiki zintegrowanej.
+    pub fn integrated_error(&self) -> Option<String> {
+        self.integrated_error.clone()
     }
 
     /// Jak [`Self::start`], ale z podaną wolną pamięcią (maszyna CI z macOS ma jej za mało)
@@ -618,6 +632,7 @@ impl LocalEngines {
             denoiser: None,
             cpu_voice: None,
             placement: None,
+            integrated_error: None,
         };
         for command in commands {
             if cancel.load(Ordering::SeqCst) {
@@ -1160,21 +1175,18 @@ fn integrated_memory() -> GpuStatus {
     }
 }
 
-/// Uruchamia silniki; gdy nie wstaną na grafice zintegrowanej, próbuje na procesorze.
+/// Uruchamia silniki; gdy nie wstaną na grafice zintegrowanej, próbuje na procesorze
+/// i oddaje też przyczynę.
 fn start_or_leave_integrated<T>(
     placement: Placement,
     cancel: &AtomicBool,
     mut start: impl FnMut(Placement) -> Result<T, EngineError>,
-) -> Result<T, EngineError> {
+) -> Result<(T, Option<String>), EngineError> {
     match start(placement) {
         Err(error) if placement.integrated.is_some() && !cancel.load(Ordering::SeqCst) => {
-            session_log::event(
-                "integrated_gpu_failed",
-                serde_json::json!({ "error": error.to_string() }),
-            );
-            start(placement.without_integrated())
+            start(placement.without_integrated()).map(|started| (started, Some(error.to_string())))
         }
-        result => result,
+        result => result.map(|started| (started, None)),
     }
 }
 
@@ -2913,7 +2925,13 @@ Pages purgeable:                           6400.
         };
         let today = Placement::for_gpu(&no_card());
         let integrated = Placement::for_gpu(&integrated_card(Some(8_000)));
-        assert_eq!(run(integrated, false), (Ok(()), vec![integrated, today]));
+        assert_eq!(
+            run(integrated, false),
+            (
+                Ok(((), Some(failed().to_string()))),
+                vec![integrated, today]
+            )
+        );
         assert_eq!(run(integrated, true), (Err(failed()), vec![integrated]));
         let nvidia = Placement {
             mt_on_gpu: true,

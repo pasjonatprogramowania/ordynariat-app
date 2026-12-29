@@ -212,12 +212,13 @@ impl BroadcastController {
             translation: TranslationMode::MachineLocal,
             ..settings.clone()
         };
-        let placement = self.local_placement();
+        let engines = self.engines_for_log();
+        let placement = engines.0;
         let header = log_header(
             Some(&log.app_version),
             settings.distribution,
             &settings,
-            placement,
+            engines,
         );
         // Kłopot z plikiem dziennika nie blokuje próby, tak jak nie blokuje mszy.
         let _ = session_log::start(Some(&log.folder), &log.name, header);

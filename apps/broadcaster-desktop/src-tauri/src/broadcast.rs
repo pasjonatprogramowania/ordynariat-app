@@ -512,8 +512,9 @@ fn log_header(
     version: Option<&str>,
     mode: Distribution,
     settings: &Settings,
-    placement: Option<Placement>,
+    engines: (Option<Placement>, Option<String>),
 ) -> Value {
+    let (placement, integrated_error) = engines;
     let mut shown = json!(settings);
     if let Some(shown) = shown.as_object_mut() {
         shown.remove("app_url");
@@ -535,6 +536,7 @@ fn log_header(
             // Ile karty zostało po wczytaniu modeli: brak zapasu kończy się awarią silnika.
             "free_mib": detect_gpu_status().free_mib,
         })),
+        "integrated_gpu_error": integrated_error,
     })
 }
 
@@ -953,16 +955,22 @@ impl BroadcastController {
     /// skończy go za nas. Kłopot z plikiem nie blokuje mszy: zostaje sam podgląd kroków.
     fn open_session_log(&self, mode: Distribution, settings: &Settings) {
         let plan = lock(&self.log_plan).take();
-        let placement = lock(&self.local_engines)
-            .as_ref()
-            .and_then(LocalEngines::placement);
         let version = plan.as_ref().map(|(_, _, version)| version.as_str());
-        let header = log_header(version, mode, settings, placement);
+        let header = log_header(version, mode, settings, self.engines_for_log());
         let (folder, name) = plan.as_ref().map_or((None, ""), |(folder, name, _)| {
             (Some(folder.as_path()), name)
         });
         let opened = session_log::start(folder, name, header);
         *lock(&self.log_error) = opened.err().map(|error| error.to_string());
+    }
+
+    /// Podział działających silników i przyczyna, gdy grafika zintegrowana nie ruszyła.
+    fn engines_for_log(&self) -> (Option<Placement>, Option<String>) {
+        lock(&self.local_engines)
+            .as_ref()
+            .map_or((None, None), |engines| {
+                (engines.placement(), engines.integrated_error())
+            })
     }
 
     /// Dlaczego dziennik ostatniej transmisji nie zapisuje się na dysk.

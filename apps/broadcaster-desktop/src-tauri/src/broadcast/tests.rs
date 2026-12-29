@@ -2700,6 +2700,12 @@ fn a_file_is_broadcast_without_any_microphone_and_leaves_a_log() {
     controller
         .set_secret("gemini_api_key", "klucz-testowy")
         .expect("klucz");
+    // Silniki startują przed dziennikiem, więc przyczyna musi na niego poczekać.
+    let failed = Some("sterownik grafiki nie działa".to_string());
+    install_engine(
+        &controller,
+        test_engine(18_972, 30).with_integrated_error(failed),
+    );
     let folder = std::env::temp_dir().join(format!("nadawca-sesje-{}", std::process::id()));
     controller.plan_session_log(folder.clone(), "2026-01-02_03-04-05".into(), "9.9.9".into());
     let settings = Settings {
@@ -2739,6 +2745,7 @@ fn a_file_is_broadcast_without_any_microphone_and_leaves_a_log() {
         "{log}"
     );
     assert!(!log.contains("tajny"), "adres w dzienniku: {log}");
+    assert!(log.contains("sterownik grafiki nie działa"), "{log}");
     assert_eq!(controller.log_error(), None);
 }
 
