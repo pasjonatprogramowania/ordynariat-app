@@ -88,6 +88,7 @@ const participantRulesHandler = () => (e) => {
   // MUSI być przed wszystkimi regułami (TDZ: let/const przed użyciem).
   let selfId = '000000000000000'
   let isUpdate = false
+  let storedRec = null
   try {
     const cid = String(rec.id || '')
     if (cid) {
@@ -95,6 +96,7 @@ const participantRulesHandler = () => (e) => {
       if (probe) {
         selfId = cid
         isUpdate = true
+        storedRec = probe
       }
     }
   } catch (probeErr) {}
@@ -381,7 +383,16 @@ const participantRulesHandler = () => (e) => {
       st = 'pending'
     } catch (err) {}
   }
-  if (st === 'pending') {
+  // Reguła 7 tylko przy tworzeniu albo przejściu anulowanego zapisu w pending;
+  // edycja innego zapisu nie może zmienić statusu.
+  let prevStatus = ''
+  if (isUpdate && storedRec) {
+    try {
+      prevStatus = String(storedRec.get('status') || '')
+    } catch (err) {}
+  }
+  const applyCapacity = !isUpdate || (prevStatus === 'cancelled' && st === 'pending')
+  if (applyCapacity && st === 'pending') {
     let cap = 0
     try {
       cap = Number(pg.get('capacity') || 0) || 0
