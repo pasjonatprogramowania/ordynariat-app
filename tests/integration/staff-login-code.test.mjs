@@ -412,3 +412,35 @@ test('#973: superadmin nadal wiąże konto z dowolnej pielgrzymki', async () => 
   const row = await createParticipant(s.superadmin.token, participantBody(s, { user: person.id }))
   assert.equal(row.status, 200, JSON.stringify(row.body))
 })
+
+test('#973: admin A nie przypisuje do siebie konta bez pielgrzymki, które ma zapis w B', async () => {
+  const s = await setup()
+  const person = await createAccount('v973-claim', '')
+  const row = await createParticipant(
+    su,
+    participantBody(s, { user: person.id, pilgrimage: s.pgB.id, group: '', status: 'confirmed' }),
+  )
+  assert.equal(row.status, 200, JSON.stringify(row.body))
+  const claim = () => patch('users', person.id, s.admin.token, { assigned_pilgrimage: s.pgA.id })
+  assert.equal((await claim()).status, 403)
+  assert.equal((await loginCode(s.admin.token, person.id)).status, 403)
+
+  // Po anulowaniu zapisu w B zwykłe przypisanie działa.
+  assert.equal((await patch('participants', row.body.id, su, { status: 'cancelled' })).status, 200)
+  assert.equal((await claim()).status, 200)
+})
+
+test('#973: admin A usuwa zapis osoby z B, ale nie jej konto', async () => {
+  const s = await setup()
+  const person = await createAccount('v973-delete', s.pgB.id)
+  const row = await createParticipant(su, participantBody(s, { user: person.id, status: 'confirmed' }))
+  assert.equal(row.status, 200, JSON.stringify(row.body))
+  const removed = await api('POST', '/api/ordynariat/delete-participant', s.admin.token, {
+    participantId: row.body.id,
+    confirmationName: 'Testowa',
+  })
+  assert.equal(removed.status, 200, JSON.stringify(removed.body))
+  const get = (collection, id) => api('GET', `/api/collections/${collection}/records/${id}`, su)
+  assert.equal((await get('participants', row.body.id)).status, 404)
+  assert.equal((await get('users', person.id)).status, 200)
+})
