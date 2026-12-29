@@ -341,6 +341,26 @@ fn llama_server_translates_via_chat_completions() {
 }
 
 #[test]
+fn llama_chat_request_limits_the_answer_to_256_tokens() {
+    let (url, handle) = serve_once(|request| {
+        let body: serde_json::Value = serde_json::from_slice(request_body(request)).unwrap();
+        assert_eq!(body["max_tokens"], 256);
+        (
+            200,
+            "application/json",
+            br#"{"choices":[{"message":{"content":"Good morning"}}]}"#.to_vec(),
+        )
+    });
+    let mut translator =
+        local_adapters::LlamaServerTranslator::new(config(&url, Duration::from_secs(2)), "tiny");
+    assert_eq!(
+        translator.translate("Dzień dobry", "pl", "en"),
+        Ok("Good morning".to_string())
+    );
+    handle.join().unwrap();
+}
+
+#[test]
 fn llama_gets_church_terms_heard_in_the_sentence() {
     let (url, handle) = serve_once(|request| {
         let body: serde_json::Value = serde_json::from_slice(request_body(request)).unwrap();
