@@ -2705,3 +2705,36 @@ fn stop_closes_the_session_before_a_stuck_output() {
     drop(release);
     live.stop();
 }
+
+/// Opóźnienie w oknie liczy się od końca mowy w nagraniu, więc obejmuje też ciszę, po której
+/// VAD zamyka fragment (tryb lokalny: 1 s po krótkiej mowie).
+/// Mutacja: czas liczony od oddania fragmentu do potoku daje kilka milisekund.
+#[test]
+fn shown_latency_starts_when_the_speaker_stops() {
+    let slot = BroadcastSlot::new();
+    let live = LiveBroadcast::start(
+        &slot,
+        || {
+            Ok(Box::new(RealTimeRampSource {
+                data: utterance(),
+                position: 0,
+                reads: 1,
+            }) as Box<dyn PcmSource>)
+        },
+        LiveMode::Machine {
+            engines: fake_engines(),
+            languages: languages(),
+            streaming: None,
+        },
+        MemorySink::default(),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji");
+    wait_until("opóźnienie zdania w oknie", || {
+        live.snapshot().latency_ms > 0
+    });
+    let latency = live.snapshot().latency_ms;
+    assert!((900..4000).contains(&latency), "opóźnienie {latency} ms");
+    live.stop();
+}
