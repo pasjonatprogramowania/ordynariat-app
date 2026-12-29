@@ -2768,6 +2768,8 @@ struct CableSource {
     dead: bool,
     speech: mpsc::Receiver<Vec<f32>>,
     playing: Vec<f32>,
+    /// Kiedy gotowa jest następna porcja.
+    due: Instant,
 }
 
 impl PcmSource for CableSource {
@@ -2776,7 +2778,9 @@ impl PcmSource for CableSource {
         if self.dead {
             return Vec::new();
         }
-        thread::sleep(Duration::from_millis(20));
+        // Do wyznaczonej chwili, nie o stały czas: macOS w CI śpi dłużej, niż prosimy.
+        self.due += Duration::from_millis(20);
+        thread::sleep(self.due.saturating_duration_since(Instant::now()));
         if self.playing.is_empty() {
             self.playing = self.speech.try_recv().unwrap_or_default();
         }
@@ -2803,6 +2807,7 @@ impl PcmSource for CableSource {
         }
         self.dead = false;
         self.playing.clear();
+        self.due = Instant::now();
         Reopen::Opened
     }
 }
@@ -2829,6 +2834,7 @@ impl CableKit {
                     dead: false,
                     speech: speech_rx,
                     playing: Vec::new(),
+                    due: Instant::now(),
                 }))
             },
             mode,
@@ -2852,7 +2858,7 @@ impl CableKit {
         });
     }
 
-    /// Podłącza kabel po pierwszej nieudanej próbie: następna wypada 3 s po utracie.
+    /// Podłącza kabel po pierwszej nieudanej próbie: następna wypada 3,5 s po utracie.
     fn plug_after_a_failed_attempt(&self) {
         wait_until("nieudana próba otwarcia", || {
             self.cable.refused.load(Ordering::SeqCst) > 0

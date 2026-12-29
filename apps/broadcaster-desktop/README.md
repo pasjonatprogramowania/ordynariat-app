@@ -34,7 +34,7 @@ Przycisk „Sprawdź ten komputer” w sekcji „Modele lokalne” (#971) przepu
 
 - Pierwsza próba rusza sama po pobraniu modeli, jeśli nie trwa transmisja. Można ją przerwać.
 - Start transmisji, „Zatrzymaj”, pobieranie modeli i wyjście z trybu lokalnego przerywają próbę. Potem silniki wracają do stanu sprzed niej.
-- Wynik z datą zostaje na tym komputerze (`computer-check.json` w danych aplikacji), a pomiary zdań w dzienniku sesji (`computer_check`). Okno pokazuje wynik także przy starcie transmisji lokalnej. Po zmianie modeli albo podziału pracy między kartę i procesor wynik jest nieaktualny.
+- Wynik z datą zostaje na tym komputerze (`computer-check.json` w danych aplikacji), a pomiary zdań w osobnym dzienniku (`sesje/proby`, wpis `computer_check`). Okno pokazuje wynik także przy starcie transmisji lokalnej. Po zmianie modeli albo podziału pracy między kartę i procesor wynik jest nieaktualny.
 - Wynik niczego nie przestawia. Minuta nie pokaże zwolnienia po rozgrzaniu laptopa, dlatego próba 15-minutowym nagraniem nadal ma sens.
 
 ## Dźwięk z miksera (USB i jack)

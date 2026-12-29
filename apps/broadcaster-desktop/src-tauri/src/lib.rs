@@ -436,6 +436,15 @@ impl ModelSelection {
         }
     }
 
+    /// Zestaw przy działających silnikach o podziale `running`: ich pamięć karty liczy się jak wolna.
+    pub fn for_running(gpu: &GpuStatus, running: Placement) -> Self {
+        let gpu = GpuStatus {
+            free_mib: gpu.free_mib.map(|free| free + running.card_mib()),
+            ..gpu.clone()
+        };
+        Self::for_gpu(&gpu, running.light_mt)
+    }
+
     /// Pełna lista `MODELS` do skopiowania na inny komputer.
     pub fn all() -> Self {
         Self {
@@ -1057,18 +1066,20 @@ fn list_local_models(
     ))
 }
 
-/// Jakie modele należą do tego komputera; działające silniki same zajmują RAM, więc wtedy
+/// Jakie modele należą do tego komputera; działające silniki same zajmują RAM i kartę, więc wtedy
 /// liczy się podział, z którym ruszyły.
 fn current_model_selection(controller: &BroadcastController, all: bool) -> ModelSelection {
     if all {
         return ModelSelection::all();
     }
     let gpu = detect_gpu_status();
-    let light_mt = match controller.local_placement() {
-        Some(running) => running.light_mt,
-        None => Placement::for_gpu(&gpu).may_need_light_mt(free_ram_mib()),
-    };
-    ModelSelection::for_gpu(&gpu, light_mt)
+    match controller.local_placement() {
+        Some(running) => ModelSelection::for_running(&gpu, running),
+        None => {
+            let light_mt = Placement::for_gpu(&gpu).may_need_light_mt(free_ram_mib());
+            ModelSelection::for_gpu(&gpu, light_mt)
+        }
+    }
 }
 
 // `async`: sprawdzenie karty uruchamia program, więc nie może zatrzymać okna.
@@ -1364,7 +1375,8 @@ fn start_computer_check(
     let settings = SettingsStore::new(settings_path(&app)?).load();
     let path = computer_check_path(&app)?;
     let log = CheckLog {
-        folder: sessions_dir(&app)?,
+        // Osobno: powtarzane próby nie mogą wypchnąć dzienników mszy (zostaje ich 10).
+        folder: sessions_dir(&app)?.join("proby"),
         name: session_name(&started_at).ok_or("Nieprawidłowy czas próby.")?,
         app_version: version(app.clone()),
     };
@@ -2439,6 +2451,37 @@ mod tests {
             "pobrany plik zostaje: {with_file:?}"
         );
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Mutacja: bez doliczenia pamięci własnych silników duży tłumacz znika z listy pobierania.
+    #[test]
+    fn running_engines_do_not_hide_the_large_translator() {
+        let dir = temp_dir("models-running");
+        let empty_card = gpu(true, Some(8_192));
+        let on_cpu = Placement::for_gpu(&gpu(false, None));
+        let small_on_card = Placement {
+            large_mt: false,
+            ..Placement::for_gpu(&empty_card)
+        };
+        // Zostało na karcie: mały tłumacz zajmuje 2250 MiB; z rozpoznaniem i głosem 5050 MiB.
+        let only_translator = Placement {
+            mt_on_gpu: true,
+            ..on_cpu
+        };
+        for (free, running) in [
+            (8_192, on_cpu),
+            (8_192 - 2_250, only_translator),
+            (8_192 - small_on_card.card_mib(), small_on_card),
+        ] {
+            let selection = ModelSelection::for_running(&gpu(true, Some(free)), running);
+            assert!(
+                model_keys(&dir, selection).contains(&"mt-large"),
+                "{running:?}"
+            );
+        }
+        let small_card =
+            ModelSelection::for_running(&gpu(true, Some(6_144 - 2_250)), only_translator);
+        assert!(!model_keys(&dir, small_card).contains(&"mt-large"));
     }
 
     #[test]
