@@ -153,7 +153,11 @@ fn french_speech_becomes_polish_speech() {
     };
 
     let started = Instant::now();
-    let local = LocalEngines::start(&paths, &models, placement, gpu, &NEVER).unwrap();
+    // Mac w CI ma 7 GB, więc zwykły start by odmówił (sprawdzają to testy jednostkowe).
+    let free_mib = Some(4_600);
+    let local =
+        LocalEngines::start_with_free_ram(&paths, &models, placement, gpu, free_mib, &NEVER)
+            .unwrap();
     println!("{placement:?}, silniki gotowe po {:?}", started.elapsed());
     let load_cpu_voice = move || -> Result<Box<dyn Tts + Send>, String> {
         Ok(Box::new(Supertonic::load(&model_dir)?))
