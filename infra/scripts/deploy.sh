@@ -135,12 +135,19 @@ wait_for_images() {
 }
 
 # Wspólna procedura podnoszenia stacku + czekania na healthchecki (maks. 120 s).
+# Wołana w `if ! ...`, gdzie set -e nie działa: błąd każdego polecenia zwracamy jawnie.
 bring_up() {
   log_step "docker compose pull: start"
-  timeout 120 docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" pull
+  if ! timeout 120 docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" pull; then
+    echo "BŁĄD: docker compose pull nie powiódł się — wdrożenie przerwane." >&2
+    return 1
+  fi
   log_step "docker compose pull: OK"
   log_step "docker compose up -d: start"
-  timeout 120 docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" up -d
+  if ! timeout 120 docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" up -d; then
+    echo "BŁĄD: docker compose up -d nie powiódł się — wdrożenie przerwane." >&2
+    return 1
+  fi
   log_step "docker compose up -d: OK"
   log_step "healthcheck: czekam maks. 120 s na ${BASE_URL}/healthz"
   local waited=0
