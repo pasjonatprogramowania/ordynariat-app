@@ -1147,7 +1147,11 @@ fn start_or_leave_integrated<T>(
     mut start: impl FnMut(Placement) -> Result<T, EngineError>,
 ) -> Result<T, EngineError> {
     match start(placement) {
-        Err(_) if placement.integrated.is_some() && !cancel.load(Ordering::SeqCst) => {
+        Err(error) if placement.integrated.is_some() && !cancel.load(Ordering::SeqCst) => {
+            session_log::event(
+                "integrated_gpu_failed",
+                serde_json::json!({ "error": error.to_string() }),
+            );
             start(placement.without_integrated())
         }
         result => result,

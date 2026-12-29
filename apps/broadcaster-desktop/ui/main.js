@@ -507,6 +507,9 @@ function applyStatus(broadcast) {
     if (broadcast?.mode) previousDistribution = broadcast.mode
   }
 
+  // Działających silników program nie przestawi w trakcie transmisji, więc wybór byłby pozorny.
+  integratedGpu.disabled = isBroadcastActive(broadcast)
+
   if (broadcast?.tunnel_url) {
     tunnelBox.hidden = false
     tunnelUrl.value = broadcast.tunnel_url

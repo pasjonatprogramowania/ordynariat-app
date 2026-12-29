@@ -607,6 +607,7 @@ async function createApp({
       }
     },
     toggleDisabled: () => get('#toggle-broadcast').disabled === true,
+    integratedGpuDisabled: () => get('#integrated-gpu').disabled === true,
     /** Transmisja kończy się po stronie kontrolera, gdy okno jest otwarte. */
     endBroadcast: () => {
       controllerState = 'stopped'
@@ -753,6 +754,13 @@ test('tryb lokalny: błąd silników zatrzymuje start i trafia do statusu', asyn
   await app.click()
   assert.deepEqual(app.startCalls(), ['start_local_engines'])
   assert.equal(app.status(), 'Brak modelu mt')
+})
+
+test('przełącznik grafiki zintegrowanej jest zablokowany tylko w trakcie transmisji', async () => {
+  const live = await createApp({ translation: 'machine_local', live: true })
+  assert.equal(live.integratedGpuDisabled(), true)
+  const stopped = await createApp({ translation: 'machine_local' })
+  assert.equal(stopped.integratedGpuDisabled(), false)
 })
 
 test('głos tłumacza: start nie dotyka silników', async () => {
