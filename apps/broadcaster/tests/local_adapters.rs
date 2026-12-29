@@ -137,13 +137,12 @@ fn whisper_server_transcribes_wav_multipart_and_handles_empty_speech() {
 /// Odpowiada na kolejne żądania adaptera Whispera: wykrycie języka dostaje następne szanse
 /// z `languages` (po ostatnich zostają one same), rozpoznanie następną odpowiedź z `answers`.
 /// Oddaje język i liczbę próbek z każdego żądania rozpoznania.
-fn whisper(
+///
+/// Szanse języków przy rozpoznaniu oddaje tylko wtedy, gdy żądanie ich nie wyłącza, jak serwer.
+fn whisper_server(
     languages: Vec<serde_json::Value>,
     answers: Vec<String>,
-) -> (
-    local_adapters::WhisperServerStt,
-    JoinHandle<Vec<(String, usize)>>,
-) {
+) -> (String, JoinHandle<Vec<(String, usize)>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let handle = thread::spawn(move || {
@@ -165,7 +164,16 @@ fn whisper(
                     after.lines().next().unwrap().to_string(),
                     multipart_wav(request_body(&request)).samples.len(),
                 ));
-                answers[asked.len() - 1].clone()
+                let answer = answers[asked.len() - 1].clone();
+                match serde_json::from_str::<serde_json::Value>(&answer) {
+                    Ok(mut full) if text.contains("name=\"no_language_probabilities\"") => {
+                        full.as_object_mut()
+                            .unwrap()
+                            .remove("language_probabilities");
+                        full.to_string()
+                    }
+                    _ => answer,
+                }
             };
             write!(
                 stream,
@@ -176,6 +184,18 @@ fn whisper(
         }
         asked
     });
+    (url, handle)
+}
+
+/// Adapter Whispera z atrapą serwera [`whisper_server`].
+fn whisper(
+    languages: Vec<serde_json::Value>,
+    answers: Vec<String>,
+) -> (
+    local_adapters::WhisperServerStt,
+    JoinHandle<Vec<(String, usize)>>,
+) {
+    let (url, handle) = whisper_server(languages, answers);
     let stt = local_adapters::WhisperServerStt::new(config(&url, Duration::from_secs(2)));
     (stt, handle)
 }
@@ -225,6 +245,74 @@ fn an_unsure_or_unexpected_language_falls_back_to_the_language_of_the_mass() {
         "fr"
     );
     assert_eq!(language_used(serde_json::json!({})), "fr");
+}
+
+/// Adapter silnika, który od startu liczy na procesorze; serwerem jest atrapa [`whisper_server`].
+fn on_processor(
+    answers: Vec<serde_json::Value>,
+) -> (
+    local_adapters::LocalEngines,
+    local_adapters::WhisperServerStt,
+    JoinHandle<Vec<(String, usize)>>,
+) {
+    let answers = answers.iter().map(ToString::to_string).collect();
+    // Brak szans dla osobnego wykrycia języka: takie żądanie zatrzyma atrapę błędem.
+    let (url, handle) = whisper_server(Vec::new(), answers);
+    let (binary, args) = long_running_sidecar();
+    let command = local_adapters::EngineCommand {
+        name: "stt",
+        binary,
+        args,
+        port: url.rsplit(':').next().unwrap().parse().unwrap(),
+    };
+    let mut engines = local_adapters::LocalEngines::launch(
+        vec![command.clone()],
+        local_adapters::WaitPolicy::default(),
+        &std::sync::atomic::AtomicBool::new(false),
+        &mut |_, _, _| Ok(()),
+    )
+    .unwrap();
+    let plan = local_adapters::RestartPlan {
+        on_gpu: None,
+        on_cpu: command,
+        moved_to_cpu: true,
+    };
+    engines.set_restart("stt", plan);
+    let stt = local_adapters::WhisperServerStt::reviving(engines.engine("stt").unwrap().clone());
+    (engines, stt, handle)
+}
+
+/// Na procesorze drugie wysłanie tego samego dźwięku kosztuje ponad pół sekundy (ADR-0157).
+#[test]
+fn processor_hears_the_language_and_the_words_in_one_request() {
+    let (_engines, mut stt, handle) = on_processor(vec![serde_json::json!({
+        "text": "Prions le Seigneur",
+        "language_probabilities": { "fr": 0.9, "it": 0.05 },
+    })]);
+    assert_eq!(
+        stt.transcribe(&[0.1; 160], "fr").unwrap(),
+        "Prions le Seigneur"
+    );
+    assert_eq!(handle.join().unwrap(), [("fr".to_string(), 160)]);
+}
+
+#[test]
+fn processor_asks_again_only_when_another_language_was_spoken() {
+    let (_engines, mut stt, handle) = on_processor(vec![
+        serde_json::json!({
+            "text": "Prenez et mangez-en tous",
+            "language_probabilities": { "it": 0.9, "fr": 0.05 },
+        }),
+        serde_json::json!({ "text": "Prendete e mangiatene tutti" }),
+    ]);
+    assert_eq!(
+        stt.transcribe(&[0.1; 160], "fr").unwrap(),
+        "Prendete e mangiatene tutti"
+    );
+    assert_eq!(
+        handle.join().unwrap(),
+        [("fr".to_string(), 160), ("it".to_string(), 160)]
+    );
 }
 
 /// Wspólny dźwięk dwóch języków Whisper zapisuje w pierwszym z nich: włoskie słowa
@@ -848,7 +936,7 @@ fn a_mac_counts_the_memory_of_the_card_and_the_processor_together() {
     assert_eq!(on_gpu(Some(10_000)), [stt, true, true]);
     assert!(!plan(Some(10_000)).large_mt, "ADR-0142: na Macu mały model");
     assert_eq!(plan(Some(10_000)).check_ram(Some(10_000)), Ok(()));
-    // 5 GB: podział z kartą potrzebuje 5,5 GB, sam procesor 4,5 GB.
+    // 5 GB: podział z kartą potrzebuje 5,5 GB, sam procesor 4,1 GB.
     assert_eq!(on_gpu(Some(5_000)), [false; 3]);
     assert_eq!(plan(Some(5_000)).check_ram(Some(5_000)), Ok(()));
     // 8 GB, wolne 4 GB: nie mieści się żaden podział.
@@ -910,9 +998,47 @@ fn start_is_refused_only_when_processor_models_do_not_fit_in_ram() {
         tts_on_gpu: true,
         mt_on_gpu: true,
         large_mt: true,
+        light_mt: false,
         shared_memory: false,
     };
     assert_eq!(all_gpu.check_ram(Some(100)), Ok(()), "wszystko na karcie");
+}
+
+/// Jakości lżejszego tłumacza nie sprawdzono, więc zastępuje on tylko odmowę startu (ADR-0157).
+#[test]
+fn the_lighter_translator_replaces_only_a_refused_start() {
+    let none = || local_adapters::Placement::for_gpu(&gpu(false, None));
+    let mac = |free| local_adapters::Placement::for_gpu(&apple(Some(free)));
+    for (free, all_cpu) in [(3_584, none()), (3_584, mac(3_584))] {
+        assert!(all_cpu.check_ram(Some(free)).is_err(), "pełny zestaw");
+        let light = all_cpu.fitted_to_ram(Some(free));
+        assert!(light.light_mt);
+        assert_eq!(light.check_ram(Some(free)), Ok(()));
+    }
+    // Program odmawiał przy 4,3 GB, choć pełny zestaw zajmuje 3,4 GB.
+    for free in [Some(4_400), Some(16_000), None] {
+        let full = none().fitted_to_ram(free);
+        assert_eq!(full, none(), "{free:?}");
+        assert_eq!(full.check_ram(free), Ok(()), "{free:?}");
+    }
+    let error = none().fitted_to_ram(Some(2_048)).check_ram(Some(2_048));
+    let error = error.unwrap_err().to_string();
+    assert!(error.contains("potrzeba 3.3 GB"), "{error}");
+    assert!(error.contains("tryb online"), "{error}");
+    let on_card = local_adapters::Placement::for_gpu(&gpu(true, Some(16_000)));
+    assert!(on_card.mt_on_gpu);
+    assert_eq!(on_card.fitted_to_ram(Some(100)), on_card, "tłumaczy karta");
+}
+
+#[test]
+fn only_a_computer_short_of_memory_gets_the_file_of_the_lighter_translator() {
+    let none = local_adapters::Placement::for_gpu(&gpu(false, None));
+    assert!(none.may_need_light_mt(Some(3_584)));
+    assert!(none.may_need_light_mt(Some(5_000)), "przed mszą bywa mniej");
+    assert!(!none.may_need_light_mt(Some(8_000)));
+    assert!(!none.may_need_light_mt(None));
+    let on_card = local_adapters::Placement::for_gpu(&gpu(true, Some(16_000)));
+    assert!(!on_card.may_need_light_mt(Some(2_000)));
 }
 
 #[test]

@@ -108,7 +108,8 @@ oraz głos Supertonic 3 (procesor).
 Przy starcie silników aplikacja sprawdza wolną pamięć karty NVIDIA (`Placement::for_gpu`). Kartę
 zajmują kolejno: rozpoznawanie mowy, głos, tłumaczenie. Reszta liczy się na procesorze, więc tryb
 lokalny działa też bez karty. Większy tłumacz rusza tylko wtedy, gdy na karcie zmieszczą się wszystkie
-trzy silniki; przed mszą zamknij inne programy, które używają karty. Gdy brakuje RAM-u, start kończy się komunikatem.
+trzy silniki; przed mszą zamknij inne programy, które używają karty. Gdy RAM-u brakuje na `Hy-MT2-1.8B-Q8_0.gguf`, tłumaczy lżejszy
+`Hy-MT2-1.8B-Q4_K_M.gguf` (ADR-0157), a gdy i on się nie mieści, start kończy się komunikatem.
 
 Silnik, który padnie w trakcie transmisji, wznawia jego adapter i powtarza przerwaną wypowiedź:
 raz na karcie, potem na procesorze. Zdanie, którego karta nie wypowie, mówi Supertonic.
