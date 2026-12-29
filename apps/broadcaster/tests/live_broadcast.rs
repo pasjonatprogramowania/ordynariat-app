@@ -227,6 +227,7 @@ struct RealTimeRampSource {
     data: Vec<f32>,
     position: usize,
     reads: usize,
+    started: Instant,
 }
 
 impl PcmSource for RealTimeRampSource {
@@ -237,9 +238,13 @@ impl PcmSource for RealTimeRampSource {
         }
         let extra_ms = if self.reads.is_multiple_of(5) { 20 } else { 0 };
         self.reads += 1;
-        thread::sleep(Duration::from_millis(10 + extra_ms));
         let samples = self.data[self.position..self.position + count].to_vec();
         self.position += count;
+        // Do wyznaczonej chwili, nie o stały czas: macOS w CI śpi dłużej, niż prosimy.
+        let due = self.started
+            + Duration::from_micros(self.position as u64 * 1_000 / 16)
+            + Duration::from_millis(extra_ms);
+        thread::sleep(due.saturating_duration_since(Instant::now()));
         samples
     }
 
@@ -675,6 +680,7 @@ fn late_microphone_chunks_are_not_padded_with_silence() {
         data: ramp.clone(),
         position: 0,
         reads: 0,
+        started: Instant::now(),
     };
     let (frames_tx, frames_rx) = mpsc::channel();
     let slot = BroadcastSlot::new();
@@ -2719,6 +2725,7 @@ fn shown_latency_starts_when_the_speaker_stops() {
                 data: utterance(),
                 position: 0,
                 reads: 1,
+                started: Instant::now(),
             }) as Box<dyn PcmSource>)
         },
         LiveMode::Machine {

@@ -58,7 +58,7 @@ const DEVICE_WAIT_WARNING: &str = "Mikrofon odłączony. Podłącz go, transmisj
 const DEVICE_WAIT_LIMIT: Duration = Duration::from_secs(10 * 60);
 /// Przerwy przed kolejnymi próbami otwarcia utraconego mikrofonu; potem [`REOPEN_INTERVAL`].
 const FIRST_REOPEN_DELAYS: [Duration; 3] = [
-    Duration::from_secs(1),
+    Duration::from_millis(1500),
     Duration::from_secs(2),
     Duration::from_secs(4),
 ];
@@ -225,6 +225,8 @@ struct LiveState {
     dropped: AtomicU64,
     last_drop: Mutex<Option<Instant>>,
     latency_ms: AtomicU64,
+    /// Opóźnienia kolejnych zdań trybu maszynowego; próba komputera ocenia ich przebieg (#971).
+    latencies_ms: Mutex<Vec<u64>>,
     engine_failures: AtomicU32,
     errors: Mutex<Errors>,
     texts: Mutex<Texts>,
@@ -266,6 +268,7 @@ impl LiveState {
             dropped: AtomicU64::new(0),
             last_drop: Mutex::new(None),
             latency_ms: AtomicU64::new(0),
+            latencies_ms: Mutex::new(Vec::new()),
             engine_failures: AtomicU32::new(0),
             errors: Mutex::new(Errors::default()),
             texts: Mutex::new(Texts {
@@ -325,6 +328,12 @@ impl LiveState {
     fn set_latency(&self, latency: Duration) {
         let millis = u64::try_from(latency.as_millis()).unwrap_or(u64::MAX);
         self.latency_ms.store(millis, Ordering::Relaxed);
+    }
+
+    fn latencies_ms(&self) -> MutexGuard<'_, Vec<u64>> {
+        self.latencies_ms
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn set_texts(&self, source: String, translated: String) {
@@ -720,6 +729,11 @@ impl LiveBroadcast {
             error: self.state.error(),
             finished: self.state.finished.load(Ordering::Relaxed),
         }
+    }
+
+    /// Opóźnienia wszystkich zdań od startu (ADR-0155), w kolejności nadania; tylko tryb maszynowy.
+    pub fn latencies_ms(&self) -> Vec<u64> {
+        self.state.latencies_ms().clone()
     }
 
     /// Włącza albo wyłącza pauzę; włączenie podnosi epokę od razu.
@@ -1481,6 +1495,9 @@ fn apply_step(step: Step, state: &LiveState) -> bool {
         Step::Sent(utterance) => {
             state.set_texts(utterance.source_text, utterance.translated_text);
             state.set_latency(utterance.latency);
+            state
+                .latencies_ms()
+                .push(session_log::ms(utterance.latency));
             state.engine_failures.store(0, Ordering::Relaxed);
             // Ukończona wypowiedź przeszła STT, tłumaczenie i TTS: zdejmuje błąd silnika.
             state.clear_engine_error();
@@ -1756,7 +1773,14 @@ mod tests {
         LiveState::new(Arc::new(AtomicBool::new(false)), limit)
     }
 
-    /// Próby po 1, 2 i 4 s, potem co 5 s; po limicie dzisiejszy komunikat.
+    /// Powrót kasuje otwarty segment, więc krótkie zdanie sprzed utraty musi zamknąć się wcześniej.
+    #[test]
+    fn a_short_sentence_closes_before_the_first_reopen() {
+        let hold = u64::from(VadOptions::local().short_silence_hold_ms);
+        assert!(FIRST_REOPEN_DELAYS[0] > Duration::from_millis(hold + 200));
+    }
+
+    /// Próby po 1,5, 2 i 4 s, potem co 5 s; po limicie dzisiejszy komunikat.
     #[test]
     fn a_lost_microphone_is_tried_until_the_limit() {
         let source = Unplugged::default();
@@ -1804,7 +1828,7 @@ mod tests {
         let mut input = DeviceInput::new(Box::new(source), SAMPLE_RATE);
         let state = live_state(DEVICE_WAIT_LIMIT);
         let start = Instant::now();
-        for second in 0..14 {
+        for second in 0..16 {
             let now = start + Duration::from_secs(second);
             assert!(matches!(input.read(&state, now), Input::Away(_)));
             assert_eq!(state.error().as_deref(), Some(DEVICE_WAIT_WARNING));
