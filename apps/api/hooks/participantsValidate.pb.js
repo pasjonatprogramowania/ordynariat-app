@@ -332,7 +332,7 @@ const participantRulesHandler = () => (e) => {
   }
 
   // Reguła 6: brak drugiego nieanulowanego zapisu (też dla admina — higiena danych).
-  const checkUser = ownerId || requesterId
+  const checkUser = isAdmin ? ownerId : ownerId || requesterId
   if (checkUser) {
     let dups = []
     try {
