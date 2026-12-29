@@ -32,7 +32,7 @@ Zalecany sposób: mikser → mała karta dźwiękowa USB (albo mikser z wyjście
 - **Wybór urządzenia**: okno pokazuje jedną listę wszystkich wejść. Bez wyboru program bierze domyślne wejście systemu. Zdanie „Dźwięk z: …” nad przyciskiem startu mówi, które to urządzenie; sprawdź je przed mszą i zrób test mikrofonu.
 - **Inne gniazdo USB**: gdy system zmieni nazwę urządzenia (np. na `Mikrofon (2- USB Audio Device)`), program sam je odnajdzie. Gdy pasuje kilka urządzeń, poprosi o wybór.
 - **Kanał**: przy wejściu z kilkoma kanałami program bierze najgłośniejszy, więc kabel symetryczny ani głos w jednym kanale nie ściszają dźwięku. Zmienia kanał dopiero przy przewadze 6 dB. Gdy na jednym kanale są organy, a na drugim głos, wybierz numer kanału z listy „Kanał”; działa to także w trakcie transmisji. Liczba kanałów i użyty kanał są w dzienniku sesji (`input_channel`).
-- **Odłączony mikrofon w trakcie mszy**: transmisja trwa, słuchacze słyszą ciszę, a adres się nie zmienia. Podłącz mikrofon z powrotem, program sam go otworzy (próby po 1, 2 i 4 s, potem co 5 s). Nigdy nie przełącza się na inny mikrofon. Po 10 minutach bez mikrofonu transmisja kończy się błędem. Dziennik sesji zapisuje `microphone_lost` i `microphone_back`, a `input_overflow` podaje próbki zgubione przez pełny bufor.
+- **Odłączony mikrofon w trakcie mszy**: transmisja trwa, słuchacze słyszą ciszę, a adres się nie zmienia. Podłącz mikrofon z powrotem, program sam go otworzy (próby po 1,5, 2 i 4 s, potem co 5 s). Nigdy nie przełącza się na inny mikrofon. Po 10 minutach bez mikrofonu transmisja kończy się błędem. Dziennik sesji zapisuje `microphone_lost` i `microphone_back`, a `input_overflow` podaje próbki zgubione przez pełny bufor.
 
 ## Próba bez mikrofonu i dziennik sesji
 

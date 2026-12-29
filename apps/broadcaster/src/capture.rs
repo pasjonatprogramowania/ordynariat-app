@@ -921,6 +921,8 @@ impl Opening {
                     if ready.send(Ok(opened)).is_ok() {
                         let _ = closed.recv();
                     }
+                    // Na Macu cpal trzyma kopię strumienia, więc samo `drop` nie zwalnia mikrofonu.
+                    let _ = stream.pause();
                     drop(stream);
                 }
                 Err(error) => {
