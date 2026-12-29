@@ -41,6 +41,11 @@ echo "docker: $*" >> "$FAKE_LOG"
 case "$*" in
   *" pull") exit "\${FAKE_PULL_EXIT:-0}" ;;
   *" up -d") exit "\${FAKE_UP_EXIT:-0}" ;;
+  *" ps --format "*)
+    echo "ghcr.io/example/ordynariat-api:\${FAKE_RUNNING_TAG:-${NEW_TAG}}"
+    echo "ghcr.io/example/ordynariat-web:${NEW_TAG}"
+    echo "caddy:2"
+    ;;
 esac
 exit 0
 `
@@ -167,4 +172,14 @@ test('poprawne wdrożenie: kod 0, bez rollbacku, IMAGE_TAG na nowym tagu', { ski
   )
   assert.match(output(result), /deploy finished: v1\.2\.3 działa/)
   assert.equal(readFileSync(join(repo.dir, '.env'), 'utf8'), `IMAGE_TAG=${NEW_TAG}\n`)
+})
+
+test('działający kontener ze starym obrazem: rollback, smoke nie startuje, kod 1', { skip: SKIP }, (t) => {
+  const repo = createRepo(t, { FAKE_RUNNING_TAG: PREV_TAG })
+  const result = runDeploy(repo)
+  const calls = readCalls(repo.log)
+  assert.equal(result.status, 1, output(result))
+  assert.ok(calls.includes(ROLLBACK_CALL), output(result))
+  assert.ok(!calls.some((line) => line.startsWith('smoke:')), 'smoke uruchomiony na starym obrazie')
+  assert.match(output(result), /ordynariat-api:v1\.2\.2/)
 })
