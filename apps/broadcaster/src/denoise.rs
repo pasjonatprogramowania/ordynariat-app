@@ -40,7 +40,7 @@ const FIRST_FRAMES: usize = 16;
 /// Ramka mowy jest co najmniej tyle razy głośniejsza od tła.
 const ABOVE_FLOOR: f32 = 1.5;
 /// Gdy najgłośniejsze ramki nie są tyle razy głośniejsze od tła, okno zawiera sam szum.
-const STEADY: f32 = 5.0;
+const STEADY: f32 = 2.0;
 /// Od tylu ramek (2 s) wiadomo, czy dźwięk jest równomierny.
 const STEADY_FRAMES: usize = 32;
 /// Jaką część różnicy nadrabia jedna ramka: głośniej prawie od razu, ciszej w ok. 1 s.
@@ -557,6 +557,23 @@ mod tests {
                 assert!(
                     detected.abs_diff(expected) * 50 <= expected,
                     "{pause} s: {detected} zamiast {expected}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn quiet_speech_close_to_the_noise_is_not_lost() {
+        for options in [VadOptions::default(), vad_options()] {
+            for (level, noise) in [(0.01, 0.003), (0.006, 0.002), (0.01, 0.004)] {
+                let mut input = hiss(noise, 5);
+                let start = input.len();
+                input.extend(syllables(level, noise, 60));
+                let detected = detected_after(&levelled(&input, 512), start, options);
+                assert!(
+                    detected > 15 * 16_000,
+                    "{level}/{noise}: {} s z 60 s",
+                    detected / 16_000
                 );
             }
         }
