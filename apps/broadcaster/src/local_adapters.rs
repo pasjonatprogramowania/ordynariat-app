@@ -454,7 +454,19 @@ impl LocalEngines {
         gpu: fn() -> GpuStatus,
         cancel: &AtomicBool,
     ) -> Result<Self, EngineError> {
-        let free_mib = free_ram_mib();
+        Self::start_with_free_ram(paths, models, placement, gpu, free_ram_mib(), cancel)
+    }
+
+    /// Jak [`Self::start`], ale z podaną wolną pamięcią: maszyna CI z macOS ma jej za mało.
+    #[doc(hidden)]
+    pub fn start_with_free_ram(
+        paths: &EnginePaths,
+        models: &EngineModels,
+        placement: Placement,
+        gpu: fn() -> GpuStatus,
+        free_mib: Option<u64>,
+        cancel: &AtomicBool,
+    ) -> Result<Self, EngineError> {
         placement.check_ram(free_mib)?;
         let lock_memory = placement.may_lock_memory(free_mib);
         let use_voice_dir = if paths.tts.is_some() {
