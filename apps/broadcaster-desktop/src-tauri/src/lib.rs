@@ -6,10 +6,12 @@
 use crate::sidecar::{check_program, resolve_sidecar};
 use broadcast::{BroadcastController, BroadcastPreview, BroadcastStatus, PREVIEW_INTERVAL};
 use broadcaster::capture::{CaptureError, InputDeviceInfo, list_input_devices, set_input_channel};
-use broadcaster::local_adapters::{EngineModels, EnginePaths, GpuStatus, LocalEngines, Placement};
+use broadcaster::local_adapters::{
+    EngineModels, EnginePaths, GpuStatus, LocalEngines, Placement, free_ram_mib,
+};
 use broadcaster::models::{
-    DownloadError, EngineSpec, MODELS, Progress, Sources, download_model, engine_spec,
-    ensure_engine,
+    DownloadError, EngineSpec, LIGHT_TRANSLATOR, MODELS, ModelSpec, Progress, Sources,
+    download_model, engine_spec, ensure_engine,
 };
 use broadcaster::sink::{IcecastAddress, SinkError};
 use online_stages::OnlineStages;
@@ -392,6 +394,10 @@ impl GpuStatusDto {
         if !placement.tts_on_gpu {
             summary += " Polski głos będzie inny niż na karcie.";
         }
+        if placement.light_mt {
+            summary += " Brakuje pamięci RAM na pełny zestaw, więc tłumaczy lżejszy model: \
+                        tłumaczenie może być gorsze. Pełny ruszy po zamknięciu innych programów.";
+        }
         Self { summary }
     }
 }
@@ -404,13 +410,25 @@ pub fn progress_percent(downloaded: u64, total: u64) -> u8 {
     ((downloaded.min(total) * 100) / total).min(100) as u8
 }
 
+/// Modele tego komputera: lżejszy tłumacz tylko wtedy, gdy może się przydać (`light`)
+/// albo już jest na dysku (ADR-0157).
+fn wanted_models(models_dir: &Path, light: bool) -> impl Iterator<Item = &'static ModelSpec> {
+    let light = light || model_file(models_dir, LIGHT_TRANSLATOR).is_ok();
+    MODELS
+        .iter()
+        .filter(move |spec| light || spec.key != LIGHT_TRANSLATOR)
+}
+
 /// Spis modeli w katalogu: rozmiar na dysku (także plików `.part`) i obecność pliku końcowego.
 ///
 /// Plik końcowy powstaje dopiero po weryfikacji SHA-256, więc jego istnienie
 /// oznacza pobrany model.
-pub fn inspect_local_models(models_dir: &Path, downloading: bool) -> LocalModelsStatusDto {
-    let models: Vec<LocalModelDto> = MODELS
-        .iter()
+pub fn inspect_local_models(
+    models_dir: &Path,
+    downloading: bool,
+    light: bool,
+) -> LocalModelsStatusDto {
+    let models: Vec<LocalModelDto> = wanted_models(models_dir, light)
         .map(|spec| {
             let target = models_dir.join(spec.file);
             let part = models_dir.join(format!("{}.part", spec.file));
@@ -818,7 +836,17 @@ async fn start_broadcast(
         if let (Ok(folder), Some(name)) = (sessions_dir(&handle), log_name) {
             controller.plan_session_log(folder, name, version(handle.clone()));
         }
-        controller.start(mode, explicit.as_deref(), &settings)
+        let status = controller.start(mode, explicit.as_deref(), &settings)?;
+        if controller
+            .local_placement()
+            .is_some_and(|placement| placement.light_mt)
+        {
+            broadcaster::session_log::event(
+                "light_translator",
+                serde_json::json!({ "reason": "za mało wolnej pamięci RAM" }),
+            );
+        }
+        Ok(status)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -944,7 +972,8 @@ fn stop_audio_test(controller: tauri::State<BroadcastController>) -> AudioTestSt
     controller.stop_audio_test()
 }
 
-#[tauri::command]
+// `async`: sprawdzenie karty uruchamia program, więc nie może zatrzymać okna.
+#[tauri::command(async)]
 fn list_local_models(
     app: tauri::AppHandle,
     controller: tauri::State<BroadcastController>,
@@ -952,7 +981,17 @@ fn list_local_models(
     Ok(inspect_local_models(
         &models_dir(&app)?,
         controller.is_downloading_models(),
+        may_need_light_translator(&controller),
     ))
+}
+
+/// Czy lżejszy tłumacz ma być na dysku. Działające silniki same zajmują RAM, więc wtedy
+/// liczy się podział, z którym ruszyły.
+fn may_need_light_translator(controller: &BroadcastController) -> bool {
+    match controller.local_placement() {
+        Some(running) => running.light_mt,
+        None => Placement::for_gpu(&detect_gpu_status()).may_need_light_mt(free_ram_mib()),
+    }
 }
 
 #[tauri::command]
@@ -961,7 +1000,7 @@ fn check_gpu_status(controller: tauri::State<BroadcastController>) -> GpuStatusD
     // Działające silniki same zajmują kartę, więc wolna pamięć nic już o nich nie mówi.
     let placement = controller
         .local_placement()
-        .unwrap_or_else(|| Placement::for_gpu(&status));
+        .unwrap_or_else(|| Placement::for_gpu(&status).fitted_to_ram(free_ram_mib()));
     GpuStatusDto::new(&status, placement)
 }
 
@@ -1082,6 +1121,18 @@ fn with_downloaded_translator(placement: Placement, models_dir: &Path) -> Placem
     }
 }
 
+/// Plik małego tłumacza dla podziału: pełny albo lżejszy (ADR-0157).
+fn small_translator_file(models_dir: &Path, placement: Placement) -> Result<PathBuf, String> {
+    if !placement.light_mt {
+        return model_file(models_dir, "mt");
+    }
+    model_file(models_dir, LIGHT_TRANSLATOR).map_err(|_| {
+        "Za mało wolnej pamięci RAM na pełny zestaw modeli, a lżejszego tłumacza nie ma na dysku. \
+         Zamknij inne programy albo pobierz modele lokalne jeszcze raz."
+            .to_string()
+    })
+}
+
 fn resolve_engine_paths(
     engines_dir: &Path,
     models_dir: &Path,
@@ -1119,7 +1170,7 @@ fn resolve_engine_paths(
         denoiser: model_file(models_dir, "denoiser")?,
         stt: model_file(models_dir, stt_model)?,
         stt_cpu: model_file(models_dir, "asr-cpu")?,
-        mt: model_file(models_dir, "mt")?,
+        mt: small_translator_file(models_dir, placement)?,
         mt_large: if placement.large_mt {
             model_file(models_dir, "mt-large")?
         } else {
@@ -1180,6 +1231,12 @@ async fn start_local_engines(
         }
         let placement =
             with_downloaded_translator(Placement::for_gpu(&detect_gpu_status()), &models);
+        let free_ram = free_ram_mib();
+        let placement = placement.fitted_to_ram(free_ram);
+        // Przed szukaniem pliku: gdy nie mieści się nawet lżejszy zestaw, plik nie pomoże.
+        placement
+            .check_ram(free_ram)
+            .map_err(|error| error.to_string())?;
         let (paths, models) = resolve_engine_paths(&engines, &models, placement, &cancel, &handle)?;
         let local = LocalEngines::start(&paths, &models, placement, detect_gpu_status, &cancel)
             .map_err(|error| cancelled(error.to_string()))?;
@@ -1222,7 +1279,8 @@ fn download_local_models(
             {
                 sources.mirror = Some(mirror);
             }
-            for spec in MODELS.iter() {
+            let light = may_need_light_translator(&handle.state::<BroadcastController>());
+            for spec in wanted_models(&dir, light) {
                 if cancel.load(Ordering::SeqCst) {
                     break;
                 }
@@ -2108,7 +2166,7 @@ mod tests {
     #[test]
     fn inspect_local_models_reports_disk_usage() {
         let dir = temp_dir("models");
-        let empty = inspect_local_models(&dir, false);
+        let empty = inspect_local_models(&dir, false, true);
         assert_eq!(empty.models.len(), MODELS.len());
         assert_eq!(empty.total_disk_bytes, 0);
         assert_eq!(
@@ -2125,7 +2183,7 @@ mod tests {
         let second = &MODELS[1];
         fs::write(dir.join(format!("{}.part", second.file)), vec![0u8; 5]).unwrap();
 
-        let filled = inspect_local_models(&dir, true);
+        let filled = inspect_local_models(&dir, true, true);
         let first_dto = filled
             .models
             .iter()
@@ -2305,6 +2363,7 @@ mod tests {
             tts_on_gpu: true,
             mt_on_gpu: true,
             large_mt: true,
+            light_mt: false,
             shared_memory: false,
         };
         let small = Placement {
@@ -2319,6 +2378,54 @@ mod tests {
         assert_eq!(with_downloaded_translator(small, &dir), small);
     }
 
+    /// Lżejszy tłumacz to 1,1 GB: pobiera go i pokazuje tylko komputer, któremu brakuje RAM-u.
+    #[test]
+    fn the_lighter_translator_is_listed_only_where_it_may_be_used() {
+        let dir = temp_dir("mt-light");
+        let listed = |light| {
+            let status = inspect_local_models(&dir, false, light);
+            let has = |key: &str| status.models.iter().any(|model| model.key == key);
+            (has(LIGHT_TRANSLATOR), has("mt"))
+        };
+        assert_eq!(listed(false), (false, true));
+        assert_eq!(listed(true), (true, true));
+
+        let full = Placement::for_gpu(&GpuStatus {
+            available: false,
+            name: None,
+            reason: "test".to_string(),
+            free_mib: None,
+            shared_memory: false,
+        });
+        let light = full.fitted_to_ram(Some(3_584));
+        let missing = small_translator_file(&dir, light).unwrap_err();
+        assert!(missing.contains("pobierz modele"), "{missing}");
+
+        fs::create_dir_all(&dir).unwrap();
+        for file in ["Hy-MT2-1.8B-Q8_0.gguf", "Hy-MT2-1.8B-Q4_K_M.gguf"] {
+            fs::write(dir.join(file), b"x").unwrap();
+        }
+        assert_eq!(listed(false), (true, true), "już pobrany");
+        let file = |placement| small_translator_file(&dir, placement).unwrap();
+        assert_eq!(file(full), dir.join("Hy-MT2-1.8B-Q8_0.gguf"));
+        assert_eq!(file(light), dir.join("Hy-MT2-1.8B-Q4_K_M.gguf"));
+        let status = no_card_summary(light);
+        assert!(status.contains("lżejszy model"), "{status}");
+        assert!(!no_card_summary(full).contains("lżejszy model"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn no_card_summary(placement: Placement) -> String {
+        let status = GpuStatus {
+            available: false,
+            name: None,
+            reason: "test".to_string(),
+            free_mib: None,
+            shared_memory: false,
+        };
+        GpuStatusDto::new(&status, placement).summary
+    }
+
     #[test]
     fn window_says_what_the_processor_will_do() {
         let placement = |on_gpu: bool| Placement {
@@ -2326,6 +2433,7 @@ mod tests {
             tts_on_gpu: on_gpu,
             mt_on_gpu: on_gpu,
             large_mt: on_gpu,
+            light_mt: false,
             shared_memory: false,
         };
         let card = GpuStatus {

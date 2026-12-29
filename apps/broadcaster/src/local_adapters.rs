@@ -56,10 +56,14 @@ const TTS_GPU_MIB: u64 = 1_800;
 const MT_GPU_MIB: u64 = 2_250;
 /// Większy tłumacz z kontekstem [`LARGE_MT_CONTEXT`] (ADR-0142).
 const LARGE_MT_GPU_MIB: u64 = 4_000;
-/// RAM modeli liczonych na procesorze (MiB), z zapasem na bufory.
-const STT_RAM_MIB: u64 = 900;
-const TTS_RAM_MIB: u64 = 900;
+/// RAM modeli liczonych na procesorze (MiB), z zapasem na bufory (pomiary w ADR-0157).
+const STT_RAM_MIB: u64 = 700;
+const TTS_RAM_MIB: u64 = 650;
 const MT_RAM_MIB: u64 = 2_300;
+/// Lżejszy tłumacz (Q4_K_M).
+const LIGHT_MT_RAM_MIB: u64 = 1_550;
+/// Ile RAM-u ponad pełny zestaw ma mieć komputer, który nie pobiera lżejszego tłumacza.
+const LIGHT_MT_SPARE_MIB: u64 = 2_048;
 /// RAM, który zostaje systemowi i innym programom.
 const RAM_RESERVE_MIB: u64 = 500;
 /// Ile wspólnej pamięci musi zostać po starcie, żeby tłumacz mógł zablokować swój model.
@@ -103,6 +107,8 @@ pub struct Placement {
     pub mt_on_gpu: bool,
     /// Czy na karcie tłumaczy większy model (ADR-0142).
     pub large_mt: bool,
+    /// Czy z braku RAM-u na procesorze tłumaczy lżejszy model (ADR-0157).
+    pub light_mt: bool,
     /// Czy karta i procesor dzielą jedną pamięć (Apple Silicon).
     pub shared_memory: bool,
 }
@@ -143,6 +149,7 @@ impl Placement {
             tts_on_gpu,
             mt_on_gpu,
             large_mt,
+            light_mt: false,
             shared_memory: gpu.shared_memory,
         };
         if plan.shared_memory && plan.check_ram(gpu.free_mib).is_err() {
@@ -156,12 +163,33 @@ impl Placement {
         plan
     }
 
+    /// Ten sam podział z lżejszym tłumaczem, gdy pełny zestaw nie mieści się w wolnym RAM-ie
+    /// (ADR-0157). Tłumacza na karcie nie zmienia, bo to nie zwolni RAM-u.
+    pub fn fitted_to_ram(self, free_mib: Option<u64>) -> Self {
+        Self {
+            light_mt: !self.mt_on_gpu && self.check_ram(free_mib).is_err(),
+            ..self
+        }
+    }
+
+    /// Czy lżejszy tłumacz ma leżeć na dysku: brakuje na pełny zestaw RAM-u albo zapasu.
+    /// Bez zapasu brak pliku wyszedłby dopiero przed mszą, gdy wolnego RAM-u jest mniej.
+    pub fn may_need_light_mt(self, free_mib: Option<u64>) -> bool {
+        let free_mib = free_mib.map(|free| free.saturating_sub(LIGHT_MT_SPARE_MIB));
+        self.fitted_to_ram(free_mib).light_mt
+    }
+
     /// RAM, który zajmą modele (MiB); przy wspólnej pamięci razem z modelami na karcie.
     fn needed_ram_mib(&self) -> u64 {
+        let mt_ram = if self.light_mt {
+            LIGHT_MT_RAM_MIB
+        } else {
+            MT_RAM_MIB
+        };
         [
             (self.stt_on_gpu, STT_GPU_MIB, STT_RAM_MIB),
             (self.tts_on_gpu, TTS_GPU_MIB, TTS_RAM_MIB),
-            (self.mt_on_gpu, MT_GPU_MIB, MT_RAM_MIB),
+            (self.mt_on_gpu, MT_GPU_MIB, mt_ram),
         ]
         .into_iter()
         .map(|(on_gpu, card, ram)| match (on_gpu, self.shared_memory) {
@@ -176,7 +204,7 @@ impl Placement {
     /// Nieznana ilość wolnej pamięci nie blokuje startu.
     pub fn check_ram(&self, free_mib: Option<u64>) -> Result<(), EngineError> {
         let needed = self.needed_ram_mib();
-        let advice = if self.shared_memory {
+        let advice = if self.shared_memory || self.light_mt {
             " Jeśli to nie pomoże, wybierz tryb online."
         } else {
             ""
@@ -418,7 +446,8 @@ pub struct EngineModels {
     pub stt: PathBuf,
     /// Mniejszy model whisper.cpp na procesor.
     pub stt_cpu: PathBuf,
-    /// Mały model tłumaczenia dla `llama-server`, także zapas na procesor.
+    /// Mały model tłumaczenia dla `llama-server`, także zapas na procesor; przy
+    /// [`Placement::light_mt`] plik lżejszego modelu.
     pub mt: PathBuf,
     /// Większy model tłumaczenia na kartę (ADR-0142).
     pub mt_large: PathBuf,
@@ -574,6 +603,7 @@ impl LocalEngines {
             stt_on_gpu: start.stt_on_gpu && !moved("stt"),
             mt_on_gpu: start.mt_on_gpu && !moved("mt"),
             large_mt: start.large_mt && !moved("mt"),
+            light_mt: start.light_mt,
             shared_memory: start.shared_memory,
             tts_on_gpu: start.tts_on_gpu && !self.voice_moved.load(Ordering::SeqCst),
         })
@@ -987,7 +1017,7 @@ fn engine_commands(
 
 /// Wolny RAM w MiB; `None`, gdy system go nie podaje.
 #[cfg(windows)]
-fn free_ram_mib() -> Option<u64> {
+pub fn free_ram_mib() -> Option<u64> {
     use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     let mut status = MEMORYSTATUSEX {
         dwLength: size_of::<MEMORYSTATUSEX>() as u32,
@@ -1000,7 +1030,7 @@ fn free_ram_mib() -> Option<u64> {
 
 /// Wolny RAM w MiB; `None`, gdy system go nie podaje.
 #[cfg(target_os = "macos")]
-fn free_ram_mib() -> Option<u64> {
+pub fn free_ram_mib() -> Option<u64> {
     parse_vm_stat(&system_tool("/usr/bin/vm_stat", &[])?)
 }
 
@@ -1020,7 +1050,7 @@ fn system_tool(program: &str, args: &[&str]) -> Option<String> {
 
 /// Wolny RAM w MiB; `None`, gdy system go nie podaje.
 #[cfg(not(any(windows, target_os = "macos")))]
-fn free_ram_mib() -> Option<u64> {
+pub fn free_ram_mib() -> Option<u64> {
     let info = std::fs::read_to_string("/proc/meminfo").ok()?;
     let line = info
         .lines()
@@ -1127,9 +1157,80 @@ fn backup_plans(
 /// Pełne okno 30 s trwa na procesorze prawie trzy razy dłużej.
 const CPU_AUDIO_FRAMES: &str = "512";
 
+/// Rdzenie fizyczne; `None`, gdy system ich nie podaje.
+#[cfg(windows)]
+fn physical_cores() -> Option<usize> {
+    use windows_sys::Win32::System::SystemInformation::{
+        GetLogicalProcessorInformation, RelationProcessorCore, SYSTEM_LOGICAL_PROCESSOR_INFORMATION,
+    };
+    let entry = size_of::<SYSTEM_LOGICAL_PROCESSOR_INFORMATION>();
+    let mut bytes = 0;
+    // SAFETY: pusty bufor o rozmiarze 0; funkcja tylko wpisuje potrzebny rozmiar.
+    unsafe { GetLogicalProcessorInformation(std::ptr::null_mut(), &mut bytes) };
+    let mut entries =
+        vec![SYSTEM_LOGICAL_PROCESSOR_INFORMATION::default(); (bytes as usize).div_ceil(entry)];
+    // SAFETY: bufor ma co najmniej `bytes` bajtów i jest ważny przez całe wywołanie.
+    let known = unsafe { GetLogicalProcessorInformation(entries.as_mut_ptr(), &mut bytes) } != 0;
+    let cores = entries
+        .iter()
+        .take(bytes as usize / entry)
+        .filter(|entry| entry.Relationship == RelationProcessorCore)
+        .count();
+    (known && cores > 0).then_some(cores)
+}
+
+/// Rdzenie fizyczne, na układach Apple tylko szybkie; `None`, gdy system ich nie podaje.
+#[cfg(target_os = "macos")]
+fn physical_cores() -> Option<usize> {
+    ["hw.perflevel0.physicalcpu", "hw.physicalcpu"]
+        .into_iter()
+        .find_map(|name| {
+            system_tool("/usr/sbin/sysctl", &["-n", name])?
+                .trim()
+                .parse()
+                .ok()
+        })
+        .filter(|cores| *cores > 0)
+}
+
+/// Rdzenie fizyczne; `None`, gdy system ich nie podaje.
+#[cfg(not(any(windows, target_os = "macos")))]
+fn physical_cores() -> Option<usize> {
+    // Wątki jednego rdzenia mają tę samą listę sąsiadów.
+    let cores: std::collections::HashSet<String> = std::fs::read_dir("/sys/devices/system/cpu")
+        .ok()?
+        .filter_map(|cpu| {
+            let siblings = cpu.ok()?.path().join("topology/thread_siblings_list");
+            std::fs::read_to_string(siblings).ok()
+        })
+        .collect();
+    (!cores.is_empty()).then_some(cores.len())
+}
+
+/// Liczba wątków silnika: powyżej 8 zysk jest już znikomy. Bez odczytu systemu 4.
+fn thread_limit(logical: Option<usize>, physical: Option<usize>) -> usize {
+    let logical = logical.unwrap_or(4).min(8);
+    physical.map_or(logical, |cores| logical.min(cores))
+}
+
+/// Wątki procesora dostępne dla programu.
+fn logical_cores() -> Option<usize> {
+    std::thread::available_parallelism().ok().map(usize::from)
+}
+
+/// Wątki silnika liczącego na procesorze: najwyżej jeden na rdzeń, bo trzy silniki
+/// pracują jednocześnie (ADR-0157).
+pub(crate) fn cpu_threads() -> usize {
+    thread_limit(logical_cores(), physical_cores())
+}
+
 fn whisper_server_args(model: &Path, port: u16, on_gpu: bool) -> Vec<String> {
-    // Serwer domyślnie bierze 4 wątki; powyżej 8 zysk jest już znikomy.
-    let threads = std::thread::available_parallelism().map_or(4, |cores| cores.get().min(8));
+    // Serwer domyślnie bierze 4 wątki.
+    let threads = if on_gpu {
+        thread_limit(logical_cores(), None)
+    } else {
+        cpu_threads()
+    };
     let mut args = vec![
         "--threads".to_string(),
         threads.to_string(),
@@ -1299,9 +1400,19 @@ struct TranscribeResponse {
     text: String,
     #[serde(default)]
     segments: Vec<TranscribeSegment>,
-    /// Szansa każdego języka, gdy serwer rozpoznawał go sam.
+    /// Szansa każdego języka, także przy podanym języku; brak przy `no_language_probabilities`.
     #[serde(default)]
     language_probabilities: HashMap<String, f32>,
+}
+
+impl TranscribeResponse {
+    fn into_text(self) -> String {
+        // Pole `text` ma znak nowego wiersza po każdym kawałku, także w środku słowa.
+        if self.segments.is_empty() {
+            return self.text;
+        }
+        self.segments.into_iter().map(|part| part.text).collect()
+    }
 }
 
 #[derive(Deserialize)]
@@ -1406,11 +1517,48 @@ impl WhisperServerStt {
             pcm,
             &[("language", lang), ("no_language_probabilities", "true")],
         )?;
-        // Pole `text` ma znak nowego wiersza po każdym kawałku, także w środku słowa.
-        if answer.segments.is_empty() {
-            return Ok(answer.text);
-        }
-        Ok(answer.segments.into_iter().map(|part| part.text).collect())
+        Ok(answer.into_text())
+    }
+
+    /// Tekst od razu w języku mszy, z szansami języków w tej samej odpowiedzi; drugie żądanie
+    /// tylko wtedy, gdy padł inny język (ADR-0157).
+    fn recognize_at_once<'a>(
+        &self,
+        pcm: &[f32],
+        main: &'a str,
+    ) -> Result<(&'a str, String), EngineError> {
+        let answer = self.ask(pcm, &[("language", main)])?;
+        let lang = spoken_language(&answer.language_probabilities, main);
+        session_log::language(lang);
+        let text = if lang == main {
+            answer.into_text()
+        } else {
+            self.recognize(pcm, lang)?
+        };
+        Ok((lang, text))
+    }
+
+    /// Język i tekst fragmentu na karcie: osobne wykrycie języka, potem rozpoznanie,
+    /// gdy się da, razem z poprzednim fragmentem.
+    fn detect_and_recognize<'a>(
+        &self,
+        previous: Option<HeardFragment>,
+        pcm: &[f32],
+        main: &'a str,
+        received: Instant,
+    ) -> Result<(&'a str, String), EngineError> {
+        let lang = self.detect(pcm, main)?;
+        let joined = match previous {
+            Some(previous) => {
+                self.recognize_after(&previous, pcm, lang, received - previous.received)?
+            }
+            None => None,
+        };
+        let text = match joined {
+            Some(text) => text,
+            None => self.recognize(pcm, lang)?,
+        };
+        Ok((lang, text))
     }
 
     fn ask(&self, pcm: &[f32], fields: &[(&str, &str)]) -> Result<TranscribeResponse, EngineError> {
@@ -1483,16 +1631,10 @@ impl Stt for WhisperServerStt {
         let received = Instant::now();
         // Po błędzie następny fragment zaczyna od nowa.
         let previous = self.previous.take();
-        let lang = self.detect(pcm, lang)?;
-        let text = match previous {
-            Some(previous) => {
-                self.recognize_after(&previous, pcm, lang, received - previous.received)?
-            }
-            None => None,
-        };
-        let text = match text {
-            Some(text) => text,
-            None => self.recognize(pcm, lang)?,
+        let (lang, text) = if self.on_cpu() {
+            self.recognize_at_once(pcm, lang)?
+        } else {
+            self.detect_and_recognize(previous, pcm, lang, received)?
         };
         self.previous = Some(HeardFragment {
             pcm: pcm.to_vec(),
@@ -2119,6 +2261,7 @@ mod tests {
                 tts_on_gpu: on_gpu,
                 mt_on_gpu: on_gpu,
                 large_mt: on_gpu,
+                light_mt: false,
                 shared_memory: false,
             };
             engine_commands(&paths, &models, placement, true, true).unwrap()
@@ -2165,6 +2308,7 @@ mod tests {
             tts_on_gpu: true,
             mt_on_gpu: true,
             large_mt: false,
+            light_mt: false,
             shared_memory: false,
         };
         let without_voices = engine_commands(&paths_with_tts, &models, gpu_placement, false, true)
@@ -2279,6 +2423,7 @@ mod tests {
             tts_on_gpu: true,
             mt_on_gpu: false,
             large_mt: false,
+            light_mt: false,
             shared_memory: false,
         });
         let plan = |moved_to_cpu| RestartPlan {
@@ -2361,11 +2506,12 @@ Pages purgeable:                           6400.
             tts_on_gpu: false,
             mt_on_gpu: false,
             large_mt: false,
+            light_mt: false,
             shared_memory: true,
         };
-        // Modele na procesorze zajmują 4100 MiB.
-        assert!(on_cpu.may_lock_memory(Some(5_600)));
-        assert!(!on_cpu.may_lock_memory(Some(5_599)));
+        // Modele na procesorze zajmują 3650 MiB.
+        assert!(on_cpu.may_lock_memory(Some(5_150)));
+        assert!(!on_cpu.may_lock_memory(Some(5_149)));
         assert!(!on_cpu.may_lock_memory(None), "nieznana pamięć");
         let on_card = Placement {
             stt_on_gpu: true,
@@ -2429,15 +2575,30 @@ Pages purgeable:                           6400.
 
     #[test]
     fn whisper_server_uses_more_than_its_default_four_threads_when_available() {
-        let args = whisper_server_args(Path::new("stt.bin"), 8080, true);
-        let index = args
-            .iter()
-            .position(|arg| arg == "--threads")
-            .expect("--threads");
-        let threads: usize = args[index + 1].parse().unwrap();
+        let threads = |on_gpu| -> usize {
+            let args = whisper_server_args(Path::new("stt.bin"), 8080, on_gpu);
+            let index = args
+                .iter()
+                .position(|arg| arg == "--threads")
+                .expect("--threads");
+            args[index + 1].parse().unwrap()
+        };
         let cores = std::thread::available_parallelism().map_or(4, usize::from);
-        assert!((1..=8).contains(&threads), "{threads}");
-        assert!(threads <= cores, "{threads} > {cores}");
+        assert_eq!(threads(true), cores.min(8), "karta: bez zmian");
+        let physical = physical_cores().expect("system podaje rdzenie");
+        assert!((1..=cores).contains(&physical), "{physical} z {cores}");
+        assert_eq!(threads(false), physical.min(8));
+    }
+
+    /// Drugi wątek tego samego rdzenia nie przyspiesza, a zabiera czas innym silnikom (ADR-0157).
+    #[test]
+    fn engines_on_the_processor_take_at_most_one_thread_per_core() {
+        assert_eq!(thread_limit(Some(8), Some(4)), 4);
+        assert_eq!(thread_limit(Some(4), Some(2)), 2);
+        assert_eq!(thread_limit(Some(32), Some(16)), 8, "górna granica");
+        assert_eq!(thread_limit(Some(2), Some(8)), 2, "program ma mniej rdzeni");
+        assert_eq!(thread_limit(Some(8), None), 8, "rdzenie nieznane");
+        assert_eq!(thread_limit(None, None), 4);
     }
 
     #[test]
@@ -2471,6 +2632,7 @@ Pages purgeable:                           6400.
             tts_on_gpu: true,
             mt_on_gpu: true,
             large_mt: true,
+            light_mt: false,
             shared_memory: false,
         };
         let commands = engine_commands(&paths, &models, placement, true, true).unwrap();

@@ -61,6 +61,9 @@ const WHISPER_SMALL: ModelSpec = ModelSpec {
     sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
 };
 
+/// Klucz lżejszego tłumacza w [`MODELS`]; pobiera się tylko tam, gdzie może się przydać (ADR-0157).
+pub const LIGHT_TRANSLATOR: &str = "mt-light";
+
 /// Komplet modeli trybu lokalnego (ADR-0105, ADR-0116), na kartę i na procesor (ADR-0134).
 pub const MODELS: &[ModelSpec] = &[
     DENOISER,
@@ -139,6 +142,15 @@ pub const MODELS: &[ModelSpec] = &[
         file: "voice_styles/M1.json",
         size: 291_748,
         sha256: "e35604687f5d23694b8e91593a93eec0e4eca6c0b02bb8ed69139ab2ea6b0a5b",
+    },
+    // Lżejszy tłumacz na komputer, któremu brakuje RAM-u; inne go nie pobierają (ADR-0157).
+    ModelSpec {
+        key: LIGHT_TRANSLATOR,
+        repo: "tencent/Hy-MT2-1.8B-GGUF",
+        revision: "6c541cd9ceb0f6ae60efb2c29fb597a498203db1",
+        file: "Hy-MT2-1.8B-Q4_K_M.gguf",
+        size: 1_133_080_448,
+        sha256: "dc5f44fcf1fa496ee7ad725982c0c8c553a4de00259b53af84c4b89fb0c06699",
     },
     // Większy tłumacz na kartę (ADR-0142). Na końcu: bez niego aplikacja też działa, więc
     // przerwane pobieranie nie może zabrać plików głosu.

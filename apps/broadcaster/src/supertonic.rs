@@ -126,7 +126,7 @@ impl Supertonic {
             Tensor::from_shape(shape, &numbers)
         };
         // Powyżej 8 wątków zysk jest znikomy, tak jak w `whisper_server_args`.
-        let threads = std::thread::available_parallelism().map_or(4, |cores| cores.get().min(8));
+        let threads = crate::local_adapters::cpu_threads();
         Ok(Self {
             duration: Network::load(&models.join(DURATION))?,
             text: Network::load(&models.join(TEXT))?,
