@@ -1,7 +1,7 @@
 //! Tryb mowa na mowę (ADR-0124, #672) z atrapą tłumacza: dźwięk, teksty, pauza, awarie.
 
 use broadcaster::gemini_translate::{LiveTranslator, OUTPUT_RATE, TranslateEvent};
-use broadcaster::live::{LiveBroadcast, LiveMode, LiveSnapshot, PcmSource};
+use broadcaster::live::{LiveBroadcast, LiveMode, LiveSnapshot, PcmSource, Reopen};
 use broadcaster::pipeline::EngineError;
 use broadcaster::session::BroadcastSlot;
 use broadcaster::sink::{Sink, SinkError};
@@ -395,4 +395,85 @@ fn the_window_shows_the_delay_from_the_end_of_a_sentence_to_its_translation() {
     let latency = live.snapshot().latency_ms;
     assert!((900..4000).contains(&latency), "opóźnienie {latency} ms");
     live.stop();
+}
+
+/// Mikrofon, który test odłącza flagą. Martwy strumień wraca dopiero po ponownym otwarciu.
+struct LooseMicrophone {
+    unplugged: Arc<AtomicBool>,
+    refused: Arc<AtomicUsize>,
+    dead: bool,
+}
+
+impl PcmSource for LooseMicrophone {
+    fn read(&mut self, max: usize) -> Vec<f32> {
+        self.dead |= self.unplugged.load(Ordering::SeqCst);
+        if self.dead {
+            return Vec::new();
+        }
+        Microphone.read(max)
+    }
+
+    fn error(&self) -> Option<String> {
+        self.dead
+            .then(|| "Urządzenie audio zostało odłączone.".into())
+    }
+
+    fn can_reopen(&self) -> bool {
+        true
+    }
+
+    fn reopen(&mut self) -> Reopen {
+        if self.unplugged.load(Ordering::SeqCst) {
+            self.refused.fetch_add(1, Ordering::SeqCst);
+            return Reopen::Failed;
+        }
+        self.dead = false;
+        Reopen::Opened
+    }
+}
+
+/// Utrata mikrofonu (#957): sesja dostaje ciszę i trwa, a po powrocie słyszy nową mowę.
+#[test]
+fn a_lost_microphone_keeps_the_session_and_comes_back() {
+    let fake = Arc::new(Fake::default());
+    let (sink, heard) = mpsc::channel();
+    let unplugged = Arc::new(AtomicBool::new(false));
+    let refused = Arc::new(AtomicUsize::new(0));
+    let source = LooseMicrophone {
+        unplugged: Arc::clone(&unplugged),
+        refused: Arc::clone(&refused),
+        dead: false,
+    };
+    let live = start(Arc::clone(&fake), move || Ok(Box::new(source)), sink).expect("start");
+    let kit = Kit { fake, live, heard };
+    wait_until("mowa u tłumacza", || {
+        kit.fake.pushed.lock().unwrap().len() > 16_000
+    });
+    unplugged.store(true, Ordering::SeqCst);
+    wait_until("ostrzeżenie", || {
+        kit.snapshot().error.as_deref() == Some("Mikrofon odłączony. Podłącz go, transmisja czeka.")
+    });
+    kit.fake.pushed.lock().unwrap().clear();
+    // Tłumaczenie zdania sprzed utraty dochodzi do słuchaczy także w czasie czekania.
+    kit.fake.speak(TRANSLATION, Duration::from_millis(500));
+    assert!(kit.wait_for_translation() > 0);
+    wait_until("nieudana próba", || refused.load(Ordering::SeqCst) > 0);
+    let pushed = kit.fake.pushed.lock().unwrap().clone();
+    assert!(pushed.len() > 8_000, "sesja dostaje ciszę");
+    assert!(pushed.iter().all(|sample| *sample == 0.0));
+    unplugged.store(false, Ordering::SeqCst);
+    wait_until("mikrofon wraca do tłumacza", || {
+        kit.fake.pushed.lock().unwrap().contains(&MICROPHONE)
+    });
+    let snapshot = kit.snapshot();
+    assert_eq!(snapshot.error, None);
+    assert!(!snapshot.finished);
+    assert_eq!(snapshot.dropped, 0, "czekanie to nie strata");
+    assert!(!kit.fake.stopped.load(Ordering::SeqCst), "ta sama sesja");
+    // Stop w czasie czekania.
+    unplugged.store(true, Ordering::SeqCst);
+    wait_until("ponowna utrata", || kit.snapshot().error.is_some());
+    let began = Instant::now();
+    kit.live.stop();
+    assert!(began.elapsed() < Duration::from_millis(500));
 }

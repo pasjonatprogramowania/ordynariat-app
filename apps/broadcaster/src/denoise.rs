@@ -12,7 +12,7 @@ use std::sync::Arc;
 use tract_onnx::prelude::*;
 use tract_onnx::tract_core::internal::{TractErrorContext, ensure};
 
-use crate::live::PcmSource;
+use crate::live::{PcmSource, Reopen};
 use crate::preprocess::Preprocessor;
 
 const WINDOW: usize = 320;
@@ -384,6 +384,20 @@ impl PcmSource for DenoisedSource {
         self.inner.error()
     }
 
+    fn can_reopen(&self) -> bool {
+        self.inner.can_reopen()
+    }
+
+    fn reopen(&mut self) -> Reopen {
+        let result = self.inner.reopen();
+        if result == Reopen::Opened {
+            // Ogon dźwięku sprzed utraty czeka jeszcze w filtrze.
+            self.filter.reset();
+            self.original = VecDeque::from(vec![0.0; self.filter.delay()]);
+        }
+        result
+    }
+
     fn clean(&mut self, samples: &mut [f32]) -> Option<Vec<f32>> {
         self.leveler.process(samples);
         self.original.extend(samples.iter());
@@ -423,6 +437,14 @@ impl PcmSource for LeveledSource {
 
     fn error(&self) -> Option<String> {
         self.inner.error()
+    }
+
+    fn can_reopen(&self) -> bool {
+        self.inner.can_reopen()
+    }
+
+    fn reopen(&mut self) -> Reopen {
+        self.inner.reopen()
     }
 
     fn clean(&mut self, samples: &mut [f32]) -> Option<Vec<f32>> {
@@ -745,6 +767,30 @@ mod tests {
         let (output, voice) = cleaned(Fake::Half, &input);
         assert_copy(&input, &voice, DELAY, 0.5);
         assert_copy(&input, &output, DELAY, 0.5 + 0.5 * ORIGINAL);
+    }
+
+    /// Mutacja: bez czyszczenia filtra ogon sprzed utraty mikrofonu brzmi po jego powrocie.
+    #[test]
+    fn a_reopened_microphone_starts_without_the_old_sound() {
+        struct Returned;
+        impl PcmSource for Returned {
+            fn read(&mut self, _max: usize) -> Vec<f32> {
+                Vec::new()
+            }
+            fn error(&self) -> Option<String> {
+                None
+            }
+            fn reopen(&mut self) -> Reopen {
+                Reopen::Opened
+            }
+        }
+        let filter = Denoiser::with_model(Box::new(Fake::Half));
+        let mut source = DenoisedSource::new(Box::new(Returned), filter);
+        source.clean(&mut tone(5000));
+        assert_eq!(source.reopen(), Reopen::Opened);
+        let mut silence = vec![0.0; 2000];
+        source.clean(&mut silence);
+        assert!(silence.iter().all(|sample| *sample == 0.0));
     }
 
     #[test]
