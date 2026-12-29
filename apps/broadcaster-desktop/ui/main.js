@@ -9,6 +9,7 @@ import {
   installUpdateState,
   isBroadcastActive,
 } from './broadcast-status.js'
+import { CHECK_POLL_MS, describeComputerCheck, shouldAutoCheck, startNote } from './computer-check.js'
 import {
   GEMINI_VOICES,
   formFromSettings,
@@ -141,6 +142,10 @@ const cancelModels = document.querySelector('#cancel-models')
 const modelsProgress = document.querySelector('#models-progress')
 const modelsProgressFill = modelsProgress.querySelector('.meter-fill')
 const modelsProgressText = document.querySelector('#models-progress-text')
+const startCheck = document.querySelector('#start-computer-check')
+const stopCheck = document.querySelector('#stop-computer-check')
+const checkStatus = document.querySelector('#computer-check-status')
+const checkAdvice = document.querySelector('#computer-check-advice')
 const translationPauseBox = document.querySelector('#translation-pause')
 const toggleTranslationPause = document.querySelector('#toggle-translation-pause')
 const updaterVersion = document.querySelector('#updater-version')
@@ -186,6 +191,9 @@ let pickedDeviceId
 let pickedChannel
 let audioTestTimer = null
 let modelsRefreshTimer = null
+let checkTimer = null
+// Pobieranie zaczęte w tym oknie: po jego końcu próba komputera może ruszyć sama.
+let downloadStarted = false
 let translationPaused = false
 let availableUpdate = null
 let updateInstalling = false
@@ -328,6 +336,7 @@ function syncTranslationSections({ toggleEngines = false } = {}) {
   if (local) {
     refreshGpuStatus()
     refreshLocalModels()
+    refreshComputerCheck()
   }
   if (toggleEngines) {
     if (local) startLocalEngines()
@@ -370,7 +379,7 @@ async function startBroadcast(mode) {
     await invoke('start_local_engines')
     // Formularz mógł być edytowany w czasie startu silników: zapis mógł zostać odrzucony.
     if (!(await settingsSaved())) return null
-    setStatus('Silniki lokalne uruchomione.')
+    setStatus(`Silniki lokalne uruchomione. ${await computerCheckNote()}`.trim())
   }
   // Start w Rust wraca dopiero po całym starcie (nawet kilkadziesiąt sekund): krótkie
   // odpytanie pokaże „Łączenie…” i „Anuluj”, zanim przyjdzie odpowiedź.
@@ -1023,11 +1032,79 @@ function applyModels(modelsState) {
 async function refreshLocalModels() {
   if (!invoke) return
   try {
-    applyModels(await invoke('list_local_models'))
+    const state = await invoke('list_local_models')
+    applyModels(state)
+    if (downloadStarted && !state.downloading) {
+      downloadStarted = false
+      await autoComputerCheck(state.models)
+    }
   } catch {
     modelsTotal.textContent = 'Nie udało się odczytać listy modeli.'
   }
 }
+
+function applyComputerCheck(check) {
+  const { running } = check.progress
+  const view = describeComputerCheck(check)
+  startCheck.disabled = running
+  stopCheck.disabled = !running
+  // Ten sam tekst nie jest ogłaszany ponownie przez czytnik ekranu.
+  if (checkStatus.textContent !== view.text) checkStatus.textContent = view.text
+  checkAdvice.textContent = view.advice
+  checkAdvice.hidden = !view.advice
+  if (checkTimer !== null) clearTimeout(checkTimer)
+  checkTimer = running ? setTimeout(refreshComputerCheck, CHECK_POLL_MS) : null
+}
+
+async function refreshComputerCheck() {
+  if (!invoke) return
+  try {
+    applyComputerCheck(await invoke('get_computer_check'))
+  } catch {
+    checkStatus.textContent = 'Nie udało się odczytać wyniku próby komputera.'
+  }
+}
+
+async function startComputerCheck() {
+  if (!invoke) return
+  startCheck.disabled = true
+  try {
+    await invoke('start_computer_check', { startedAt: sessionName() })
+    await refreshComputerCheck()
+  } catch (error) {
+    checkStatus.textContent = String(error)
+    startCheck.disabled = false
+  }
+}
+
+/** Pierwsza próba po pobraniu modeli; także wtedy, gdy nowe modele unieważniły wynik. */
+async function autoComputerCheck(models) {
+  const check = await invoke('get_computer_check')
+  const broadcasting = isBroadcastActive({ state: broadcastState.dataset.state })
+  if (shouldAutoCheck({ models, check, translation: currentTranslation(), broadcasting })) {
+    await startComputerCheck()
+  }
+}
+
+/** Wynik próby do pokazania przy starcie; jego brak nie może zatrzymać transmisji. */
+async function computerCheckNote() {
+  try {
+    return startNote(await invoke('get_computer_check'))
+  } catch {
+    return ''
+  }
+}
+
+startCheck.addEventListener('click', startComputerCheck)
+stopCheck.addEventListener('click', async () => {
+  if (!invoke) return
+  stopCheck.disabled = true
+  try {
+    await invoke('cancel_computer_check')
+  } catch (error) {
+    checkStatus.textContent = String(error)
+  }
+})
 
 function scheduleModelsRefresh() {
   if (modelsRefreshTimer !== null) clearTimeout(modelsRefreshTimer)
@@ -1496,6 +1573,7 @@ async function startModelDownload(all) {
   modelsProgressText.textContent = 'Pobieranie modeli…'
   try {
     await invoke('download_local_models', { mirrorUrl: null, all })
+    downloadStarted = true
     await refreshLocalModels()
   } catch (error) {
     modelsProgressText.textContent = String(error)

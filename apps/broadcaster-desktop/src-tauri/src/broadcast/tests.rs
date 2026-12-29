@@ -1194,7 +1194,7 @@ fn level_to_ratio_maps_silence_and_loud_levels_to_the_meter() {
 }
 
 /// Silnik testowy: proces systemowy żyjący `seconds` sekund na podanym porcie.
-fn test_engine(port: u16, seconds: u32) -> LocalEngines {
+pub(crate) fn test_engine(port: u16, seconds: u32) -> LocalEngines {
     use broadcaster::local_adapters::{EngineCommand, WaitPolicy};
     let (binary, args) = if cfg!(windows) {
         (
@@ -1222,7 +1222,7 @@ fn test_engine(port: u16, seconds: u32) -> LocalEngines {
 }
 
 /// Instaluje silniki testowe w kontrolerze.
-fn install_engine(controller: &BroadcastController, engines: LocalEngines) {
+pub(crate) fn install_engine(controller: &BroadcastController, engines: LocalEngines) {
     let cancel = controller.engine_start_cancel();
     controller
         .install_local_engines(engines, &cancel)

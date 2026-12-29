@@ -4,6 +4,7 @@
 //! potok transmisji jest w bibliotece `apps/broadcaster`.
 
 use crate::sidecar::{check_program, resolve_sidecar};
+use broadcast::computer_check::{CheckLog, CheckProgress, CheckResultDto, SavedCheck};
 use broadcast::{BroadcastController, BroadcastPreview, BroadcastStatus, PREVIEW_INTERVAL};
 use broadcaster::capture::{CaptureError, InputDeviceInfo, list_input_devices, set_input_channel};
 use broadcaster::local_adapters::{
@@ -1243,10 +1244,19 @@ fn resolve_engine_paths(
     Ok((paths, models))
 }
 
-/// Uruchamia silniki trybu lokalnego na karcie i procesorze (ADR-0134); pobiera brakujące
-/// binarki w tle, więc okno nie czeka na rozpakowanie archiwów.
+/// Uruchamia silniki trybu lokalnego na prośbę użytkownika: zostają też po próbie komputera.
 #[tauri::command]
 async fn start_local_engines(
+    app: tauri::AppHandle,
+    controller: tauri::State<'_, BroadcastController>,
+) -> Result<(), String> {
+    controller.claim_local_engines();
+    launch_local_engines(app.clone(), controller).await
+}
+
+/// Uruchamia silniki trybu lokalnego na karcie i procesorze (ADR-0134); pobiera brakujące
+/// binarki w tle, więc okno nie czeka na rozpakowanie archiwów.
+async fn launch_local_engines(
     app: tauri::AppHandle,
     controller: tauri::State<'_, BroadcastController>,
 ) -> Result<(), String> {
@@ -1302,6 +1312,97 @@ async fn start_local_engines(
 #[tauri::command]
 fn stop_local_engines(controller: tauri::State<BroadcastController>) {
     controller.leave_local_mode();
+}
+
+fn computer_check_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join("computer-check.json"))
+        .map_err(|error| error.to_string())
+}
+
+/// Zaczyna próbę komputera (issue #971) i wraca od razu; postęp podaje `get_computer_check`.
+///
+/// `started_at` to czas komputera z okna: nazwa dziennika i data wyniku.
+#[tauri::command]
+fn start_computer_check(
+    app: tauri::AppHandle,
+    controller: tauri::State<BroadcastController>,
+    started_at: String,
+) -> Result<(), String> {
+    let settings = SettingsStore::new(settings_path(&app)?).load();
+    let path = computer_check_path(&app)?;
+    let log = CheckLog {
+        folder: sessions_dir(&app)?,
+        name: session_name(&started_at).ok_or("Nieprawidłowy czas próby.")?,
+        app_version: version(app.clone()),
+    };
+    controller.begin_computer_check()?;
+    let handle = app.clone();
+    let spawned = std::thread::Builder::new()
+        .name("computer-check".to_string())
+        .spawn(move || {
+            let launch = || {
+                let controller = handle.state::<BroadcastController>();
+                tauri::async_runtime::block_on(launch_local_engines(handle.clone(), controller))
+            };
+            handle.state::<BroadcastController>().run_computer_check(
+                &settings,
+                log,
+                launch,
+                |saved| {
+                    saved
+                        .save(&path)
+                        .map_err(|error| format!("Nie udało się zapisać wyniku próby: {error}"))
+                },
+            );
+        });
+    if let Err(error) = spawned {
+        let message = format!("Nie udało się uruchomić próby komputera: {error}");
+        controller.finish_computer_check(Some(message.clone()));
+        return Err(message);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn cancel_computer_check(controller: tauri::State<BroadcastController>) {
+    controller.cancel_computer_check();
+}
+
+/// Postęp trwającej próby albo wynik ostatniej.
+#[derive(Debug, Clone, Serialize)]
+struct ComputerCheckDto {
+    progress: CheckProgress,
+    result: Option<CheckResultDto>,
+}
+
+// `async`: sprawdzenie karty uruchamia program, więc nie może zatrzymać okna.
+#[tauri::command(async)]
+fn get_computer_check(
+    app: tauri::AppHandle,
+    controller: tauri::State<BroadcastController>,
+) -> Result<ComputerCheckDto, String> {
+    let progress = controller.computer_check_progress();
+    // W trakcie próby okno pyta często: sprawdzanie karty zakłóciłoby pomiar.
+    let saved = if progress.running {
+        None
+    } else {
+        SavedCheck::load(&computer_check_path(&app)?)
+    };
+    let result = match saved {
+        Some(saved) => {
+            let models = models_dir(&app)?;
+            // Bez działających silników: podział, z którym by ruszyły.
+            let placement = controller.local_placement().unwrap_or_else(|| {
+                with_downloaded_models(Placement::for_gpu(&detect_gpu_status()), &models)
+                    .fitted_to_ram(free_ram_mib())
+            });
+            Some(CheckResultDto::new(&saved, placement))
+        }
+        None => None,
+    };
+    Ok(ComputerCheckDto { progress, result })
 }
 
 #[tauri::command]
@@ -1448,6 +1549,9 @@ pub fn run() {
             check_gpu_status,
             start_local_engines,
             stop_local_engines,
+            start_computer_check,
+            cancel_computer_check,
+            get_computer_check,
             download_local_models,
             cancel_model_download,
             get_session_log,

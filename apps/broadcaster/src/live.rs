@@ -225,6 +225,8 @@ struct LiveState {
     dropped: AtomicU64,
     last_drop: Mutex<Option<Instant>>,
     latency_ms: AtomicU64,
+    /// Opóźnienia kolejnych zdań trybu maszynowego; próba komputera ocenia ich przebieg (#971).
+    latencies_ms: Mutex<Vec<u64>>,
     engine_failures: AtomicU32,
     errors: Mutex<Errors>,
     texts: Mutex<Texts>,
@@ -266,6 +268,7 @@ impl LiveState {
             dropped: AtomicU64::new(0),
             last_drop: Mutex::new(None),
             latency_ms: AtomicU64::new(0),
+            latencies_ms: Mutex::new(Vec::new()),
             engine_failures: AtomicU32::new(0),
             errors: Mutex::new(Errors::default()),
             texts: Mutex::new(Texts {
@@ -325,6 +328,12 @@ impl LiveState {
     fn set_latency(&self, latency: Duration) {
         let millis = u64::try_from(latency.as_millis()).unwrap_or(u64::MAX);
         self.latency_ms.store(millis, Ordering::Relaxed);
+    }
+
+    fn latencies_ms(&self) -> MutexGuard<'_, Vec<u64>> {
+        self.latencies_ms
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn set_texts(&self, source: String, translated: String) {
@@ -720,6 +729,11 @@ impl LiveBroadcast {
             error: self.state.error(),
             finished: self.state.finished.load(Ordering::Relaxed),
         }
+    }
+
+    /// Opóźnienia wszystkich zdań od startu (ADR-0155), w kolejności nadania; tylko tryb maszynowy.
+    pub fn latencies_ms(&self) -> Vec<u64> {
+        self.state.latencies_ms().clone()
     }
 
     /// Włącza albo wyłącza pauzę; włączenie podnosi epokę od razu.
@@ -1481,6 +1495,9 @@ fn apply_step(step: Step, state: &LiveState) -> bool {
         Step::Sent(utterance) => {
             state.set_texts(utterance.source_text, utterance.translated_text);
             state.set_latency(utterance.latency);
+            state
+                .latencies_ms()
+                .push(session_log::ms(utterance.latency));
             state.engine_failures.store(0, Ordering::Relaxed);
             // Ukończona wypowiedź przeszła STT, tłumaczenie i TTS: zdejmuje błąd silnika.
             state.clear_engine_error();

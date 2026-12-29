@@ -20,6 +20,12 @@ import {
   installUpdateState,
   isBroadcastActive,
 } from '../../../apps/broadcaster-desktop/ui/broadcast-status.js'
+import {
+  CHECK_POLL_MS,
+  describeComputerCheck,
+  shouldAutoCheck,
+  startNote,
+} from '../../../apps/broadcaster-desktop/ui/computer-check.js'
 import { countSteps, describeStep } from '../../../apps/broadcaster-desktop/ui/session-steps.js'
 
 const uiFile = (name) =>
@@ -33,6 +39,7 @@ const ONLINE_STAGES_JS = uiFile('online-stages.js')
 // trafiają do kontekstu (online-stages.js jako skrypt, broadcast-status.js wprost).
 const MAIN_JS = uiFile('main.js')
   .replace(/^import[\s\S]*?from '\.\/broadcast-status\.js'\r?\n/, '')
+  .replace(/^import .* from '\.\/computer-check\.js'\r?\n/m, '')
   .replace(/^import[\s\S]*?from '\.\/online-stages\.js'\r?\n/, '')
   .replace(/^import .* from '\.\/player\.js'\r?\n/m, '')
   .replace(/^import .* from '\.\/session-steps\.js'\r?\n/m, '')
@@ -160,7 +167,8 @@ function fakeElement(overrides = {}) {
  * `enginesPending`: `start_local_engines` czeka, aż test wywoła `resolveEngines()`;
  * `state`: początkowy stan kontrolera (`connecting` przed `live`); `startError`: błąd `start_broadcast`;
  * `mode`: początkowy tryb kontrolera (domyślnie `server`, jak `Session::new` w Rust);
- * `saved`: tryb zapisany na dysku, który wczytuje `load_settings`.
+ * `saved`: tryb zapisany na dysku, który wczytuje `load_settings`;
+ * `computerCheck`: odpowiedź `get_computer_check`; `models`: lista z `list_local_models`.
  */
 async function createApp({
   translation = 'voice',
@@ -188,6 +196,8 @@ async function createApp({
   checkError = null,
   switchError = null,
   playerError = null,
+  computerCheck = null,
+  models = null,
 } = {}) {
   const choice = {
     translation,
@@ -416,7 +426,15 @@ async function createApp({
       case 'get_pairing':
         return { url: null, qr_svg: null }
       case 'stop_local_engines':
+      case 'download_local_models':
+      case 'start_computer_check':
         return null
+      case 'get_computer_check':
+        if (!computerCheck) throw 'komenda poza zakresem testu'
+        return computerCheck
+      case 'list_local_models':
+        if (!models) throw 'komenda poza zakresem testu'
+        return { models, downloading: false, total_expected_bytes: 0, total_disk_bytes: 0 }
       default:
         throw 'komenda poza zakresem testu'
     }
@@ -468,6 +486,10 @@ async function createApp({
     audioStartRefusal,
     channelChoice,
     describeAudioSource,
+    CHECK_POLL_MS,
+    describeComputerCheck,
+    shouldAutoCheck,
+    startNote,
     countSteps,
     describeStep,
     sessionName: () => SESSION,
@@ -575,6 +597,7 @@ async function createApp({
     /** Komendy wykonane od `mark` z ich argumentami, bez odczytów okna. */
     argsSince: (mark) => invocations.slice(mark).filter(({ command }) => !READ_ONLY.includes(command)),
     status: () => get('#status').textContent,
+    press: (selector) => get(selector).handlers.click(),
     state: () => get('#broadcast-state').dataset.state,
     change: (name) => get('#settings').handlers.change({ target: { name, value: choice[name] } }),
     click: () => get('#toggle-broadcast').handlers.click(),
@@ -753,6 +776,57 @@ test('tryb lokalny: błąd silników zatrzymuje start i trafia do statusu', asyn
   await app.click()
   assert.deepEqual(app.startCalls(), ['start_local_engines'])
   assert.equal(app.status(), 'Brak modelu mt')
+})
+
+/** Odpowiedź `get_computer_check` po skończonej próbie. */
+const finishedCheck = (result) => ({
+  progress: { running: false, phase: 'speech', elapsed_s: 0, total_s: 0, error: null },
+  result,
+})
+
+test('tryb lokalny: start pokazuje wynik próby komputera', async () => {
+  const app = await createApp({
+    translation: 'machine_local',
+    computerCheck: finishedCheck({
+      title: 'Nie nadąża',
+      advice: 'Użyj trybu online.',
+      checked_at: '2026-01-02_03-04-05',
+      stale: false,
+      max_latency_ms: 19_000,
+      lost: 0,
+    }),
+  })
+  await app.click()
+  assert.match(app.status(), /Nie nadąża\. Użyj trybu online\./)
+  assert.equal(app.state(), 'live', 'wynik próby nie blokuje startu')
+})
+
+test('po pobraniu modeli próba komputera rusza sama, z czasem z okna', async () => {
+  const app = await createApp({
+    translation: 'machine_local',
+    computerCheck: finishedCheck(null),
+    models: [{ file: 'model.gguf', disk_bytes: 1, expected_bytes: 1, downloaded: true }],
+  })
+  assert.ok(!app.calls.includes('start_computer_check'), 'samo otwarcie okna nie zaczyna próby')
+  await app.press('#download-models')
+  const started = app.invocations.filter(({ command }) => command === 'start_computer_check')
+  assert.deepEqual(plain(started.map(({ args }) => args)), [{ startedAt: SESSION }])
+})
+
+test('niepełne pobieranie i trwająca transmisja nie zaczynają próby komputera', async () => {
+  const model = { file: 'model.gguf', disk_bytes: 1, expected_bytes: 2 }
+  for (const options of [
+    { models: [{ ...model, downloaded: false }] },
+    { models: [{ ...model, downloaded: true }], live: true },
+  ]) {
+    const app = await createApp({
+      translation: 'machine_local',
+      computerCheck: finishedCheck(null),
+      ...options,
+    })
+    await app.press('#download-models')
+    assert.ok(!app.calls.includes('start_computer_check'))
+  }
 })
 
 test('głos tłumacza: start nie dotyka silników', async () => {

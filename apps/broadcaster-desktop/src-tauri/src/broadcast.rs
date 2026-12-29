@@ -47,11 +47,13 @@ use std::time::{Duration, Instant};
 pub(crate) mod tests;
 
 mod audio_test;
+pub(crate) mod computer_check;
 mod tunnel_watch;
 pub use tunnel_watch::TunnelRetry;
 use tunnel_watch::{Restarter, TunnelState, TunnelWatch};
 
 use audio_test::AudioTestState;
+use computer_check::{CHECK_BLOCKS_INSTALL, CHECK_STILL_RUNNING, CheckState};
 
 /// Ścieżka strumienia MP3 na serwerze nadawczym (ADR-0115).
 const SERVER_MOUNT_PATH: &str = "/live/msza.mp3";
@@ -487,6 +489,7 @@ pub struct BroadcastController {
     session: Mutex<Session>,
     teardowns: Arc<Teardowns>,
     audio_test: Arc<Mutex<AudioTestState>>,
+    computer_check: Mutex<CheckState>,
     pub(crate) model_download: Arc<Mutex<ModelDownloadState>>,
     local_engines: Mutex<Option<LocalEngines>>,
     /// Pobieranie i start silników: jedna próba naraz (wspólny katalog na dysku).
@@ -564,6 +567,7 @@ impl BroadcastController {
             session: Mutex::new(Session::new()),
             teardowns: Arc::new(Teardowns::default()),
             audio_test: Arc::new(Mutex::new(AudioTestState::default())),
+            computer_check: Mutex::new(CheckState::default()),
             model_download: Arc::new(Mutex::new(ModelDownloadState::default())),
             local_engines: Mutex::new(None),
             engine_start: Mutex::new(()),
@@ -806,6 +810,8 @@ impl BroadcastController {
         if state.running {
             return Err("Pobieranie modeli już trwa.".to_string());
         }
+        // Pobieranie zajmuje dysk i procesor, więc zepsułoby pomiar.
+        self.cancel_computer_check();
         state.running = true;
         state.cancel = Arc::new(AtomicBool::new(false));
         Ok(Arc::clone(&state.cancel))
@@ -1015,6 +1021,12 @@ impl BroadcastController {
             return Err(self.fail_start(&cancel, TEARDOWN_TIMEOUT.to_string()));
         }
         self.release_audio_test();
+        if settings.translation == TranslationMode::MachineLocal {
+            self.claim_local_engines();
+        }
+        if !self.release_computer_check(&cancel) {
+            return Err(self.fail_start(&cancel, CHECK_STILL_RUNNING.to_string()));
+        }
         checkpoint(&cancel)?;
         Ok((guard, cancel, token))
     }
@@ -1114,6 +1126,7 @@ impl BroadcastController {
     pub fn stop(&self) -> BroadcastStatus {
         // Trwający start silników ma zostać przerwany razem z transmisją.
         self.cancel_engine_start();
+        self.cancel_computer_check();
         {
             let mut session = lock(&self.session);
             self.close_in_background(&mut session);
@@ -1207,6 +1220,9 @@ impl BroadcastController {
             }
             InstallGate::Idle => {}
         }
+        if self.computer_check_running() {
+            return Err(CHECK_BLOCKS_INSTALL.to_string());
+        }
         let downloading_models = self.is_downloading_models();
         let is_live = self.is_live();
         if let Some(reason) = updater::install_block_reason(is_live, downloading_models) {
@@ -1260,6 +1276,7 @@ impl BroadcastController {
     /// Wyjście z trybu lokalnego w oknie. Trwająca transmisja korzystająca z silników
     /// lokalnych musi je zatrzymać dopiero po swoim końcu.
     pub(crate) fn leave_local_mode(&self) {
+        self.cancel_computer_check();
         if !self.local_broadcast_active() {
             self.stop_local_engines();
         }
