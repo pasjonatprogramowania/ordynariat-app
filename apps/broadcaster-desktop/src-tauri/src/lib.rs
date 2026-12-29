@@ -5,7 +5,7 @@
 
 use crate::sidecar::{check_program, resolve_sidecar};
 use broadcast::{BroadcastController, BroadcastPreview, BroadcastStatus, PREVIEW_INTERVAL};
-use broadcaster::capture::{AudioDeviceKind, CaptureError, InputDeviceInfo, list_input_devices};
+use broadcaster::capture::{CaptureError, InputDeviceInfo, list_input_devices, set_input_channel};
 use broadcaster::local_adapters::{EngineModels, EnginePaths, GpuStatus, LocalEngines, Placement};
 use broadcaster::models::{
     DownloadError, EngineSpec, MODELS, Progress, Sources, download_model, engine_spec,
@@ -56,9 +56,10 @@ pub fn is_allowed_secret_key(key: &str) -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AudioSource {
+    /// Urządzenie wejściowe: mikrofon, karta USB albo gniazdo jack. Rodzaju nie rozróżniamy,
+    /// bo nazwa urządzenia go nie zdradza (#962); `usb` i `jack` są w starszych ustawieniach.
+    #[serde(alias = "usb", alias = "jack")]
     Microphone,
-    Usb,
-    Jack,
     /// Odtwarzacz w oknie: plik z dysku albo link (ADR-0146).
     File,
 }
@@ -89,6 +90,9 @@ pub struct Settings {
     /// Identyfikator wybranego urządzenia wejściowego (nazwa systemowa).
     #[serde(default)]
     pub selected_device_id: Option<String>,
+    /// Kanał wejścia wybrany ręcznie (od 1); `None` = najgłośniejszy kanał.
+    #[serde(default)]
+    pub input_channel: Option<u16>,
     /// Etapy trybu online: provider STT, MT i TTS (bez kluczy API).
     #[serde(default)]
     pub online: OnlineStages,
@@ -110,6 +114,7 @@ impl Default for Settings {
             translation: TranslationMode::MachineOnline,
             distribution: Distribution::Server,
             selected_device_id: None,
+            input_channel: None,
             online: OnlineStages::new_install(),
             app_url: None,
             server_url: None,
@@ -266,8 +271,9 @@ fn start_problem(
 pub struct AudioDeviceDto {
     pub id: String,
     pub name: String,
-    pub kind: String,
     pub is_default: bool,
+    /// Liczba kanałów; 0 = nieznana.
+    pub channels: u16,
 }
 
 /// Przedział wykrytej mowy na osi czasu testu mikrofonu.
@@ -488,6 +494,7 @@ pub fn detect_gpu_status() -> GpuStatus {
 }
 
 /// Zapisuje wybrane urządzenie w ustawieniach; nieznane urządzenie to czytelny błąd.
+/// Ręczny wybór kanału dotyczył poprzedniego urządzenia, więc nowe zaczyna od automatycznego.
 pub fn apply_selected_device(
     settings: &mut Settings,
     available: &[String],
@@ -497,6 +504,9 @@ pub fn apply_selected_device(
         return Err(format!(
             "Nie znaleziono urządzenia wejściowego: {device_id}. Odśwież listę urządzeń."
         ));
+    }
+    if settings.selected_device_id.as_deref() != Some(device_id) {
+        settings.input_channel = None;
     }
     settings.selected_device_id = Some(device_id.to_string());
     Ok(())
@@ -680,7 +690,10 @@ fn save_settings(
             );
         }
     }
-    store.save(&settings).map_err(|error| error.to_string())
+    store.save(&settings).map_err(|error| error.to_string())?;
+    // Działa od razu, także w trakcie transmisji.
+    set_input_channel(settings.input_channel);
+    Ok(())
 }
 
 /// Sprawdza ustawienia bez zapisu; te same sprawdzenia treści co `save_settings`.
@@ -729,13 +742,8 @@ fn audio_devices_dto(
         .map(|device| AudioDeviceDto {
             id: device.id,
             name: device.name,
-            kind: match device.kind {
-                AudioDeviceKind::Microphone => "microphone",
-                AudioDeviceKind::Usb => "usb",
-                AudioDeviceKind::Jack => "jack",
-            }
-            .to_string(),
             is_default: device.is_default,
+            channels: device.channels,
         })
         .collect())
 }
@@ -795,6 +803,7 @@ async fn start_broadcast(
     started_at: Option<String>,
 ) -> Result<BroadcastStatus, String> {
     let settings = SettingsStore::new(settings_path(&app)?).load();
+    set_input_channel(settings.input_channel);
     let log_name = started_at.as_deref().and_then(session_name);
     let explicit = cloudflared_bin
         .map(|path| path.trim().to_string())
@@ -873,6 +882,7 @@ fn switch_audio_device(
         .collect();
     apply_selected_device(&mut settings, &available, &device_id)?;
     store.save(&settings).map_err(|error| error.to_string())?;
+    set_input_channel(settings.input_channel);
     Ok(settings)
 }
 
@@ -897,12 +907,11 @@ fn start_audio_test(
     device_id: Option<String>,
     mode: Option<String>,
 ) -> Result<AudioTestStatusDto, String> {
+    let settings = SettingsStore::new(settings_path(&app)?).load();
+    set_input_channel(settings.input_channel);
     let test_mode = match mode.as_deref() {
         Some(code) => broadcaster::mic_test::MicTestMode::from_code(code),
-        None => {
-            let settings = SettingsStore::new(settings_path(&app)?).load();
-            mic_test_mode_from_settings(&settings)
-        }
+        None => mic_test_mode_from_settings(&settings),
     };
     let denoiser_path = if test_mode == broadcaster::mic_test::MicTestMode::Local {
         models_dir(&app)
@@ -1414,7 +1423,8 @@ mod tests {
     fn saves_and_loads_settings() {
         let store = temp_store("roundtrip");
         let settings = Settings {
-            audio_source: AudioSource::Usb,
+            audio_source: AudioSource::File,
+            input_channel: Some(2),
             translation: TranslationMode::Voice,
             distribution: Distribution::Tunnel,
             ..Settings::default()
@@ -1647,7 +1657,7 @@ mod tests {
         )
         .unwrap();
         let legacy = store.load();
-        assert_eq!(legacy.audio_source, AudioSource::Usb);
+        assert_eq!(legacy.audio_source, AudioSource::Microphone);
         assert_eq!(legacy.app_url, None);
         assert_eq!(legacy.server_url, None);
         cleanup(&store);
@@ -1874,11 +1884,16 @@ mod tests {
     fn old_settings_json_without_new_fields_uses_defaults() {
         let old = r#"{"audio_source":"usb","translation":"voice","distribution":"tunnel"}"#;
         let settings: Settings = serde_json::from_str(old).expect("stary JSON ustawień");
-        assert_eq!(settings.audio_source, AudioSource::Usb);
+        assert_eq!(settings.audio_source, AudioSource::Microphone);
         assert_eq!(settings.translation, TranslationMode::Voice);
         assert_eq!(settings.distribution, Distribution::Tunnel);
         assert_eq!(settings.selected_device_id, None);
+        assert_eq!(settings.input_channel, None);
         assert_eq!(settings.online, OnlineStages::default());
+        // Oba dawne rodzaje wejścia znaczą to samo: urządzenie wejściowe.
+        let jack = old.replace("usb", "jack");
+        let settings: Settings = serde_json::from_str(&jack).expect("stary JSON ustawień");
+        assert_eq!(settings.audio_source, AudioSource::Microphone);
     }
 
     #[test]
@@ -1886,7 +1901,7 @@ mod tests {
         let old = r#"{"audio_source":"usb","translation":"voice","distribution":"tunnel",
             "online_provider":"google_cloud","app_url":"https://app.example.org"}"#;
         let settings: Settings = serde_json::from_str(old).expect("stary JSON ustawień");
-        assert_eq!(settings.audio_source, AudioSource::Usb);
+        assert_eq!(settings.audio_source, AudioSource::Microphone);
         assert_eq!(settings.translation, TranslationMode::Voice);
         assert_eq!(settings.distribution, Distribution::Tunnel);
         assert_eq!(settings.app_url.as_deref(), Some("https://app.example.org"));
@@ -2138,6 +2153,12 @@ mod tests {
         assert_eq!(settings.selected_device_id, None);
         apply_selected_device(&mut settings, &available, "mic-1").expect("znane urządzenie");
         assert_eq!(settings.selected_device_id.as_deref(), Some("mic-1"));
+        settings.input_channel = Some(2);
+        apply_selected_device(&mut settings, &available, "mic-1").expect("to samo urządzenie");
+        assert_eq!(settings.input_channel, Some(2));
+        let other = vec!["usb-1".to_string()];
+        apply_selected_device(&mut settings, &other, "usb-1").expect("inne urządzenie");
+        assert_eq!(settings.input_channel, None);
 
         let controller = crate::broadcast::tests::controller();
         let error = controller
@@ -2160,16 +2181,16 @@ mod tests {
         let devices = vec![InputDeviceInfo {
             id: "usb-1".to_string(),
             name: "Karta USB".to_string(),
-            kind: AudioDeviceKind::Usb,
             is_default: true,
+            channels: 18,
         }];
         assert_eq!(
             audio_devices_dto(Ok(devices)).unwrap(),
             vec![AudioDeviceDto {
                 id: "usb-1".to_string(),
                 name: "Karta USB".to_string(),
-                kind: "usb".to_string(),
                 is_default: true,
+                channels: 18,
             }]
         );
     }

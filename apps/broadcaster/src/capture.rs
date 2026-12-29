@@ -7,9 +7,11 @@
 use std::collections::VecDeque;
 use std::error::Error;
 use std::fmt;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
+use crate::session_log;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
 /// Docelowa częstotliwość próbkowania potoku (16 kHz mono).
@@ -18,30 +20,26 @@ pub const TARGET_SAMPLE_RATE: u32 = 16_000;
 /// Liczba próbek 10-sekundowego nagrania testowego (16 kHz mono).
 pub const TEST_RECORDING_SAMPLES: usize = 16_000 * 10;
 
-/// Rodzaj wejścia audio rozpoznany po nazwie urządzenia.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AudioDeviceKind {
-    /// Mikrofon wbudowany lub zwykłe wejście.
-    Microphone,
-    /// Wejście USB.
-    Usb,
-    /// Wejście liniowe / jack 3.5 mm.
-    Jack,
+/// Najdłuższa porcja (w ramkach) przetwarzana naraz w callbacku audio. Dłuższe dane idą
+/// w kilku porcjach, więc bufor roboczy ma stały rozmiar i callback nie alokuje pamięci.
+const CALLBACK_FRAMES: usize = 1024;
+/// Najczęściej co ile zmiana kanału trafia do dziennika sesji.
+const CHANNEL_LOG_INTERVAL: Duration = Duration::from_secs(10);
+
+/// Kanał wejścia wybrany przez użytkownika (od 1); 0 = automatycznie.
+///
+/// Jeden na proces, jak dziennik sesji: callback audio czyta go bez blokad, więc wybór
+/// działa od razu także w trakcie transmisji i w teście mikrofonu.
+static INPUT_CHANNEL: AtomicU16 = AtomicU16::new(0);
+
+/// Ustawia kanał wejścia (od 1); `None` = najgłośniejszy kanał.
+pub fn set_input_channel(channel: Option<u16>) {
+    INPUT_CHANNEL.store(channel.unwrap_or(0), Ordering::Relaxed);
 }
 
-/// Rozpoznaje rodzaj wejścia po nazwie urządzenia (bez rozróżniania wielkości liter).
-pub fn classify_device_kind(name: &str) -> AudioDeviceKind {
-    let lower = name.to_lowercase();
-    if lower.contains("usb") {
-        AudioDeviceKind::Usb
-    } else if ["line", "jack", "aux", "3.5"]
-        .iter()
-        .any(|hint| lower.contains(hint))
-    {
-        AudioDeviceKind::Jack
-    } else {
-        AudioDeviceKind::Microphone
-    }
+/// Kanał wejścia wybrany przez użytkownika (od 1); `None` = najgłośniejszy kanał.
+pub fn input_channel() -> Option<u16> {
+    Some(INPUT_CHANNEL.load(Ordering::Relaxed)).filter(|channel| *channel > 0)
 }
 
 /// Informacja o wejściowym urządzeniu audio.
@@ -51,10 +49,10 @@ pub struct InputDeviceInfo {
     pub id: String,
     /// Czytelna nazwa urządzenia.
     pub name: String,
-    /// Rodzaj wejścia rozpoznany po nazwie.
-    pub kind: AudioDeviceKind,
     /// Czy to domyślne urządzenie wejściowe systemu.
     pub is_default: bool,
+    /// Liczba kanałów; 0, gdy system jej nie podał.
+    pub channels: u16,
 }
 
 /// Błąd przechwytywania dźwięku.
@@ -128,7 +126,135 @@ impl Biquad {
 /// Dobroci sekcji Butterwortha 4. rzędu (kaskada dwóch biquadów).
 const BUTTERWORTH_4_Q: [f32; 2] = [0.541_196_1, 1.306_563];
 
-/// Stanowy resampler liniowy do mono f32, domyślnie 16 kHz.
+/// Co ile sekund (jako dzielnik częstotliwości) porównujemy kanały: 1/100 s.
+const PICK_HOPS_PER_SECOND: u32 = 100;
+/// Wygaszanie energii na krok 10 ms: stała czasowa 100 ms, czyli okno ok. 200 ms.
+const PICK_DECAY: f32 = 0.904_837_4;
+/// Przewaga energii, od której zmieniamy kanał (4 razy = 6 dB).
+const PICK_ADVANTAGE: f32 = 4.0;
+/// Cisza (-70 dBFS): szum pustego kanału nie wygrywa z wyciszonym głosem.
+const PICK_MIN_ENERGY: f32 = 1e-7;
+/// Przejście między kanałami trwa 1/50 s (20 ms).
+const PICK_FADES_PER_SECOND: u32 = 50;
+
+/// Wybiera z ramki jeden kanał: wskazany przez użytkownika albo najgłośniejszy (#962).
+///
+/// Średnia kanałów gubiła głos: przeciwne fazy z wyjścia symetrycznego miksera znoszą się
+/// do zera, a puste kanały ściszają resztę. Pamięć przydziela tylko [`ChannelPicker::new`].
+#[derive(Debug, Clone)]
+struct ChannelPicker {
+    /// Suma i suma kwadratów próbek każdego kanału w bieżącym kroku.
+    hop: Vec<(f32, f32)>,
+    /// Wygładzona energia każdego kanału (bez składowej stałej).
+    energy: Vec<f32>,
+    hop_frames: u32,
+    hop_filled: u32,
+    /// Kanał wskazany przez użytkownika (od zera).
+    manual: Option<usize>,
+    active: usize,
+    previous: usize,
+    fade_frames: u32,
+    fade_left: u32,
+    started: bool,
+}
+
+impl ChannelPicker {
+    fn new(rate: u32, channels: u16) -> Self {
+        let channels = usize::from(channels);
+        Self {
+            hop: vec![(0.0, 0.0); channels],
+            energy: vec![0.0; channels],
+            hop_frames: (rate / PICK_HOPS_PER_SECOND).max(1),
+            hop_filled: 0,
+            manual: None,
+            active: 0,
+            previous: 0,
+            fade_frames: (rate / PICK_FADES_PER_SECOND).max(1),
+            fade_left: 0,
+            started: false,
+        }
+    }
+
+    /// Ustawia wybór użytkownika (kanał od 1). Kanał, którego urządzenie nie ma, znaczy
+    /// wybór automatyczny: ustawienie mogło zostać po innym urządzeniu.
+    fn set_manual(&mut self, channel: Option<u16>) {
+        self.manual = channel
+            .and_then(|channel| usize::from(channel).checked_sub(1))
+            .filter(|channel| *channel < self.energy.len());
+        if let (false, Some(channel)) = (self.started, self.manual) {
+            self.active = channel;
+        }
+    }
+
+    /// Próbka mono z jednej ramki.
+    fn next<T: ToF32>(&mut self, frame: &[T]) -> f32 {
+        self.started = true;
+        if frame.len() == 1 {
+            return frame[0].as_f32();
+        }
+        for (sample, (sum, squares)) in frame.iter().zip(&mut self.hop) {
+            let sample = sample.as_f32();
+            *sum += sample;
+            *squares += sample * sample;
+        }
+        let current = frame[self.active].as_f32();
+        let mono = if self.fade_left > 0 {
+            let old = frame[self.previous].as_f32();
+            let share = self.fade_left as f32 / self.fade_frames as f32;
+            self.fade_left -= 1;
+            current + (old - current) * share
+        } else {
+            current
+        };
+        self.hop_filled += 1;
+        if self.hop_filled == self.hop_frames {
+            self.finish_hop();
+        }
+        mono
+    }
+
+    /// Kończy krok 10 ms: odświeża energie i w razie potrzeby zaczyna przejście.
+    fn finish_hop(&mut self) {
+        let frames = self.hop_frames as f32;
+        for ((sum, squares), energy) in self.hop.iter_mut().zip(&mut self.energy) {
+            // Bez składowej stałej: przesunięcie zera w taniej karcie nie jest dźwiękiem.
+            let mean = *sum / frames;
+            let power = (*squares / frames - mean * mean).max(0.0);
+            *energy = *energy * PICK_DECAY + power * (1.0 - PICK_DECAY);
+            (*sum, *squares) = (0.0, 0.0);
+        }
+        self.hop_filled = 0;
+        // Trwające przejście najpierw się kończy: przerwane dałoby trzask.
+        if self.fade_left > 0 {
+            return;
+        }
+        let target = self.manual.unwrap_or_else(|| self.loudest());
+        if target != self.active {
+            self.previous = self.active;
+            self.active = target;
+            self.fade_left = self.fade_frames;
+        }
+    }
+
+    /// Najgłośniejszy kanał, o ile wyraźnie przewyższa bieżący; inaczej bieżący.
+    fn loudest(&self) -> usize {
+        let mut best = self.active;
+        for (channel, energy) in self.energy.iter().enumerate() {
+            if *energy > self.energy[best] {
+                best = channel;
+            }
+        }
+        let energy = self.energy[best];
+        if energy >= PICK_MIN_ENERGY && energy >= self.energy[self.active] * PICK_ADVANTAGE {
+            best
+        } else {
+            self.active
+        }
+    }
+}
+
+/// Stanowy resampler liniowy do mono f32, domyślnie 16 kHz. Z wejścia wielokanałowego
+/// bierze jeden kanał (patrz [`ChannelPicker`]).
 ///
 /// Przy decymacji (źródło > cel) przed interpolacją działa kaskada dwóch
 /// biquadów Butterwortha 4. rzędu z odcięciem 0,45 × cel, żeby nie aliasować
@@ -138,7 +264,7 @@ const BUTTERWORTH_4_Q: [f32; 2] = [0.541_196_1, 1.306_563];
 /// kolejne fragmenty sygnału sklejają się bez skoków i trzasków.
 #[derive(Debug, Clone)]
 pub struct Resampler {
-    channels: u16,
+    picker: ChannelPicker,
     ratio: f64,
     phase: f64,
     prev: f32,
@@ -170,7 +296,7 @@ impl Resampler {
             BUTTERWORTH_4_Q.map(|q| Biquad::low_pass(src_rate, cutoff_hz, q))
         });
         Ok(Self {
-            channels,
+            picker: ChannelPicker::new(src_rate, channels),
             ratio: f64::from(src_rate) / f64::from(target_rate),
             phase: 0.0,
             prev: 0.0,
@@ -179,34 +305,45 @@ impl Resampler {
         })
     }
 
+    /// Wskazuje kanał (od 1) zamiast najgłośniejszego; `None` = automatycznie. Działa w trakcie
+    /// pracy: przejście na inny kanał jest płynne.
+    pub fn set_channel(&mut self, channel: Option<u16>) {
+        self.picker.set_manual(channel);
+    }
+
+    /// Kanał, z którego idzie dźwięk (od 1).
+    pub fn active_channel(&self) -> u16 {
+        u16::try_from(self.picker.active + 1).unwrap_or(u16::MAX)
+    }
+
+    /// Ile próbek najwyżej powstanie z `frames` ramek.
+    fn max_output(&self, frames: usize) -> usize {
+        (frames as f64 / self.ratio).ceil() as usize + 1
+    }
+
     /// Przetwarza próbki f32 przeplatane kanałami, dopisując wynik do `out`.
     pub fn process_f32(&mut self, interleaved: &[f32], out: &mut Vec<f32>) {
-        for frame in interleaved.chunks_exact(usize::from(self.channels)) {
-            let mono = frame.iter().sum::<f32>() / f32::from(self.channels);
-            self.push_mono(mono, out);
-        }
+        self.process(interleaved, out);
     }
 
     /// Przetwarza próbki i16 przeplatane kanałami, dopisując wynik do `out`.
     pub fn process_i16(&mut self, interleaved: &[i16], out: &mut Vec<f32>) {
-        for frame in interleaved.chunks_exact(usize::from(self.channels)) {
-            let mono = frame
-                .iter()
-                .map(|sample| f32::from(*sample) / 32768.0)
-                .sum::<f32>()
-                / f32::from(self.channels);
-            self.push_mono(mono, out);
-        }
+        self.process(interleaved, out);
     }
 
     /// Przetwarza próbki u16 przeplatane kanałami, dopisując wynik do `out`.
     pub fn process_u16(&mut self, interleaved: &[u16], out: &mut Vec<f32>) {
-        for frame in interleaved.chunks_exact(usize::from(self.channels)) {
-            let mono = frame
-                .iter()
-                .map(|sample| (f32::from(*sample) - 32768.0) / 32768.0)
-                .sum::<f32>()
-                / f32::from(self.channels);
+        self.process(interleaved, out);
+    }
+
+    /// Przetwarza próbki i32 (część kart na Linuksie), dopisując wynik do `out`.
+    pub fn process_i32(&mut self, interleaved: &[i32], out: &mut Vec<f32>) {
+        self.process(interleaved, out);
+    }
+
+    fn process<T: ToF32>(&mut self, interleaved: &[T], out: &mut Vec<f32>) {
+        for frame in interleaved.chunks_exact(self.picker.energy.len()) {
+            let mono = self.picker.next(frame);
             self.push_mono(mono, out);
         }
     }
@@ -374,8 +511,10 @@ pub fn list_input_devices() -> Result<Vec<InputDeviceInfo>, CaptureError> {
             continue;
         };
         result.push(InputDeviceInfo {
-            kind: classify_device_kind(&name),
             is_default: default_name.as_deref() == Some(name.as_str()),
+            channels: device
+                .default_input_config()
+                .map_or(0, |config| config.channels()),
             id: name.clone(),
             name,
         });
@@ -407,12 +546,58 @@ impl ToF32 for u16 {
     }
 }
 
+impl ToF32 for i32 {
+    fn as_f32(&self) -> f32 {
+        *self as f32 / 2_147_483_648.0
+    }
+}
+
+/// Droga próbek z callbacku audio do bufora: wybór kanału, resampling, zapis.
+///
+/// Po utworzeniu nie przydziela pamięci.
+struct CallbackWriter {
+    resampler: Resampler,
+    channels: usize,
+    mono: Vec<f32>,
+    buffer: PcmRingBuffer,
+    /// Kanał, z którego idzie dźwięk (od 1), do odczytu poza callbackiem.
+    active_channel: Arc<AtomicU16>,
+}
+
+impl CallbackWriter {
+    fn new(
+        resampler: Resampler,
+        channels: u16,
+        buffer: PcmRingBuffer,
+        active_channel: Arc<AtomicU16>,
+    ) -> Self {
+        Self {
+            mono: Vec::with_capacity(resampler.max_output(CALLBACK_FRAMES)),
+            resampler,
+            channels: usize::from(channels),
+            buffer,
+            active_channel,
+        }
+    }
+
+    /// Przyjmuje próbki z karty; `channel` to wybór użytkownika.
+    fn write<T: ToF32>(&mut self, data: &[T], channel: Option<u16>) {
+        self.resampler.set_channel(channel);
+        for part in data.chunks(CALLBACK_FRAMES * self.channels) {
+            self.mono.clear();
+            self.resampler.process(part, &mut self.mono);
+            self.buffer.push_slice(&self.mono);
+        }
+        self.active_channel
+            .store(self.resampler.active_channel(), Ordering::Relaxed);
+    }
+}
+
 /// Buduje i uruchamia strumień wejściowy dla danego formatu próbek.
 fn build_stream<T>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
-    mut resampler: Resampler,
-    buffer: PcmRingBuffer,
+    mut writer: CallbackWriter,
     disconnected: Arc<AtomicBool>,
     last_error: Arc<Mutex<Option<CaptureError>>>,
 ) -> Result<cpal::Stream, CaptureError>
@@ -422,8 +607,6 @@ where
     let data_flag = Arc::clone(&disconnected);
     let error_flag = Arc::clone(&disconnected);
     let error_slot = Arc::clone(&last_error);
-    let mut raw = Vec::new();
-    let mut mono = Vec::new();
     let stream = device
         .build_input_stream(
             config,
@@ -431,11 +614,7 @@ where
                 if data_flag.load(Ordering::Relaxed) {
                     return;
                 }
-                raw.clear();
-                raw.extend(data.iter().map(|sample| sample.as_f32()));
-                mono.clear();
-                resampler.process_f32(&raw, &mut mono);
-                buffer.push_slice(&mono);
+                writer.write(data, input_channel());
             },
             move |error| {
                 error_flag.store(true, Ordering::Relaxed);
@@ -455,14 +634,15 @@ where
 
 /// Otwiera strumień wejściowy dla wskazanego lub domyślnego urządzenia.
 ///
-/// Zwraca identyfikator aktywnego urządzenia i uruchomiony strumień.
+/// Zwraca identyfikator aktywnego urządzenia, liczbę kanałów i uruchomiony strumień.
 fn open_stream(
     device_id: Option<&str>,
     rate: u32,
     buffer: PcmRingBuffer,
+    active_channel: Arc<AtomicU16>,
     disconnected: Arc<AtomicBool>,
     last_error: Arc<Mutex<Option<CaptureError>>>,
-) -> Result<(String, cpal::Stream), CaptureError> {
+) -> Result<(String, u16, cpal::Stream), CaptureError> {
     let host = cpal::default_host();
     let (device, active_id) = match device_id {
         Some(id) => {
@@ -489,44 +669,38 @@ fn open_stream(
     let sample_format = supported.sample_format();
     let config = supported.config();
     let resampler = Resampler::to_rate(config.sample_rate.0, config.channels, rate)?;
+    let writer = CallbackWriter::new(resampler, config.channels, buffer, active_channel);
     let stream = match sample_format {
-        cpal::SampleFormat::F32 => build_stream::<f32>(
-            &device,
-            &config,
-            resampler,
-            buffer,
-            disconnected,
-            last_error,
-        )?,
-        cpal::SampleFormat::I16 => build_stream::<i16>(
-            &device,
-            &config,
-            resampler,
-            buffer,
-            disconnected,
-            last_error,
-        )?,
-        cpal::SampleFormat::U16 => build_stream::<u16>(
-            &device,
-            &config,
-            resampler,
-            buffer,
-            disconnected,
-            last_error,
-        )?,
+        cpal::SampleFormat::F32 => {
+            build_stream::<f32>(&device, &config, writer, disconnected, last_error)?
+        }
+        cpal::SampleFormat::I16 => {
+            build_stream::<i16>(&device, &config, writer, disconnected, last_error)?
+        }
+        cpal::SampleFormat::U16 => {
+            build_stream::<u16>(&device, &config, writer, disconnected, last_error)?
+        }
+        cpal::SampleFormat::I32 => {
+            build_stream::<i32>(&device, &config, writer, disconnected, last_error)?
+        }
         other => {
             return Err(CaptureError::StreamFailed(format!(
                 "Nieobsługiwany format próbek: {other:?}"
             )));
         }
     };
-    Ok((active_id, stream))
+    Ok((active_id, config.channels, stream))
 }
 
 /// Przechwytywanie dźwięku z urządzenia wejściowego przez cpal.
 pub struct CpalCapture {
     device_id: String,
     rate: u32,
+    channels: u16,
+    /// Kanał, z którego idzie dźwięk (od 1); 0 przed pierwszymi próbkami.
+    active_channel: Arc<AtomicU16>,
+    /// Kanał ostatnio zapisany w dzienniku sesji i czas tego wpisu.
+    logged_channel: Option<(u16, Instant)>,
     buffer: PcmRingBuffer,
     stream: Option<cpal::Stream>,
     disconnected: Arc<AtomicBool>,
@@ -544,16 +718,21 @@ impl CpalCapture {
         let buffer = PcmRingBuffer::new(buffer_capacity);
         let disconnected = Arc::new(AtomicBool::new(false));
         let last_error = Arc::new(Mutex::new(None));
-        let (active_id, stream) = open_stream(
+        let active_channel = Arc::new(AtomicU16::new(0));
+        let (active_id, channels, stream) = open_stream(
             device_id,
             rate,
             buffer.clone(),
+            Arc::clone(&active_channel),
             Arc::clone(&disconnected),
             Arc::clone(&last_error),
         )?;
         Ok(Self {
             device_id: active_id,
             rate,
+            channels,
+            active_channel,
+            logged_channel: None,
             buffer,
             stream: Some(stream),
             disconnected,
@@ -569,6 +748,27 @@ impl CpalCapture {
     /// Identyfikator aktywnego urządzenia.
     pub fn active_device(&self) -> &str {
         &self.device_id
+    }
+
+    /// Zapisuje w dzienniku sesji liczbę kanałów i kanał, z którego idzie dźwięk: na początku
+    /// i po zmianie, najwyżej raz na [`CHANNEL_LOG_INTERVAL`]. Nie wołać z callbacku audio.
+    pub fn log_channel(&mut self) {
+        let active = self.active_channel.load(Ordering::Relaxed);
+        let known = self
+            .logged_channel
+            .is_some_and(|(channel, at)| channel == active || at.elapsed() < CHANNEL_LOG_INTERVAL);
+        if active == 0 || known {
+            return;
+        }
+        self.logged_channel = Some((active, Instant::now()));
+        session_log::event(
+            "input_channel",
+            serde_json::json!({
+                "channels": self.channels,
+                "channel": active,
+                "chosen": input_channel(),
+            }),
+        );
     }
 
     /// Ostatni błąd strumienia, jeśli wystąpił.
@@ -600,11 +800,13 @@ impl CpalCapture {
             Some(device_id),
             self.rate,
             self.buffer.clone(),
+            Arc::clone(&self.active_channel),
             Arc::clone(&self.disconnected),
             Arc::clone(&self.last_error),
         ) {
-            Ok((active_id, stream)) => {
+            Ok((active_id, channels, stream)) => {
                 self.device_id = active_id;
+                self.channels = channels;
                 self.stream = Some(stream);
                 Ok(())
             }
@@ -651,21 +853,23 @@ mod tests {
     }
 
     #[test]
-    fn classify_device_kind_mic_usb_and_jack() {
-        assert_eq!(
-            classify_device_kind("Mikrofon (Realtek)"),
-            AudioDeviceKind::Microphone
-        );
-        assert_eq!(
-            classify_device_kind("USB Audio Device"),
-            AudioDeviceKind::Usb
-        );
-        assert_eq!(
-            classify_device_kind("Line In (3.5 mm jack)"),
-            AudioDeviceKind::Jack
-        );
-        assert_eq!(classify_device_kind("AUX input"), AudioDeviceKind::Jack);
-        assert_eq!(classify_device_kind("Mikrofon USB"), AudioDeviceKind::Usb);
+    fn callback_writer_keeps_its_buffer_for_any_block_size() {
+        let ring = PcmRingBuffer::new(48_000);
+        let active = Arc::new(AtomicU16::new(0));
+        // 8 -> 24 kHz: wynik jest dłuższy od wejścia, najtrudniejszy przypadek dla bufora.
+        let resampler = Resampler::to_rate(8_000, 2, 24_000).expect("resampler");
+        let mut writer = CallbackWriter::new(resampler, 2, ring.clone(), Arc::clone(&active));
+        let (pointer, capacity) = (writer.mono.as_ptr(), writer.mono.capacity());
+        for frames in [1, 480, CALLBACK_FRAMES, 10 * CALLBACK_FRAMES + 7] {
+            let data: Vec<f32> = (0..frames)
+                .flat_map(|n| [0.0, if n % 2 == 0 { 0.3 } else { -0.3 }])
+                .collect();
+            writer.write(&data, None);
+        }
+        assert_eq!(writer.mono.as_ptr(), pointer, "callback przydzielił pamięć");
+        assert_eq!(writer.mono.capacity(), capacity);
+        assert!(ring.len() > 3 * 10 * CALLBACK_FRAMES);
+        assert_eq!(active.load(Ordering::Relaxed), 2);
     }
 
     #[test]
@@ -807,6 +1011,9 @@ mod tests {
         let capture = CpalCapture {
             device_id: "test".to_string(),
             rate: TARGET_SAMPLE_RATE,
+            channels: 1,
+            active_channel: Arc::new(AtomicU16::new(0)),
+            logged_channel: None,
             buffer: PcmRingBuffer::new(8),
             stream: None,
             disconnected: Arc::new(AtomicBool::new(true)),
