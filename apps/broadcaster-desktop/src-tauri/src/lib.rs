@@ -2688,7 +2688,8 @@ mod tests {
     fn a_missing_larger_translator_does_not_stop_the_start() {
         let dir = temp_dir("mt-large");
         let placement = Placement {
-            stt_on_gpu: true,
+            // Dla Linuksa nie ma modelu mowy na kartę.
+            stt_on_gpu: cfg!(not(target_os = "linux")),
             tts_on_gpu: true,
             mt_on_gpu: true,
             large_mt: true,
@@ -2719,8 +2720,10 @@ mod tests {
         let dir = temp_dir("card-without-models");
         fs::create_dir_all(&dir).unwrap();
         let add = |key: &str| {
-            let spec = MODELS.iter().find(|spec| spec.key == key).unwrap();
-            fs::write(dir.join(spec.file), b"x").unwrap();
+            // Na Linuksie listy nie ma pozycji `asr`: mowę rozpoznaje tam procesor.
+            for spec in MODELS.iter().filter(|spec| spec.key == key) {
+                fs::write(dir.join(spec.file), b"x").unwrap();
+            }
         };
         let full = Placement::for_gpu(&gpu(true, Some(8_192)));
         let on_card = |placement: Placement| {
