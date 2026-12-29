@@ -35,7 +35,7 @@ Przyjmujemy **czekanie na pierwszy dźwięk do 3 minut** dla adresów z aplikacj
    - Odstępy rosną: 3, 5, 10, 15 s, każdy z losową zmianą ±30%, żeby słuchacze nie łączyli się w tej samej chwili. Losowa zmiana dotyczy też czekania na start (pkt 1).
    - Źródło Serwer: gdy status mówi „na żywo”, próby trwają bez limitu. Gdy mówi, że transmisji nie ma, po 3 minutach strona wraca do spokojnego „Brak transmisji”, bez błędu.
    - Źródło Adres: strona nie zna statusu, więc po 3 minutach pokazuje błąd.
-   - Gdy próby ustały same, dźwięk wraca po statusie „na żywo” (Serwer) albo po jednej próbie przy powrocie do karty (Adres). „Zatrzymaj” i pauza to wyłączają.
+   - Gdy próby ustały same, dźwięk wraca po statusie „na żywo” (Serwer) albo po jednej próbie przy powrocie do karty (Adres). Działa to najwyżej 30 minut od ustania prób, żeby następna msza nie włączyła dźwięku sama. „Zatrzymaj” i pauza to wyłączają.
 4. Na zwykły strumień `stream.mp3` strona przechodzi dopiero po trzeciej odmowie listy porcji, a nie po pierwszej. Jedna odmowa świeżego tunelu dawała 15 s opóźnienia do końca mszy zamiast 5 s.
 5. Pierwszy dźwięk zwykłego strumienia przez tunel ma 20 s zamiast 8 s, bo pierwsze bajty przychodzą po 12–15 s (ADR-0144).
 6. Blokada odtwarzania przez przeglądarkę to od razu błąd: pomaga tylko dotknięcie przycisku.

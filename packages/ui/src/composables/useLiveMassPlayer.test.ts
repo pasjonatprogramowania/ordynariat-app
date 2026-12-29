@@ -181,6 +181,18 @@ describe('przerwa nadajnika (#958)', () => {
     expect(p.state.value).toBe('playing')
   })
 
+  it('następna msza po kilku godzinach nie włącza dźwięku sama', async () => {
+    const p = await start()
+    breakOff()
+    await advance(LIMIT_MS + 20_000)
+    vi.setSystemTime(Date.now() + 31 * 60_000)
+    onAir = true
+    await p.refreshStatus()
+    await advance(0)
+    expect(p.live.value).toBe(true)
+    expect(p.state.value).toBe('idle')
+  })
+
   it('zablokowany dźwięk po wznowieniu: jedna próba, potem błąd z czynnym przyciskiem Słuchaj', async () => {
     const p = await start()
     breakOff()

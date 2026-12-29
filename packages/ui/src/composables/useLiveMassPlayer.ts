@@ -42,6 +42,8 @@ const RECONNECT_STEPS_MS = [RECONNECT_DELAY_MS, 5_000, 10_000, 15_000]
 const RECONNECT_JITTER = 0.3
 /** Dłużej niż ok. 2 min prób nadajnika; potem brak transmisji oznacza jej koniec (#958). */
 export const RECONNECT_LIMIT_MS = 180_000
+/** Potem dźwięk nie wraca sam: to może być już następna msza. */
+const RESUME_LIMIT_MS = 30 * 60_000
 export const STALLED_GRACE_MS = 8_000
 /** Świeży tunel odpowiada dopiero po ok. minucie; trzykrotny zapas, potem to już nieaktualny adres. */
 export const TUNNEL_START_LIMIT_MS = 180_000
@@ -181,7 +183,8 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
   /** Ostatni status w trakcie prób mówił, że transmisji nie ma. */
   let offAir = false
   /** Próby ustały same, bez „Zatrzymaj”: powrót transmisji wznawia dźwięk. */
-  let resumable = false
+  let resumableUntil = 0
+  const resumable = () => Date.now() < resumableUntil
   /** Każde Słuchaj/Zatrzymaj unieważnia lotne żądanie biletu. */
   let attempt = 0
   /** Użytkownik chce słuchać - odróżnia pauzę systemową od świadomego stopu. */
@@ -437,7 +440,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
       offAir = false
     }
     if (Date.now() >= retryDeadline) {
-      resumable = !awaitingStart.value
+      resumableUntil = awaitingStart.value ? 0 : retryDeadline + RESUME_LIMIT_MS
       stopWithError()
       // Potwierdzony koniec transmisji to nie błąd: strona pokazuje „Brak transmisji”.
       if (offAir) state.value = 'idle'
@@ -458,7 +461,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
 
   /** Wznawia słuchanie po próbach, które ustały same; `limitMs` = 0 to jedna próba. */
   function resume(limitMs: number): void {
-    resumable = false
+    resumableUntil = 0
     shouldPlay = true
     reconnects = 0
     offAir = false
@@ -604,7 +607,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     clearReconnect()
     clearStalledTimer()
     reconnects = 0
-    resumable = false
+    resumableUntil = 0
     offAir = false
     retryDeadline = Date.now() + RECONNECT_LIMIT_MS
     hlsWorked = false
@@ -636,7 +639,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     resetPlaybackRate()
     attempt++
     shouldPlay = false
-    resumable = false
+    resumableUntil = 0
     unlocking = false
     clearReconnect()
     clearStalledTimer()
@@ -678,7 +681,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
 
   function stop(): void {
     shouldPlay = false
-    resumable = false
+    resumableUntil = 0
     audioUnlocked = false
     awaitingStart.value = false
     stopCatchupTimer()
@@ -705,7 +708,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
   function setAddress(value: string): void {
     if (address.value !== value) {
       awaitingStart.value = false
-      resumable = false
+      resumableUntil = 0
     }
     address.value = value
   }
@@ -722,7 +725,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
   }
 
   function clearAddress(): void {
-    resumable = false
+    resumableUntil = 0
     address.value = ''
     addressError.value = false
     localStorage.removeItem(ADDRESS_KEY)
@@ -739,7 +742,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     if (!res.ok) return null
     live.value = res.data.live
     mode.value = res.data.mode
-    if (resumable && live.value && source.value === 'server') resume(RECONNECT_LIMIT_MS)
+    if (resumable() && live.value && source.value === 'server') resume(RECONNECT_LIMIT_MS)
     return res.data.live
   }
 
@@ -799,11 +802,11 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     if (pollingRequested && source.value === 'server') {
       ensureStatusPolling()
       void refreshStatus()
-    } else if (resumable && source.value === 'server') {
+    } else if (resumable() && source.value === 'server') {
       void refreshStatus()
     }
     // iPhone usypia stronę przy zgaszonym ekranie; przy tunelu nie ma statusu, więc jedna próba.
-    if (resumable && source.value === 'address') {
+    if (resumable() && source.value === 'address') {
       resume(0)
       return
     }
@@ -819,7 +822,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
   }
 
   function onOnline(): void {
-    if (resumable) {
+    if (resumable()) {
       if (state.value === 'idle') void refreshStatus()
       else resume(RECONNECT_LIMIT_MS)
       return
