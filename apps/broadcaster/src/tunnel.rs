@@ -50,6 +50,8 @@ const KEEP_ALIVE_STEP: Duration = Duration::from_millis(250);
 const REQUEST_DEADLINE: Duration = Duration::from_secs(2);
 /// Górny limit całego żądania HTTP: dłuższe jest odrzucane bez czytania dalej.
 const REQUEST_LIMIT: usize = 16 * 1024;
+/// Bufor odczytu żądań jednego połączenia.
+const REQUEST_BUFFER: usize = 4096;
 /// Pauza po błędzie accept, w krokach: stop jest widoczny od razu.
 const ACCEPT_ERROR_PAUSE: Duration = Duration::from_millis(100);
 /// Krok sprawdzania flagi stopu w pauzach.
@@ -355,8 +357,11 @@ fn handle_client(
         return;
     }
     let base = expected_path.trim_end_matches("stream.mp3");
+    let mut buffer = RequestBuffer::new();
     let request = loop {
-        let Some(request) = read_request_line(&mut stream) else {
+        let Some(request) =
+            read_request_line_buffered(&mut stream, &mut buffer, Instant::now() + REQUEST_DEADLINE)
+        else {
             return;
         };
         let Some(response) = hls_response(&request, base, listeners, max_listeners) else {
@@ -365,7 +370,10 @@ fn handle_client(
         // Krótkie odpowiedzi idą jednym połączeniem: nowe na każdą porcję zajmowałoby
         // po zamknięciu port na ok. 2 minuty i przy wielu słuchaczach portów by zabrakło.
         let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
-        if stream.write_all(&response).is_err() || !wait_for_request(&stream, shutdown) {
+        if stream.write_all(&response).is_err()
+            || shutdown.load(Ordering::SeqCst)
+            || (!buffer.has_bytes() && !wait_for_request(&stream, shutdown))
+        {
             return;
         }
     };
@@ -521,8 +529,41 @@ fn write_chunk(stream: &mut TcpStream, payload: &[u8]) -> std::io::Result<()> {
     stream.flush()
 }
 
-fn read_request_line(stream: &mut TcpStream) -> Option<String> {
-    read_request_line_within(stream, Instant::now() + REQUEST_DEADLINE)
+/// Źródło bajtów żądania; w testach podstawiany, żeby policzyć odczyty.
+trait RequestSource {
+    fn set_timeout(&mut self, timeout: Option<Duration>) -> std::io::Result<()>;
+    fn read_bytes(&mut self, buf: &mut [u8]) -> std::io::Result<usize>;
+}
+
+impl RequestSource for TcpStream {
+    fn set_timeout(&mut self, timeout: Option<Duration>) -> std::io::Result<()> {
+        TcpStream::set_read_timeout(self, timeout)
+    }
+
+    fn read_bytes(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        Read::read(self, buf)
+    }
+}
+
+/// Bufor jednego połączenia; bajty po końcu żądania zostają na następne.
+struct RequestBuffer {
+    bytes: [u8; REQUEST_BUFFER],
+    start: usize,
+    end: usize,
+}
+
+impl RequestBuffer {
+    fn new() -> Self {
+        Self {
+            bytes: [0u8; REQUEST_BUFFER],
+            start: 0,
+            end: 0,
+        }
+    }
+
+    fn has_bytes(&self) -> bool {
+        self.start < self.end
+    }
 }
 
 /// Czyta linię startową i nagłówki żądania w jednym terminie `deadline`.
@@ -530,14 +571,30 @@ fn read_request_line(stream: &mut TcpStream) -> Option<String> {
 /// Termin obejmuje całe żądanie: klient wysyłający bajt po bajcie nie
 /// przedłuża sobie czekania (limit gniazda działa na pojedynczy odczyt).
 /// [`REQUEST_LIMIT`] obejmuje całe żądanie: po jego przekroczeniu `None`.
+#[cfg(test)]
 fn read_request_line_within(stream: &mut TcpStream, deadline: Instant) -> Option<String> {
+    let mut buffer = RequestBuffer::new();
+    read_request_line_buffered(stream, &mut buffer, deadline)
+}
+
+#[cfg(test)]
+fn read_request_line_from<S: RequestSource>(source: &mut S, deadline: Instant) -> Option<String> {
+    let mut buffer = RequestBuffer::new();
+    read_request_line_buffered(source, &mut buffer, deadline)
+}
+
+fn read_request_line_buffered<S: RequestSource>(
+    source: &mut S,
+    buffer: &mut RequestBuffer,
+    deadline: Instant,
+) -> Option<String> {
     let mut budget = REQUEST_LIMIT;
-    let line = read_line_within(stream, deadline, &mut budget)?;
+    let line = read_line_buffered(source, buffer, deadline, &mut budget)?;
     if line.is_empty() {
         return None;
     }
     loop {
-        let header = read_line_within(stream, deadline, &mut budget)?;
+        let header = read_line_buffered(source, buffer, deadline, &mut budget)?;
         if header.iter().all(u8::is_ascii_whitespace) {
             break;
         }
@@ -547,36 +604,50 @@ fn read_request_line_within(stream: &mut TcpStream, deadline: Instant) -> Option
 
 /// Czyta jedną linię, zanim minie `deadline`; `None` = błąd, termin albo limit.
 ///
-/// Limit czasu jest ustawiany przed każdym odczytem na resztę terminu, więc
+/// Limit czasu jest ustawiany przed odczytem do bufora na resztę terminu, więc
 /// kolejne bajty nie przedłużają czekania. `budget` to reszta limitu całego
 /// żądania: każdy odczytany bajt go zmniejsza, zero kończy czytanie.
-fn read_line_within(
-    stream: &mut TcpStream,
+fn read_line_buffered<S: RequestSource>(
+    source: &mut S,
+    buffer: &mut RequestBuffer,
     deadline: Instant,
     budget: &mut usize,
 ) -> Option<Vec<u8>> {
     let mut line = Vec::new();
     loop {
-        if *budget == 0 {
-            return None;
-        }
-        let remaining = deadline.checked_duration_since(Instant::now())?;
-        if remaining.is_zero() {
-            return None;
-        }
-        stream.set_read_timeout(Some(remaining)).ok()?;
-        let mut byte = [0u8; 1];
-        match stream.read(&mut byte) {
-            Ok(0) => return Some(line),
-            Ok(_) => {
-                *budget -= 1;
-                if byte[0] == b'\n' {
-                    return Some(line);
-                }
-                line.push(byte[0]);
+        if buffer.start == buffer.end {
+            if *budget == 0 {
+                return None;
             }
-            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(_) => return None,
+            let remaining = deadline.checked_duration_since(Instant::now())?;
+            if remaining.is_zero() {
+                return None;
+            }
+            buffer.start = 0;
+            buffer.end = 0;
+            source.set_timeout(Some(remaining)).ok()?;
+            match source.read_bytes(&mut buffer.bytes) {
+                Ok(0) => return Some(line),
+                Ok(count) => buffer.end = count,
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => return None,
+            }
+        }
+        while buffer.start < buffer.end {
+            if *budget == 0 {
+                return None;
+            }
+            let remaining = deadline.checked_duration_since(Instant::now())?;
+            if remaining.is_zero() {
+                return None;
+            }
+            let byte = buffer.bytes[buffer.start];
+            buffer.start += 1;
+            *budget -= 1;
+            if byte == b'\n' {
+                return Some(line);
+            }
+            line.push(byte);
         }
     }
 }
@@ -1090,6 +1161,69 @@ mod tests {
             thread::sleep(Duration::from_millis(20));
         }
         assert_eq!(reader.join().expect("wątek czytający"), None);
+    }
+
+    /// Źródło w pamięci liczące wywołania `read`.
+    struct CountingSource {
+        data: Vec<u8>,
+        position: usize,
+        reads: Arc<AtomicUsize>,
+    }
+
+    impl RequestSource for CountingSource {
+        fn set_timeout(&mut self, _timeout: Option<Duration>) -> std::io::Result<()> {
+            Ok(())
+        }
+
+        fn read_bytes(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            self.reads.fetch_add(1, Ordering::SeqCst);
+            let left = &self.data[self.position..];
+            let count = left.len().min(buf.len());
+            buf[..count].copy_from_slice(&left[..count]);
+            self.position += count;
+            Ok(count)
+        }
+    }
+
+    #[test]
+    fn one_request_write_is_read_in_a_few_syscalls() {
+        let reads = Arc::new(AtomicUsize::new(0));
+        let request = b"GET /s/t/stream.mp3 HTTP/1.1\r\nHost: test\r\nUser-Agent: x\r\n\r\n";
+        let mut source = CountingSource {
+            data: request.to_vec(),
+            position: 0,
+            reads: Arc::clone(&reads),
+        };
+        let parsed = read_request_line_from(&mut source, Instant::now() + Duration::from_secs(1));
+        assert_eq!(parsed.as_deref(), Some("GET /s/t/stream.mp3 HTTP/1.1"));
+        assert!(reads.load(Ordering::SeqCst) <= 3, "zbyt wiele odczytów");
+    }
+
+    #[test]
+    fn two_pipelined_requests_are_both_parsed_without_losing_bytes() {
+        let reads = Arc::new(AtomicUsize::new(0));
+        let request = b"GET /s/t/live.m3u8 HTTP/1.1\r\nHost: test\r\n\r\n\
+                        GET /s/t/1.ts HTTP/1.1\r\nHost: test\r\n\r\n";
+        let mut source = CountingSource {
+            data: request.to_vec(),
+            position: 0,
+            reads: Arc::clone(&reads),
+        };
+        let mut buffer = RequestBuffer::new();
+        let deadline = Instant::now() + Duration::from_secs(1);
+        assert_eq!(
+            read_request_line_buffered(&mut source, &mut buffer, deadline).as_deref(),
+            Some("GET /s/t/live.m3u8 HTTP/1.1")
+        );
+        assert_eq!(
+            read_request_line_buffered(&mut source, &mut buffer, deadline).as_deref(),
+            Some("GET /s/t/1.ts HTTP/1.1")
+        );
+        assert_eq!(
+            reads.load(Ordering::SeqCst),
+            1,
+            "drugi wiersz ma być z bufora"
+        );
     }
 
     #[test]
