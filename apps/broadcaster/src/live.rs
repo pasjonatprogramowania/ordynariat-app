@@ -89,6 +89,7 @@ pub trait PcmSource {
 
 impl PcmSource for CpalCapture {
     fn read(&mut self, max: usize) -> Vec<f32> {
+        self.log_channel();
         self.buffer().drain_chunk(max)
     }
 
