@@ -804,7 +804,41 @@ fn gpu(available: bool, free_mib: Option<u64>) -> local_adapters::GpuStatus {
         name: available.then(|| "RTX".to_string()),
         reason: "test".to_string(),
         free_mib,
+        shared_memory: false,
     }
+}
+
+/// Mac z układem Apple: karta bierze pamięć z RAM-u.
+fn apple(free_mib: Option<u64>) -> local_adapters::GpuStatus {
+    local_adapters::GpuStatus {
+        shared_memory: true,
+        ..gpu(true, free_mib)
+    }
+}
+
+#[test]
+fn a_mac_counts_the_memory_of_the_card_and_the_processor_together() {
+    let plan = |free| local_adapters::Placement::for_gpu(&apple(free));
+    let on_gpu = |free| {
+        let plan = plan(free);
+        [plan.stt_on_gpu, plan.tts_on_gpu, plan.mt_on_gpu]
+    };
+    let stt = cfg!(not(target_os = "linux"));
+    // 16 GB, wolne 10 GB: jak dotąd wszystko na karcie i mały tłumacz.
+    assert_eq!(on_gpu(Some(10_000)), [stt, true, true]);
+    assert!(!plan(Some(10_000)).large_mt, "ADR-0142: na Macu mały model");
+    assert_eq!(plan(Some(10_000)).check_ram(Some(10_000)), Ok(()));
+    // 5 GB: podział z kartą potrzebuje 5,5 GB, sam procesor 4,5 GB.
+    assert_eq!(on_gpu(Some(5_000)), [false; 3]);
+    assert_eq!(plan(Some(5_000)).check_ram(Some(5_000)), Ok(()));
+    // 8 GB, wolne 4 GB: nie mieści się żaden podział.
+    assert_eq!(on_gpu(Some(4_096)), [false; 3]);
+    let error = plan(Some(4_096)).check_ram(Some(4_096)).unwrap_err();
+    assert!(error.to_string().contains("tryb online"), "{error}");
+    // Nieznana pamięć to nie brak limitu.
+    assert_eq!(on_gpu(None), [false; 3]);
+    // Pamięć mogła zniknąć między podziałem a startem.
+    assert!(plan(Some(10_000)).check_ram(Some(3_000)).is_err());
 }
 
 #[test]
@@ -822,7 +856,7 @@ fn engines_take_the_card_only_while_its_free_memory_lasts() {
     assert_eq!(on_gpu(true, Some(3700)), [stt, !stt, false], "4 GB");
     assert_eq!(on_gpu(true, Some(5500)), [stt, true, !stt], "6 GB");
     assert_eq!(on_gpu(true, Some(7200)), [stt, true, true], "8 GB");
-    assert_eq!(on_gpu(true, None), [stt, true, true], "Apple Silicon");
+    assert_eq!(on_gpu(true, None), [stt, true, true], "brak odczytu");
 }
 
 #[test]
@@ -841,7 +875,7 @@ fn the_larger_translator_runs_only_next_to_the_voice_on_the_card() {
     // Tyle zostawia Windows na karcie 8 GB; trzy silniki zajęły w próbie do 7087 MiB.
     assert!(large(true, Some(7300)), "wolna karta 8 GB");
     assert!(!large(true, Some(7100)), "bez zapasu");
-    assert!(!large(true, None), "nieznana wolna pamięć (Apple Silicon)");
+    assert!(!large(true, None), "nieznana wolna pamięć");
 }
 
 #[test]
@@ -856,6 +890,7 @@ fn start_is_refused_only_when_processor_models_do_not_fit_in_ram() {
         tts_on_gpu: true,
         mt_on_gpu: true,
         large_mt: true,
+        shared_memory: false,
     };
     assert_eq!(all_gpu.check_ram(Some(100)), Ok(()), "wszystko na karcie");
 }

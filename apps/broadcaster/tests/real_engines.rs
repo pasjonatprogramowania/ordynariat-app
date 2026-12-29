@@ -13,15 +13,17 @@
 //! tylko, czy rozpoznanie i tłumaczenie odpowiadają poprawnie (bez transmisji i głosu). Na macOS `WHISPER_SERVER` wskazuje
 //! program zbudowany przez `scripts/ci/build-whisper-server-macos.sh`.
 
+use broadcaster::chunking::{FRAME_SAMPLES, SAMPLE_RATE, Vad, VadOptions};
+use broadcaster::clock::ManualClock;
 use broadcaster::denoise::{DenoisedSource, Denoiser};
-use broadcaster::live::{LiveBroadcast, LiveMode, PcmSource};
+use broadcaster::live::PcmSource;
 use broadcaster::local_adapters::{
     BackupVoice, CodecTtsServer, EngineModels, EnginePaths, GpuStatus, LlamaServerTranslator,
     LocalEngines, Placement, WhisperServerStt,
 };
 use broadcaster::models::{MODELS, Sources, download_model, engine_spec, ensure_engine};
-use broadcaster::pipeline::{Engines, Languages, Mode, Tts};
-use broadcaster::session::BroadcastSlot;
+use broadcaster::parallel::ParallelPipeline;
+use broadcaster::pipeline::{Engines, Languages, Mode, Step, Tts};
 use broadcaster::sink::{Sink, SinkError};
 use broadcaster::supertonic::Supertonic;
 use std::path::{Path, PathBuf};
@@ -29,25 +31,14 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-const SAMPLES_PER_MS: usize = 16;
 static NEVER: AtomicBool = AtomicBool::new(false);
 
-/// Nagranie w tempie mówienia, potem cisza.
-struct Recording {
-    samples: Vec<f32>,
-    start: Instant,
-    read: usize,
-}
+/// Źródło tylko dla filtra: dźwięk podajemy wprost do `clean`.
+struct Silent;
 
-impl PcmSource for Recording {
-    fn read(&mut self, max: usize) -> Vec<f32> {
-        let due = self.start.elapsed().as_millis() as usize * SAMPLES_PER_MS;
-        let count = due.saturating_sub(self.read).min(max);
-        let chunk = (self.read..self.read + count)
-            .map(|index| self.samples.get(index).copied().unwrap_or(0.0))
-            .collect();
-        self.read += count;
-        chunk
+impl PcmSource for Silent {
+    fn read(&mut self, _max: usize) -> Vec<f32> {
+        Vec::new()
     }
 
     fn error(&self) -> Option<String> {
@@ -77,6 +68,7 @@ fn gpu() -> GpuStatus {
         free_mib: std::env::var("REAL_ENGINES_FREE_MIB")
             .ok()
             .map(|free| free.parse().unwrap()),
+        shared_memory: false,
     }
 }
 
@@ -152,7 +144,11 @@ fn french_speech_becomes_polish_speech() {
     };
 
     let started = Instant::now();
-    let local = LocalEngines::start(&paths, &models, placement, gpu, &NEVER).unwrap();
+    // Mac w CI ma 7 GB, więc zwykły start by odmówił (sprawdzają to testy jednostkowe).
+    let free_mib = Some(4_600);
+    let local =
+        LocalEngines::start_with_free_ram(&paths, &models, placement, gpu, free_mib, &NEVER)
+            .unwrap();
     println!("{placement:?}, silniki gotowe po {:?}", started.elapsed());
     let load_cpu_voice = move || -> Result<Box<dyn Tts + Send>, String> {
         Ok(Box::new(Supertonic::load(&model_dir)?))
@@ -199,55 +195,57 @@ fn french_speech_becomes_polish_speech() {
 
     let filter = Denoiser::load(&models.denoiser).unwrap();
     let loudest = Arc::new(Mutex::new(0.0));
-    let slot = BroadcastSlot::new();
-    let live = LiveBroadcast::start(
-        &slot,
-        move || {
-            let recording = Recording {
-                samples,
-                start: Instant::now(),
-                read: 0,
-            };
-            Ok(Box::new(DenoisedSource::new(Box::new(recording), filter)) as Box<dyn PcmSource>)
-        },
-        LiveMode::Machine {
-            engines,
-            languages: Languages {
-                source: "fr".into(),
-                target: "pl".into(),
-            },
-            streaming: None,
-        },
+    // Maszyna CI potrzebuje ponad 20 s na zdanie, a transmisja takie zdania pomija (ADR-0155).
+    // Tu liczy się poprawny wynik, więc zegar potoku stoi.
+    let mut pipeline = ParallelPipeline::new(
+        engines,
         Loudest(Arc::clone(&loudest)),
-        Arc::new(AtomicBool::new(false)),
-        Arc::new(AtomicBool::new(false)),
+        Languages {
+            source: "fr".into(),
+            target: "pl".into(),
+        },
+        8,
     )
-    .unwrap();
+    .with_clock(Box::new(ManualClock::new()));
+    pipeline.begin();
+
+    let started = Instant::now();
+    let mut source = DenoisedSource::new(Box::new(Silent), filter);
+    let mut vad = Vad::new(VadOptions::local());
+    let mut sentences = 0;
+    // Dwie sekundy ciszy na końcu zamykają ostatnie zdanie.
+    let mut samples = samples;
+    samples.resize(samples.len() + 2 * SAMPLE_RATE as usize, 0.0);
+    for frame in samples.as_chunks_mut::<FRAME_SAMPLES>().0 {
+        let voice = source.clean(frame).unwrap();
+        for segment in vad.push_frame_with_voice(frame, &voice) {
+            pipeline.push_segment(&segment);
+            sentences += 1;
+        }
+    }
+    assert!(sentences > 0, "filtr albo podział nie znalazł mowy");
+    pipeline.finish_input();
 
     let (mut text, mut translation) = (String::new(), String::new());
-    let deadline = Instant::now() + Duration::from_secs(180);
-    while Instant::now() < deadline {
-        let now = live.snapshot();
-        assert_eq!(now.error, None);
-        for (all, last) in [
-            (&mut text, now.last_text),
-            (&mut translation, now.last_translation),
-        ] {
-            let last = last.unwrap_or_default().to_lowercase();
-            if !all.ends_with(&last) {
-                all.push(' ');
-                all.push_str(&last);
+    for _ in 0..sentences {
+        match pipeline.steps().recv_timeout(Duration::from_secs(180)) {
+            Ok(Step::Sent(sentence)) => {
+                text.push_str(&sentence.source_text.to_lowercase());
+                translation.push_str(&sentence.translated_text.to_lowercase());
             }
+            other => panic!("zdanie nie przeszło toru: {other:?}"),
         }
-        let heard = *loudest.lock().unwrap() > 0.05;
-        if text.contains("paix") && translation.contains("pok") && heard {
-            println!("{text}\n{translation}\nopóźnienie {} ms", now.latency_ms);
-            assert_eq!(now.dropped, 0);
-            assert_eq!(local.moved_stages(), Vec::<&str>::new());
-            live.stop();
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(50));
     }
-    panic!("brak pełnego tłumaczenia; rozpoznano „{text}”, przetłumaczono „{translation}”");
+    println!(
+        "{text}\n{translation}\n{sentences} zdań w {:?}",
+        started.elapsed()
+    );
+    assert!(text.contains("paix"), "rozpoznano „{text}”");
+    assert!(
+        translation.contains("pok"),
+        "przetłumaczono „{translation}”"
+    );
+    assert!(*loudest.lock().unwrap() > 0.05, "głos jest niesłyszalny");
+    assert_eq!(pipeline.stop().dropped, 0);
+    assert_eq!(local.moved_stages(), Vec::<&str>::new());
 }

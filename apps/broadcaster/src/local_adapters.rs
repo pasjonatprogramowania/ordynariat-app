@@ -34,6 +34,19 @@ pub struct GpuStatus {
     pub reason: String,
     /// Wolna pamięć karty w MiB; `None`, gdy sterownik jej nie podaje.
     pub free_mib: Option<u64>,
+    /// Czy karta bierze pamięć z RAM-u komputera (Apple Silicon).
+    pub shared_memory: bool,
+}
+
+impl GpuStatus {
+    /// Czy na karcie jest `needed_mib` wolnej pamięci. Karta z własną pamięcią, która jej
+    /// nie podaje, dostaje szansę; wspólna pamięć bez odczytu nie.
+    fn has_room(&self, needed_mib: u64) -> bool {
+        self.available
+            && self
+                .free_mib
+                .map_or(!self.shared_memory, |free| free >= needed_mib)
+    }
 }
 
 /// Pamięć karty na silnik podczas pracy, w MiB (pomiary w ADR-0134 i ADR-0145).
@@ -49,6 +62,8 @@ const TTS_RAM_MIB: u64 = 900;
 const MT_RAM_MIB: u64 = 2_300;
 /// RAM, który zostaje systemowi i innym programom.
 const RAM_RESERVE_MIB: u64 = 500;
+/// Ile wspólnej pamięci musi zostać po starcie, żeby tłumacz mógł zablokować swój model.
+const LOCK_RESERVE_MIB: u64 = 1_500;
 
 /// Zapas na inne programy i na pamięć, którą modele dobierają w trakcie pracy.
 const GPU_RESERVE_MIB: u64 = 1_000;
@@ -88,16 +103,21 @@ pub struct Placement {
     pub mt_on_gpu: bool,
     /// Czy na karcie tłumaczy większy model (ADR-0142).
     pub large_mt: bool,
+    /// Czy karta i procesor dzielą jedną pamięć (Apple Silicon).
+    pub shared_memory: bool,
 }
 
 impl Placement {
     /// Obsadza kartę w kolejności: rozpoznawanie, głos, tłumaczenie.
     ///
-    /// Tłumacz jest ostatni, bo na procesorze zwalnia najmniej. Gdy karta nie podaje
-    /// wolnej pamięci (Apple Silicon), wszystko idzie na kartę.
+    /// Tłumacz jest ostatni, bo na procesorze zwalnia najmniej. Gdy karta z własną pamięcią
+    /// nie podaje, ile jej zostało, wszystko idzie na kartę. Przy wspólnej pamięci liczy
+    /// procesor, gdy jej ilość jest nieznana albo podział z kartą się nie mieści: modele
+    /// na procesor są mniejsze.
     pub fn for_gpu(gpu: &GpuStatus) -> Self {
         let mut free = match (gpu.available, gpu.free_mib) {
             (false, _) => 0,
+            (true, None) if gpu.shared_memory => 0,
             (true, None) => u64::MAX,
             (true, Some(free)) => free,
         };
@@ -113,39 +133,71 @@ impl Placement {
         let tts_on_gpu = fits(TTS_GPU_MIB);
         let mt_on_gpu = fits(MT_GPU_MIB);
         // `free` jest już pomniejszone o mały model, więc większy dopłaca tylko różnicę.
+        // Na Macu zostaje mały (ADR-0142).
         let large_mt = mt_on_gpu
+            && !gpu.shared_memory
             && gpu.free_mib.is_some()
             && free >= LARGE_MT_GPU_MIB - MT_GPU_MIB + LARGE_MT_RESERVE_MIB;
-        Self {
+        let plan = Self {
             stt_on_gpu,
             tts_on_gpu,
             mt_on_gpu,
             large_mt,
+            shared_memory: gpu.shared_memory,
+        };
+        if plan.shared_memory && plan.check_ram(gpu.free_mib).is_err() {
+            return Self {
+                stt_on_gpu: false,
+                tts_on_gpu: false,
+                mt_on_gpu: false,
+                ..plan
+            };
         }
+        plan
     }
 
-    /// Błąd z radą dla użytkownika, gdy modele na procesorze nie zmieszczą się w wolnym RAM-ie.
+    /// RAM, który zajmą modele (MiB); przy wspólnej pamięci razem z modelami na karcie.
+    fn needed_ram_mib(&self) -> u64 {
+        [
+            (self.stt_on_gpu, STT_GPU_MIB, STT_RAM_MIB),
+            (self.tts_on_gpu, TTS_GPU_MIB, TTS_RAM_MIB),
+            (self.mt_on_gpu, MT_GPU_MIB, MT_RAM_MIB),
+        ]
+        .into_iter()
+        .map(|(on_gpu, card, ram)| match (on_gpu, self.shared_memory) {
+            (false, _) => ram,
+            (true, true) => card,
+            (true, false) => 0,
+        })
+        .sum()
+    }
+
+    /// Błąd z radą dla użytkownika, gdy modele nie zmieszczą się w wolnym RAM-ie.
     /// Nieznana ilość wolnej pamięci nie blokuje startu.
     pub fn check_ram(&self, free_mib: Option<u64>) -> Result<(), EngineError> {
-        let needed: u64 = [
-            (self.stt_on_gpu, STT_RAM_MIB),
-            (self.tts_on_gpu, TTS_RAM_MIB),
-            (self.mt_on_gpu, MT_RAM_MIB),
-        ]
-        .iter()
-        .filter(|(on_gpu, _)| !on_gpu)
-        .map(|(_, needed)| needed)
-        .sum();
+        let needed = self.needed_ram_mib();
+        let advice = if self.shared_memory {
+            " Jeśli to nie pomoże, wybierz tryb online."
+        } else {
+            ""
+        };
         match free_mib {
             Some(free) if needed > 0 && free < needed + RAM_RESERVE_MIB => {
                 Err(EngineError::Unavailable(format!(
-                    "za mało wolnej pamięci RAM: potrzeba {:.1} GB, wolne {:.1} GB. Zamknij inne programy i spróbuj ponownie.",
+                    "za mało wolnej pamięci RAM: potrzeba {:.1} GB, wolne {:.1} GB. Zamknij inne programy i spróbuj ponownie.{advice}",
                     (needed + RAM_RESERVE_MIB) as f64 / 1024.0,
                     free as f64 / 1024.0,
                 )))
             }
             _ => Ok(()),
         }
+    }
+
+    /// Czy tłumacz na procesorze może zablokować swój model w pamięci.
+    /// Przy wspólnej pamięci tylko wtedy, gdy po starcie zostanie [`LOCK_RESERVE_MIB`].
+    fn may_lock_memory(&self, free_mib: Option<u64>) -> bool {
+        !self.shared_memory
+            || free_mib.is_some_and(|free| free >= self.needed_ram_mib() + LOCK_RESERVE_MIB)
     }
 
     /// Nazwy etapów, które liczy procesor.
@@ -402,7 +454,21 @@ impl LocalEngines {
         gpu: fn() -> GpuStatus,
         cancel: &AtomicBool,
     ) -> Result<Self, EngineError> {
-        placement.check_ram(free_ram_mib())?;
+        Self::start_with_free_ram(paths, models, placement, gpu, free_ram_mib(), cancel)
+    }
+
+    /// Jak [`Self::start`], ale z podaną wolną pamięcią: maszyna CI z macOS ma jej za mało.
+    #[doc(hidden)]
+    pub fn start_with_free_ram(
+        paths: &EnginePaths,
+        models: &EngineModels,
+        placement: Placement,
+        gpu: fn() -> GpuStatus,
+        free_mib: Option<u64>,
+        cancel: &AtomicBool,
+    ) -> Result<Self, EngineError> {
+        placement.check_ram(free_mib)?;
+        let lock_memory = placement.may_lock_memory(free_mib);
         let use_voice_dir = if paths.tts.is_some() {
             match install_polish_voice(&voice_dir(&models.tts)) {
                 Ok(()) => true,
@@ -418,8 +484,8 @@ impl LocalEngines {
         } else {
             false
         };
-        let commands = engine_commands(paths, models, placement, use_voice_dir)?;
-        let backups = backup_plans(paths, models, placement, &commands, gpu);
+        let commands = engine_commands(paths, models, placement, use_voice_dir, lock_memory)?;
+        let backups = backup_plans(paths, models, placement, &commands, gpu, lock_memory);
         let mut engines = Self::launch(
             commands,
             WaitPolicy::default(),
@@ -520,6 +586,7 @@ impl LocalEngines {
             stt_on_gpu: start.stt_on_gpu && !moved("stt"),
             mt_on_gpu: start.mt_on_gpu && !moved("mt"),
             large_mt: start.large_mt && !moved("mt"),
+            shared_memory: start.shared_memory,
             tts_on_gpu: start.tts_on_gpu && !self.voice_moved.load(Ordering::SeqCst),
         })
     }
@@ -707,7 +774,7 @@ impl EngineHandle {
             let Some(gpu) = gpu_status_in_time(retry.gpu) else {
                 return false;
             };
-            gpu.available && gpu.free_mib.is_none_or(|free| free >= retry.needed_mib)
+            gpu.has_room(retry.needed_mib)
         });
         let attempts = retry
             .map(|retry| (retry.command, false))
@@ -876,6 +943,7 @@ fn engine_commands(
     models: &EngineModels,
     placement: Placement,
     use_voice_dir: bool,
+    lock_memory: bool,
 ) -> Result<Vec<EngineCommand>, EngineError> {
     let stt_port = free_local_port()?;
     let mt_port = free_local_port()?;
@@ -903,6 +971,7 @@ fn engine_commands(
                 mt_port,
                 placement.mt_on_gpu,
                 mt_context,
+                lock_memory,
             ),
             port: mt_port,
         },
@@ -942,7 +1011,27 @@ fn free_ram_mib() -> Option<u64> {
 }
 
 /// Wolny RAM w MiB; `None`, gdy system go nie podaje.
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn free_ram_mib() -> Option<u64> {
+    parse_vm_stat(&system_tool("/usr/bin/vm_stat", &[])?)
+}
+
+/// Pamięć dla modeli na karcie Apple w MiB; `None`, gdy system jej nie podaje.
+#[cfg(target_os = "macos")]
+pub fn free_shared_memory_mib() -> Option<u64> {
+    let total = parse_memsize(&system_tool("/usr/sbin/sysctl", &["-n", "hw.memsize"])?)?;
+    Some(shared_card_limit(total, free_ram_mib()?))
+}
+
+#[cfg(target_os = "macos")]
+fn system_tool(program: &str, args: &[&str]) -> Option<String> {
+    let output = Command::new(program).args(args).output().ok()?;
+    let text = String::from_utf8(output.stdout).ok()?;
+    output.status.success().then_some(text)
+}
+
+/// Wolny RAM w MiB; `None`, gdy system go nie podaje.
+#[cfg(not(any(windows, target_os = "macos")))]
 fn free_ram_mib() -> Option<u64> {
     let info = std::fs::read_to_string("/proc/meminfo").ok()?;
     let line = info
@@ -952,6 +1041,35 @@ fn free_ram_mib() -> Option<u64> {
     Some(kib >> 10)
 }
 
+/// Rozmiar całej pamięci w MiB z `sysctl -n hw.memsize`.
+#[cfg(any(test, target_os = "macos"))]
+fn parse_memsize(output: &str) -> Option<u64> {
+    let bytes: u64 = output.trim().parse().ok()?;
+    Some(bytes >> 20)
+}
+
+/// Pamięć w MiB, którą macOS może od razu oddać: strony wolne, do usunięcia i nieaktywne
+/// albo kopie plików. Świeżo pobrane modele leżą w kopiach plików jako strony aktywne.
+#[cfg(any(test, target_os = "macos"))]
+fn parse_vm_stat(output: &str) -> Option<u64> {
+    let (_, rest) = output.split_once("page size of ")?;
+    let page_bytes: u64 = rest.split_whitespace().next()?.parse().ok()?;
+    let pages = |label: &str| -> Option<u64> {
+        let count = output.lines().find_map(|line| line.strip_prefix(label))?;
+        count.trim().trim_end_matches('.').parse().ok()
+    };
+    let free = pages("Pages free:")?
+        .checked_add(pages("Pages inactive:")?.max(pages("File-backed pages:").unwrap_or(0)))?
+        .checked_add(pages("Pages purgeable:")?)?;
+    Some(free.checked_mul(page_bytes)? >> 20)
+}
+
+/// Ile wspólnej pamięci mogą zająć modele: tyle, ile jest wolne, ale najwyżej 65% całości.
+#[cfg(any(test, target_os = "macos"))]
+fn shared_card_limit(total_mib: u64, free_mib: u64) -> u64 {
+    free_mib.min(total_mib * 65 / 100)
+}
+
 /// Jak wznowić rozpoznawanie i tłumaczenie po awarii. Głos ma zapas w adapterze ([`BackupVoice`]).
 fn backup_plans(
     paths: &EnginePaths,
@@ -959,6 +1077,7 @@ fn backup_plans(
     placement: Placement,
     commands: &[EngineCommand],
     gpu: fn() -> GpuStatus,
+    lock_memory: bool,
 ) -> Vec<(&'static str, RestartPlan)> {
     commands
         .iter()
@@ -992,6 +1111,7 @@ fn backup_plans(
                         port,
                         false,
                         SMALL_MT_CONTEXT,
+                        lock_memory,
                     ),
                 ),
                 _ => return None,
@@ -1046,7 +1166,14 @@ const SMALL_MT_CONTEXT: u32 = 4096;
 /// Kontekst większego tłumacza: 4096 zajęłoby na karcie o 400 MB więcej (ADR-0142).
 const LARGE_MT_CONTEXT: u32 = 1024;
 
-fn llama_server_args(model: &Path, port: u16, on_gpu: bool, context: u32) -> Vec<String> {
+/// `lock_memory` dotyczy tylko procesora.
+fn llama_server_args(
+    model: &Path,
+    port: u16,
+    on_gpu: bool,
+    context: u32,
+    lock_memory: bool,
+) -> Vec<String> {
     let mut args = vec![
         "-m".to_string(),
         model.display().to_string(),
@@ -1062,10 +1189,13 @@ fn llama_server_args(model: &Path, port: u16, on_gpu: bool, context: u32) -> Vec
     let device: &[&str] = if on_gpu {
         &["-ngl", "99"]
     } else {
-        // `mlock` rezerwuje RAM na całą transmisję, więc system nie odłoży modelu na dysk.
-        &["-ngl", "0", "--device", "none", "--load-mode", "mlock"]
+        &["-ngl", "0", "--device", "none"]
     };
     args.extend(device.iter().map(|arg| arg.to_string()));
+    if !on_gpu && lock_memory {
+        // `mlock` rezerwuje RAM na całą transmisję, więc system nie odłoży modelu na dysk.
+        args.extend(["--load-mode", "mlock"].map(String::from));
+    }
     args
 }
 
@@ -1968,7 +2098,7 @@ mod tests {
     /// nie mieści się obok na karcie 8 GB: MT trwało 19 s zamiast 0,3 s.
     #[test]
     fn llama_server_context_is_bounded_to_one_utterance() {
-        let args = llama_server_args(Path::new("mt.gguf"), 8080, true, SMALL_MT_CONTEXT);
+        let args = llama_server_args(Path::new("mt.gguf"), 8080, true, SMALL_MT_CONTEXT, true);
         let value = |flag: &str| {
             let index = args.iter().position(|arg| arg == flag).expect(flag);
             args[index + 1].as_str()
@@ -2002,8 +2132,9 @@ mod tests {
                 tts_on_gpu: on_gpu,
                 mt_on_gpu: on_gpu,
                 large_mt: on_gpu,
+                shared_memory: false,
             };
-            engine_commands(&paths, &models, placement, true).unwrap()
+            engine_commands(&paths, &models, placement, true, true).unwrap()
         };
         let cpu = commands(None, false);
         assert_eq!(
@@ -2047,8 +2178,9 @@ mod tests {
             tts_on_gpu: true,
             mt_on_gpu: true,
             large_mt: false,
+            shared_memory: false,
         };
-        let without_voices = engine_commands(&paths_with_tts, &models, gpu_placement, false)
+        let without_voices = engine_commands(&paths_with_tts, &models, gpu_placement, false, true)
             .unwrap()
             .pop()
             .unwrap();
@@ -2160,6 +2292,7 @@ mod tests {
             tts_on_gpu: true,
             mt_on_gpu: false,
             large_mt: false,
+            shared_memory: false,
         });
         let plan = |moved_to_cpu| RestartPlan {
             on_gpu: None,
@@ -2185,10 +2318,86 @@ mod tests {
         assert!(stt.can_join(&previous, &[0.1; 80], "fr", Duration::ZERO));
     }
 
-    #[cfg(any(windows, target_os = "linux"))]
     #[test]
     fn the_system_reports_free_ram() {
         assert!(free_ram_mib().is_some_and(|free| free > 0));
+    }
+
+    /// Skrócona odpowiedź `vm_stat` z Maca z układem Apple (strony po 16 KiB).
+    const VM_STAT: &str = "\
+Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free:                               64000.
+Pages active:                            150000.
+Pages inactive:                          128000.
+Pages speculative:                         2000.
+Pages wired down:                         90000.
+Pages purgeable:                           6400.
+\"Translation faults\":                 123456789.
+";
+
+    #[test]
+    fn mac_memory_is_read_from_system_tools() {
+        assert_eq!(parse_memsize("8589934592\n"), Some(8_192));
+        // (64 000 + 128 000 + 6 400) stron × 16 KiB.
+        assert_eq!(parse_vm_stat(VM_STAT), Some(3_100));
+        let intel = VM_STAT.replace("16384", "4096");
+        assert_eq!(parse_vm_stat(&intel), Some(775), "strony po 4 KiB");
+        // Modele zaraz po pobraniu: 200 000 stron kopii plików zamiast 128 000 nieaktywnych.
+        let cached = format!("{VM_STAT}File-backed pages:                        200000.\n");
+        assert_eq!(parse_vm_stat(&cached), Some(4_225));
+    }
+
+    #[test]
+    fn unreadable_mac_memory_is_unknown_and_never_unlimited() {
+        for text in ["", "hw.memsize", "-1", "8 GB"] {
+            assert_eq!(parse_memsize(text), None, "{text}");
+        }
+        for broken in [
+            String::new(),
+            VM_STAT.replace("page size of", "rozmiar"),
+            VM_STAT.replace("Pages free:", "Pages:"),
+            VM_STAT.replace("128000.", "?"),
+            VM_STAT.replace("64000.", &format!("{}.", u64::MAX)),
+        ] {
+            assert_eq!(parse_vm_stat(&broken), None, "{broken}");
+        }
+    }
+
+    #[test]
+    fn mac_models_get_the_free_memory_up_to_two_thirds_of_the_computer() {
+        assert_eq!(shared_card_limit(16_384, 10_000), 10_000);
+        assert_eq!(shared_card_limit(8_192, 7_000), 5_324, "65% z 8 GB");
+    }
+
+    /// Zablokowany model na Macu z 8 GB potrafi zatrzymać cały komputer.
+    #[test]
+    fn shared_memory_is_locked_only_with_room_to_spare() {
+        let on_cpu = Placement {
+            stt_on_gpu: false,
+            tts_on_gpu: false,
+            mt_on_gpu: false,
+            large_mt: false,
+            shared_memory: true,
+        };
+        // Modele na procesorze zajmują 4100 MiB.
+        assert!(on_cpu.may_lock_memory(Some(5_600)));
+        assert!(!on_cpu.may_lock_memory(Some(5_599)));
+        assert!(!on_cpu.may_lock_memory(None), "nieznana pamięć");
+        let on_card = Placement {
+            stt_on_gpu: true,
+            tts_on_gpu: true,
+            mt_on_gpu: true,
+            ..on_cpu
+        };
+        assert!(!on_card.may_lock_memory(Some(6_000)), "zapas po awarii");
+        let own_memory = Placement {
+            shared_memory: false,
+            ..on_cpu
+        };
+        assert!(own_memory.may_lock_memory(Some(100)), "Windows jak dotąd");
+        let args = |lock| llama_server_args(Path::new("mt"), 1, false, 1, lock).join(" ");
+        assert!(args(true).ends_with("--device none --load-mode mlock"));
+        assert!(args(false).ends_with("--device none"));
     }
 
     #[cfg(windows)]
@@ -2278,16 +2487,18 @@ mod tests {
             tts_on_gpu: true,
             mt_on_gpu: true,
             large_mt: true,
+            shared_memory: false,
         };
-        let commands = engine_commands(&paths, &models, placement, true).unwrap();
+        let commands = engine_commands(&paths, &models, placement, true, true).unwrap();
         assert_eq!(commands.len(), 3);
         let no_gpu = || GpuStatus {
             available: false,
             name: None,
             reason: String::new(),
             free_mib: None,
+            shared_memory: false,
         };
-        let backups = backup_plans(&paths, &models, placement, &commands, no_gpu);
+        let backups = backup_plans(&paths, &models, placement, &commands, no_gpu, true);
         let mt = &backups.iter().find(|(name, _)| *name == "mt").unwrap().1;
         assert!(
             mt.on_cpu.args.contains(&"b".to_string()),

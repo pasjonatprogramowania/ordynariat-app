@@ -438,6 +438,7 @@ fn no_gpu(reason: &str) -> GpuStatus {
         name: None,
         reason: reason.to_string(),
         free_mib: None,
+        shared_memory: false,
     }
 }
 
@@ -455,6 +456,7 @@ fn parse_nvidia_smi(output: &str) -> GpuStatus {
         name: Some(name.to_string()),
         reason: "wykryto kartę NVIDIA".to_string(),
         free_mib: free.trim().parse().ok(),
+        shared_memory: false,
     }
 }
 
@@ -468,7 +470,8 @@ pub fn detect_gpu_status() -> GpuStatus {
             available: true,
             name: Some("Apple Silicon (Metal)".to_string()),
             reason: "wykryto Apple Silicon".to_string(),
-            free_mib: None,
+            free_mib: broadcaster::local_adapters::free_shared_memory_mib(),
+            shared_memory: true,
         }
     }
     #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
@@ -2265,6 +2268,7 @@ mod tests {
         let gpu = parse_nvidia_smi("NVIDIA GeForce RTX 4060, 7249\r\nInna, 100\r\n");
         assert_eq!(gpu.name.as_deref(), Some("NVIDIA GeForce RTX 4060"));
         assert_eq!(gpu.free_mib, Some(7249));
+        assert!(!gpu.shared_memory);
         let unknown = parse_nvidia_smi("NVIDIA GeForce RTX 4060, [N/A]");
         assert!(unknown.available);
         assert_eq!(unknown.free_mib, None);
@@ -2280,6 +2284,7 @@ mod tests {
             tts_on_gpu: true,
             mt_on_gpu: true,
             large_mt: true,
+            shared_memory: false,
         };
         let small = Placement {
             large_mt: false,
@@ -2300,12 +2305,14 @@ mod tests {
             tts_on_gpu: on_gpu,
             mt_on_gpu: on_gpu,
             large_mt: on_gpu,
+            shared_memory: false,
         };
         let card = GpuStatus {
             available: true,
             name: Some("RTX 4060".to_string()),
             reason: "wykryto kartę NVIDIA".to_string(),
             free_mib: Some(7000),
+            shared_memory: false,
         };
         assert_eq!(
             GpuStatusDto::new(&card, placement(true)).summary,
@@ -2323,6 +2330,12 @@ mod tests {
         let status = detect_gpu_status();
         assert!(!status.reason.is_empty());
         assert_eq!(status.available, status.name.is_some());
+        let apple = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+        assert_eq!(status.shared_memory, apple);
+        assert!(
+            !apple || status.free_mib.is_some(),
+            "Mac podaje wolną pamięć"
+        );
     }
 
     #[test]
