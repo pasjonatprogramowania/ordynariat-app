@@ -47,6 +47,9 @@ use std::time::{Duration, Instant};
 pub(crate) mod tests;
 
 mod audio_test;
+mod tunnel_watch;
+pub use tunnel_watch::TunnelRetry;
+use tunnel_watch::{Restarter, TunnelState, TunnelWatch};
 
 use audio_test::AudioTestState;
 
@@ -90,6 +93,11 @@ const UPDATE_INSTALLING_ENGINES: &str = "Nie można uruchomić silników lokalny
 pub const PREVIEW_INTERVAL: Duration = Duration::from_millis(250);
 /// Ostrzeżenie, gdy proces tunelu przestał działać w trakcie transmisji.
 const TUNNEL_DEAD: &str = "Tunel przestał działać, słuchacze nie słyszą transmisji. Zatrzymaj i uruchom transmisję ponownie.";
+/// Ostrzeżenie w czasie ponownego startu tunelu.
+const TUNNEL_RESTARTING: &str =
+    "Tunel przestał działać. Uruchamiam go ponownie, słuchacze na razie nie słyszą.";
+/// Ostrzeżenie po ponownym starcie tunelu: quick tunnel dostaje nowy adres (#960).
+const TUNNEL_ADDRESS_CHANGED: &str = "Adres się zmienił. Pokaż słuchaczom nowy kod.";
 /// Ostrzeżenie, gdy serwer tunelu nie przyjmuje nowych słuchaczy.
 const TUNNEL_ACCEPT_FAILING: &str =
     "Nowi słuchacze nie mogą dołączyć. Zatrzymaj i uruchom transmisję ponownie.";
@@ -202,6 +210,8 @@ pub struct Backends {
     pub source: SourceFactory,
     pub encoder: EncoderFactory,
     pub tunnel: TunnelStarter,
+    /// Ponowny start tunelu po śmierci procesu (#960); testy podają krótkie przerwy.
+    pub tunnel_retry: TunnelRetry,
     /// Gdy ustawione, zastępuje budowę silników (test podaje gotowe silniki).
     pub engines: Option<EnginesOverride>,
     /// Adresy usług online; testy wskazują serwer lokalny.
@@ -234,6 +244,7 @@ impl Default for Backends {
                     .map(|process| Box::new(process) as Box<dyn TunnelProcess>)
                     .map_err(|error| error.to_string())
             }),
+            tunnel_retry: TunnelRetry::default(),
             engines: None,
             endpoints: Endpoints::default(),
             source_open_timeout: SOURCE_OPEN_TIMEOUT,
@@ -323,10 +334,8 @@ struct Output {
 /// Serwer strumienia i proces tunelu, które należą do wyjścia w trybie Tunel.
 struct TunnelParts {
     server: Arc<TunnelServer>,
-    /// Trzyma proces cloudflared przy życiu; zamknięcie go zabija.
-    process: Box<dyn TunnelProcess>,
-    /// Pełny adres strumienia pokazywany w UI i w kodzie QR.
-    url: String,
+    /// Trzyma proces cloudflared przy życiu i uruchamia go ponownie; zamknięcie go zabija.
+    watch: TunnelWatch,
 }
 
 /// Wynik wolnych kroków startu: otwarte wejście, wyjście i miejsce na wyjście.
@@ -615,8 +624,8 @@ impl BroadcastController {
             listeners,
             output_error,
             latency_ms,
+            tunnel_state,
             dropped_recently,
-            tunnel_dead,
             accept_failing,
         ) = {
             let mut session = lock(&self.session);
@@ -627,11 +636,6 @@ impl BroadcastController {
                 BroadcastState::Live => ("live", None),
                 BroadcastState::Error(message) => ("error", Some(message.clone())),
             };
-            let tunnel_dead = session
-                .output
-                .as_mut()
-                .and_then(|output| output.tunnel.as_mut())
-                .is_some_and(|tunnel| !tunnel.process.is_running());
             let snapshot = session.live.as_ref().map(LiveBroadcast::snapshot);
             let (output_error, latency_ms, dropped_recently) = match snapshot {
                 Some(snapshot) => (
@@ -646,39 +650,59 @@ impl BroadcastController {
                 .as_ref()
                 .and_then(|output| output.tunnel.as_ref());
             let accept_failing = tunnel.is_some_and(|tunnel| tunnel.server.accept_failing());
+            let tunnel_state = tunnel.map(|tunnel| tunnel.watch.state());
             (
                 state,
                 error,
                 session.mode,
                 session.translation,
-                tunnel.map(|tunnel| tunnel.url.clone()),
+                match &tunnel_state {
+                    Some(TunnelState::Running { url, .. }) => Some(url.clone()),
+                    _ => None,
+                },
                 tunnel.map_or(0, |tunnel| tunnel.server.listener_count()),
                 output_error,
                 latency_ms,
+                tunnel_state,
                 dropped_recently,
-                tunnel_dead,
                 accept_failing,
             )
         };
         // Silniki sprawdzamy poza blokadą stanu: wolna kontrola nie opóźnia Stop.
-        // Kolejność wg wagi: martwy tunel, błąd migawki, nieświeża awaria accept (bez
+        // Kolejność wg wagi: martwy albo wznawiany tunel, błąd migawki, nieświeża awaria accept (bez
         // nowego nasłuchu mogła już nie opisywać bieżącego stanu), martwy silnik lokalny,
         // zaległość lokalnego tłumaczenia (przed `moved_stages`, żeby nie zasłonić
         // rekomendacji trybu online) i na końcu informacja o przeniesieniu na procesor.
         let warning = if state == "live" {
-            tunnel_dead
-                .then(|| TUNNEL_DEAD.to_string())
+            let tunnel_down = match tunnel_state {
+                Some(TunnelState::Dead) => Some(TUNNEL_DEAD),
+                Some(TunnelState::Restarting) => Some(TUNNEL_RESTARTING),
+                _ => None,
+            };
+            let address_changed = matches!(
+                tunnel_state,
+                Some(TunnelState::Running {
+                    address_changed: true,
+                    ..
+                })
+            );
+            tunnel_down
+                .map(str::to_string)
                 .or(output_error)
                 .or_else(|| accept_failing.then(|| TUNNEL_ACCEPT_FAILING.to_string()))
                 .or_else(|| {
                     (translation == TranslationMode::MachineLocal)
                         .then(|| {
                             self.local_dead_engine_warning()
+                                .or_else(|| {
+                                    address_changed.then(|| TUNNEL_ADDRESS_CHANGED.to_string())
+                                })
                                 .or_else(|| local_lag_warning(latency_ms, dropped_recently))
                                 .or_else(|| self.local_moved_stages_warning())
                         })
                         .flatten()
                 })
+                .or_else(|| address_changed.then(|| TUNNEL_ADDRESS_CHANGED.to_string()))
         } else {
             None
         };
@@ -699,7 +723,10 @@ impl BroadcastController {
             .output
             .as_ref()
             .and_then(|output| output.tunnel.as_ref())
-            .map(|tunnel| tunnel.url.clone());
+            .and_then(|tunnel| match tunnel.watch.state() {
+                TunnelState::Running { url, .. } => Some(url),
+                _ => None,
+            });
         let url = pairing_payload(mode, tunnel_url.as_deref(), app_url);
         let qr_svg = url.as_deref().and_then(|url| render_qr_svg(url).ok());
         PairingDto { url, qr_svg }
@@ -1517,8 +1544,18 @@ impl BroadcastController {
                 );
                 let local_url = format!("http://{}", server.addr());
                 let process = (self.backends.tunnel)(cloudflared_bin, &local_url, &retire)?;
-                let url = format!("{}{}", process.public_url(), server.path());
                 let encoder = (self.backends.encoder)()?;
+                let watch = TunnelWatch::start(
+                    process,
+                    Restarter {
+                        starter: Arc::clone(&self.backends.tunnel),
+                        explicit: cloudflared_bin.map(Path::to_path_buf),
+                        local_url,
+                        path: server.path().to_string(),
+                        retry: self.backends.tunnel_retry.clone(),
+                    },
+                )
+                .map_err(|error| format!("Nie udało się uruchomić nadzoru tunelu: {error}"))?;
                 let sink = TunnelOutput {
                     server: Arc::clone(&server),
                     encoder: BoxedEncoder(encoder),
@@ -1527,11 +1564,7 @@ impl BroadcastController {
                     Box::new(sink),
                     Output {
                         retire,
-                        tunnel: Some(TunnelParts {
-                            server,
-                            process,
-                            url,
-                        }),
+                        tunnel: Some(TunnelParts { server, watch }),
                     },
                 ))
             }
