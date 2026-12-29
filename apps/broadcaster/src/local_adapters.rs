@@ -1036,7 +1036,8 @@ fn parse_memsize(output: &str) -> Option<u64> {
     Some(bytes >> 20)
 }
 
-/// Pamięć w MiB, którą macOS może od razu oddać: strony wolne, nieaktywne i do usunięcia.
+/// Pamięć w MiB, którą macOS może od razu oddać: strony wolne, do usunięcia i nieaktywne
+/// albo kopie plików. Świeżo pobrane modele leżą w kopiach plików jako strony aktywne.
 #[cfg(any(test, target_os = "macos"))]
 fn parse_vm_stat(output: &str) -> Option<u64> {
     let (_, rest) = output.split_once("page size of ")?;
@@ -1046,7 +1047,7 @@ fn parse_vm_stat(output: &str) -> Option<u64> {
         count.trim().trim_end_matches('.').parse().ok()
     };
     let free = pages("Pages free:")?
-        .checked_add(pages("Pages inactive:")?)?
+        .checked_add(pages("Pages inactive:")?.max(pages("File-backed pages:").unwrap_or(0)))?
         .checked_add(pages("Pages purgeable:")?)?;
     Some(free.checked_mul(page_bytes)? >> 20)
 }
@@ -2329,6 +2330,9 @@ Pages purgeable:                           6400.
         assert_eq!(parse_vm_stat(VM_STAT), Some(3_100));
         let intel = VM_STAT.replace("16384", "4096");
         assert_eq!(parse_vm_stat(&intel), Some(775), "strony po 4 KiB");
+        // Modele zaraz po pobraniu: 200 000 stron kopii plików zamiast 128 000 nieaktywnych.
+        let cached = format!("{VM_STAT}File-backed pages:                        200000.\n");
+        assert_eq!(parse_vm_stat(&cached), Some(4_225));
     }
 
     #[test]
