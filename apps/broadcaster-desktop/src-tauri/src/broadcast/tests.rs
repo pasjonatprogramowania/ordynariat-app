@@ -2928,6 +2928,20 @@ fn lagging_backends(fixture: &Fixture, gate: Arc<SlowGate>) -> Backends {
 }
 
 #[test]
+fn a_changed_address_does_not_hide_the_local_lag() {
+    let lag = || local_lag_warning(0, true);
+    let both = address_or_lag_warning(true, lag()).expect("ostrzeżenie");
+    assert!(both.contains(TUNNEL_ADDRESS_CHANGED), "{both}");
+    assert!(both.contains(LOCAL_LAG_RECOMMEND_ONLINE), "{both}");
+    assert_eq!(address_or_lag_warning(false, lag()), lag());
+    assert_eq!(
+        address_or_lag_warning(true, None).as_deref(),
+        Some(TUNNEL_ADDRESS_CHANGED)
+    );
+    assert_eq!(address_or_lag_warning(false, None), None);
+}
+
+#[test]
 fn local_lag_warning_triggers_on_high_latency_or_recent_drops() {
     assert_eq!(local_lag_warning(0, false), None);
     assert_eq!(local_lag_warning(14_999, false), None);
