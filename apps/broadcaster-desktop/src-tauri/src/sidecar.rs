@@ -3,7 +3,7 @@
 //! Funkcje są czyste: bez sprzętu, bez sieci i bez uruchamiania programów.
 
 use crate::AudioSource;
-use broadcaster::capture::{AudioDeviceKind, InputDeviceInfo};
+use broadcaster::capture::InputDeviceInfo;
 use std::path::{Path, PathBuf};
 
 /// Katalogi systemowe sprawdzane po katalogu aplikacji (na macOS: Homebrew).
@@ -65,46 +65,52 @@ pub fn check_program(program: &Path, name: &str, purpose: &str) -> Result<(), St
     }
 }
 
-/// Wybiera wejście dla startu: zapisane urządzenie, a bez niego domyślne urządzenie
-/// wybranego rodzaju. Dla mikrofonu brak takiego urządzenia znaczy domyślne wejście systemu.
+/// Nazwa urządzenia bez numeru, który Windows dopisuje po przełożeniu kabla do innego gniazda:
+/// `Mikrofon (2- USB Audio Device)` → `Mikrofon (USB Audio Device)`.
+fn name_without_port_number(name: &str) -> String {
+    let start = name.find('(').map_or(0, |bracket| bracket + 1);
+    let (prefix, rest) = name.split_at(start);
+    let unnumbered = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+    match unnumbered.strip_prefix("- ") {
+        Some(base) if unnumbered.len() < rest.len() => format!("{prefix}{base}"),
+        _ => name.to_string(),
+    }
+}
+
+/// Wybiera wejście dla startu: zapisane urządzenie, a bez niego domyślne wejście systemu
+/// (`None`, gdy lista go nie podaje).
+///
+/// Zapisane urządzenie, którego nie ma na liście, szukamy jeszcze raz bez numeru gniazda.
+/// Ta sama reguła jest w oknie: `audioChoice` w `ui/broadcast-status.js`.
 pub fn pick_input_device(
     selected: Option<&str>,
     source: AudioSource,
     devices: &[InputDeviceInfo],
 ) -> Result<Option<String>, String> {
-    if let Some(id) = selected.map(str::trim).filter(|id| !id.is_empty()) {
-        // Pusta lista znaczy, że system nie podał wejść: wtedy zostaje zapisany wybór.
-        if devices.is_empty() || devices.iter().any(|device| device.id == id) {
-            return Ok(Some(id.to_string()));
-        }
-        return Err(format!(
-            "Nie znaleziono urządzenia wejściowego: {id}. Wybierz inne wejście audio."
-        ));
+    // Odtwarzacz w oknie nie ma urządzenia; wywołujący go tu nie pyta.
+    if source == AudioSource::File {
+        return Ok(None);
     }
-    let kind = match source {
-        // Odtwarzacz w oknie nie ma urządzenia; wywołujący go tu nie pyta.
-        AudioSource::File => return Ok(None),
-        AudioSource::Microphone => AudioDeviceKind::Microphone,
-        AudioSource::Usb => AudioDeviceKind::Usb,
-        AudioSource::Jack => AudioDeviceKind::Jack,
+    let Some(id) = selected.map(str::trim).filter(|id| !id.is_empty()) else {
+        let default = devices.iter().find(|device| device.is_default);
+        return Ok(default.map(|device| device.id.clone()));
     };
-    let of_kind: Vec<&InputDeviceInfo> = devices
+    // Pusta lista znaczy, że system nie podał wejść: wtedy zostaje zapisany wybór.
+    if devices.is_empty() || devices.iter().any(|device| device.id == id) {
+        return Ok(Some(id.to_string()));
+    }
+    let name = name_without_port_number(id);
+    let mut same = devices
         .iter()
-        .filter(|device| device.kind == kind)
-        .collect();
-    match of_kind.iter().find(|device| device.is_default).or(of_kind.first()) {
-        Some(device) => Ok(Some(device.id.clone())),
-        None => match source {
-            AudioSource::Microphone | AudioSource::File => Ok(None),
-            AudioSource::Usb => Err(
-                "Nie znaleziono wejścia USB. Podłącz mikrofon USB albo wybierz inne wejście audio."
-                    .to_string(),
-            ),
-            AudioSource::Jack => Err(
-                "Nie znaleziono wejścia typu jack. Podłącz wejście jack albo wybierz inne wejście audio."
-                    .to_string(),
-            ),
-        },
+        .filter(|device| name_without_port_number(&device.id) == name);
+    match (same.next(), same.next()) {
+        (Some(device), None) => Ok(Some(device.id.clone())),
+        (Some(_), Some(_)) => Err(format!(
+            "Jest kilka urządzeń o nazwie {name}. Wybierz jedno z listy urządzeń."
+        )),
+        (None, _) => Err(format!(
+            "Nie znaleziono urządzenia wejściowego: {id}. Wybierz inne wejście audio."
+        )),
     }
 }
 
@@ -203,56 +209,99 @@ mod tests {
         assert!(error.contains("ffmpeg"), "{error}");
     }
 
-    fn device(id: &str, kind: AudioDeviceKind, is_default: bool) -> InputDeviceInfo {
+    fn device(id: &str, is_default: bool) -> InputDeviceInfo {
         InputDeviceInfo {
             id: id.to_string(),
             name: id.to_string(),
-            kind,
             is_default,
+            channels: 2,
         }
     }
 
-    fn devices() -> Vec<InputDeviceInfo> {
-        vec![
-            device("mic-1", AudioDeviceKind::Microphone, true),
-            device("usb-1", AudioDeviceKind::Usb, false),
-            device("usb-2", AudioDeviceKind::Usb, true),
-        ]
+    fn pick(selected: Option<&str>, devices: &[InputDeviceInfo]) -> Result<Option<String>, String> {
+        pick_input_device(selected, AudioSource::Microphone, devices)
+    }
+
+    /// Nazwy z #962: żadna nie zdradza rodzaju wejścia, a każda musi dać się użyć.
+    const REAL_NAMES: [&str; 9] = [
+        "Wejście liniowe (Realtek(R) Audio)",
+        "Mikrofon (Realtek(R) Audio)",
+        "Mikrofon zewnętrzny",
+        "External Microphone",
+        "Scarlett Solo",
+        "AG03MK2",
+        "X18/XR18",
+        "H4essential",
+        "Mikrofon (HD Webcam C270)",
+    ];
+
+    #[test]
+    fn no_device_name_blocks_the_start() {
+        for name in REAL_NAMES {
+            // Ustawienia sprzed zmiany: „jack” i „usb” bez wybranego urządzenia.
+            for old in ["\"jack\"", "\"usb\"", "\"microphone\""] {
+                let source: AudioSource = serde_json::from_str(old).expect("dawne źródło");
+                let devices = [device("Inne wejście", false), device(name, true)];
+                assert_eq!(
+                    pick_input_device(None, source, &devices),
+                    Ok(Some(name.to_string()))
+                );
+                assert_eq!(
+                    pick_input_device(Some(name), source, &devices),
+                    Ok(Some(name.to_string()))
+                );
+            }
+        }
     }
 
     #[test]
-    fn saved_device_is_used_and_an_unknown_one_is_refused_plainly() {
+    fn without_a_choice_the_system_default_is_used() {
+        assert_eq!(pick(None, &[device("a", false)]), Ok(None));
+        assert_eq!(pick(None, &[]), Ok(None));
         assert_eq!(
-            pick_input_device(Some("usb-1"), AudioSource::Usb, &devices()),
-            Ok(Some("usb-1".to_string()))
+            pick(Some("  "), &[device("a", true)]),
+            Ok(Some("a".to_string()))
         );
-        let error =
-            pick_input_device(Some("brak"), AudioSource::Microphone, &devices()).unwrap_err();
+    }
+
+    #[test]
+    fn unknown_saved_device_is_refused_plainly() {
+        let error = pick(Some("brak"), &[device("a", true)]).unwrap_err();
         assert!(
             error.contains("Nie znaleziono urządzenia wejściowego: brak"),
             "{error}"
         );
+        assert_eq!(pick(Some("brak"), &[]), Ok(Some("brak".to_string())));
     }
 
     #[test]
-    fn without_a_saved_device_the_default_of_the_chosen_kind_is_used() {
-        assert_eq!(
-            pick_input_device(None, AudioSource::Microphone, &devices()),
-            Ok(Some("mic-1".to_string()))
-        );
-        assert_eq!(
-            pick_input_device(None, AudioSource::Usb, &devices()),
-            Ok(Some("usb-2".to_string()))
-        );
+    fn saved_device_is_found_after_moving_to_another_usb_port() {
+        let plain = "Mikrofon (USB Audio Device)";
+        let second = "Mikrofon (2- USB Audio Device)";
+        let third = "Mikrofon (13- USB Audio Device)";
+        let laptop = device("Mikrofon (Realtek(R) Audio)", true);
+        for (saved, present) in [(plain, second), (second, plain), (second, third)] {
+            assert_eq!(
+                pick(Some(saved), &[laptop.clone(), device(present, false)]),
+                Ok(Some(present.to_string()))
+            );
+        }
+        // Dokładna nazwa wygrywa, a z kilku podobnych program nie zgaduje.
+        let both = [device(second, false), device(third, false)];
+        assert_eq!(pick(Some(third), &both), Ok(Some(third.to_string())));
+        let error = pick(Some(plain), &both).unwrap_err();
+        assert!(error.contains("Wybierz jedno z listy"), "{error}");
     }
 
     #[test]
-    fn missing_jack_input_is_an_error_and_microphone_falls_back_to_system_default() {
-        let error = pick_input_device(None, AudioSource::Jack, &devices()).unwrap_err();
-        assert!(error.contains("jack"), "{error}");
-        assert_eq!(
-            pick_input_device(None, AudioSource::Microphone, &[]),
-            Ok(None)
-        );
+    fn digits_that_are_part_of_the_name_stay() {
+        for name in [
+            "X18/XR18",
+            "Mikrofon (4K Cam)",
+            "Wejście (2-kanałowe)",
+            "(- a)",
+        ] {
+            assert_eq!(name_without_port_number(name), name);
+        }
     }
 }

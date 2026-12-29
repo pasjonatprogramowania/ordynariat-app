@@ -23,22 +23,8 @@
           <label class="option">
             <input type="radio" name="audio_source" value="microphone" />
             <span>
-              <strong>Mikrofon</strong>
-              <small>Wbudowany lub podłączony mikrofon.</small>
-            </span>
-          </label>
-          <label class="option">
-            <input type="radio" name="audio_source" value="usb" />
-            <span>
-              <strong>Wejście USB</strong>
-              <small>Karta dźwiękowa USB, np. kabel ze wzmacniacza.</small>
-            </span>
-          </label>
-          <label class="option">
-            <input type="radio" name="audio_source" value="jack" />
-            <span>
-              <strong>Wejście jack</strong>
-              <small>Kabel ze wzmacniacza do gniazda jack.</small>
+              <strong>Mikrofon lub mikser</strong>
+              <small>Mikrofon, karta dźwiękowa USB albo kabel w gnieździe jack.</small>
             </span>
           </label>
           <label class="option">
@@ -53,6 +39,15 @@
               <span>Urządzenie wejściowe</span>
               <select id="audio-device"></select>
             </label>
+            <div id="input-channel-field" hidden>
+              <label class="field" for="input-channel">
+                <span>Kanał</span>
+                <select id="input-channel" name="input_channel"></select>
+              </label>
+              <p class="hint field-hint">
+                Automatycznie: najgłośniejszy kanał. Wybierz numer, gdy na innym kanale grają organy.
+              </p>
+            </div>
             <div class="actions">
               <button id="refresh-audio-devices" type="button" class="secondary">
                 Odśwież listę urządzeń
@@ -487,6 +482,7 @@
           hidden
         ></p>
         <p id="broadcast-error" class="warning broadcast-message" role="alert" hidden></p>
+        <p id="audio-source-summary" class="hint" role="status"></p>
         <button id="toggle-broadcast" type="button" data-action="start">Rozpocznij transmisję</button>
 
         <section id="translation-pause" class="translation-pause" aria-label="Pauza tłumaczenia" hidden>
