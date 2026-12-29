@@ -91,6 +91,16 @@ describe('buildParticipantAdminPatch', () => {
     expect(buildParticipantAdminPatch(participant, form)).toEqual({ birthDate: null })
   })
 
+  it('nowy e-mail idzie małymi literami (#965)', () => {
+    const form = { ...toParticipantForm(participant), email: ' Jan.Nowak@Example.com ' }
+    expect(buildParticipantAdminPatch(participant, form)).toEqual({ email: 'jan.nowak@example.com' })
+  })
+
+  it('zastany adres z wielką literą nie jest przepisywany przy zapisie (#965)', () => {
+    const legacy = { ...participant, email: 'Jan.Kowalski@Example.com' }
+    expect(buildParticipantAdminPatch(legacy, toParticipantForm(legacy))).toEqual({})
+  })
+
   it('brak zmian daje pusty patch (żadnego PATCH-a)', () => {
     expect(buildParticipantAdminPatch(participant, toParticipantForm(participant))).toEqual({})
   })

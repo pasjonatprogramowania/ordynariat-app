@@ -281,6 +281,16 @@
     "removeConfirm": "Grupa „{name}” ma {count} uczestników. Przenieść ich do innej grupy, czy zostawić bez grupy?",
     "reassignTo": "Przenieś do grupy",
     "leaveWithoutGroup": "Zostaw bez grupy",
+    "contentBlocked": "Nie można usunąć: treści widoczne tylko dla usuwanych grup: {count} ({list}). Bez grupy zobaczyłaby je cała pielgrzymka. Przypisz je najpierw do innej grupy albo je usuń.",
+    "chatRemoved": "Czat grupy zostanie usunięty razem z grupą (wiadomości: {count}).",
+    "contentKinds": {
+      "news": "aktualności",
+      "plan_days": "dni planu",
+      "events": "wydarzenia",
+      "drive_links": "linki do plików",
+      "recording_categories": "kategorie nagrań",
+      "chat_rooms": "pokoje czatu"
+    },
     "removed": "Grupa usunięta.",
     "saved": "Grupa zapisana.",
     "colorRequired": "Wybierz kolor z palety.",
