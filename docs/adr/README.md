@@ -202,6 +202,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0153](0153-pelne-teksty-mszy-i-modlitw-w-tabelach.md) | Pełne teksty stałe mszy i modlitw w tabelach nadawcy | Proponowany | 2026-12-28 |
 | [0154](0154-lzejsze-modele-i-zasoby-religijne.md) | Kandydaci do rozbudowy: lżejsze modele i zasoby religijne | Proponowany | 2026-12-29 |
 | [0155](0155-limit-wieku-zdania.md) | Limit wieku zdania w potoku tłumaczenia | Proponowany | 2026-12-29 |
+| [0156](0156-wyrownanie-glosnosci-pomija-rownomierny-szum.md) | Wyrównanie głośności pomija równomierny szum | Proponowany | 2026-12-29 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

@@ -37,6 +37,12 @@ const LEVEL_FRAME: usize = 1024;
 const LEVEL_WINDOW: usize = 20 * 16_000 / LEVEL_FRAME;
 /// Tyle pierwszych ramek (1 s) wyznacza głośność od razu.
 const FIRST_FRAMES: usize = 16;
+/// Ramka mowy jest co najmniej tyle razy głośniejsza od tła.
+const ABOVE_FLOOR: f32 = 1.5;
+/// Gdy najgłośniejsze ramki nie są tyle razy głośniejsze od tła, okno zawiera sam szum.
+const STEADY: f32 = 2.0;
+/// Od tylu ramek (2 s) wiadomo, czy dźwięk jest równomierny.
+const STEADY_FRAMES: usize = 32;
 /// Jaką część różnicy nadrabia jedna ramka: głośniej prawie od razu, ciszej w ok. 1 s.
 const LOUDER: f32 = 0.25;
 const QUIETER: f32 = LEVEL_FRAME as f32 / 16_000.0;
@@ -45,7 +51,9 @@ const QUIETER: f32 = LEVEL_FRAME as f32 / 16_000.0;
 struct Leveler {
     /// Głośność, do której dobrane jest wzmocnienie.
     level: f32,
-    /// Głośność ostatnich ramek z dźwiękiem.
+    /// Głośność wszystkich ostatnich ramek, także ciszy i szumu.
+    all: VecDeque<f32>,
+    /// Głośność ostatnich ramek uznanych za mowę.
     recent: VecDeque<f32>,
     /// Wzmocnienie na początku i na końcu bieżącej ramki.
     from: f32,
@@ -59,6 +67,7 @@ impl Default for Leveler {
     fn default() -> Self {
         Self {
             level: LEVEL,
+            all: VecDeque::with_capacity(LEVEL_WINDOW),
             recent: VecDeque::with_capacity(LEVEL_WINDOW),
             from: 1.0,
             to: 1.0,
@@ -66,6 +75,17 @@ impl Default for Leveler {
             filled: 0,
         }
     }
+}
+
+/// Dopisuje głośność do okna i oddaje całe okno posortowane rosnąco.
+fn push_sorted(window: &mut VecDeque<f32>, loudness: f32) -> Vec<f32> {
+    if window.len() == LEVEL_WINDOW {
+        window.pop_front();
+    }
+    window.push_back(loudness);
+    let mut sorted: Vec<f32> = window.iter().copied().collect();
+    sorted.sort_unstable_by(f32::total_cmp);
+    sorted
 }
 
 impl Leveler {
@@ -86,13 +106,14 @@ impl Leveler {
 
     fn end_frame(&mut self) {
         let loudness = (self.energy / LEVEL_FRAME as f32).sqrt();
-        if loudness > SILENCE {
-            if self.recent.len() == LEVEL_WINDOW {
-                self.recent.pop_front();
-            }
-            self.recent.push_back(loudness);
-            let mut sorted: Vec<f32> = self.recent.iter().copied().collect();
-            sorted.sort_by(f32::total_cmp);
+        // Równomierny szum w długiej przerwie nie jest mową: wzmocniony podniósłby próg
+        // detekcji mowy i zgubił dalsze słowa (#956).
+        let sorted = push_sorted(&mut self.all, loudness);
+        let floor = sorted[sorted.len() / 10];
+        let top = sorted[sorted.len() * 19 / 20];
+        let steady = sorted.len() >= STEADY_FRAMES && top < floor * STEADY;
+        if loudness > SILENCE && loudness > floor * ABOVE_FLOOR && !steady {
+            let sorted = push_sorted(&mut self.recent, loudness);
             // Trzy czwarte ramek jest cichszych: pojedynczy huk nie zmienia tej głośności.
             let speech = sorted[sorted.len() * 3 / 4];
             self.level = if self.recent.len() < FIRST_FRAMES {
@@ -413,6 +434,8 @@ impl PcmSource for LeveledSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chunking::{FRAME_SAMPLES, Vad, VadOptions};
+    use crate::openrouter_speech::vad_options;
 
     fn levelled(input: &[f32], block: usize) -> Vec<f32> {
         let mut leveler = Leveler::default();
@@ -427,9 +450,145 @@ mod tests {
         (samples.iter().map(|sample| sample * sample).sum::<f32>() / samples.len() as f32).sqrt()
     }
 
+    /// Ton z cichą ostatnią ćwiartką każdej sekundy: mowa ma przerwy, a ciągły ton to szum.
+    fn tone_with_pauses(length: usize) -> Vec<f32> {
+        let mut sound = tone(length);
+        for second in sound.chunks_mut(16_000) {
+            second
+                .iter_mut()
+                .skip(12_000)
+                .for_each(|sample| *sample *= 0.1);
+        }
+        sound
+    }
+
+    /// Równomierny szum o podanej głośności; powtarzalny generator zamiast nowej zależności.
+    fn hiss(level: f32, seconds: usize) -> Vec<f32> {
+        let mut state = 1_u32;
+        (0..seconds * 16_000)
+            .map(|_| {
+                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let uniform = (state >> 8) as f32 / (1 << 23) as f32 - 1.0;
+                uniform * 3.0_f32.sqrt() * level
+            })
+            .collect()
+    }
+
+    /// Mowa: sylaby różnej głośności po 0,2 s, po każdych 3 s pauza 0,6 s, w tle szum.
+    fn syllables(level: f32, noise: f32, seconds: usize) -> Vec<f32> {
+        const SYLLABLE: usize = 3200;
+        const LOUDNESS: [f32; 5] = [1.0, 0.5, 1.4, 0.7, 1.2];
+        let voice = tone(seconds * 16_000);
+        let gain = level / rms(&voice);
+        voice
+            .iter()
+            .zip(hiss(noise, seconds))
+            .enumerate()
+            .map(|(index, (sample, noise))| {
+                let syllable = index / SYLLABLE;
+                let loudness = if syllable % 18 < 15 {
+                    LOUDNESS[syllable % LOUDNESS.len()]
+                } else {
+                    0.0
+                };
+                sample * gain * loudness + noise
+            })
+            .collect()
+    }
+
+    /// Ile próbek mowy po `start` oddaje detekcja mowy.
+    fn detected_after(sound: &[f32], start: usize, options: VadOptions) -> usize {
+        let mut vad = Vad::new(options);
+        let (before, after) = sound.split_at(start / FRAME_SAMPLES * FRAME_SAMPLES);
+        for frame in before.chunks(FRAME_SAMPLES) {
+            vad.push_frame(frame);
+        }
+        let mut segments = Vec::new();
+        for frame in after.chunks(FRAME_SAMPLES) {
+            segments.extend(vad.push_frame(frame));
+        }
+        segments.extend(vad.flush());
+        segments.iter().map(Vec::len).sum()
+    }
+
+    /// Mowa, przerwa z samym szumem i ta sama mowa: (wykryta po przerwie, wykryta bez wzmocnienia).
+    fn detected_after_a_pause(level: f32, pause: usize, options: VadOptions) -> (usize, usize) {
+        const NOISE: f32 = 0.002;
+        let speech = syllables(level, NOISE, 30);
+        let mut input = speech.clone();
+        input.extend(hiss(NOISE, pause));
+        let start = input.len();
+        input.extend(speech);
+        let expected = detected_after(&input, start, options);
+        assert!(expected > 20 * 16_000, "{expected}");
+        (
+            detected_after(&levelled(&input, 512), start, options),
+            expected,
+        )
+    }
+
+    #[test]
+    fn speech_after_a_long_noisy_pause_is_still_detected() {
+        for options in [VadOptions::default(), vad_options()] {
+            for pause in [20, 30, 60] {
+                let (detected, expected) = detected_after_a_pause(0.05, pause, options);
+                assert!(
+                    detected.abs_diff(expected) * 50 <= expected,
+                    "{pause} s: {detected} zamiast {expected}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn quiet_speech_close_to_the_noise_is_not_lost() {
+        for options in [VadOptions::default(), vad_options()] {
+            for (level, noise) in [(0.01, 0.003), (0.006, 0.002), (0.01, 0.004)] {
+                let mut input = hiss(noise, 5);
+                let start = input.len();
+                input.extend(syllables(level, noise, 60));
+                let detected = detected_after(&levelled(&input, 512), start, options);
+                assert!(
+                    detected > 15 * 16_000,
+                    "{level}/{noise}: {} s z 60 s",
+                    detected / 16_000
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_short_pause_changes_nothing() {
+        for options in [VadOptions::default(), vad_options()] {
+            let (detected, expected) = detected_after_a_pause(0.08, 8, options);
+            assert_eq!(detected, expected);
+        }
+    }
+
+    #[test]
+    fn quiet_speech_is_raised_before_and_after_a_long_noisy_pause() {
+        let loud_part = |sound: &[f32]| rms(&sound[..48_000]);
+        for (level, noise) in [(0.01, 0.0015), (0.005, 0.0006), (0.003, 0.0004)] {
+            let speech = syllables(level, noise, 36);
+            let mut input = speech.clone();
+            input.extend(hiss(noise, 60));
+            let second = input.len();
+            input.extend(speech);
+            let raised = levelled(&input, 512);
+            // Początek dziewiątej frazy, po 28,8 s mowy.
+            for start in [460_800, second, second + 460_800] {
+                let loudness = loud_part(&raised[start..]);
+                assert!(
+                    (0.6 * LEVEL..1.4 * LEVEL).contains(&loudness),
+                    "{level}, {start}: {loudness}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn a_quiet_microphone_is_raised_and_a_loud_one_is_left_alone() {
-        let loud: Vec<f32> = tone(40 * 16_000);
+        let loud: Vec<f32> = tone_with_pauses(40 * 16_000);
         assert!(rms(&loud) > LEVEL);
         assert_eq!(levelled(&loud, 512), loud);
 
@@ -459,16 +618,17 @@ mod tests {
     #[test]
     fn a_quiet_microphone_is_heard_again_soon_after_a_loud_sound() {
         let scaled = |level: f32, seconds: f32| -> Vec<f32> {
-            let tone = tone((seconds * 16_000.0) as usize);
+            let tone = tone_with_pauses((seconds * 16_000.0) as usize);
             let gain = level / rms(&tone);
             tone.iter().map(|sample| sample * gain).collect()
         };
         // (głośny dźwięk, ile trwa, po ilu sekundach mowa ma być znów wyraźna)
-        for (loud, seconds, wait) in [(0.1, 0.3, 4), (0.3, 1.0, 5), (0.05, 120.0, 19)] {
+        // Po długim głośnym dźwięku mowa czeka, aż okno pozna nowe, cichsze tło (#956).
+        for (loud, seconds, wait) in [(0.1, 0.3, 5), (0.3, 1.0, 7), (0.05, 120.0, 32)] {
             let mut input = scaled(0.004, 20.0);
             input.extend(scaled(loud, seconds));
             let after = input.len() + wait * 16_000;
-            input.extend(scaled(0.004, 21.0));
+            input.extend(scaled(0.004, 34.0));
             let loudness = rms(&levelled(&input, 512)[after..after + 16_000]);
             assert!(loudness > 0.7 * LEVEL, "{loud}, {seconds} s: {loudness}");
         }
@@ -685,7 +845,7 @@ mod tests {
 
     #[test]
     fn leveled_source_raises_quiet_speech_and_keeps_loud_and_silence_unchanged() {
-        let loud = tone(40 * 16_000);
+        let loud = tone_with_pauses(40 * 16_000);
         let mut loud_src = LeveledSource::new(Box::new(Silent));
         let mut loud_buf = loud.clone();
         assert!(loud_src.clean(&mut loud_buf).is_none());
