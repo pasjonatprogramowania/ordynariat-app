@@ -487,7 +487,7 @@ mod tests {
             "nadawca-dziennik-pelny-{}.jsonl",
             std::process::id()
         ));
-        let (started_tx, _started_rx) = channel();
+        let (started_tx, started_rx) = channel();
         let (release_tx, release_rx) = channel();
         let writer = LogWriter::spawn(BlockingWriter {
             file: File::create(&path).unwrap(),
@@ -504,11 +504,16 @@ mod tests {
             rows: VecDeque::new(),
             dropped: 0,
         };
+        // Pisarz musi już stać na zapisie, inaczej zwolni miejsce w pełnej kolejce i zmieni licznik.
+        session.write("event", Some(0), Value::Null);
+        started_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("pisarz nie stanął na pierwszym zapisie");
         for number in 0..LOG_QUEUE as u64 + 50 {
             session.write("event", Some(number), Value::Null);
         }
         let lost = session.dropped;
-        assert!(lost >= 49, "{lost}");
+        assert_eq!(lost, 50);
         let release = thread::spawn(move || {
             thread::sleep(Duration::from_millis(200));
             release_tx.send(()).unwrap();
