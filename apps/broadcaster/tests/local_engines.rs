@@ -400,6 +400,16 @@ fn free_card() -> GpuStatus {
         name: None,
         reason: String::new(),
         free_mib: Some(8_000),
+        shared_memory: false,
+    }
+}
+
+/// Mac, na którym nie udało się odczytać pamięci.
+fn unread_mac() -> GpuStatus {
+    GpuStatus {
+        free_mib: None,
+        shared_memory: true,
+        ..free_card()
     }
 }
 
@@ -503,6 +513,18 @@ fn an_engine_moves_to_the_processor_when_the_card_is_full() {
     );
     wait_for_pid(&cpu_pid);
     assert!(!gpu_pid.exists(), "karta jest pełna");
+    engines.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_engine_moves_to_the_processor_when_shared_memory_is_unknown() {
+    let dir = temp_dir("revive-unread");
+    let (mut engines, gpu_pid, cpu_pid) = crashed_stt(&dir, (1, Fault::Crash), unread_mac);
+    let mut stt = WhisperServerStt::reviving(engines.engine("stt").unwrap().clone());
+    assert!(stt.transcribe(&[0.1; 1600], "fr").is_ok());
+    wait_for_pid(&cpu_pid);
+    assert!(!gpu_pid.exists(), "brak odczytu to nie wolna karta");
     engines.stop();
     let _ = std::fs::remove_dir_all(&dir);
 }
