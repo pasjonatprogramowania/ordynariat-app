@@ -158,7 +158,8 @@ pub struct Utterance {
     pub mt_time: Duration,
     /// Czas syntezy mowy (TTS); w potoku równoległym do pierwszego fragmentu.
     pub tts_time: Duration,
-    /// Czas przetwarzania (od zdjęcia z kolejki do wysłania pierwszego dźwięku).
+    /// Czas od zdjęcia z kolejki do wysłania pierwszego dźwięku; w potoku równoległym od końca
+    /// mowy (ADR-0155).
     pub latency: Duration,
 }
 
@@ -186,7 +187,7 @@ pub enum Step {
 pub struct Stats {
     /// Wysłane wypowiedzi.
     pub sent: u64,
-    /// Pominięte przez zator kolejki.
+    /// Pominięte przez zator: kolejka była pełna albo zdanie za stare.
     pub dropped: u64,
     /// Pominięte przez błąd silnika.
     pub failed: u64,

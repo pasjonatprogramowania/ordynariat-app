@@ -7,7 +7,7 @@
 // hashowany polem `password`), bez wysyłki e-maila i bez limitów publicznego
 // `request-otp`. Kod weryfikuje standardowy `auth-with-otp`.
 // Uprawnienia: admin - konto user/opiekun własnej pielgrzymki; opiekun -
-// konto user uczestnika własnej grupy i pielgrzymki. Konta admin/superadmin
+// konto user własnej pielgrzymki, zapisane do własnej grupy. Konta admin/superadmin
 // obsługuje tylko superadmin lub superuser PocketBase. Pielgrzym - 403.
 // Audyt powstaje przed OTP; kod NIGDY nie trafia do logów ani wpisu audytu.
 console.log('HOOKLOAD staffLoginCode.pb.js')
@@ -85,6 +85,11 @@ routerAdd('POST', '/api/ordynariat/staff/login-code', (e) => {
     const group = str(auth.get('guardian_group'))
     if (!assigned || !group) {
       return e.json(403, { message: 'Brak przypisanej grupy.' })
+    }
+    // Sam zapis w grupie nie wystarcza: kod otwiera całe konto, więc konto musi
+    // należeć do tej samej pielgrzymki (#973).
+    if (targetPilgrimage !== assigned) {
+      return e.json(403, { message: 'Ta osoba jest poza zakresem Twojej pielgrzymki.' })
     }
     let inScope = []
     try {

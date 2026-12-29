@@ -98,7 +98,8 @@ const participantRulesHandler = () => (e) => {
       }
     }
   } catch (probeErr) {}
-  // Reguła 1: user = zalogowany (poza adminem).
+  // Reguła 1: user = zalogowany; admin wiąże tylko konto swojej pielgrzymki albo
+  // konto bez pielgrzymki (#973). Ograniczenia admina nie ma superadmin.
   const ownerId = str(get('user'))
   const requesterId = (() => {
     try {
@@ -112,6 +113,22 @@ const participantRulesHandler = () => (e) => {
       if (ownerId) fail('Zapis musi być powiązany z Twoim kontem.')
     } else if (ownerId && ownerId !== requesterId) {
       fail('Zapis musi być powiązany z Twoim kontem.')
+    }
+  } else if (ownerId && authRec.get('is_superadmin') !== true) {
+    // Niezmienione konto przechodzi: osoba z innej pielgrzymki może sama zapisać
+    // się tutaj, a admin musi móc prowadzić jej zapis (status, grupa).
+    const linkedId = isUpdate ? str($app.findRecordById('participants', selfId).get('user')) : ''
+    if (ownerId !== linkedId) {
+      let owner = null
+      try {
+        owner = $app.findRecordById('users', ownerId)
+      } catch (err) {
+        owner = null
+      }
+      const ownerPilgrimage = owner ? str(owner.get('assigned_pilgrimage')) : ''
+      if (!owner || (ownerPilgrimage && ownerPilgrimage !== str(authRec.get('assigned_pilgrimage')))) {
+        fail('To konto należy do innej pielgrzymki.')
+      }
     }
   }
 
