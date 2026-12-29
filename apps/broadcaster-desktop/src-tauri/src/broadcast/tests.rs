@@ -414,6 +414,16 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
         .any(|window| window == needle)
 }
 
+/// Czy migawka transmisji niesie już błąd wyjścia z [`FailingEncoder`]. Licznik
+/// `failed` rośnie chwilę wcześniej, więc nie wystarcza jako znak, że błąd widać.
+fn output_error_visible(controller: &BroadcastController) -> bool {
+    lock(&controller.session)
+        .live
+        .as_ref()
+        .and_then(|live| live.snapshot().error)
+        .is_some_and(|error| error.contains("test"))
+}
+
 /// Czeka (z limitem) na warunek; asercja to dowód, pauza tylko daje czas na postęp.
 pub(crate) fn wait_until(what: &str, mut condition: impl FnMut() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -1343,7 +1353,7 @@ fn an_output_error_wins_over_a_stale_accept_failure() {
     // Flaga accept bez nowego nasłuchu może być nieświeża: nie może zasłonić
     // błędu wyjścia, który widać w bieżącej migawce.
     server.force_accept_failing_for_test(true);
-    wait_until("błąd wyjścia", || controller.preview().failed > 0);
+    wait_until("błąd wyjścia", || output_error_visible(&controller));
 
     let status = controller.status();
     assert_eq!(status.state, "live");
@@ -1999,7 +2009,7 @@ fn an_output_error_wins_over_a_dead_local_engine_that_restarts_itself() {
         let engine_dead = lock(&controller.local_engines)
             .as_mut()
             .is_some_and(|engines| !engines.all_running());
-        engine_dead && controller.preview().failed > 0
+        engine_dead && output_error_visible(&controller)
     });
 
     let status = controller.status();
