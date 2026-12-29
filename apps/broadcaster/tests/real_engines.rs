@@ -77,6 +77,7 @@ fn gpu() -> GpuStatus {
         free_mib: std::env::var("REAL_ENGINES_FREE_MIB")
             .ok()
             .map(|free| free.parse().unwrap()),
+        shared_memory: false,
     }
 }
 
