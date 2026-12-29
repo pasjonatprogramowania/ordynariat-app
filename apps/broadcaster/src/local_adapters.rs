@@ -163,6 +163,23 @@ impl Placement {
         plan
     }
 
+    /// Ile pamięci karty zajmują silniki tego podziału.
+    pub fn card_mib(&self) -> u64 {
+        let translator = if self.large_mt {
+            LARGE_MT_GPU_MIB
+        } else {
+            MT_GPU_MIB
+        };
+        [
+            (self.stt_on_gpu, STT_GPU_MIB),
+            (self.tts_on_gpu, TTS_GPU_MIB),
+            (self.mt_on_gpu, translator),
+        ]
+        .into_iter()
+        .filter_map(|(on_gpu, needed)| on_gpu.then_some(needed))
+        .sum()
+    }
+
     /// Ten sam podział z lżejszym tłumaczem, gdy pełny zestaw nie mieści się w wolnym RAM-ie
     /// (ADR-0157). Tłumacza na karcie nie zmienia, bo to nie zwolni RAM-u.
     pub fn fitted_to_ram(self, free_mib: Option<u64>) -> Self {
