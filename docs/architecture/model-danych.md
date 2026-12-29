@@ -348,6 +348,9 @@ do natychmiastowego renderu i jest odświeżany w tle (ADR-0005, ADR-0014).
 
 > Spójność (`from != to`, oba punkty z pielgrzymki trasy) pilnuje hook
 > `mapRoutesValidate.pb.js` — reguł API nie da się tak wyrazić (ADR-0037).
+>
+> Dzień i grupy wydarzeń, grupy treści oraz opiekun grupy też należą do pielgrzymki rekordu;
+> nowe wartości sprawdza `pilgrimageRelations.pb.js`.
 
 ### 3.10 `user_points` — prywatne punkty użytkownika
 
