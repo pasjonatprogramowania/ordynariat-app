@@ -14,6 +14,7 @@ import type {
   Result,
   ShirtSize,
 } from '@ordynariat/shared'
+import { normalizeEmail } from './users'
 
 /**
  * Jedno źródło prawdy (RODO, ADR-0010 § 6): kanoniczny `maskEmail`
@@ -161,8 +162,9 @@ export const buildParticipantAdminPatch = (
   if (firstName !== original.firstName) patch.firstName = firstName
   const lastName = form.lastName.trim()
   if (lastName !== original.lastName) patch.lastName = lastName
-  const email = form.email.trim()
-  if (email !== original.email) patch.email = email
+  const email = normalizeEmail(form.email)
+  // Porównanie bez wielkości liter: zastanego adresu nie przepisujemy po cichu (#965).
+  if (email !== normalizeEmail(original.email)) patch.email = email
   const phone = form.phone.trim()
   if (phone !== original.phone) patch.phone = phone
   const birthDate = normalizeText(form.birthDate)

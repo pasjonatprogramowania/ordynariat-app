@@ -1735,8 +1735,10 @@ fn sentences_that_waited_too_long_are_dropped_whole() {
     let mut heard = t.first_speech();
     sentence(&mut t, 2.0);
     sentence(&mut t, 3.0);
+    // Czwarte jest już w syntezie, gdy mija limit wieku poprzednich, a samo jest świeże.
+    t.clock.advance(Duration::from_secs(15));
     t.begin_sentence(4.0);
-    t.clock.advance(Duration::from_secs(16));
+    t.clock.advance(Duration::from_secs(6));
     t.cue(Cue::Chunk(vec![4.0; 8000]));
     t.cue(Cue::Done);
     let deadline = Instant::now() + DEADLINE;
@@ -1866,4 +1868,127 @@ fn overload_drops_whole_streamed_sentences_without_mixing_them() {
         frames,
         [vec![1.0; 2], vec![1.0; 3], vec![3.0; 2], vec![3.0; 3]]
     );
+}
+
+/// STT, które na każde polecenie testu pracuje przez podany czas zegara.
+struct TimedStt {
+    clock: Arc<ManualClock>,
+    work: mpsc::Receiver<Duration>,
+    calls: Arc<AtomicUsize>,
+}
+
+impl Stt for TimedStt {
+    fn transcribe(&mut self, pcm: &[f32], _: &str) -> Result<String, EngineError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        if let Ok(time) = self.work.recv() {
+            self.clock.advance(time);
+        }
+        Ok(format!("{:.0}", pcm[0]))
+    }
+}
+
+/// Potok z [`TimedStt`]: zegar, polecenia pracy STT i licznik jego wywołań.
+fn timed_pipeline() -> (
+    ParallelPipeline<MemorySink>,
+    Arc<ManualClock>,
+    mpsc::Sender<Duration>,
+    Arc<AtomicUsize>,
+) {
+    let clock = Arc::new(ManualClock::new());
+    let calls = Arc::new(AtomicUsize::new(0));
+    let (work, work_rx) = mpsc::channel();
+    let stt = TimedStt {
+        clock: Arc::clone(&clock),
+        work: work_rx,
+        calls: Arc::clone(&calls),
+    };
+    let p = pipeline(engines(stt, PassTranslator, SmallTts), 8)
+        .with_clock(Box::new(Arc::clone(&clock)));
+    (p, clock, work, calls)
+}
+
+fn next_sent<S: Sink + Send + 'static>(p: &ParallelPipeline<S>) -> (String, Duration) {
+    match p.steps().recv_timeout(DEADLINE).expect("krok potoku") {
+        Step::Sent(sent) => (sent.source_text, sent.latency),
+        other => panic!("oczekiwano wysłanego zdania, jest {other:?}"),
+    }
+}
+
+/// Mutacja: czas liczony od zdjęcia z kolejki daje 1 s dla każdego zdania.
+#[test]
+fn latency_of_a_burst_includes_waiting_in_the_queue() {
+    let (mut p, _clock, work, _calls) = timed_pipeline();
+    for tag in 1..=5 {
+        p.push_segment(&segment(tag as f32));
+    }
+    for n in 1..=5 {
+        work.send(Duration::from_secs(1)).expect("praca STT");
+        assert_eq!(next_sent(&p), (n.to_string(), Duration::from_secs(n)));
+    }
+    assert_eq!(p.stop().dropped, 0);
+}
+
+/// Zdanie co 5 s, a pierwsze rozpoznanie trwa 45 s: słuchacz wraca od razu do bieżącej mowy.
+/// Mutacja: brak limitu przed rozpoznaniem odtwarza też zdania 3-6.
+#[test]
+fn after_a_stall_only_the_oldest_sentences_are_lost() {
+    let (mut p, clock, work, calls) = timed_pipeline();
+    p.push_segment(&segment(1.0));
+    wait_until("pierwsze rozpoznanie", || calls.load(Ordering::SeqCst) == 1);
+    for tag in 2..=10 {
+        clock.advance(Duration::from_secs(5));
+        p.push_segment(&segment(tag as f32));
+    }
+    for _ in 0..10 {
+        work.send(Duration::ZERO).expect("praca STT");
+    }
+    // Zdanie 6 ma równo 20 s, więc też wypada.
+    for (tag, age) in [("7", 15), ("8", 10), ("9", 5), ("10", 0)] {
+        assert_eq!(next_sent(&p), (tag.to_owned(), Duration::from_secs(age)));
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 5, "stare zdania bez STT");
+    let stats = p.stop();
+    assert_eq!(
+        (stats.sent, stats.dropped),
+        (4, 6),
+        "każda zguba w liczniku"
+    );
+}
+
+/// Mutacja: brak limitu przed syntezą daje syntezę zdania, którego nikt nie usłyszy.
+#[test]
+fn a_sentence_too_old_for_synthesis_is_counted_and_not_spoken() {
+    let mut t = Streaming::new(None);
+    t.begin_sentence(1.0);
+    t.pipeline.push_segment(&segment(2.0));
+    t.cue(Cue::Chunk(vec![0.1; 3]));
+    assert_eq!(t.frame(), [0.1; 3]);
+    t.clock.advance(Duration::from_secs(21));
+    t.cue(Cue::Done);
+    assert!(matches!(t.step(), Step::Sent(sent) if sent.source_text == "1"));
+    wait_until("zguba w liczniku", || t.pipeline.stats().dropped == 1);
+    t.begin_sentence(3.0);
+    t.cue(Cue::Chunk(vec![0.3; 3]));
+    t.cue(Cue::Done);
+    assert!(matches!(t.step(), Step::Sent(sent) if sent.source_text == "3"));
+    assert_eq!(t.pipeline.stop().dropped, 1);
+}
+
+/// Mowa sprzed pauzy to decyzja nadawcy, więc nawet stara nie liczy się jako zguba.
+#[test]
+fn old_speech_from_before_a_pause_is_withdrawn_not_lost() {
+    let mut t = Streaming::new(None);
+    t.begin_sentence(1.0);
+    t.pipeline.push_segment(&segment(2.0));
+    t.pause.set(true);
+    t.clock.advance(Duration::from_secs(30));
+    t.pause.set(false);
+    t.cue(Cue::Done);
+    assert_eq!(t.step(), Step::Paused);
+    assert_eq!(t.step(), Step::Paused);
+    t.begin_sentence(3.0);
+    t.cue(Cue::Chunk(vec![0.3; 3]));
+    t.cue(Cue::Done);
+    assert!(matches!(t.step(), Step::Sent(sent) if sent.source_text == "3"));
+    assert_eq!(t.pipeline.stop().dropped, 0);
 }

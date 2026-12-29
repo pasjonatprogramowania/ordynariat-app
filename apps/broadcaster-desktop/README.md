@@ -4,7 +4,7 @@ Okno Tauri 2 do ustawiania transmisji tłumaczenia mszy (ADR-0109, część E za
 
 ## Co jest teraz
 
-- okno z ustawieniami: źródło dźwięku (mikrofon / USB / jack / plik lub link), tłumaczenie (głos tłumacza / maszynowe lokalne / maszynowe online), dystrybucja (serwer / tunel Cloudflare),
+- okno z ustawieniami: źródło dźwięku (urządzenie wejściowe z listy / plik lub link), tłumaczenie (głos tłumacza / maszynowe lokalne / maszynowe online), dystrybucja (serwer / tunel Cloudflare),
 - ustawienia zapisywane w katalogu konfiguracji systemu (`settings.json`), walidowane enumami w Rust,
 - motyw jasny i ciemny jak w aplikacji webowej: start z ustawienia systemu, przełącznik „Ciemny motyw” w nagłówku zapamiętuje wybór na tym komputerze,
 - tryb Tunel: najwyżej 200 słuchaczy, a potrzebny upload to ok. 80 kb/s na osobę (100 osób = 8 Mb/s, ADR-0144); przy większej liczbie albo słabszym łączu użyj trybu Serwer,
@@ -13,6 +13,17 @@ Okno Tauri 2 do ustawiania transmisji tłumaczenia mszy (ADR-0109, część E za
 - pauza tłumaczenia („Wycisz tłumaczenie (pieśń/cisza)”, #670): duży przełącznik widoczny w trybie maszynowym podczas transmisji i skrót klawisza `P` poza polem tekstowym; polecenie Tauri `set_translation_paused`. Fragmenty audio nie idą wtedy do STT/MT/TTS, a strumień dla słuchaczy trwa dalej,
 - instalatory dla Windows, Linux i macOS budowane po każdym merge do `master` (workflow `broadcaster-desktop-release.yml`, macOS bez podpisu),
 - start/stop silników lokalnych (ADR-0116, ADR-0134): wybór „Maszynowe — lokalne modele” sprawdza wolną pamięć karty graficznej i uruchamia `whisper-server`, `llama-server` i `tts-server`; co się nie mieści, liczy procesor (głos wtedy w procesie nadawcy), a okno mówi o tym przy liście modeli. Karta nie jest konieczna: bez niej potrzeba ok. 4,5 GB wolnej pamięci RAM. Wyjście z trybu zatrzymuje procesy. „Rozpocznij transmisję” w tym trybie najpierw podnosi silniki, jeśli nie działają (np. po ponownym otwarciu aplikacji).
+
+## Dźwięk z miksera (USB i jack)
+
+Zalecany sposób: mikser → mała karta dźwiękowa USB (albo mikser z wyjściem USB) → komputer. Złącze USB-C działa tak samo jak USB-A, o ile urządzenie jest kartą dźwiękową.
+
+- **Gniazdo jack w laptopie** to najczęściej gniazdo na słuchawki z mikrofonem. Samo wyjście liniowe miksera może nie być tam widziane, zwłaszcza na MacBooku. Użyj wtedy karty USB.
+- **Telefon** podłączony kablem USB-C zwykle nie jest widziany jako mikrofon.
+- **Poziom** z wyjścia liniowego bywa za głośny dla wejścia mikrofonowego. Test mikrofonu pokazuje wtedy „Za głośno”: ścisz wyjście miksera.
+- **Wybór urządzenia**: okno pokazuje jedną listę wszystkich wejść. Bez wyboru program bierze domyślne wejście systemu. Zdanie „Dźwięk z: …” nad przyciskiem startu mówi, które to urządzenie; sprawdź je przed mszą i zrób test mikrofonu.
+- **Inne gniazdo USB**: gdy system zmieni nazwę urządzenia (np. na `Mikrofon (2- USB Audio Device)`), program sam je odnajdzie. Gdy pasuje kilka urządzeń, poprosi o wybór.
+- **Kanał**: przy wejściu z kilkoma kanałami program bierze najgłośniejszy, więc kabel symetryczny ani głos w jednym kanale nie ściszają dźwięku. Zmienia kanał dopiero przy przewadze 6 dB. Gdy na jednym kanale są organy, a na drugim głos, wybierz numer kanału z listy „Kanał”; działa to także w trakcie transmisji. Liczba kanałów i użyty kanał są w dzienniku sesji (`input_channel`).
 
 ## Próba bez mikrofonu i dziennik sesji
 

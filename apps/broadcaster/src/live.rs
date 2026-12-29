@@ -44,6 +44,8 @@ const VOICE_QUEUE_CHUNKS: usize = 48;
 const ENGINE_FAILURE_LIMIT: u32 = 3;
 /// Pojemność kolejek równoległego potoku trybu maszynowego.
 const MACHINE_QUEUE_CAPACITY: usize = 8;
+/// Tyle od ostatniej zguby nadajnik uznajemy za nienadążający (ADR-0155).
+const RECENT_DROP: Duration = Duration::from_secs(60);
 /// Ile czekamy na otwarcie źródła audio, zanim uznamy, że mikrofon nie odpowiada.
 pub const SOURCE_OPEN_TIMEOUT: Duration = Duration::from_secs(10);
 /// Po jakim czasie bez próbek wejście uznajemy za milczące i ostrzegamy.
@@ -89,6 +91,7 @@ pub trait PcmSource {
 
 impl PcmSource for CpalCapture {
     fn read(&mut self, max: usize) -> Vec<f32> {
+        self.log_channel();
         self.buffer().drain_chunk(max)
     }
 
@@ -133,10 +136,12 @@ pub struct LiveSnapshot {
     pub last_text: Option<String>,
     /// Ostatnie tłumaczenie (tylko tryb maszynowy).
     pub last_translation: Option<String>,
-    /// Opóźnienie ostatniej wypowiedzi w milisekundach.
+    /// Od końca ostatniej wypowiedzi do pierwszego dźwięku jej tłumaczenia, w milisekundach.
     pub latency_ms: u64,
-    /// Pominięte porcje / segmenty audio.
+    /// Pominięte porcje / segmenty audio od początku transmisji.
     pub dropped: u64,
+    /// Czy coś pominięto w ostatniej minucie.
+    pub dropped_recently: bool,
     /// Błąd transmisji (urządzenie, wyjście, wielokrotna awaria silnika).
     pub error: Option<String>,
     /// Czy transmisja się zakończyła.
@@ -155,6 +160,7 @@ impl fmt::Debug for LiveSnapshot {
             )
             .field("latency_ms", &self.latency_ms)
             .field("dropped", &self.dropped)
+            .field("dropped_recently", &self.dropped_recently)
             .field("error", &self.error)
             .field("finished", &self.finished)
             .finish()
@@ -176,6 +182,7 @@ struct LiveState {
     finished: AtomicBool,
     input_rms_bits: AtomicU32,
     dropped: AtomicU64,
+    last_drop: Mutex<Option<Instant>>,
     latency_ms: AtomicU64,
     engine_failures: AtomicU32,
     errors: Mutex<Errors>,
@@ -213,6 +220,7 @@ impl LiveState {
             finished: AtomicBool::new(false),
             input_rms_bits: AtomicU32::new(0),
             dropped: AtomicU64::new(0),
+            last_drop: Mutex::new(None),
             latency_ms: AtomicU64::new(0),
             engine_failures: AtomicU32::new(0),
             errors: Mutex::new(Errors::default()),
@@ -250,10 +258,24 @@ impl LiveState {
 
     fn add_dropped(&self, count: u64) {
         self.dropped.fetch_add(count, Ordering::Relaxed);
+        *self.last_drop() = Some(Instant::now());
     }
 
     fn set_dropped(&self, count: u64) {
-        self.dropped.fetch_max(count, Ordering::Relaxed);
+        if count > self.dropped.fetch_max(count, Ordering::Relaxed) {
+            *self.last_drop() = Some(Instant::now());
+        }
+    }
+
+    fn last_drop(&self) -> MutexGuard<'_, Option<Instant>> {
+        self.last_drop
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn dropped_recently(&self, now: Instant) -> bool {
+        self.last_drop()
+            .is_some_and(|at| now.saturating_duration_since(at) < RECENT_DROP)
     }
 
     fn set_latency(&self, latency: Duration) {
@@ -631,6 +653,7 @@ impl LiveBroadcast {
             last_translation: texts.translated.clone(),
             latency_ms: self.state.latency_ms.load(Ordering::Relaxed),
             dropped: self.state.dropped.load(Ordering::Relaxed),
+            dropped_recently: self.state.dropped_recently(Instant::now()),
             error: self.state.error(),
             finished: self.state.finished.load(Ordering::Relaxed),
         }
@@ -776,6 +799,70 @@ impl InputWatch {
             state.set_input_warning(INPUT_SILENCE_WARNING);
         }
     }
+}
+
+/// Czas trwania próbek wejścia rozpoznawania (16 kHz).
+fn input_time(samples: usize) -> Duration {
+    Duration::from_secs_f64(samples as f64 / f64::from(SAMPLE_RATE))
+}
+
+/// Chwila nagrania ostatniej odczytanej próbki. Gdy pętla stanęła, próbki czekają w buforze
+/// źródła, więc chwila odczytu jest późniejsza niż chwila nagrania.
+struct RecordingClock {
+    recorded: Instant,
+}
+
+impl RecordingClock {
+    fn new(now: Instant) -> Self {
+        Self { recorded: now }
+    }
+
+    /// Notuje odczyt `samples` próbek zakończony o `now`.
+    fn read(&mut self, samples: usize, now: Instant) {
+        self.recorded = if samples < READ_SAMPLES {
+            // Niepełny odczyt opróżnił bufor: ostatnia próbka jest sprzed chwili.
+            now
+        } else {
+            (self.recorded + input_time(samples)).min(now)
+        };
+    }
+
+    /// Chwila nagrania próbki, po której odczytano jeszcze `after` próbek.
+    fn before(&self, after: usize) -> Instant {
+        let after = input_time(after);
+        self.recorded.checked_sub(after).unwrap_or(self.recorded)
+    }
+}
+
+/// Ile próbek podanych do VAD leży za końcem mowy oddanego właśnie fragmentu. `silence` to cisza
+/// na jego końcu: VAD zamyka fragment dopiero po niej, a po twardym cięciu mowa trwa dalej.
+fn after_speech(vad: &Vad, silence: usize) -> usize {
+    match vad.open_samples() {
+        0 => silence,
+        open => open,
+    }
+}
+
+/// Fragment czekający na finał strumienia.
+struct Kept {
+    /// Numer wypowiedzi zakończonej w strumieniu.
+    id: u64,
+    pcm: Vec<f32>,
+    /// Koniec mowy.
+    heard: Instant,
+}
+
+/// Koniec mowy finału: [`TranscriptEvent::Covered`] tuż za nim wskazuje wypowiedź. Bez niego
+/// usługa zakończyła ją sama, zanim zrobił to VAD, więc mowa skończyła się przed chwilą.
+fn final_heard(next: Option<&TranscriptEvent>, kept: &VecDeque<Kept>, now: Instant) -> Instant {
+    let Some(TranscriptEvent::Covered(last)) = next else {
+        return now;
+    };
+    kept.iter()
+        .rev()
+        .find(|segment| segment.id <= *last)
+        .or(kept.front())
+        .map_or(now, |segment| segment.heard)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -938,7 +1025,7 @@ fn spawn_machine_capture(
         // Ile wypowiedzi zakończono w strumieniu; numer ostatniej.
         let mut ended = 0u64;
         // Segmenty bez finału, z numerem wypowiedzi: zapas na przejście na fragmenty.
-        let mut kept: VecDeque<(u64, Vec<f32>)> = VecDeque::new();
+        let mut kept: VecDeque<Kept> = VecDeque::new();
         let mut kept_samples = 0usize;
         // Segmenty wypchnięte z zapasu przepadają dopiero, gdy strumień ich nie rozpozna.
         let mut evicted = 0u64;
@@ -954,8 +1041,10 @@ fn spawn_machine_capture(
         // Głos do wykrywania mowy, próbka w próbkę z `pending`.
         let mut pending_voice: Vec<f32> = Vec::new();
         let mut watch = InputWatch::new();
+        let mut recording = RecordingClock::new(Instant::now());
         while !state.stop.load(Ordering::SeqCst) {
             let mut samples = source.read(READ_SAMPLES);
+            recording.read(samples.len(), Instant::now());
             if let Some(error) = source.error() {
                 // Utrata urządzenia zatrzymuje też ponawianie w wyjściu (wspólna flaga).
                 state.set_device_error(error);
@@ -1019,11 +1108,17 @@ fn spawn_machine_capture(
                     .zip(voice.chunks(FRAME_SAMPLES))
                 {
                     unread -= frame.len();
+                    let silence = vad.silence_samples() + frame.len();
                     for segment in vad.push_frame_with_voice(frame, voice) {
+                        let heard = recording.before(after_speech(&vad, silence) + unread);
                         if streaming.is_some() && !fallback {
                             ended += 1;
                             kept_samples += segment.len();
-                            kept.push_back((ended, segment));
+                            kept.push_back(Kept {
+                                id: ended,
+                                pcm: segment,
+                                heard,
+                            });
                             // Usługa sama kończy wypowiedź dopiero po dłuższej ciszy: w ciągłej
                             // mowie finał przychodził nawet po 200 s (pomiar #671).
                             // Koniec wypada na granicy segmentu; dalszy dźwięk idzie po nim.
@@ -1035,13 +1130,13 @@ fn spawn_machine_capture(
                                 client.end_utterance();
                             }
                             while kept_samples > KEPT_LIMIT_SAMPLES {
-                                if let Some((_, old)) = kept.pop_front() {
-                                    kept_samples -= old.len();
+                                if let Some(old) = kept.pop_front() {
+                                    kept_samples -= old.pcm.len();
                                     evicted += 1;
                                 }
                             }
                         } else {
-                            pipeline.push_segment(&segment);
+                            pipeline.push_segment_aged(&segment, heard.elapsed());
                         }
                     }
                 }
@@ -1054,20 +1149,22 @@ fn spawn_machine_capture(
                 // W pauzie do usługi płynie cisza, więc tekst z tej chwili to mowa sprzed pauzy.
                 let stale = paused || stale_text_until.is_some_and(|until| Instant::now() < until);
                 let epoch = if stale { epoch.wrapping_sub(1) } else { epoch };
-                for event in client.poll() {
+                let mut events = client.poll().into_iter().peekable();
+                while let Some(event) = events.next() {
                     match event {
                         TranscriptEvent::Interim(_) => {
                             utterance_epoch.get_or_insert(epoch);
                         }
                         TranscriptEvent::Final(text) => {
                             let epoch = utterance_epoch.take().unwrap_or(epoch);
-                            pipeline.push_transcript(&text, epoch);
+                            let heard = final_heard(events.peek(), &kept, recording.before(0));
+                            pipeline.push_transcript_aged(&text, epoch, heard.elapsed());
                         }
                         TranscriptEvent::Covered(last) => {
                             // Segmenty z finałem nie wracają w zapasie; późniejsze zostają.
-                            while kept.front().is_some_and(|(id, _)| *id <= last) {
-                                if let Some((_, segment)) = kept.pop_front() {
-                                    kept_samples -= segment.len();
+                            while kept.front().is_some_and(|segment| segment.id <= last) {
+                                if let Some(segment) = kept.pop_front() {
+                                    kept_samples -= segment.pcm.len();
                                 }
                             }
                             let uncovered = ended.saturating_sub(last);
@@ -1083,8 +1180,9 @@ fn spawn_machine_capture(
                             if was_fallback {
                                 // Otwarty segment kończy ścieżka segmentów: jego dźwięk
                                 // nie pójdzie drugi raz do strumienia.
+                                let heard = recording.before(vad.silence_samples() + pending.len());
                                 for segment in vad.flush() {
-                                    pipeline.push_segment(&segment);
+                                    pipeline.push_segment_aged(&segment, heard.elapsed());
                                 }
                             }
                         }
@@ -1100,8 +1198,8 @@ fn spawn_machine_capture(
                             // Klient nie powtórzy po połączeniu tego, co powiedziały segmenty.
                             client.discard_pending();
                             held.clear();
-                            for (_, segment) in kept.drain(..) {
-                                pipeline.push_segment(&segment);
+                            for segment in kept.drain(..) {
+                                pipeline.push_segment_aged(&segment.pcm, segment.heard.elapsed());
                             }
                             kept_samples = 0;
                         }
@@ -1244,6 +1342,57 @@ mod tests {
             0,
             "spóźnione źródło nie jest czytane"
         );
+    }
+
+    #[test]
+    fn a_drop_counts_as_recent_for_a_minute() {
+        let state = LiveState::new(Arc::new(AtomicBool::new(false)));
+        let now = Instant::now();
+        state.set_dropped(0);
+        assert!(!state.dropped_recently(now));
+        state.set_dropped(2);
+        assert!(state.dropped_recently(now + Duration::from_secs(59)));
+        let later = Instant::now() + Duration::from_secs(60);
+        state.set_dropped(2);
+        assert!(
+            !state.dropped_recently(later),
+            "ten sam licznik to nie nowa zguba"
+        );
+        assert_eq!(state.dropped.load(Ordering::Relaxed), 2, "licznik zostaje");
+    }
+
+    /// Mutacja: chwila odczytu zamiast nagrania ukrywa 10 s czekania w buforze mikrofonu.
+    #[test]
+    fn samples_waiting_in_the_microphone_buffer_keep_their_recording_time() {
+        let start = Instant::now();
+        let mut recording = RecordingClock::new(start);
+        let now = start + Duration::from_secs(10);
+        recording.read(READ_SAMPLES, now);
+        assert_eq!(recording.before(0), start + Duration::from_millis(200));
+        recording.read(READ_SAMPLES, now);
+        assert_eq!(recording.before(1600), start + Duration::from_millis(300));
+        // Bufor opróżniony: znów na bieżąco.
+        recording.read(160, now);
+        assert_eq!(recording.before(0), now);
+        recording.read(READ_SAMPLES, now);
+        assert_eq!(recording.before(0), now, "nigdy z przyszłości");
+    }
+
+    #[test]
+    fn a_final_takes_the_end_of_the_utterance_it_covers() {
+        let start = Instant::now();
+        let at = |seconds| start + Duration::from_secs(seconds);
+        let kept: VecDeque<Kept> = (1..=3)
+            .map(|id| Kept {
+                id,
+                pcm: Vec::new(),
+                heard: at(id),
+            })
+            .collect();
+        let covered = TranscriptEvent::Covered(2);
+        assert_eq!(final_heard(Some(&covered), &kept, at(9)), at(2));
+        assert_eq!(final_heard(None, &kept, at(9)), at(9));
+        assert_eq!(final_heard(Some(&covered), &VecDeque::new(), at(9)), at(9));
     }
 
     #[test]

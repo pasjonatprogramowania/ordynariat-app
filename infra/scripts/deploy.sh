@@ -135,12 +135,21 @@ wait_for_images() {
 }
 
 # Wspólna procedura podnoszenia stacku + czekania na healthchecki (maks. 120 s).
+# Wołana w `if ! ...`, gdzie set -e nie działa: błąd każdego polecenia zwracamy jawnie.
+STACK_TOUCHED=0
 bring_up() {
   log_step "docker compose pull: start"
-  timeout 120 docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" pull
+  if ! timeout 600 docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" pull; then
+    echo "BŁĄD: docker compose pull nie powiódł się — wdrożenie przerwane." >&2
+    return 1
+  fi
   log_step "docker compose pull: OK"
   log_step "docker compose up -d: start"
-  timeout 120 docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" up -d
+  STACK_TOUCHED=1
+  if ! timeout 120 docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" up -d; then
+    echo "BŁĄD: docker compose up -d nie powiódł się — wdrożenie przerwane." >&2
+    return 1
+  fi
   log_step "docker compose up -d: OK"
   log_step "healthcheck: czekam maks. 120 s na ${BASE_URL}/healthz"
   local waited=0
@@ -153,6 +162,23 @@ bring_up() {
     sleep 5
   done
   log_step "healthcheck: OK po ~${waited} s"
+}
+
+# Healthcheck i smoke przechodzą też na starych kontenerach, więc sprawdzamy tag
+# obrazu każdego działającego kontenera aplikacji.
+check_running_tag() {
+  local obrazy stare
+  if ! obrazy="$(docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" ps --format '{{.Image}}')"; then
+    echo "BŁĄD: nie można odczytać obrazów działających kontenerów." >&2
+    return 1
+  fi
+  obrazy="$(printf '%s\n' "$obrazy" | grep -E '/ordynariat-[a-z-]+:' || true)"
+  stare="$(printf '%s\n' "$obrazy" | grep -vE ":${NEW_TAG//./\\.}\$" || true)"
+  if [ -z "$obrazy" ] || [ -n "$stare" ]; then
+    echo "BŁĄD: działające kontenery nie mają obrazu ${NEW_TAG}: ${stare:-brak kontenerów aplikacji}" >&2
+    return 1
+  fi
+  log_step "obrazy działających kontenerów: ${NEW_TAG}"
 }
 
 # Smoke po wdrożeniu: produkcja wyłącznie read-only; OTP tylko na stagingu.
@@ -172,6 +198,8 @@ do_rollback() {
     IMAGE_REGISTRY="$IMAGE_REGISTRY" COMPOSE_EXTRA_FILE="${COMPOSE_EXTRA_FILE:-}" \
     bash "${ROOT}/infra/scripts/rollback.sh" "$PREV_TAG" --reason "auto-rollback po ${NEW_TAG}"; then
     echo "BŁĄD: automatyczny rollback nie powiódł się — wymagane sprawdzenie ręczne." >&2
+    # Błąd przed `up -d`: nadal działa poprzednia wersja, więc jej tag wraca do .env.
+    if [ "$STACK_TOUCHED" -eq 0 ]; then set_image_tag "$PREV_TAG"; fi
   fi
   echo "rollback finished"
 }
@@ -179,7 +207,7 @@ do_rollback() {
 # (c)-(f) Ustaw tag, poczekaj na obrazy, podnieś stack, poczekaj na healthchecki.
 set_image_tag "$NEW_TAG"
 log_step "IMAGE_TAG ustawiony na ${NEW_TAG}"
-if ! wait_for_images || ! bring_up; then
+if ! wait_for_images || ! bring_up || ! check_running_tag; then
   do_rollback
   exit 1
 fi
