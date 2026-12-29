@@ -222,4 +222,68 @@ describe('ParticipantCreateDialog - ręczne dodawanie', () => {
 
     wrapper.unmount()
   })
+
+  const fillAndSave = async (wrapper: ReturnType<typeof mountDialog>, email: string) => {
+    const inputs = wrapper.findAllComponents(QInput)
+    await inputs[0]?.setValue('Jan')
+    await inputs[1]?.setValue('Kowalski')
+    await inputs[2]?.setValue(email)
+    await inputs[3]?.setValue('+48 000 000 000')
+    await flushPromises()
+    await saveButton(wrapper).trigger('click')
+    await flushPromises()
+  }
+
+  const mockSaved = (accounts: Array<{ id: string; email: string; role: string }>) => {
+    const created = { id: 's1', updatedAt: '2026-11-08T00:00:00.000Z' }
+    mocks.usersListPage.mockResolvedValue({ ok: true, data: { items: accounts } })
+    mocks.usersCreate.mockResolvedValue({ ok: true, data: { id: 'u1', role: 'user' } })
+    mocks.create.mockResolvedValue({ ok: true as const, data: created })
+    mocks.updateAdmin.mockResolvedValue({ ok: true as const, data: created })
+  }
+
+  it('wielkie litery w e-mailu trafiają do serwera jako małe (#965)', async () => {
+    mockSaved([])
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    await fillAndSave(wrapper, 'Jan.Kowalski@Example.com')
+
+    const email = 'jan.kowalski@example.com'
+    expect(mocks.usersCreate).toHaveBeenCalledWith(expect.objectContaining({ email }))
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ email }))
+
+    wrapper.unmount()
+  })
+
+  it('istniejące konto jest znajdowane mimo innej wielkości liter (#965)', async () => {
+    mockSaved([{ id: 'u9', email: 'Jan.Kowalski@Example.com', role: 'user' }])
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    await fillAndSave(wrapper, 'JAN.KOWALSKI@example.com')
+
+    expect(mocks.usersListPage).toHaveBeenCalledWith(
+      expect.objectContaining({ filter: 'email:lower = "jan.kowalski@example.com"' }),
+    )
+    expect(mocks.usersCreate).not.toHaveBeenCalled()
+    expect(mocks.updateAdmin).toHaveBeenCalledWith('s1', { userId: 'u9' }, expect.any(String))
+
+    wrapper.unmount()
+  })
+
+  it('przy dwóch kontach wybiera to z małymi literami, bo na nie działa logowanie (#965)', async () => {
+    mockSaved([
+      { id: 'u9', email: 'Jan.Kowalski@Example.com', role: 'user' },
+      { id: 'u2', email: 'jan.kowalski@example.com', role: 'user' },
+    ])
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    await fillAndSave(wrapper, 'jan.kowalski@example.com')
+
+    expect(mocks.updateAdmin).toHaveBeenCalledWith('s1', { userId: 'u2' }, expect.any(String))
+
+    wrapper.unmount()
+  })
 })
