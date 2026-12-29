@@ -16,6 +16,7 @@ import { Notify } from 'quasar'
 import { emailSchema, phoneSchema } from '@ordynariat/shared'
 import type { AdminUser, Group, Participant } from '@ordynariat/shared'
 import { adminRepos } from '@/stores/adminSession'
+import { normalizeEmail } from '@/utils/users'
 
 const props = defineProps<{
   pilgrimageId: string
@@ -94,7 +95,7 @@ const mapServerError = (error: {
 const save = async (): Promise<void> => {
   const first = firstName.value.trim()
   const last = lastName.value.trim()
-  const mail = email.value.trim()
+  const mail = normalizeEmail(email.value)
   const tel = phone.value.trim()
   const next: Record<string, string> = {}
   if (!first) next.firstName = t('validation.firstName')
@@ -111,10 +112,13 @@ const save = async (): Promise<void> => {
     let account: AdminUser | null = null
     const found = await adminRepos.users.listPage({
       page: 1,
-      perPage: 1,
-      filter: `email = "${mail.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`,
+      perPage: 10,
+      // `:lower`: zastane konta mogą mieć w bazie wielkie litery (#965).
+      filter: `email:lower = "${mail.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`,
     })
-    const existing = found.ok ? found.data.items[0] : undefined
+    const matches = found.ok ? found.data.items : []
+    // Logowanie działa na adres małymi literami, więc to konto ma pierwszeństwo.
+    const existing = matches.find((user) => user.email === mail) ?? matches[0]
     if (existing) {
       if (existing.role !== functionRole.value) {
         errors.value = { functionRole: t('participants.functionMismatch') }

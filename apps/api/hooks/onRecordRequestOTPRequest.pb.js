@@ -163,6 +163,17 @@ onRecordRequestOTPRequest((e) => {
     existing = null // brak rekordu to nie błąd
   }
   if (!existing) {
+    // #965: zastane konto może mieć w bazie wielkie litery. Kod dostaje ono,
+    // a nie nowe, puste konto. Przy kilku takich kontach nie zgadujemy.
+    const rows = $app.findRecordsByFilter('users', 'email:lower = {:email}', '', 2, 0, { email: email })
+    if (rows && rows.length === 1) {
+      existing = rows[0]
+    }
+  }
+  // PB szuka po surowym adresie z żądania; przy innej wielkości liter nie
+  // znajduje rekordu i nie wysyła kodu (#965).
+  if (existing && !e.record) e.record = existing
+  if (!existing) {
     try {
       const record = new Record(collection, {
         email: email,
