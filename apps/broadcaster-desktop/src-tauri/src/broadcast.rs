@@ -113,6 +113,15 @@ fn local_lag_warning(latency_ms: u64, dropped_recently: bool) -> Option<String> 
         .then(|| LOCAL_LAG_RECOMMEND_ONLINE.to_string())
 }
 
+/// Nowy adres i zaległość są ważne naraz: słuchacze potrzebują kodu, a msza trybu online.
+fn address_or_lag_warning(address_changed: bool, lag: Option<String>) -> Option<String> {
+    let address = address_changed.then(|| TUNNEL_ADDRESS_CHANGED.to_string());
+    match (address, lag) {
+        (Some(address), Some(lag)) => Some(format!("{address} {lag}")),
+        (address, lag) => address.or(lag),
+    }
+}
+
 /// Stan transmisji widoczny w UI.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum BroadcastState {
@@ -695,9 +704,11 @@ impl BroadcastController {
                         .then(|| {
                             self.local_dead_engine_warning()
                                 .or_else(|| {
-                                    address_changed.then(|| TUNNEL_ADDRESS_CHANGED.to_string())
+                                    address_or_lag_warning(
+                                        address_changed,
+                                        local_lag_warning(latency_ms, dropped_recently),
+                                    )
                                 })
-                                .or_else(|| local_lag_warning(latency_ms, dropped_recently))
                                 .or_else(|| self.local_moved_stages_warning())
                         })
                         .flatten()
