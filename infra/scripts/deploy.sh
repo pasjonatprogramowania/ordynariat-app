@@ -136,6 +136,7 @@ wait_for_images() {
 
 # Wspólna procedura podnoszenia stacku + czekania na healthchecki (maks. 120 s).
 # Wołana w `if ! ...`, gdzie set -e nie działa: błąd każdego polecenia zwracamy jawnie.
+STACK_TOUCHED=0
 bring_up() {
   log_step "docker compose pull: start"
   if ! timeout 600 docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" pull; then
@@ -144,6 +145,7 @@ bring_up() {
   fi
   log_step "docker compose pull: OK"
   log_step "docker compose up -d: start"
+  STACK_TOUCHED=1
   if ! timeout 120 docker compose --env-file "$ENV_FILE" "${COMPOSE_FILES[@]}" up -d; then
     echo "BŁĄD: docker compose up -d nie powiódł się — wdrożenie przerwane." >&2
     return 1
@@ -196,6 +198,8 @@ do_rollback() {
     IMAGE_REGISTRY="$IMAGE_REGISTRY" COMPOSE_EXTRA_FILE="${COMPOSE_EXTRA_FILE:-}" \
     bash "${ROOT}/infra/scripts/rollback.sh" "$PREV_TAG" --reason "auto-rollback po ${NEW_TAG}"; then
     echo "BŁĄD: automatyczny rollback nie powiódł się — wymagane sprawdzenie ręczne." >&2
+    # Błąd przed `up -d`: nadal działa poprzednia wersja, więc jej tag wraca do .env.
+    if [ "$STACK_TOUCHED" -eq 0 ]; then set_image_tag "$PREV_TAG"; fi
   fi
   echo "rollback finished"
 }

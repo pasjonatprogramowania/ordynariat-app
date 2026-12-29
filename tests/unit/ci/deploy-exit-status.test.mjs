@@ -68,7 +68,7 @@ exit 0
 `
 const FAKE_ROLLBACK = `#!/usr/bin/env bash
 echo "rollback: $*" >> "$FAKE_LOG"
-exit 0
+exit "\${FAKE_ROLLBACK_EXIT:-0}"
 `
 
 function posix(path) {
@@ -182,4 +182,11 @@ test('działający kontener ze starym obrazem: rollback, smoke nie startuje, kod
   assert.ok(calls.includes(ROLLBACK_CALL), output(result))
   assert.ok(!calls.some((line) => line.startsWith('smoke:')), 'smoke uruchomiony na starym obrazie')
   assert.match(output(result), /ordynariat-api:v1\.2\.2/)
+})
+
+test('pull i rollback nieudane: .env wraca do tagu działającej wersji', { skip: SKIP }, (t) => {
+  const repo = createRepo(t, { FAKE_PULL_EXIT: '1', FAKE_ROLLBACK_EXIT: '1' })
+  const result = runDeploy(repo)
+  assert.equal(result.status, 1, output(result))
+  assert.equal(readFileSync(join(repo.dir, '.env'), 'utf8'), `IMAGE_TAG=${PREV_TAG}\n`)
 })
