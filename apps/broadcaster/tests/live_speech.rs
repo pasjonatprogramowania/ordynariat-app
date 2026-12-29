@@ -39,12 +39,14 @@ impl PcmSource for Microphone {
 }
 
 /// Mikrofon w czasie rzeczywistym: 1,5 s mowy, potem cisza.
-struct OneSentence(usize);
+struct OneSentence(usize, Instant);
 
 impl PcmSource for OneSentence {
     fn read(&mut self, _max: usize) -> Vec<f32> {
-        thread::sleep(Duration::from_millis(20));
         self.0 += 320;
+        // Do wyznaczonej chwili, nie o stały czas: macOS w CI śpi dłużej, niż prosimy.
+        let due = self.1 + Duration::from_micros(self.0 as u64 * 1_000 / 16);
+        thread::sleep(due.saturating_duration_since(Instant::now()));
         vec![if self.0 <= 24_000 { MICROPHONE } else { 0.0 }; 320]
     }
 
@@ -384,7 +386,12 @@ fn speech_mode_pacer_speeds_up_backlog_over_three_seconds_without_dropping() {
 fn the_window_shows_the_delay_from_the_end_of_a_sentence_to_its_translation() {
     let fake = Arc::new(Fake::default());
     let (sink, _heard) = mpsc::channel();
-    let live = start(Arc::clone(&fake), || Ok(Box::new(OneSentence(0))), sink).expect("start");
+    let live = start(
+        Arc::clone(&fake),
+        || Ok(Box::new(OneSentence(0, Instant::now()))),
+        sink,
+    )
+    .expect("start");
     // 1,5 s mowy i 1 s ciszy przeszły do tłumacza.
     wait_until("sekunda po końcu zdania", || {
         fake.pushed.lock().unwrap().len() >= 40_000
