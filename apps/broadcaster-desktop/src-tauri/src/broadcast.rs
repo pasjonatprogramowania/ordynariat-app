@@ -107,9 +107,9 @@ const LOCAL_LAG_WARNING_MS: u64 = 15_000;
 const LOCAL_LAG_RECOMMEND_ONLINE: &str =
     "Tłumaczenie lokalne nie nadąża za mszą. Przełącz w ustawieniach na tryb online.";
 
-/// Ostrzeżenie, gdy tłumaczenie lokalne ma duże opóźnienie lub gubi porcje dźwięku.
-fn local_lag_warning(latency_ms: u64, dropped: u64) -> Option<String> {
-    (dropped > 0 || latency_ms >= LOCAL_LAG_WARNING_MS)
+/// Ostrzeżenie, gdy tłumaczenie lokalne ma duże opóźnienie lub niedawno zgubiło mowę.
+fn local_lag_warning(latency_ms: u64, dropped_recently: bool) -> Option<String> {
+    (dropped_recently || latency_ms >= LOCAL_LAG_WARNING_MS)
         .then(|| LOCAL_LAG_RECOMMEND_ONLINE.to_string())
 }
 
@@ -624,8 +624,8 @@ impl BroadcastController {
             listeners,
             output_error,
             latency_ms,
-            dropped,
             tunnel_state,
+            dropped_recently,
             accept_failing,
         ) = {
             let mut session = lock(&self.session);
@@ -637,9 +637,13 @@ impl BroadcastController {
                 BroadcastState::Error(message) => ("error", Some(message.clone())),
             };
             let snapshot = session.live.as_ref().map(LiveBroadcast::snapshot);
-            let (output_error, latency_ms, dropped) = match snapshot {
-                Some(snapshot) => (snapshot.error, snapshot.latency_ms, snapshot.dropped),
-                None => (None, 0, 0),
+            let (output_error, latency_ms, dropped_recently) = match snapshot {
+                Some(snapshot) => (
+                    snapshot.error,
+                    snapshot.latency_ms,
+                    snapshot.dropped_recently,
+                ),
+                None => (None, 0, false),
             };
             let tunnel = session
                 .output
@@ -659,8 +663,8 @@ impl BroadcastController {
                 tunnel.map_or(0, |tunnel| tunnel.server.listener_count()),
                 output_error,
                 latency_ms,
-                dropped,
                 tunnel_state,
+                dropped_recently,
                 accept_failing,
             )
         };
@@ -693,7 +697,7 @@ impl BroadcastController {
                                 .or_else(|| {
                                     address_changed.then(|| TUNNEL_ADDRESS_CHANGED.to_string())
                                 })
-                                .or_else(|| local_lag_warning(latency_ms, dropped))
+                                .or_else(|| local_lag_warning(latency_ms, dropped_recently))
                                 .or_else(|| self.local_moved_stages_warning())
                         })
                         .flatten()
