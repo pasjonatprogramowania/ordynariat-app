@@ -507,9 +507,33 @@ impl Default for TestRecorder {
     }
 }
 
+/// Dostęp do urządzeń audio; każde użycie `cpal` zaczyna się tutaj.
+///
+/// Na Windows `cpal` trzyma jeden obiekt systemowy (COM) na cały proces, ale zamyka COM razem
+/// z wątkiem, który go utworzył. Gdy był to krótki wątek, następne pytanie o urządzenia kończyło
+/// program błędem dostępu do pamięci. Dlatego obiekt tworzy wątek, który nigdy się nie kończy.
+fn audio_host() -> cpal::Host {
+    #[cfg(windows)]
+    {
+        static KEEPER: std::sync::Once = std::sync::Once::new();
+        KEEPER.call_once(|| {
+            let (ready, created) = mpsc::channel();
+            thread::spawn(move || {
+                let _ = cpal::default_host().default_input_device();
+                let _ = ready.send(());
+                loop {
+                    thread::park();
+                }
+            });
+            let _ = created.recv();
+        });
+    }
+    cpal::default_host()
+}
+
 /// Listuje wejściowe urządzenia audio dostępne w systemie.
 pub fn list_input_devices() -> Result<Vec<InputDeviceInfo>, CaptureError> {
-    let host = cpal::default_host();
+    let host = audio_host();
     let default_name = host
         .default_input_device()
         .and_then(|device| device.name().ok());
@@ -797,7 +821,7 @@ fn open_stream(
     shared: Shared,
     health: Arc<StreamHealth>,
 ) -> Result<(Opened, cpal::Stream), CaptureError> {
-    let host = cpal::default_host();
+    let host = audio_host();
     let inputs = || -> Result<Vec<(String, cpal::Device)>, CaptureError> {
         let devices = host
             .input_devices()
