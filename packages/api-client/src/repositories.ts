@@ -437,6 +437,12 @@ export class PilgrimagesRepository extends BaseRepository {
 /* Grupy                                                               */
 /* ------------------------------------------------------------------ */
 
+export interface GroupContentUsage {
+  total: number
+  chatMessages: number
+  counts: Record<string, number>
+}
+
 export class GroupsRepository extends BaseRepository {
   /** Grupy pielgrzymki - treść publiczna, więc z cache. */
   async list(pilgrimageId: string, options: ListOptions = {}): Promise<Result<Group[]>> {
@@ -483,6 +489,19 @@ export class GroupsRepository extends BaseRepository {
 
   async remove(id: string): Promise<Result<void>> {
     return this.removeRecord(COLLECTIONS.groups, id)
+  }
+
+  /** Treści, które zobaczyliby wszyscy po usunięciu grup `ids`, i wiadomości ich czatów (#967). */
+  async contentUsage(ids: readonly string[]): Promise<Result<GroupContentUsage>> {
+    try {
+      return ok(
+        await this.client.get<GroupContentUsage>(
+          `/api/ordynariat/groups/content-usage?ids=${encodeURIComponent(ids.join(','))}`,
+        ),
+      )
+    } catch (error) {
+      return fail(toAppError(error))
+    }
   }
 
   /**
