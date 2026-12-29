@@ -50,10 +50,11 @@ const ENGINE_JOIN_TIMEOUT: Duration = Duration::from_secs(1);
 /// TTS nie rozcina wtedy słowa ciszą.
 const PREBUFFER_SAMPLES: usize = OUTPUT_SAMPLE_RATE as usize / 5;
 
-/// Najdłużej tyle gotowe zdanie czeka na odtworzenie (ADR-0127): przy trwałym zatorze
-/// starsze wypada w całości. Limit w czasie, a nie w liczbie zdań, przepuszcza
-/// krótkie zdania, które po awarii strumienia wracają naraz.
-const MAX_PLAYOUT_WAIT: Duration = Duration::from_secs(15);
+/// Zdanie, którego koniec wypowiedzenia jest dawniejszy, wypada w całości przed każdym etapem
+/// i przed odtworzeniem (ADR-0155): po zatorze słuchacz wraca od razu do bieżącej mowy. Limit
+/// w czasie, a nie w liczbie zdań, przepuszcza krótkie zdania, które po awarii strumienia
+/// wracają naraz.
+const MAX_SPEECH_AGE: Duration = Duration::from_secs(20);
 
 /// Stan kolejki współdzielonej między wątkami etapów.
 struct QueueState<T> {
@@ -389,6 +390,16 @@ impl Shared {
         }
     }
 
+    /// Pomija zdanie, które zabrzmiałoby (najwcześniej za `ahead`) po [`MAX_SPEECH_AGE`]
+    /// od końca mowy; `true` = pominięte i policzone jako zgubione.
+    fn too_old(&self, id: u64, heard: Duration, ahead: Duration, stage: &str) -> bool {
+        let old = (self.clock.now() + ahead).saturating_sub(heard) >= MAX_SPEECH_AGE;
+        if old {
+            self.dropped(Some(id), &format!("za stare ({stage})"));
+        }
+        old
+    }
+
     /// Kończy potok jawnym błędem etapu.
     ///
     /// Gniazdo transmisji zostaje zajęte do zamknięcia potoku: stare wyjście może
@@ -407,6 +418,8 @@ struct Segment {
     /// Numer w dzienniku sesji.
     id: u64,
     pcm: Vec<f32>,
+    /// Koniec mowy w czasie zegara potoku; zdanie niesie go aż do wyjścia.
+    heard: Duration,
     epoch: u64,
 }
 
@@ -416,7 +429,7 @@ struct SttOutput {
     id: u64,
     text: String,
     stt_time: Duration,
-    started: Duration,
+    heard: Duration,
     /// Epoka pauzy, w której element wszedł do obróbki.
     epoch: u64,
 }
@@ -429,7 +442,7 @@ struct MtOutput {
     translated_text: String,
     stt_time: Duration,
     mt_time: Duration,
-    started: Duration,
+    heard: Duration,
     epoch: u64,
 }
 
@@ -449,9 +462,7 @@ struct SinkInput {
     stt_time: Duration,
     mt_time: Duration,
     tts_time: Duration,
-    started: Duration,
-    /// Chwila, w której zdanie weszło do kolejki wyjścia.
-    ready: Duration,
+    heard: Duration,
     epoch: u64,
 }
 
@@ -462,7 +473,7 @@ struct Playing {
     pending: Vec<f32>,
     /// Próbki oddane do wyjścia.
     samples: usize,
-    /// Czas od wejścia zdania do pierwszego dźwięku na wyjściu.
+    /// Czas od końca mowy do pierwszego dźwięku na wyjściu.
     latency: Option<Duration>,
     /// Wynik syntezy; `None`, dopóki trwa.
     end: Option<Result<(), EngineError>>,
@@ -479,13 +490,13 @@ impl Playing {
         }
     }
 
-    /// Zapisuje oddanie `samples` próbek, które zabrzmią o `heard_at`; pierwsze oddanie
+    /// Zapisuje oddanie `samples` próbek, które zabrzmią o `plays_at`; pierwsze oddanie
     /// wyznacza opóźnienie zdania. `true` = to było pierwsze oddanie.
-    fn mark_sent(&mut self, samples: usize, heard_at: Duration) -> bool {
+    fn mark_sent(&mut self, samples: usize, plays_at: Duration) -> bool {
         self.samples += samples;
         let first = self.latency.is_none();
         if first {
-            self.latency = Some(heard_at.saturating_sub(self.item.started));
+            self.latency = Some(plays_at.saturating_sub(self.item.heard));
         }
         first
     }
@@ -502,13 +513,18 @@ impl Playing {
             return;
         }
         let from = pacer.fed_samples();
-        let ahead = pacer.pending_samples() as f64 / f64::from(OUTPUT_SAMPLE_RATE);
+        let plays_at = now + buffered(pacer);
         pacer.feed(&self.pending[..count]);
         self.pending.drain(..count);
-        if self.mark_sent(count, now + Duration::from_secs_f64(ahead)) {
+        if self.mark_sent(count, plays_at) {
             waiting.begin(self.item.id, from);
         }
     }
+}
+
+/// Ile dźwięku czeka w buforze pacera przed następnym.
+pub(crate) fn buffered(pacer: &Pacer) -> Duration {
+    Duration::from_secs_f64(pacer.pending_samples() as f64 / f64::from(OUTPUT_SAMPLE_RATE))
 }
 
 /// Zdanie, którego dźwięk jest w buforze pacera. Miejsca liczy [`Pacer::fed_samples`].
@@ -713,6 +729,11 @@ impl<S: Sink + Send + 'static> ParallelPipeline<S> {
     /// i tutaj segment jest odrzucany, gdy pauza trwa: kolejka nie odda po
     /// wznowieniu mowy sprzed pauzy ani wrzuconej w jej trakcie.
     pub fn push_segment(&mut self, pcm: &[f32]) {
+        self.push_segment_aged(pcm, Duration::ZERO);
+    }
+
+    /// Jak [`Self::push_segment`], gdy mowa skończyła się `age` temu.
+    pub fn push_segment_aged(&mut self, pcm: &[f32], age: Duration) {
         self.ensure_started();
         let Some(workers) = &self.workers else {
             return;
@@ -725,6 +746,7 @@ impl<S: Sink + Send + 'static> ParallelPipeline<S> {
         let evicted = workers.input.push(Segment {
             id: caught(pcm),
             pcm: pcm.to_vec(),
+            heard: workers.shared.clock.now().saturating_sub(age),
             epoch: pause.epoch,
         });
         workers
@@ -739,18 +761,23 @@ impl<S: Sink + Send + 'static> ParallelPipeline<S> {
     ///
     /// Czas STT jest zerowy: tekst przyszedł już rozpoznany.
     pub fn push_transcript(&mut self, text: &str, epoch: u64) {
+        self.push_transcript_aged(text, epoch, Duration::ZERO);
+    }
+
+    /// Jak [`Self::push_transcript`], gdy mowa skończyła się `age` temu.
+    pub fn push_transcript_aged(&mut self, text: &str, epoch: u64, age: Duration) {
         self.ensure_started();
         let Some(workers) = &self.workers else {
             return;
         };
-        let started = workers.shared.clock.now();
+        let heard = workers.shared.clock.now().saturating_sub(age);
         forward_transcript(
             &workers.mt,
             &workers.shared,
             caught(&[]),
             text,
             Duration::ZERO,
-            started,
+            heard,
             epoch,
         );
     }
@@ -964,7 +991,7 @@ fn forward_transcript(
     id: u64,
     text: &str,
     stt_time: Duration,
-    started: Duration,
+    heard: Duration,
     epoch: u64,
 ) {
     let text = text.trim().to_owned();
@@ -986,7 +1013,7 @@ fn forward_transcript(
         id,
         text,
         stt_time,
-        started,
+        heard,
         epoch,
     });
     shared.dropped(evicted.map(|item| item.id), "tłumaczenie");
@@ -1023,7 +1050,9 @@ fn stt_worker(
             context.clear();
             context_epoch = pause.epoch;
         }
-        let started = shared.clock.now();
+        if shared.too_old(segment.id, segment.heard, Duration::ZERO, "rozpoznawanie") {
+            continue;
+        }
         session_log::work_on(segment.id);
         if let Some(speech) = speech.as_mut() {
             let speech_start = shared.clock.now();
@@ -1080,7 +1109,7 @@ fn stt_worker(
                 // Cały czas jednego wywołania liczymy jako STT; MT nie było.
                 stt_time: speech_end - speech_start,
                 mt_time: Duration::ZERO,
-                started,
+                heard: segment.heard,
                 epoch: pause.epoch,
             });
             shared.dropped(evicted.map(|item| item.id), "głos");
@@ -1110,7 +1139,7 @@ fn stt_worker(
             segment.id,
             &text,
             stt_end - stt_start,
-            started,
+            segment.heard,
             pause.epoch,
         );
     }
@@ -1140,6 +1169,9 @@ fn mt_worker(
         if pause.epoch != context_epoch {
             context.clear();
             context_epoch = pause.epoch;
+        }
+        if shared.too_old(item.id, item.heard, Duration::ZERO, "tłumaczenie") {
+            continue;
         }
         session_log::work_on(item.id);
         let mt_start = shared.clock.now();
@@ -1186,7 +1218,7 @@ fn mt_worker(
             translated_text,
             stt_time: item.stt_time,
             mt_time: mt_end - mt_start,
-            started: item.started,
+            heard: item.heard,
             epoch: item.epoch,
         });
         shared.dropped(evicted.map(|item| item.id), "głos");
@@ -1214,6 +1246,9 @@ fn tts_worker(
         // Puste tłumaczenie z dowolnej ścieżki: bez syntezy.
         if item.translated_text.trim().is_empty() {
             shared.finish(item.id, Step::Silent);
+            continue;
+        }
+        if shared.too_old(item.id, item.heard, Duration::ZERO, "głos") {
             continue;
         }
         session_log::work_on(item.id);
@@ -1251,8 +1286,7 @@ fn tts_worker(
                 stt_time: item.stt_time,
                 mt_time: item.mt_time,
                 tts_time: ready - tts_start,
-                started: item.started,
-                ready,
+                heard: item.heard,
                 epoch: item.epoch,
             });
             shared.dropped(evicted.map(|item| item.id), "odtwarzanie");
@@ -1386,12 +1420,10 @@ fn sink_worker<S: Sink>(
             let Some(sentence) = playing.as_mut() else {
                 match queue.pop_timeout(tick_interval) {
                     Pop::Item(item) => {
-                        let waited = shared.clock.now().saturating_sub(item.ready);
+                        let ahead = pacer.as_ref().map_or(Duration::ZERO, buffered);
                         // Mowę sprzed pauzy zgłosi początek pętli: to nie jest zguba.
                         let current = !pause.paused && item.epoch == pause.epoch;
-                        if pacer.is_some() && current && waited > MAX_PLAYOUT_WAIT {
-                            shared.dropped(Some(item.id), "czekał za długo na odtworzenie");
-                        } else {
+                        if !current || !shared.too_old(item.id, item.heard, ahead, "odtwarzanie") {
                             playing = Some(Playing::new(item));
                         }
                     }
