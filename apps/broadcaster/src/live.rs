@@ -58,7 +58,7 @@ const DEVICE_WAIT_WARNING: &str = "Mikrofon odłączony. Podłącz go, transmisj
 const DEVICE_WAIT_LIMIT: Duration = Duration::from_secs(10 * 60);
 /// Przerwy przed kolejnymi próbami otwarcia utraconego mikrofonu; potem [`REOPEN_INTERVAL`].
 const FIRST_REOPEN_DELAYS: [Duration; 3] = [
-    Duration::from_secs(1),
+    Duration::from_millis(1500),
     Duration::from_secs(2),
     Duration::from_secs(4),
 ];
@@ -1756,7 +1756,14 @@ mod tests {
         LiveState::new(Arc::new(AtomicBool::new(false)), limit)
     }
 
-    /// Próby po 1, 2 i 4 s, potem co 5 s; po limicie dzisiejszy komunikat.
+    /// Powrót kasuje otwarty segment, więc krótkie zdanie sprzed utraty musi zamknąć się wcześniej.
+    #[test]
+    fn a_short_sentence_closes_before_the_first_reopen() {
+        let hold = u64::from(VadOptions::local().short_silence_hold_ms);
+        assert!(FIRST_REOPEN_DELAYS[0] > Duration::from_millis(hold + 200));
+    }
+
+    /// Próby po 1,5, 2 i 4 s, potem co 5 s; po limicie dzisiejszy komunikat.
     #[test]
     fn a_lost_microphone_is_tried_until_the_limit() {
         let source = Unplugged::default();
@@ -1804,7 +1811,7 @@ mod tests {
         let mut input = DeviceInput::new(Box::new(source), SAMPLE_RATE);
         let state = live_state(DEVICE_WAIT_LIMIT);
         let start = Instant::now();
-        for second in 0..14 {
+        for second in 0..16 {
             let now = start + Duration::from_secs(second);
             assert!(matches!(input.read(&state, now), Input::Away(_)));
             assert_eq!(state.error().as_deref(), Some(DEVICE_WAIT_WARNING));
