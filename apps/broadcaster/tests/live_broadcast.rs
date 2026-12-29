@@ -6,7 +6,7 @@
 
 use broadcaster::chunking::{FRAME_SAMPLES, SAMPLE_RATE, Vad};
 use broadcaster::gemini_live::{StreamingStt, TranscriptEvent};
-use broadcaster::live::{LiveBroadcast, LiveMode, PcmSource, StreamingFactory};
+use broadcaster::live::{LiveBroadcast, LiveMode, PcmSource, Reopen, StreamingFactory};
 use broadcaster::mp3_sidecar::{EncoderKind, Mp3SidecarConfig, SidecarMp3Encoder};
 use broadcaster::pipeline::{EngineError, Engines, Languages, Mode, Stt, Translator, Tts};
 use broadcaster::server_sink::{SecretString, ServerSink, ServerSinkConfig, Sleeper};
@@ -2737,4 +2737,248 @@ fn shown_latency_starts_when_the_speaker_stops() {
     let latency = live.snapshot().latency_ms;
     assert!((900..4000).contains(&latency), "opóźnienie {latency} ms");
     live.stop();
+}
+
+// ---------------------------------------------------------------------------
+// Utrata i powrót mikrofonu (#957)
+// ---------------------------------------------------------------------------
+
+/// Ostrzeżenie, gdy transmisja czeka na mikrofon.
+const MICROPHONE_WARNING: &str = "Mikrofon odłączony. Podłącz go, transmisja czeka.";
+
+/// Kabel mikrofonu w ręku testu.
+#[derive(Default)]
+struct Cable {
+    unplugged: AtomicBool,
+    /// Nieudane próby otwarcia.
+    refused: AtomicUsize,
+}
+
+/// Mikrofon w czasie rzeczywistym. Po wyjęciu kabla strumień jest martwy, dopóki ktoś go nie
+/// otworzy ponownie, jak w `cpal` na Windows. Bez dźwięku z kanału oddaje cichy szum.
+struct CableSource {
+    cable: Arc<Cable>,
+    dead: bool,
+    speech: mpsc::Receiver<Vec<f32>>,
+    playing: Vec<f32>,
+}
+
+impl PcmSource for CableSource {
+    fn read(&mut self, _max: usize) -> Vec<f32> {
+        self.dead |= self.cable.unplugged.load(Ordering::SeqCst);
+        if self.dead {
+            return Vec::new();
+        }
+        thread::sleep(Duration::from_millis(20));
+        if self.playing.is_empty() {
+            self.playing = self.speech.try_recv().unwrap_or_default();
+        }
+        if self.playing.is_empty() {
+            return tone(0.001, 320);
+        }
+        let count = self.playing.len().min(320);
+        self.playing.drain(..count).collect()
+    }
+
+    fn error(&self) -> Option<String> {
+        self.dead
+            .then(|| "Urządzenie audio zostało odłączone.".to_string())
+    }
+
+    fn can_reopen(&self) -> bool {
+        true
+    }
+
+    fn reopen(&mut self) -> Reopen {
+        if self.cable.unplugged.load(Ordering::SeqCst) {
+            self.cable.refused.fetch_add(1, Ordering::SeqCst);
+            return Reopen::Failed;
+        }
+        self.dead = false;
+        self.playing.clear();
+        Reopen::Opened
+    }
+}
+
+/// Transmisja z mikrofonem na kablu.
+struct CableKit {
+    live: LiveBroadcast,
+    cable: Arc<Cable>,
+    speech: mpsc::Sender<Vec<f32>>,
+    heard: mpsc::Receiver<Vec<f32>>,
+}
+
+impl CableKit {
+    fn start(mode: LiveMode) -> Self {
+        let cable = Arc::new(Cable::default());
+        let source_cable = Arc::clone(&cable);
+        let (speech, speech_rx) = mpsc::channel();
+        let (sink, heard) = mpsc::channel();
+        let live = LiveBroadcast::start(
+            &BroadcastSlot::new(),
+            move || {
+                Ok(Box::new(CableSource {
+                    cable: source_cable,
+                    dead: false,
+                    speech: speech_rx,
+                    playing: Vec::new(),
+                }))
+            },
+            mode,
+            ChannelSink(sink),
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicBool::new(false)),
+        )
+        .expect("start transmisji");
+        Self {
+            live,
+            cable,
+            speech,
+            heard,
+        }
+    }
+
+    fn unplug(&self) {
+        self.cable.unplugged.store(true, Ordering::SeqCst);
+        wait_until("ostrzeżenie o mikrofonie", || {
+            self.live.snapshot().error.as_deref() == Some(MICROPHONE_WARNING)
+        });
+    }
+
+    /// Podłącza kabel po pierwszej nieudanej próbie: następna wypada 3 s po utracie.
+    fn plug_after_a_failed_attempt(&self) {
+        wait_until("nieudana próba otwarcia", || {
+            self.cable.refused.load(Ordering::SeqCst) > 0
+        });
+        assert!(!self.live.snapshot().finished, "transmisja trwa");
+        self.cable.unplugged.store(false, Ordering::SeqCst);
+        wait_until("koniec ostrzeżenia", || {
+            self.live.snapshot().error.is_none()
+        });
+    }
+
+    /// Czeka, aż do słuchaczy dojdzie głośny dźwięk; zwraca czas trwania ciszy przed nim.
+    fn wait_for_sound(&self) -> usize {
+        let deadline = Instant::now() + DEADLINE;
+        let mut silent = 0;
+        while Instant::now() < deadline {
+            let Ok(frame) = self.heard.recv_timeout(DEADLINE) else {
+                break;
+            };
+            if frame.iter().any(|sample| sample.abs() > 0.05) {
+                return silent;
+            }
+            silent += frame.len();
+        }
+        panic!("dźwięk nie doszedł do słuchaczy");
+    }
+}
+
+fn machine(stt: impl Stt + Send + 'static, streaming: Option<StreamingFactory>) -> LiveMode {
+    let engines = engines_with(stt, FakeTranslator, FakeTts);
+    LiveMode::Machine {
+        engines: if streaming.is_some() {
+            online(engines)
+        } else {
+            engines
+        },
+        languages: languages(),
+        streaming,
+    }
+}
+
+/// Mutacja: brak ciszy w czasie czekania zrywa strumień słuchaczy.
+#[test]
+fn voice_mode_waits_for_the_microphone_and_plays_it_again() {
+    let kit = CableKit::start(LiveMode::Voice(VoiceConfig::default()));
+    kit.speech.send(tone(0.3, SAMPLE_RATE as usize)).unwrap();
+    kit.wait_for_sound();
+    kit.unplug();
+    // Ostatnia porcja może jeszcze zawierać dźwięk sprzed utraty.
+    wait_until("cisza u słuchaczy", || {
+        let frame = kit.heard.recv_timeout(DEADLINE).expect("porcja");
+        frame.iter().all(|sample| *sample == 0.0)
+    });
+    kit.plug_after_a_failed_attempt();
+    kit.speech.send(tone(0.3, SAMPLE_RATE as usize)).unwrap();
+    let silent = kit.wait_for_sound();
+    // Od utraty do powrotu mijają 3 s; cisza płynie przez cały ten czas.
+    assert!(silent > 2 * 24_000, "tylko {silent} próbek ciszy");
+    assert_eq!(kit.live.snapshot().dropped, 0, "czekanie to nie strata");
+    kit.live.stop();
+}
+
+/// Zdania sprzed utraty i po powrocie są osobne, a czekanie nie liczy się do opóźnienia.
+#[test]
+fn machine_mode_translates_the_next_sentence_after_the_microphone_returns() {
+    let lengths = Arc::new(Mutex::new(Vec::new()));
+    let kit = CableKit::start(machine(LengthStt(Arc::clone(&lengths)), None));
+    // Kabel wypada w środku zdania.
+    kit.speech
+        .send(tone(0.08, 4 * SAMPLE_RATE as usize))
+        .unwrap();
+    wait_until("mowa na wejściu", || kit.live.snapshot().input_rms > 0.05);
+    kit.unplug();
+    kit.plug_after_a_failed_attempt();
+    let before = lengths.lock().unwrap().len();
+    while kit.heard.try_recv().is_ok() {}
+    kit.speech.send(utterance()).unwrap();
+    kit.wait_for_sound();
+    let lengths = lengths.lock().unwrap().clone();
+    assert_eq!(lengths.len(), before + 1, "{lengths:?}");
+    let next = lengths[before];
+    assert!(
+        next < 2 * SAMPLE_RATE as usize,
+        "zdania sklejone: {next} próbek"
+    );
+    let snapshot = wait_for("opóźnienie", || {
+        Some(kit.live.snapshot()).filter(|snapshot| snapshot.last_text.is_some())
+    });
+    assert!(snapshot.latency_ms < 2500, "{snapshot:?}");
+    assert_eq!(snapshot.dropped, 0, "czekanie to nie strata");
+    kit.live.stop();
+}
+
+/// Strumień dostaje ciszę w czasie czekania, więc usługa zamyka zdanie i się nie rozłącza.
+#[test]
+fn streaming_gets_silence_while_the_microphone_is_away() {
+    let mut streaming = StreamingKit::new();
+    let kit = CableKit::start(machine(FakeStt, streaming.take()));
+    kit.speech
+        .send(tone(0.08, 4 * SAMPLE_RATE as usize))
+        .unwrap();
+    wait_until("mowa w strumieniu", || {
+        streaming.pushed.load(Ordering::SeqCst) > SAMPLE_RATE as usize
+    });
+    kit.unplug();
+    let at_loss = streaming.pushed.load(Ordering::SeqCst);
+    wait_until("koniec zdania w strumieniu", || {
+        streaming.ended.load(Ordering::SeqCst) == 1
+    });
+    kit.plug_after_a_failed_attempt();
+    let silence = streaming.pushed.load(Ordering::SeqCst) - at_loss;
+    assert!(
+        silence > 2 * SAMPLE_RATE as usize,
+        "tylko {silence} próbek ciszy"
+    );
+    assert_eq!(streaming.discarded.load(Ordering::SeqCst), 0);
+    kit.live.stop();
+}
+
+#[test]
+fn stop_ends_the_wait_for_the_microphone_at_once() {
+    for mode in [
+        LiveMode::Voice(VoiceConfig::default()),
+        machine(FakeStt, None),
+    ] {
+        let kit = CableKit::start(mode);
+        kit.unplug();
+        let began = Instant::now();
+        kit.live.stop();
+        assert!(
+            began.elapsed() < Duration::from_millis(500),
+            "stop trwał {:?}",
+            began.elapsed()
+        );
+    }
 }

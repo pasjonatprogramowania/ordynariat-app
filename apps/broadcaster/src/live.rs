@@ -52,6 +52,18 @@ pub const SOURCE_OPEN_TIMEOUT: Duration = Duration::from_secs(10);
 const INPUT_SILENCE_LIMIT: Duration = Duration::from_secs(2);
 /// Ostrzeżenie o milczącym wejściu; znika z pierwszymi próbkami.
 const INPUT_SILENCE_WARNING: &str = "Mikrofon nie przekazuje dźwięku. Sprawdź podłączenie.";
+/// Ostrzeżenie, gdy transmisja czeka na powrót mikrofonu; znika z pierwszymi próbkami.
+const DEVICE_WAIT_WARNING: &str = "Mikrofon odłączony. Podłącz go, transmisja czeka.";
+/// Tak długo transmisja czeka na powrót mikrofonu, zanim skończy się błędem.
+const DEVICE_WAIT_LIMIT: Duration = Duration::from_secs(10 * 60);
+/// Przerwy przed kolejnymi próbami otwarcia utraconego mikrofonu; potem [`REOPEN_INTERVAL`].
+const FIRST_REOPEN_DELAYS: [Duration; 3] = [
+    Duration::from_secs(1),
+    Duration::from_secs(2),
+    Duration::from_secs(4),
+];
+/// Dalsze przerwy między próbami.
+const REOPEN_INTERVAL: Duration = Duration::from_secs(5);
 /// Po jakim czasie trwającej wysyłki ostrzegamy o ponownym łączeniu.
 const SEND_WARNING_AFTER: Duration = Duration::from_secs(3);
 /// Ostrzeżenie o zerwanym połączeniu z serwerem nadawczym.
@@ -82,6 +94,15 @@ pub trait PcmSource {
     fn read(&mut self, max: usize) -> Vec<f32>;
     /// Trwały błąd urządzenia (utrata urządzenia, zerwany strumień).
     fn error(&self) -> Option<String>;
+    /// Czy po błędzie urządzenia można je otworzyć ponownie; bez tego błąd kończy transmisję.
+    fn can_reopen(&self) -> bool {
+        false
+    }
+    /// Otwiera ponownie to samo urządzenie, nigdy inne. Nie blokuje: pierwsze wywołanie zaczyna
+    /// próbę, a następne pytają o jej wynik.
+    fn reopen(&mut self) -> Reopen {
+        Reopen::Failed
+    }
     /// Oczyszcza próbki przed rozpoznawaniem mowy (ADR-0130); domyślnie nic nie zmienia.
     /// Zwraca sam głos, jeśli początek i koniec wypowiedzi ma wyznaczać co innego niż te próbki.
     fn clean(&mut self, _samples: &mut [f32]) -> Option<Vec<f32>> {
@@ -89,14 +110,34 @@ pub trait PcmSource {
     }
 }
 
+/// Stan próby ponownego otwarcia urządzenia ([`PcmSource::reopen`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reopen {
+    /// Próba trwa.
+    Pending,
+    /// Urządzenie otwarte; [`PcmSource::error`] nie zgłasza już starego błędu.
+    Opened,
+    /// Próba nieudana; następne wywołanie zacznie nową.
+    Failed,
+}
+
 impl PcmSource for CpalCapture {
     fn read(&mut self, max: usize) -> Vec<f32> {
         self.log_channel();
+        self.log_overflow();
         self.buffer().drain_chunk(max)
     }
 
     fn error(&self) -> Option<String> {
         CpalCapture::error(self).map(|error| error.to_string())
+    }
+
+    fn can_reopen(&self) -> bool {
+        true
+    }
+
+    fn reopen(&mut self) -> Reopen {
+        CpalCapture::reopen(self)
     }
 }
 
@@ -187,6 +228,8 @@ struct LiveState {
     engine_failures: AtomicU32,
     errors: Mutex<Errors>,
     texts: Mutex<Texts>,
+    /// Jak długo czekamy na powrót mikrofonu (krócej w testach).
+    device_wait_limit: Duration,
 }
 
 /// Błędy i ostrzeżenia transmisji, każde źródło osobno.
@@ -199,7 +242,7 @@ struct Errors {
     output: Option<String>,
     /// Silnik; osobny od wyjścia, znika po ukończonej wypowiedzi.
     engine: Option<String>,
-    /// Urządzenie wejściowe; trwały do końca transmisji.
+    /// Urządzenie wejściowe; znika tylko po jego powrocie ([`DeviceInput`]).
     device: Option<String>,
     /// Nieodwracalny błąd wątku potoku; trwały.
     fatal: Option<String>,
@@ -212,8 +255,9 @@ struct Errors {
 }
 
 impl LiveState {
-    fn new(cancel: Arc<AtomicBool>) -> Self {
+    fn new(cancel: Arc<AtomicBool>, device_wait_limit: Duration) -> Self {
         Self {
+            device_wait_limit,
             stop: AtomicBool::new(false),
             cancel,
             remaining_threads: AtomicUsize::new(0),
@@ -314,9 +358,13 @@ impl LiveState {
         self.errors().engine = None;
     }
 
-    /// Błąd urządzenia zostaje do końca transmisji, nawet gdy wyjście znów wysyła.
+    /// Błąd urządzenia zostaje do jego powrotu, nawet gdy wyjście znów wysyła.
     fn set_device_error(&self, error: impl Into<String>) {
         self.errors().device = Some(error.into());
+    }
+
+    fn clear_device_error(&self) {
+        self.errors().device = None;
     }
 
     fn set_fatal_error(&self, error: impl Into<String>) {
@@ -562,8 +610,23 @@ impl LiveBroadcast {
         cancel: Arc<AtomicBool>,
         open_timeout: Duration,
     ) -> Result<Self, String> {
+        let state = LiveState::new(cancel, DEVICE_WAIT_LIMIT);
+        Self::start_with_state(slot, source, mode, sink, pause, state, open_timeout)
+    }
+
+    /// Jak [`Self::start_with_timeout`], z gotowym stanem (testy skracają w nim limit czekania
+    /// na mikrofon).
+    fn start_with_state(
+        slot: &BroadcastSlot,
+        source: impl FnOnce() -> Result<Box<dyn PcmSource>, String> + Send + 'static,
+        mode: LiveMode,
+        sink: impl Sink + Send + 'static,
+        pause: Arc<AtomicBool>,
+        state: LiveState,
+        open_timeout: Duration,
+    ) -> Result<Self, String> {
         let guard = slot.try_start().map_err(|error| error.to_string())?;
-        let state = Arc::new(LiveState::new(Arc::clone(&cancel)));
+        let state = Arc::new(state);
         let pause = Arc::new(PauseControl::from_flag(pause));
         // Wyjście obserwowane: migawka widzi wynik każdej wysyłki, także keep-alive.
         let sink = WatchedSink {
@@ -741,6 +804,153 @@ fn wait_ready(
     }
 }
 
+/// Wynik jednego odczytu wejścia ([`DeviceInput::read`]).
+enum Input {
+    /// Próbki z urządzenia; pusta lista = na razie nic.
+    Samples(Vec<f32>),
+    /// Urządzenia nie ma: cisza w tempie zegara. Dzięki niej potok zamyka zdanie sprzed utraty,
+    /// a słuchacze i usługi online się nie rozłączają.
+    Away(Vec<f32>),
+    /// Pierwsze próbki po powrocie urządzenia. Stan wejścia trzeba wyczyścić, żeby nie skleić
+    /// ich z dźwiękiem sprzed utraty.
+    Returned(Vec<f32>),
+    /// Koniec transmisji: urządzenie nie wróciło na czas albo nie da się go otworzyć ponownie.
+    Ended,
+}
+
+/// Co robimy z utraconym urządzeniem.
+#[derive(Clone, Copy)]
+enum Recovery {
+    /// Następna próba otwarcia o tej godzinie.
+    RetryAt(Instant),
+    /// Próba trwa.
+    Opening,
+    /// Otwarte o tej godzinie; czekamy na pierwsze próbki.
+    Listening(Instant),
+}
+
+/// Utracone urządzenie.
+struct Lost {
+    since: Instant,
+    /// Błąd, który je zabrał; wraca do okna, gdy skończy się limit czekania.
+    error: String,
+    failed_attempts: usize,
+    recovery: Recovery,
+    /// Dokąd oddaliśmy ciszę.
+    silent_until: Instant,
+}
+
+impl Lost {
+    fn retry_later(&mut self, now: Instant) {
+        self.failed_attempts += 1;
+        self.recovery = Recovery::RetryAt(now + reopen_delay(self.failed_attempts));
+    }
+
+    /// Cisza należna do `now`, w porcjach od 20 ms do [`READ_SAMPLES`] próbek.
+    fn silence(&mut self, now: Instant, rate: u32) -> Vec<f32> {
+        let due = now.saturating_duration_since(self.silent_until);
+        let count = ((due.as_secs_f64() * f64::from(rate)) as usize).min(READ_SAMPLES);
+        if count < rate as usize / 50 {
+            return Vec::new();
+        }
+        self.silent_until += Duration::from_secs_f64(count as f64 / f64::from(rate));
+        vec![0.0; count]
+    }
+}
+
+/// Przerwa przed następną próbą po `failed` nieudanych.
+fn reopen_delay(failed: usize) -> Duration {
+    FIRST_REOPEN_DELAYS
+        .get(failed)
+        .copied()
+        .unwrap_or(REOPEN_INTERVAL)
+}
+
+/// Wejście, które po utracie urządzenia czeka na jego powrót (#957).
+struct DeviceInput {
+    source: Box<dyn PcmSource>,
+    /// Częstotliwość próbek źródła.
+    rate: u32,
+    lost: Option<Lost>,
+}
+
+impl DeviceInput {
+    fn new(source: Box<dyn PcmSource>, rate: u32) -> Self {
+        Self {
+            source,
+            rate,
+            lost: None,
+        }
+    }
+
+    /// Czyta gotowe próbki, a bez urządzenia oddaje ciszę i próbuje je otworzyć. Nie blokuje.
+    fn read(&mut self, state: &LiveState, now: Instant) -> Input {
+        let Some(lost) = self.lost.as_mut() else {
+            let samples = self.source.read(READ_SAMPLES);
+            let Some(error) = self.source.error() else {
+                return Input::Samples(samples);
+            };
+            session_log::event("microphone_lost", serde_json::json!({ "error": error }));
+            if !self.source.can_reopen() {
+                return Self::end(state, error);
+            }
+            state.set_device_error(DEVICE_WAIT_WARNING);
+            self.lost = Some(Lost {
+                since: now,
+                error,
+                failed_attempts: 0,
+                recovery: Recovery::RetryAt(now + reopen_delay(0)),
+                silent_until: now,
+            });
+            return Input::Away(Vec::new());
+        };
+        let waited = now.saturating_duration_since(lost.since);
+        if waited >= state.device_wait_limit {
+            return Self::end(state, std::mem::take(&mut lost.error));
+        }
+        match lost.recovery {
+            Recovery::RetryAt(at) if now < at => {}
+            Recovery::RetryAt(_) | Recovery::Opening => match self.source.reopen() {
+                Reopen::Pending => lost.recovery = Recovery::Opening,
+                Reopen::Opened => lost.recovery = Recovery::Listening(now),
+                Reopen::Failed => lost.retry_later(now),
+            },
+            Recovery::Listening(opened) => {
+                let samples = self.source.read(READ_SAMPLES);
+                let silent = now.saturating_duration_since(opened) >= SOURCE_OPEN_TIMEOUT;
+                if self.source.error().is_some() || (samples.is_empty() && silent) {
+                    lost.retry_later(now);
+                } else if !samples.is_empty() {
+                    session_log::event(
+                        "microphone_back",
+                        serde_json::json!({
+                            "after_ms": waited.as_millis() as u64,
+                            "failed_attempts": lost.failed_attempts,
+                        }),
+                    );
+                    self.lost = None;
+                    state.clear_device_error();
+                    return Input::Returned(samples);
+                }
+            }
+        }
+        Input::Away(lost.silence(now, self.rate))
+    }
+
+    /// Utrata urządzenia zatrzymuje też ponawianie w wyjściu (wspólna flaga).
+    fn end(state: &LiveState, error: String) -> Input {
+        state.set_device_error(error);
+        state.request_stop();
+        Input::Ended
+    }
+
+    /// Oczyszcza próbki z urządzenia ([`PcmSource::clean`]). Ciszy z czasu czekania nie wolno
+    /// tu podawać: wyrównanie głośności wzięłoby ją za tło, a potem szum kościoła za mowę.
+    fn clean(&mut self, samples: &mut [f32]) -> Option<Vec<f32>> {
+        self.source.clean(samples)
+    }
+}
+
 /// Odstęp wpisów o poziomie wejścia: 5 s dźwięku 16 kHz.
 const LEVEL_LOG_SAMPLES: usize = 5 * 16_000;
 
@@ -879,10 +1089,10 @@ fn spawn_voice_capture(
             state: Arc::clone(&state),
         };
         let _closer = QueueCloser(Arc::clone(&queue));
-        let mut source = match source() {
+        let mut input = match source() {
             Ok(source) => {
                 let _ = ready.send(Ok(()));
-                source
+                DeviceInput::new(source, OUTPUT_SAMPLE_RATE)
             }
             Err(error) => {
                 let _ = ready.send(Err(error));
@@ -895,12 +1105,14 @@ fn spawn_voice_capture(
         let mut last_emit = Instant::now();
         let mut watch = InputWatch::new();
         while !state.stop.load(Ordering::SeqCst) {
-            let samples = source.read(READ_SAMPLES);
-            if let Some(error) = source.error() {
-                state.set_device_error(error);
-                state.request_stop();
-                break;
-            }
+            let samples = match input.read(&state, Instant::now()) {
+                Input::Samples(samples) | Input::Away(samples) => samples,
+                Input::Returned(samples) => {
+                    pending.clear();
+                    samples
+                }
+                Input::Ended => break,
+            };
             watch.observe(&samples, &state);
             pending.extend_from_slice(&samples);
             let epoch = pause.epoch();
@@ -994,10 +1206,10 @@ fn spawn_machine_capture(
         let _done = ThreadDone {
             state: Arc::clone(&state),
         };
-        let mut source = match source() {
+        let mut input = match source() {
             Ok(source) => {
                 let _ = ready.send(Ok(()));
-                source
+                DeviceInput::new(source, SAMPLE_RATE)
             }
             Err(error) => {
                 let _ = ready.send(Err(error));
@@ -1043,16 +1255,27 @@ fn spawn_machine_capture(
         let mut watch = InputWatch::new();
         let mut recording = RecordingClock::new(Instant::now());
         while !state.stop.load(Ordering::SeqCst) {
-            let mut samples = source.read(READ_SAMPLES);
+            let (mut samples, away) = match input.read(&state, Instant::now()) {
+                Input::Samples(samples) => (samples, false),
+                Input::Away(samples) => (samples, true),
+                Input::Returned(samples) => {
+                    // Zdania zamknięte przed utratą zostają w potoku i w zapasie.
+                    pending.clear();
+                    pending_voice.clear();
+                    held.clear();
+                    vad.reset_segment();
+                    recording = RecordingClock::new(Instant::now());
+                    (samples, false)
+                }
+                Input::Ended => break,
+            };
             recording.read(samples.len(), Instant::now());
-            if let Some(error) = source.error() {
-                // Utrata urządzenia zatrzymuje też ponawianie w wyjściu (wspólna flaga).
-                state.set_device_error(error);
-                state.request_stop();
-                break;
-            }
             watch.observe(&samples, &state);
-            let voice = source.clean(&mut samples);
+            let voice = if away {
+                None
+            } else {
+                input.clean(&mut samples)
+            };
             let epoch = pause.epoch();
             let paused = pause.is_paused();
             if epoch != last_epoch {
@@ -1080,7 +1303,9 @@ fn spawn_machine_capture(
                     // pierwszego zdania po wznowieniu.
                     utterance_epoch = None;
                 }
-            } else {
+            } else if !away || vad.open_samples() > 0 {
+                // Bez urządzenia cisza zamyka otwarty segment i na tym koniec: dalsza
+                // obniżyłaby poziom szumu w VAD i po powrocie szum uchodziłby za mowę.
                 pending.extend_from_slice(&samples);
                 pending_voice.extend_from_slice(voice.as_deref().unwrap_or(&samples));
             }
@@ -1346,7 +1571,7 @@ mod tests {
 
     #[test]
     fn a_drop_counts_as_recent_for_a_minute() {
-        let state = LiveState::new(Arc::new(AtomicBool::new(false)));
+        let state = LiveState::new(Arc::new(AtomicBool::new(false)), DEVICE_WAIT_LIMIT);
         let now = Instant::now();
         state.set_dropped(0);
         assert!(!state.dropped_recently(now));
@@ -1397,7 +1622,7 @@ mod tests {
 
     #[test]
     fn device_error_survives_a_successful_send() {
-        let state = LiveState::new(Arc::new(AtomicBool::new(false)));
+        let state = LiveState::new(Arc::new(AtomicBool::new(false)), DEVICE_WAIT_LIMIT);
         state.set_device_error("Urządzenie audio zostało odłączone.");
         state.set_output_error("chwilowy błąd wyjścia");
         state.clear_output_error();
@@ -1410,7 +1635,7 @@ mod tests {
 
     #[test]
     fn successful_send_clears_only_the_output_error() {
-        let state = LiveState::new(Arc::new(AtomicBool::new(false)));
+        let state = LiveState::new(Arc::new(AtomicBool::new(false)), DEVICE_WAIT_LIMIT);
         state.set_output_error("chwilowy błąd wyjścia");
         state.set_engine_error("silnik wielokrotnie zawiódł");
         state.clear_output_error();
@@ -1423,7 +1648,7 @@ mod tests {
 
     #[test]
     fn sent_step_keeps_output_error_until_a_send_succeeds() {
-        let state = LiveState::new(Arc::new(AtomicBool::new(false)));
+        let state = LiveState::new(Arc::new(AtomicBool::new(false)), DEVICE_WAIT_LIMIT);
         state.set_output_error("Serwer odrzucił klucz API (401).");
         let utterance = crate::pipeline::Utterance {
             seq: 1,
@@ -1488,5 +1713,126 @@ mod tests {
             }),
             "zamknięta kolejka nie przyjmuje"
         );
+    }
+    /// Mikrofon, którego nie da się otworzyć ponownie, dopóki test nie pozwoli.
+    #[derive(Default)]
+    struct Unplugged {
+        attempts: Arc<AtomicUsize>,
+        opens_at: Option<usize>,
+        /// Czy po otwarciu płyną próbki.
+        mute: bool,
+        opened: bool,
+    }
+
+    impl PcmSource for Unplugged {
+        fn read(&mut self, _max: usize) -> Vec<f32> {
+            if self.opened && !self.mute {
+                vec![0.5; 160]
+            } else {
+                Vec::new()
+            }
+        }
+
+        fn error(&self) -> Option<String> {
+            (!self.opened).then(|| "Urządzenie audio zostało odłączone.".to_string())
+        }
+
+        fn can_reopen(&self) -> bool {
+            true
+        }
+
+        fn reopen(&mut self) -> Reopen {
+            let attempt = self.attempts.fetch_add(1, Ordering::SeqCst) + 1;
+            self.opened = self.opens_at == Some(attempt);
+            if self.opened {
+                Reopen::Opened
+            } else {
+                Reopen::Failed
+            }
+        }
+    }
+
+    fn live_state(limit: Duration) -> LiveState {
+        LiveState::new(Arc::new(AtomicBool::new(false)), limit)
+    }
+
+    /// Próby po 1, 2 i 4 s, potem co 5 s; po limicie dzisiejszy komunikat.
+    #[test]
+    fn a_lost_microphone_is_tried_until_the_limit() {
+        let source = Unplugged::default();
+        let attempts = Arc::clone(&source.attempts);
+        let mut input = DeviceInput::new(Box::new(source), SAMPLE_RATE);
+        let state = live_state(DEVICE_WAIT_LIMIT);
+        let start = Instant::now();
+        let mut tried = Vec::new();
+        let mut silence = 0;
+        for tenth in 0..6000u64 {
+            let before = attempts.load(Ordering::SeqCst);
+            match input.read(&state, start + Duration::from_millis(tenth * 100)) {
+                Input::Away(samples) => silence += samples.len(),
+                _ => panic!("transmisja ma czekać"),
+            }
+            if attempts.load(Ordering::SeqCst) > before {
+                tried.push(tenth / 10);
+            }
+            assert_eq!(state.error().as_deref(), Some(DEVICE_WAIT_WARNING));
+        }
+        assert_eq!(tried[..6], [1, 3, 7, 12, 17, 22]);
+        // Cisza w tempie zegara: ani zaległości, ani braków.
+        let expected = 5999 * SAMPLE_RATE as usize / 10;
+        assert!(expected.abs_diff(silence) <= SAMPLE_RATE as usize / 10);
+        assert!(!state.stop.load(Ordering::SeqCst));
+        let limit = start + DEVICE_WAIT_LIMIT;
+        assert!(matches!(input.read(&state, limit), Input::Ended));
+        assert!(state.stop.load(Ordering::SeqCst));
+        assert_eq!(
+            state.error().as_deref(),
+            Some("Urządzenie audio zostało odłączone.")
+        );
+    }
+
+    /// Otwarte urządzenie bez dźwięku to jeszcze nie powrót: ostrzeżenie zostaje, a po limicie
+    /// otwarcia program próbuje znowu.
+    #[test]
+    fn the_warning_stays_until_the_first_samples() {
+        let source = Unplugged {
+            opens_at: Some(1),
+            mute: true,
+            ..Unplugged::default()
+        };
+        let attempts = Arc::clone(&source.attempts);
+        let mut input = DeviceInput::new(Box::new(source), SAMPLE_RATE);
+        let state = live_state(DEVICE_WAIT_LIMIT);
+        let start = Instant::now();
+        for second in 0..14 {
+            let now = start + Duration::from_secs(second);
+            assert!(matches!(input.read(&state, now), Input::Away(_)));
+            assert_eq!(state.error().as_deref(), Some(DEVICE_WAIT_WARNING));
+        }
+        assert_eq!(attempts.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_broadcast_without_its_microphone_ends_after_the_limit() {
+        let live = LiveBroadcast::start_with_state(
+            &BroadcastSlot::new(),
+            || Ok(Box::new(Unplugged::default()) as Box<dyn PcmSource>),
+            LiveMode::Voice(VoiceConfig::default()),
+            MemorySink::default(),
+            Arc::new(AtomicBool::new(false)),
+            live_state(Duration::from_millis(300)),
+            SOURCE_OPEN_TIMEOUT,
+        )
+        .expect("start");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !live.snapshot().finished {
+            assert!(Instant::now() < deadline, "transmisja nie skończyła się");
+            thread::park_timeout(Duration::from_millis(1));
+        }
+        assert_eq!(
+            live.snapshot().error.as_deref(),
+            Some("Urządzenie audio zostało odłączone.")
+        );
+        live.stop();
     }
 }

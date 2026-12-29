@@ -3,7 +3,7 @@
 //! Funkcje są czyste: bez sprzętu, bez sieci i bez uruchamiania programów.
 
 use crate::AudioSource;
-use broadcaster::capture::InputDeviceInfo;
+use broadcaster::capture::{DeviceMatch, InputDeviceInfo, match_device};
 use std::path::{Path, PathBuf};
 
 /// Katalogi systemowe sprawdzane po katalogu aplikacji (na macOS: Homebrew).
@@ -65,18 +65,6 @@ pub fn check_program(program: &Path, name: &str, purpose: &str) -> Result<(), St
     }
 }
 
-/// Nazwa urządzenia bez numeru, który Windows dopisuje po przełożeniu kabla do innego gniazda:
-/// `Mikrofon (2- USB Audio Device)` → `Mikrofon (USB Audio Device)`.
-fn name_without_port_number(name: &str) -> String {
-    let start = name.find('(').map_or(0, |bracket| bracket + 1);
-    let (prefix, rest) = name.split_at(start);
-    let unnumbered = rest.trim_start_matches(|c: char| c.is_ascii_digit());
-    match unnumbered.strip_prefix("- ") {
-        Some(base) if unnumbered.len() < rest.len() => format!("{prefix}{base}"),
-        _ => name.to_string(),
-    }
-}
-
 /// Wybiera wejście dla startu: zapisane urządzenie, a bez niego domyślne wejście systemu
 /// (`None`, gdy lista go nie podaje).
 ///
@@ -96,19 +84,15 @@ pub fn pick_input_device(
         return Ok(default.map(|device| device.id.clone()));
     };
     // Pusta lista znaczy, że system nie podał wejść: wtedy zostaje zapisany wybór.
-    if devices.is_empty() || devices.iter().any(|device| device.id == id) {
+    if devices.is_empty() {
         return Ok(Some(id.to_string()));
     }
-    let name = name_without_port_number(id);
-    let mut same = devices
-        .iter()
-        .filter(|device| name_without_port_number(&device.id) == name);
-    match (same.next(), same.next()) {
-        (Some(device), None) => Ok(Some(device.id.clone())),
-        (Some(_), Some(_)) => Err(format!(
+    match match_device(id, devices.iter().map(|device| device.id.as_str())) {
+        DeviceMatch::Found(name) => Ok(Some(name)),
+        DeviceMatch::Ambiguous(name) => Err(format!(
             "Jest kilka urządzeń o nazwie {name}. Wybierz jedno z listy urządzeń."
         )),
-        (None, _) => Err(format!(
+        DeviceMatch::Missing => Err(format!(
             "Nie znaleziono urządzenia wejściowego: {id}. Wybierz inne wejście audio."
         )),
     }
@@ -291,17 +275,5 @@ mod tests {
         assert_eq!(pick(Some(third), &both), Ok(Some(third.to_string())));
         let error = pick(Some(plain), &both).unwrap_err();
         assert!(error.contains("Wybierz jedno z listy"), "{error}");
-    }
-
-    #[test]
-    fn digits_that_are_part_of_the_name_stay() {
-        for name in [
-            "X18/XR18",
-            "Mikrofon (4K Cam)",
-            "Wejście (2-kanałowe)",
-            "(- a)",
-        ] {
-            assert_eq!(name_without_port_number(name), name);
-        }
     }
 }

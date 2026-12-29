@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::online_stages::{OnlinePreset, OnlineStages};
-use broadcaster::live::PcmSource;
+use broadcaster::live::{PcmSource, Reopen};
 use broadcaster::pipeline::{EngineError, Stt, Translator, Tts};
 use broadcaster::server_sink::MemorySecretStore;
 use broadcaster::sink::SinkError;
@@ -975,6 +975,80 @@ fn a_source_that_ends_without_stop_becomes_an_error_and_frees_the_slot() {
     );
     assert_eq!(status.tunnel_url, None);
     wait_until("zwolnione gniazdo", || !controller.is_live());
+}
+
+/// Mikrofon, który test odłącza flagą; martwy strumień wraca dopiero po ponownym otwarciu.
+struct LooseMicrophone {
+    tone: PacedTone,
+    unplugged: Arc<AtomicBool>,
+    dead: bool,
+}
+
+impl PcmSource for LooseMicrophone {
+    fn read(&mut self, max: usize) -> Vec<f32> {
+        self.dead |= self.unplugged.load(Ordering::SeqCst);
+        if self.dead {
+            return Vec::new();
+        }
+        self.tone.read(max)
+    }
+
+    fn error(&self) -> Option<String> {
+        self.dead
+            .then(|| "Urządzenie audio zostało odłączone.".to_string())
+    }
+
+    fn can_reopen(&self) -> bool {
+        true
+    }
+
+    fn reopen(&mut self) -> Reopen {
+        self.dead = self.unplugged.load(Ordering::SeqCst);
+        if self.dead {
+            Reopen::Failed
+        } else {
+            Reopen::Opened
+        }
+    }
+}
+
+/// Utrata mikrofonu (#957): okno ostrzega, a transmisja, tunel i adres zostają.
+#[test]
+fn a_lost_microphone_warns_and_keeps_the_broadcast_and_its_address() {
+    let fixture = Fixture::default();
+    let unplugged = Arc::new(AtomicBool::new(false));
+    let cable = Arc::clone(&unplugged);
+    let controller = controller_with(Backends {
+        source: Arc::new(move |_device: Option<String>, _rate: u32| {
+            Ok(Box::new(LooseMicrophone {
+                tone: PacedTone::default(),
+                unplugged: Arc::clone(&cable),
+                dead: false,
+            }) as Box<dyn PcmSource>)
+        }),
+        ..fixture.backends()
+    });
+    let started = controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    unplugged.store(true, Ordering::SeqCst);
+    wait_until("ostrzeżenie o mikrofonie", || {
+        controller.status().warning.as_deref()
+            == Some("Mikrofon odłączony. Podłącz go, transmisja czeka.")
+    });
+    let waiting = controller.status();
+    assert_eq!(waiting.state, "live");
+    assert_eq!(waiting.tunnel_url, started.tunnel_url);
+    unplugged.store(false, Ordering::SeqCst);
+    wait_until("powrót mikrofonu", || {
+        controller.status().warning.is_none()
+    });
+    let back = controller.status();
+    assert_eq!(back.state, "live");
+    assert_eq!(back.tunnel_url, started.tunnel_url);
+    assert_eq!(fixture.tunnels_started.load(Ordering::SeqCst), 1);
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
 }
 
 #[test]
