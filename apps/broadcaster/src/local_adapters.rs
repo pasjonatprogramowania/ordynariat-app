@@ -34,8 +34,10 @@ pub struct GpuStatus {
     pub reason: String,
     /// Wolna pamięć karty w MiB; `None`, gdy sterownik jej nie podaje.
     pub free_mib: Option<u64>,
-    /// Czy karta bierze pamięć z RAM-u komputera (Apple Silicon).
+    /// Czy karta bierze pamięć z RAM-u komputera (Apple Silicon, grafika zintegrowana).
     pub shared_memory: bool,
+    /// Numer urządzenia Vulkan, gdy to grafika zintegrowana AMD albo Intel (ADR-0158).
+    pub integrated: Option<u32>,
 }
 
 impl GpuStatus {
@@ -62,6 +64,8 @@ const TTS_RAM_MIB: u64 = 650;
 const MT_RAM_MIB: u64 = 2_300;
 /// Lżejszy tłumacz (Q4_K_M).
 const LIGHT_MT_RAM_MIB: u64 = 1_550;
+/// Mały tłumacz na grafice zintegrowanej: bierze RAM, w pomiarze 2,6 GB (ADR-0158).
+const INTEGRATED_MT_RAM_MIB: u64 = 2_700;
 /// Ile RAM-u ponad pełny zestaw ma mieć komputer, który nie pobiera lżejszego tłumacza.
 const LIGHT_MT_SPARE_MIB: u64 = 2_048;
 /// RAM, który zostaje systemowi i innym programom.
@@ -109,8 +113,10 @@ pub struct Placement {
     pub large_mt: bool,
     /// Czy z braku RAM-u na procesorze tłumaczy lżejszy model (ADR-0157).
     pub light_mt: bool,
-    /// Czy karta i procesor dzielą jedną pamięć (Apple Silicon).
+    /// Czy karta i procesor dzielą jedną pamięć (Apple Silicon, grafika zintegrowana).
     pub shared_memory: bool,
+    /// Numer urządzenia Vulkan, gdy tłumaczy grafika zintegrowana (ADR-0158).
+    pub integrated: Option<u32>,
 }
 
 impl Placement {
@@ -120,7 +126,26 @@ impl Placement {
     /// nie podaje, ile jej zostało, wszystko idzie na kartę. Przy wspólnej pamięci liczy
     /// procesor, gdy jej ilość jest nieznana albo podział z kartą się nie mieści: modele
     /// na procesor są mniejsze.
+    /// Na grafikę zintegrowaną idzie tylko tłumacz, o ile zestaw mieści się w wolnym
+    /// RAM-ie; inaczej jest jak bez karty (ADR-0158).
     pub fn for_gpu(gpu: &GpuStatus) -> Self {
+        if gpu.integrated.is_some() {
+            let plan = Self {
+                stt_on_gpu: false,
+                tts_on_gpu: false,
+                mt_on_gpu: true,
+                large_mt: false,
+                light_mt: false,
+                shared_memory: true,
+                integrated: gpu.integrated,
+            };
+            let fits = gpu.free_mib.is_some() && plan.check_ram(gpu.free_mib).is_ok();
+            return if fits {
+                plan
+            } else {
+                plan.without_integrated()
+            };
+        }
         let mut free = match (gpu.available, gpu.free_mib) {
             (false, _) => 0,
             (true, None) if gpu.shared_memory => 0,
@@ -151,6 +176,7 @@ impl Placement {
             large_mt,
             light_mt: false,
             shared_memory: gpu.shared_memory,
+            integrated: None,
         };
         if plan.shared_memory && plan.check_ram(gpu.free_mib).is_err() {
             return Self {
@@ -161,6 +187,16 @@ impl Placement {
             };
         }
         plan
+    }
+
+    /// Podział bez grafiki zintegrowanej: wszystko liczy procesor.
+    fn without_integrated(self) -> Self {
+        Self {
+            mt_on_gpu: false,
+            shared_memory: false,
+            integrated: None,
+            ..self
+        }
     }
 
     /// Ten sam podział z lżejszym tłumaczem, gdy pełny zestaw nie mieści się w wolnym RAM-ie
@@ -186,10 +222,15 @@ impl Placement {
         } else {
             MT_RAM_MIB
         };
+        let mt_card = if self.integrated.is_some() {
+            INTEGRATED_MT_RAM_MIB
+        } else {
+            MT_GPU_MIB
+        };
         [
             (self.stt_on_gpu, STT_GPU_MIB, STT_RAM_MIB),
             (self.tts_on_gpu, TTS_GPU_MIB, TTS_RAM_MIB),
-            (self.mt_on_gpu, MT_GPU_MIB, mt_ram),
+            (self.mt_on_gpu, mt_card, mt_ram),
         ]
         .into_iter()
         .map(|(on_gpu, card, ram)| match (on_gpu, self.shared_memory) {
@@ -252,6 +293,32 @@ pub fn hide_console(command: &mut Command) -> &mut Command {
     command
 }
 
+/// Polecenie programu silnika.
+///
+/// Katalog roboczy to katalog binarki: archiwa wydań kładą obok niej biblioteki
+/// DLL/DYLIB, a na Linuksie szuka ich także `LD_LIBRARY_PATH`.
+fn program_command(binary: &Path, args: &[String]) -> Command {
+    let mut command = Command::new(binary);
+    hide_console(command.args(args));
+    // Inaczej Vulkan bierze pamięć widoczną dla procesora, a Windows trzyma jej część
+    // w RAM-ie mimo wolnego miejsca na karcie: Hy-MT3 7B pisał 9,5 zamiast 58 tokenów/s.
+    command.env("GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM", "1");
+    if let Some(dir) = binary.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+        command.current_dir(dir);
+        #[cfg(target_os = "linux")]
+        {
+            let mut paths = vec![dir.to_path_buf()];
+            paths.extend(std::env::split_paths(
+                &std::env::var_os("LD_LIBRARY_PATH").unwrap_or_default(),
+            ));
+            if let Ok(joined) = std::env::join_paths(paths) {
+                command.env("LD_LIBRARY_PATH", joined);
+            }
+        }
+    }
+    command
+}
+
 /// Błąd startu przerwanego przez użytkownika.
 fn start_cancelled() -> EngineError {
     EngineError::Unavailable("start silników anulowany".to_string())
@@ -265,28 +332,8 @@ pub struct SidecarProcess {
 
 impl SidecarProcess {
     /// Uruchamia serwer silnika z argumentami.
-    ///
-    /// Katalog roboczy to katalog binarki: archiwa wydań kładą obok niej biblioteki
-    /// DLL/DYLIB, a na Linuksie szuka ich także `LD_LIBRARY_PATH`.
     pub fn spawn(binary: &Path, args: &[String]) -> Result<Self, EngineError> {
-        let mut command = Command::new(binary);
-        hide_console(command.args(args));
-        // Inaczej Vulkan bierze pamięć widoczną dla procesora, a Windows trzyma jej część
-        // w RAM-ie mimo wolnego miejsca na karcie: Hy-MT3 7B pisał 9,5 zamiast 58 tokenów/s.
-        command.env("GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM", "1");
-        if let Some(dir) = binary.parent().filter(|dir| !dir.as_os_str().is_empty()) {
-            command.current_dir(dir);
-            #[cfg(target_os = "linux")]
-            {
-                let mut paths = vec![dir.to_path_buf()];
-                paths.extend(std::env::split_paths(
-                    &std::env::var_os("LD_LIBRARY_PATH").unwrap_or_default(),
-                ));
-                if let Ok(joined) = std::env::join_paths(paths) {
-                    command.env("LD_LIBRARY_PATH", joined);
-                }
-            }
-        }
+        let command = program_command(binary, args);
         let child = crate::child_guard::spawn_guarded(command).map_err(|error| {
             EngineError::Unavailable(format!("nie można uruchomić {}: {error}", binary.display()))
         })?;
@@ -475,8 +522,21 @@ pub struct LocalEngines {
 
 impl LocalEngines {
     /// Uruchamia STT, MT i TTS; błąd któregokolwiek silnika zatrzymuje już uruchomione
-    /// procesy i zwraca błąd. Tak samo działa ustawienie `cancel`.
+    /// procesy i zwraca błąd. Tak samo działa ustawienie `cancel`. Po błędzie z grafiką
+    /// zintegrowaną zestaw rusza jeszcze raz, na procesorze (ADR-0158).
     pub fn start(
+        paths: &EnginePaths,
+        models: &EngineModels,
+        placement: Placement,
+        gpu: fn() -> GpuStatus,
+        cancel: &AtomicBool,
+    ) -> Result<Self, EngineError> {
+        start_or_leave_integrated(placement, cancel, |placement| {
+            Self::start_placed(paths, models, placement, gpu, cancel)
+        })
+    }
+
+    fn start_placed(
         paths: &EnginePaths,
         models: &EngineModels,
         placement: Placement,
@@ -605,6 +665,7 @@ impl LocalEngines {
             large_mt: start.large_mt && !moved("mt"),
             light_mt: start.light_mt,
             shared_memory: start.shared_memory,
+            integrated: start.integrated.filter(|_| !moved("mt")),
             tts_on_gpu: start.tts_on_gpu && !self.voice_moved.load(Ordering::SeqCst),
         })
     }
@@ -955,6 +1016,144 @@ fn install_polish_voice(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Ile czekać na listę kart: sterownik potrafi się zawiesić, a pierwszy odczyt trwa ok. 3 s.
+const DEVICE_LIST_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Początki nazw grafik zintegrowanych, bez „(TM)” i „(R)”. `llama-server` nie podaje
+/// rodzaju karty, więc nazwa spoza listy znaczy brak takiej grafiki (ADR-0158).
+const INTEGRATED_GPUS: &[&str] = &[
+    "amd radeon graphics",
+    "amd radeon 610m",
+    "amd radeon 660m",
+    "amd radeon 680m",
+    "amd radeon 740m",
+    "amd radeon 760m",
+    "amd radeon 780m",
+    "amd radeon 840m",
+    "amd radeon 860m",
+    "amd radeon 880m",
+    "amd radeon 890m",
+    "amd radeon 8040s",
+    "amd radeon 8050s",
+    "amd radeon 8060s",
+    "amd radeon vega 3",
+    "amd radeon vega 6",
+    "amd radeon vega 7",
+    "amd radeon vega 8",
+    "amd radeon vega 9",
+    "amd radeon vega 10",
+    "amd radeon vega 11",
+    "amd radeon rx vega 10",
+    "amd radeon rx vega 11",
+    "intel graphics",
+    "intel hd graphics",
+    "intel uhd graphics",
+    "intel xe graphics",
+    "intel iris graphics",
+    "intel iris plus graphics",
+    "intel iris pro graphics",
+    "intel iris xe graphics",
+    "intel arc graphics",
+    "intel arc 130t",
+    "intel arc 130v",
+    "intel arc 140t",
+    "intel arc 140v",
+];
+
+fn is_integrated_gpu(name: &str) -> bool {
+    let name = name.to_lowercase().replace("(tm)", "").replace("(r)", "");
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    let name = name.strip_prefix("mesa ").unwrap_or(&name);
+    INTEGRATED_GPUS.iter().any(|known| {
+        name.strip_prefix(known)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+    })
+}
+
+/// Numer Vulkan i nazwa grafiki zintegrowanej z odpowiedzi `llama-server --list-devices`,
+/// czyli z wierszy `  Vulkan1: nazwa (16226 MiB, 15415 MiB free)`. Karta NVIDIA na liście
+/// znaczy, że zawiódł jej sterownik, a nie że jej nie ma.
+fn parse_integrated_gpu(output: &str) -> Option<(u32, String)> {
+    let cards: Vec<(u32, &str)> = output
+        .lines()
+        .filter_map(|line| {
+            let (index, rest) = line.trim().strip_prefix("Vulkan")?.split_once(": ")?;
+            let (name, _) = rest.strip_suffix(" MiB free)")?.rsplit_once(" (")?;
+            Some((index.parse().ok()?, name))
+        })
+        .collect();
+    if cards.iter().any(|(_, name)| name.contains("NVIDIA")) {
+        return None;
+    }
+    let (index, name) = cards
+        .into_iter()
+        .find(|(_, name)| is_integrated_gpu(name))?;
+    Some((index, name.to_string()))
+}
+
+/// Standardowe wyjście krótkiego programu; `None`, gdy nie skończył w `timeout`.
+fn output_in_time(binary: &Path, args: &[String], timeout: Duration) -> Option<String> {
+    use std::io::Read;
+    use std::process::Stdio;
+    let mut command = program_command(binary, args);
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let mut child = crate::child_guard::spawn_guarded(command).ok()?;
+    let mut stdout = child.stdout.take()?;
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut output = Vec::new();
+        let read = stdout.read_to_end(&mut output);
+        let _ = sender.send(read.map(|_| output));
+    });
+    let output = receiver.recv_timeout(timeout);
+    let _ = child.kill();
+    // Proces zawieszony w sterowniku może nie zniknąć od razu, więc nikt na niego nie czeka.
+    std::thread::spawn(move || child.wait());
+    Some(String::from_utf8_lossy(&output.ok()?.ok()?).into_owned())
+}
+
+/// Grafika zintegrowana, którą widzi ten `llama-server`; `None` także wtedy, gdy program
+/// nie odpowiada albo odpowiada czymś nieznanym (ADR-0158).
+pub fn find_integrated_gpu(llama_server: &Path) -> Option<GpuStatus> {
+    let args = ["--list-devices".to_string()];
+    let output = output_in_time(llama_server, &args, DEVICE_LIST_TIMEOUT)?;
+    let (index, name) = parse_integrated_gpu(&output)?;
+    Some(GpuStatus {
+        name: Some(name),
+        integrated: Some(index),
+        ..integrated_memory()
+    })
+}
+
+/// Pamięć grafiki zintegrowanej to wolny RAM: wartość od sterownika go nie uwzględnia.
+fn integrated_memory() -> GpuStatus {
+    GpuStatus {
+        available: true,
+        name: None,
+        reason: "wykryto zintegrowaną grafikę".to_string(),
+        free_mib: free_ram_mib(),
+        shared_memory: true,
+        integrated: None,
+    }
+}
+
+/// Uruchamia silniki; gdy nie wstaną na grafice zintegrowanej, próbuje na procesorze.
+fn start_or_leave_integrated<T>(
+    placement: Placement,
+    cancel: &AtomicBool,
+    mut start: impl FnMut(Placement) -> Result<T, EngineError>,
+) -> Result<T, EngineError> {
+    match start(placement) {
+        Err(_) if placement.integrated.is_some() && !cancel.load(Ordering::SeqCst) => {
+            start(placement.without_integrated())
+        }
+        result => result,
+    }
+}
+
 /// Polecenia serwerów, każdy na własnym wolnym porcie.
 fn engine_commands(
     paths: &EnginePaths,
@@ -970,6 +1169,16 @@ fn engine_commands(
     } else {
         (&models.mt, SMALL_MT_CONTEXT)
     };
+    let mut mt_args = llama_server_args(
+        &model_argument(mt_model, &paths.mt),
+        mt_port,
+        placement.mt_on_gpu,
+        mt_context,
+        lock_memory,
+    );
+    if let Some(index) = placement.integrated {
+        mt_args.extend(["--device".to_string(), format!("Vulkan{index}")]);
+    }
     let mut commands = vec![
         EngineCommand {
             name: "stt",
@@ -984,13 +1193,7 @@ fn engine_commands(
         EngineCommand {
             name: "mt",
             binary: paths.mt.clone(),
-            args: llama_server_args(
-                &model_argument(mt_model, &paths.mt),
-                mt_port,
-                placement.mt_on_gpu,
-                mt_context,
-                lock_memory,
-            ),
+            args: mt_args,
             port: mt_port,
         },
     ];
@@ -1119,6 +1322,8 @@ fn backup_plans(
                     placement.mt_on_gpu,
                     if placement.large_mt {
                         LARGE_MT_GPU_MIB + LARGE_MT_RESERVE_MIB
+                    } else if placement.integrated.is_some() {
+                        INTEGRATED_MT_RAM_MIB + RAM_RESERVE_MIB
                     } else {
                         MT_GPU_MIB + GPU_RESERVE_MIB
                     },
@@ -1137,7 +1342,12 @@ fn backup_plans(
                 on_gpu: on_gpu.then(|| GpuRestart {
                     command: command.clone(),
                     needed_mib,
-                    gpu,
+                    // `gpu` nie zna grafiki zintegrowanej, a liczy się tylko wolny RAM.
+                    gpu: if placement.integrated.is_some() {
+                        integrated_memory
+                    } else {
+                        gpu
+                    },
                 }),
                 on_cpu: EngineCommand {
                     name: command.name,
@@ -2265,6 +2475,7 @@ mod tests {
                 large_mt: on_gpu,
                 light_mt: false,
                 shared_memory: false,
+                integrated: None,
             };
             engine_commands(&paths, &models, placement, true, true).unwrap()
         };
@@ -2312,6 +2523,7 @@ mod tests {
             large_mt: false,
             light_mt: false,
             shared_memory: false,
+            integrated: None,
         };
         let without_voices = engine_commands(&paths_with_tts, &models, gpu_placement, false, true)
             .unwrap()
@@ -2427,6 +2639,7 @@ mod tests {
             large_mt: false,
             light_mt: false,
             shared_memory: false,
+            integrated: None,
         });
         let plan = |moved_to_cpu| RestartPlan {
             on_gpu: None,
@@ -2500,6 +2713,187 @@ Pages purgeable:                           6400.
         assert_eq!(shared_card_limit(8_192, 7_000), 5_324, "65% z 8 GB");
     }
 
+    /// Odpowiedź `llama-server` b13581 z komputera z pomiaru w #972.
+    const TWO_CARDS: &str = "Available devices:\r\n  \
+        Vulkan0: NVIDIA GeForce RTX 3070 Ti Laptop GPU (8017 MiB, 7249 MiB free)\r\n  \
+        Vulkan1: AMD Radeon(TM) Graphics (16226 MiB, 15415 MiB free)\r\n";
+
+    fn listed(name: &str) -> Option<(u32, String)> {
+        parse_integrated_gpu(&format!(
+            "Available devices:\n  Vulkan0: {name} (16226 MiB, 15415 MiB free)\n"
+        ))
+    }
+
+    fn integrated_card(free_mib: Option<u64>) -> GpuStatus {
+        GpuStatus {
+            available: true,
+            name: Some("AMD Radeon(TM) Graphics".to_string()),
+            reason: "test".to_string(),
+            free_mib,
+            shared_memory: true,
+            integrated: Some(1),
+        }
+    }
+
+    fn no_card() -> GpuStatus {
+        GpuStatus {
+            available: false,
+            name: None,
+            reason: String::new(),
+            free_mib: None,
+            shared_memory: false,
+            integrated: None,
+        }
+    }
+
+    #[test]
+    fn only_a_known_integrated_card_is_taken_from_the_list() {
+        for name in [
+            "AMD Radeon(TM) Graphics",
+            "AMD Radeon(TM) 780M Graphics",
+            "AMD Radeon Graphics (RADV REMBRANDT)",
+            "AMD Radeon(TM) Vega 8 Graphics",
+            "Intel(R) UHD Graphics 630",
+            "Intel(R) Iris(R) Xe Graphics",
+            "Mesa Intel(R) UHD Graphics 620 (KBL GT2)",
+            "Intel(R) Arc(TM) 140V GPU (16GB)",
+        ] {
+            assert_eq!(listed(name), Some((0, name.to_string())));
+        }
+        for name in [
+            "AMD Radeon RX 6800 XT",
+            "AMD Radeon RX 7600M XT",
+            "Radeon RX Vega 56",
+            "Intel(R) Arc(TM) A770 Graphics",
+            "Intel(R) Iris(R) Xe MAX Graphics",
+            "llvmpipe (LLVM 17.0.6, 256 bits)",
+            "Nieznana karta",
+        ] {
+            assert_eq!(listed(name), None, "{name}");
+        }
+        let second = TWO_CARDS.replace(
+            "NVIDIA GeForce RTX 3070 Ti Laptop GPU",
+            "AMD Radeon RX 6800",
+        );
+        let amd = Some((1, "AMD Radeon(TM) Graphics".to_string()));
+        assert_eq!(parse_integrated_gpu(&second), amd);
+    }
+
+    #[test]
+    fn a_strange_list_or_an_nvidia_card_means_no_integrated_card() {
+        for output in [
+            "",
+            "Available devices:\n  (none)\n",
+            "error: unknown argument: --list-devices",
+            "  VulkanX: AMD Radeon(TM) Graphics (16226 MiB, 15415 MiB free)",
+            "  Vulkan1: AMD Radeon(TM) Graphics",
+            "  CUDA0: AMD Radeon(TM) Graphics (16226 MiB, 15415 MiB free)",
+        ] {
+            assert_eq!(parse_integrated_gpu(output), None, "{output}");
+        }
+        assert_eq!(parse_integrated_gpu(TWO_CARDS), None, "nvidia-smi z błędem");
+    }
+
+    #[test]
+    fn a_hanging_or_missing_program_does_not_stop_the_detection() {
+        let (program, args): (&str, &[&str]) = if cfg!(windows) {
+            ("ping", &["-n", "30", "127.0.0.1"])
+        } else {
+            ("sleep", &["30"])
+        };
+        let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+        let started = Instant::now();
+        let output = output_in_time(Path::new(program), &args, Duration::from_millis(200));
+        assert_eq!(output, None);
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert_eq!(
+            find_integrated_gpu(Path::new("nie-ma-takiego-programu")),
+            None
+        );
+    }
+
+    /// ADR-0158: na grafikę idzie tylko tłumacz, a po awarii wraca na procesor.
+    #[test]
+    fn an_integrated_card_gets_only_the_translator() {
+        let placement = Placement::for_gpu(&integrated_card(Some(8_000)));
+        assert_eq!(placement.cpu_stages(), ["rozpoznawanie mowy", "głos"]);
+        assert!(!placement.large_mt);
+        let paths = EnginePaths {
+            stt: "stt".into(),
+            stt_cpu: "stt".into(),
+            mt: "mt".into(),
+            tts: None,
+        };
+        let models = EngineModels {
+            denoiser: "filter".into(),
+            stt: "a".into(),
+            stt_cpu: "a".into(),
+            mt: "small".into(),
+            mt_large: "large".into(),
+            tts: "c".into(),
+            tts_codec: "d".into(),
+            cpu_voice: "e".into(),
+        };
+        let commands = engine_commands(&paths, &models, placement, false, true).unwrap();
+        let args = |index: usize| commands[index].args.join(" ");
+        assert!(args(0).contains("--no-gpu"), "{}", args(0));
+        assert!(args(1).contains("-m small"), "{}", args(1));
+        assert!(args(1).ends_with("-ngl 99 --device Vulkan1"), "{}", args(1));
+
+        let backups = backup_plans(&paths, &models, placement, &commands, no_card, true);
+        let stt = &backups[0].1;
+        assert!(stt.on_gpu.is_none() && stt.moved_to_cpu);
+        let mt = &backups[1].1;
+        let retry = mt.on_gpu.as_ref().expect("jedna próba na grafice");
+        assert_eq!(retry.needed_mib, 3_200, "tłumacz i zapas w RAM-ie");
+        let memory = (retry.gpu)();
+        assert!(
+            memory.available,
+            "wykrywanie NVIDIA nic nie wie o tej grafice"
+        );
+        assert!(memory.shared_memory);
+        assert!(!mt.moved_to_cpu);
+        assert!(mt.on_cpu.args.join(" ").contains("-ngl 0 --device none"));
+    }
+
+    #[test]
+    fn an_integrated_card_takes_its_memory_from_free_ram() {
+        let plan = |free| Placement::for_gpu(&integrated_card(free));
+        // Tłumacz 2700, rozpoznawanie 700, głos 650 i zapas 500.
+        assert!(plan(Some(4_550)).mt_on_gpu);
+        assert_eq!(plan(Some(4_550)).check_ram(Some(4_550)), Ok(()));
+        let today = Placement::for_gpu(&no_card());
+        assert_eq!(plan(Some(4_549)), today, "za mało: jak bez karty");
+        assert_eq!(plan(None), today, "nieznana ilość");
+    }
+
+    #[test]
+    fn engines_that_fail_on_the_integrated_card_start_on_the_processor() {
+        let failed = || EngineError::Unavailable("sterownik".to_string());
+        let run = |placement, cancelled| {
+            let cancel = AtomicBool::new(cancelled);
+            let mut tried = Vec::new();
+            let result = start_or_leave_integrated(placement, &cancel, |placement| {
+                tried.push(placement);
+                if placement.mt_on_gpu {
+                    Err(failed())
+                } else {
+                    Ok(())
+                }
+            });
+            (result, tried)
+        };
+        let today = Placement::for_gpu(&no_card());
+        let integrated = Placement::for_gpu(&integrated_card(Some(8_000)));
+        assert_eq!(run(integrated, false), (Ok(()), vec![integrated, today]));
+        assert_eq!(run(integrated, true), (Err(failed()), vec![integrated]));
+        let nvidia = Placement {
+            mt_on_gpu: true,
+            ..today
+        };
+        assert_eq!(run(nvidia, false), (Err(failed()), vec![nvidia]));
+    }
+
     /// Zablokowany model na Macu z 8 GB potrafi zatrzymać cały komputer.
     #[test]
     fn shared_memory_is_locked_only_with_room_to_spare() {
@@ -2510,6 +2904,7 @@ Pages purgeable:                           6400.
             large_mt: false,
             light_mt: false,
             shared_memory: true,
+            integrated: None,
         };
         // Modele na procesorze zajmują 3650 MiB.
         assert!(on_cpu.may_lock_memory(Some(5_150)));
@@ -2636,6 +3031,7 @@ Pages purgeable:                           6400.
             large_mt: true,
             light_mt: false,
             shared_memory: false,
+            integrated: None,
         };
         let commands = engine_commands(&paths, &models, placement, true, true).unwrap();
         assert_eq!(commands.len(), 3);
@@ -2645,6 +3041,7 @@ Pages purgeable:                           6400.
             reason: String::new(),
             free_mib: None,
             shared_memory: false,
+            integrated: None,
         };
         let backups = backup_plans(&paths, &models, placement, &commands, no_gpu, true);
         let mt = &backups.iter().find(|(name, _)| *name == "mt").unwrap().1;

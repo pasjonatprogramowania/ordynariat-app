@@ -7,11 +7,12 @@ use crate::sidecar::{check_program, resolve_sidecar};
 use broadcast::{BroadcastController, BroadcastPreview, BroadcastStatus, PREVIEW_INTERVAL};
 use broadcaster::capture::{CaptureError, InputDeviceInfo, list_input_devices, set_input_channel};
 use broadcaster::local_adapters::{
-    EngineModels, EnginePaths, GpuStatus, LocalEngines, Placement, free_ram_mib,
+    EngineModels, EnginePaths, GpuStatus, LocalEngines, Placement, find_integrated_gpu,
+    free_ram_mib,
 };
 use broadcaster::models::{
     DownloadError, EngineSpec, LIGHT_TRANSLATOR, MODELS, ModelSpec, Progress, Sources,
-    download_model, engine_spec, ensure_engine,
+    download_model, engine_spec, ensure_engine, installed_engine,
 };
 use broadcaster::sink::{IcecastAddress, SinkError};
 use online_stages::OnlineStages;
@@ -107,6 +108,9 @@ pub struct Settings {
     /// Czy obok dziennika sesji zapisywać dźwięk z wejścia (ADR-0146).
     #[serde(default)]
     pub save_audio: bool,
+    /// Czy tłumaczyć na zintegrowanej grafice AMD albo Intel (próba, ADR-0158).
+    #[serde(default)]
+    pub integrated_gpu: bool,
 }
 
 impl Default for Settings {
@@ -121,6 +125,7 @@ impl Default for Settings {
             app_url: None,
             server_url: None,
             save_audio: false,
+            integrated_gpu: false,
         }
     }
 }
@@ -463,6 +468,7 @@ fn no_gpu(reason: &str) -> GpuStatus {
         reason: reason.to_string(),
         free_mib: None,
         shared_memory: false,
+        integrated: None,
     }
 }
 
@@ -481,6 +487,7 @@ fn parse_nvidia_smi(output: &str) -> GpuStatus {
         reason: "wykryto kartę NVIDIA".to_string(),
         free_mib: free.trim().parse().ok(),
         shared_memory: false,
+        integrated: None,
     }
 }
 
@@ -496,6 +503,7 @@ pub fn detect_gpu_status() -> GpuStatus {
             reason: "wykryto Apple Silicon".to_string(),
             free_mib: broadcaster::local_adapters::free_shared_memory_mib(),
             shared_memory: true,
+            integrated: None,
         }
     }
     #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
@@ -512,6 +520,25 @@ pub fn detect_gpu_status() -> GpuStatus {
         Ok(_) => no_gpu("nvidia-smi zgłosił błąd"),
         Err(_) => no_gpu("brak karty NVIDIA (nvidia-smi nie jest dostępny)"),
     }
+}
+
+/// Karta do podziału silników: Apple albo NVIDIA, a bez nich zintegrowana grafika, gdy
+/// użytkownik ją włączył i silnik tłumacza jest już na dysku (ADR-0158).
+fn card_for_engines(status: GpuStatus, settings: &Settings, engines_dir: &Path) -> GpuStatus {
+    if status.available || !settings.integrated_gpu {
+        return status;
+    }
+    engine_spec("mt")
+        .and_then(|spec| installed_engine(spec, engines_dir))
+        .and_then(|server| find_integrated_gpu(&server))
+        .unwrap_or(status)
+}
+
+/// [`card_for_engines`] z zapisanymi ustawieniami tej aplikacji.
+fn detect_card(app: &tauri::AppHandle) -> Result<GpuStatus, String> {
+    let settings = SettingsStore::new(settings_path(app)?).load();
+    let engines = engines_dir(app)?;
+    Ok(card_for_engines(detect_gpu_status(), &settings, &engines))
 }
 
 /// Zapisuje wybrane urządzenie w ustawieniach; nieznane urządzenie to czytelny błąd.
@@ -994,14 +1021,18 @@ fn may_need_light_translator(controller: &BroadcastController) -> bool {
     }
 }
 
-#[tauri::command]
-fn check_gpu_status(controller: tauri::State<BroadcastController>) -> GpuStatusDto {
-    let status = detect_gpu_status();
+// `async`: sprawdzenie karty uruchamia program, więc nie może zatrzymać okna.
+#[tauri::command(async)]
+fn check_gpu_status(
+    app: tauri::AppHandle,
+    controller: tauri::State<BroadcastController>,
+) -> Result<GpuStatusDto, String> {
+    let status = detect_card(&app)?;
     // Działające silniki same zajmują kartę, więc wolna pamięć nic już o nich nie mówi.
     let placement = controller
         .local_placement()
         .unwrap_or_else(|| Placement::for_gpu(&status).fitted_to_ram(free_ram_mib()));
-    GpuStatusDto::new(&status, placement)
+    Ok(GpuStatusDto::new(&status, placement))
 }
 
 /// Komunikat startu porzuconego po wyjściu z trybu lokalnego.
@@ -1230,7 +1261,7 @@ async fn start_local_engines(
             return Ok(());
         }
         let placement =
-            with_downloaded_translator(Placement::for_gpu(&detect_gpu_status()), &models);
+            with_downloaded_translator(Placement::for_gpu(&detect_card(&handle)?), &models);
         let free_ram = free_ram_mib();
         let placement = placement.fitted_to_ram(free_ram);
         // Przed szukaniem pliku: gdy nie mieści się nawet lżejszy zestaw, plik nie pomoże.
@@ -2365,6 +2396,7 @@ mod tests {
             large_mt: true,
             light_mt: false,
             shared_memory: false,
+            integrated: None,
         };
         let small = Placement {
             large_mt: false,
@@ -2396,6 +2428,7 @@ mod tests {
             reason: "test".to_string(),
             free_mib: None,
             shared_memory: false,
+            integrated: None,
         });
         let light = full.fitted_to_ram(Some(3_584));
         let missing = small_translator_file(&dir, light).unwrap_err();
@@ -2422,6 +2455,7 @@ mod tests {
             reason: "test".to_string(),
             free_mib: None,
             shared_memory: false,
+            integrated: None,
         };
         GpuStatusDto::new(&status, placement).summary
     }
@@ -2435,6 +2469,7 @@ mod tests {
             large_mt: on_gpu,
             light_mt: false,
             shared_memory: false,
+            integrated: None,
         };
         let card = GpuStatus {
             available: true,
@@ -2442,6 +2477,7 @@ mod tests {
             reason: "wykryto kartę NVIDIA".to_string(),
             free_mib: Some(7000),
             shared_memory: false,
+            integrated: None,
         };
         assert_eq!(
             GpuStatusDto::new(&card, placement(true)).summary,
@@ -2452,6 +2488,48 @@ mod tests {
             "Karta graficzna: RTX 4060. Procesor policzy: tłumaczenie, głos. \
              Polski głos będzie inny niż na karcie."
         );
+    }
+
+    /// ADR-0158: bez zgody użytkownika, bez silnika na dysku albo z niedziałającym silnikiem
+    /// program zachowuje się jak bez karty. Pole nie trafia do starszych plików ustawień.
+    #[test]
+    fn the_integrated_card_is_off_until_the_user_and_the_engine_allow_it() {
+        let old = serde_json::json!({
+            "audio_source": "microphone",
+            "translation": "machine_local",
+            "distribution": "server",
+        });
+        let old: Settings = serde_json::from_value(old).unwrap();
+        assert!(!old.integrated_gpu && !Settings::default().integrated_gpu);
+
+        let dir = temp_dir("integrated-gpu");
+        let none = GpuStatus {
+            available: false,
+            name: None,
+            reason: "brak karty".to_string(),
+            free_mib: None,
+            shared_memory: false,
+            integrated: None,
+        };
+        let allowed = Settings {
+            integrated_gpu: true,
+            ..Settings::default()
+        };
+        let card = |status: &GpuStatus, settings| card_for_engines(status.clone(), settings, &dir);
+        assert_eq!(card(&none, &allowed), none, "silnika nie ma na dysku");
+        if let Some(spec) = engine_spec("mt") {
+            let folder = dir.join(format!("{}-{}", spec.key, spec.version));
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join(spec.binary), b"x").unwrap();
+            assert_eq!(card(&none, &allowed), none, "silnik nie działa");
+        }
+        let nvidia = GpuStatus {
+            available: true,
+            name: Some("RTX 4060".to_string()),
+            ..none.clone()
+        };
+        assert_eq!(card(&nvidia, &allowed), nvidia, "NVIDIA bez zmian");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

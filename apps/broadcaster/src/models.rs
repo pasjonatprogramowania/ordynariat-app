@@ -526,7 +526,7 @@ pub fn ensure_engine(
     on_progress: &mut dyn FnMut(&Progress),
 ) -> Result<PathBuf, DownloadError> {
     let dir = engines_dir.join(format!("{}-{}", spec.key, spec.version));
-    if let Some(binary) = find_file(&dir, spec.binary) {
+    if let Some(binary) = installed_engine(spec, engines_dir) {
         return Ok(binary);
     }
     // Pobieranie i rozpakowanie idą do katalogu `.partial`; docelowy powstaje dopiero
@@ -650,6 +650,12 @@ fn extract_archive(archive: &str, dir: &Path, _format: ArchiveFormat) -> Result<
         )));
     }
     Ok(())
+}
+
+/// Program silnika, gdy jest już na dysku; niczego nie pobiera.
+pub fn installed_engine(spec: &EngineSpec, engines_dir: &Path) -> Option<PathBuf> {
+    let dir = engines_dir.join(format!("{}-{}", spec.key, spec.version));
+    find_file(&dir, spec.binary)
 }
 
 /// Szuka pliku o nazwie `name` (lub `name.exe`) rekurencyjnie w katalogu.

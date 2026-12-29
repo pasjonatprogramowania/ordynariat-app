@@ -913,6 +913,7 @@ fn gpu(available: bool, free_mib: Option<u64>) -> local_adapters::GpuStatus {
         reason: "test".to_string(),
         free_mib,
         shared_memory: false,
+        integrated: None,
     }
 }
 
@@ -1000,6 +1001,7 @@ fn start_is_refused_only_when_processor_models_do_not_fit_in_ram() {
         large_mt: true,
         light_mt: false,
         shared_memory: false,
+        integrated: None,
     };
     assert_eq!(all_gpu.check_ram(Some(100)), Ok(()), "wszystko na karcie");
 }

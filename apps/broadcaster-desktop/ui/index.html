@@ -376,6 +376,13 @@
         <fieldset id="local-models-section" hidden>
           <legend>Modele lokalne</legend>
           <p id="gpu-status" class="hint">Sprawdzanie karty graficznej…</p>
+          <label class="option">
+            <input id="integrated-gpu" type="checkbox" name="integrated_gpu" />
+            <span>
+              <strong>Użyj zintegrowanej grafiki do tłumaczenia (próba)</strong>
+              <small>Tylko AMD i Intel, bez karty NVIDIA. Na starszym komputerze może być wolniej.</small>
+            </span>
+          </label>
           <ul id="models-list" class="models"></ul>
           <p id="models-total" class="hint"></p>
           <div class="actions">

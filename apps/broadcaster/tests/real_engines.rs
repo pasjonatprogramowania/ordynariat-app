@@ -78,6 +78,7 @@ fn gpu() -> GpuStatus {
             .ok()
             .map(|free| free.parse().unwrap()),
         shared_memory: false,
+        integrated: None,
     }
 }
 

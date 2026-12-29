@@ -44,6 +44,7 @@ const stepsEmpty = document.querySelector('#steps-empty')
 const logFolder = document.querySelector('#log-folder')
 const logError = document.querySelector('#log-error')
 const saveAudio = document.querySelector('#save-audio')
+const integratedGpu = document.querySelector('#integrated-gpu')
 const openLogFolder = document.querySelector('#open-log-folder')
 /** Co ile otwarta lista kroków pyta o nowe fragmenty. Rozpoznanie i tłumaczenie trwają
  * krócej niż sekundę, więc rzadsze pytanie pokazywało tam zwykle zero. */
@@ -555,6 +556,7 @@ function formSettings() {
     app_url: appUrl.value.trim() || null,
     server_url: serverUrl.value.trim() || null,
     save_audio: saveAudio.checked,
+    integrated_gpu: integratedGpu.checked,
   }
 }
 
@@ -604,6 +606,7 @@ async function loadSettings() {
       if (input) input.checked = true
     }
     saveAudio.checked = currentSettings.save_audio === true
+    integratedGpu.checked = currentSettings.integrated_gpu === true
     const online = formFromSettings(currentSettings.online)
     for (const input of form.querySelectorAll('input[name="online_preset"]')) {
       input.checked = input.value === online.preset
@@ -1351,6 +1354,12 @@ form.addEventListener('change', async (event) => {
     else restoreAudioChoice()
   }
   if (event.target.name === 'distribution' || event.target.name === 'app_url') await refreshPairing()
+  if (event.target.name === 'integrated_gpu' && accepted) {
+    // Działające silniki mają stary podział. W trakcie transmisji program ich nie zatrzyma.
+    await stopLocalEngines()
+    await startLocalEngines()
+    await refreshGpuStatus()
+  }
 })
 
 /** Po odmowie programu albo nieudanym zapisie okno pokazuje dźwięk naprawdę zapisany na dysku. */
