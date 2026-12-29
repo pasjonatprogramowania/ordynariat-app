@@ -12,7 +12,30 @@ Okno Tauri 2 do ustawiania transmisji tłumaczenia mszy (ADR-0109, część E za
 - pole „Adres serwera nadawczego” (`server_url`, `https://`; `http://localhost` tylko do testów) zapisywane w `settings.json` i sprawdzane przy zapisie i starcie trybu Serwer (ADR-0115); token nadawcy nadal jest osobnym sekretem w magazynie systemu,
 - pauza tłumaczenia („Wycisz tłumaczenie (pieśń/cisza)”, #670): duży przełącznik widoczny w trybie maszynowym podczas transmisji i skrót klawisza `P` poza polem tekstowym; polecenie Tauri `set_translation_paused`. Fragmenty audio nie idą wtedy do STT/MT/TTS, a strumień dla słuchaczy trwa dalej,
 - instalatory dla Windows, Linux i macOS budowane po każdym merge do `master` (workflow `broadcaster-desktop-release.yml`, macOS bez podpisu),
-- start/stop silników lokalnych (ADR-0116, ADR-0134): wybór „Maszynowe — lokalne modele” sprawdza wolną pamięć karty graficznej i uruchamia `whisper-server`, `llama-server` i `tts-server`; co się nie mieści, liczy procesor (głos wtedy w procesie nadawcy), a okno mówi o tym przy liście modeli. Karta nie jest konieczna: bez niej potrzeba ok. 4,5 GB wolnej pamięci RAM. Wyjście z trybu zatrzymuje procesy. „Rozpocznij transmisję” w tym trybie najpierw podnosi silniki, jeśli nie działają (np. po ponownym otwarciu aplikacji).
+- start/stop silników lokalnych (ADR-0116, ADR-0134): wybór „Maszynowe — lokalne modele” sprawdza wolną pamięć karty graficznej i uruchamia `whisper-server`, `llama-server` i `tts-server`; co się nie mieści, liczy procesor (głos wtedy w procesie nadawcy), a okno mówi o tym przy liście modeli. Karta nie jest konieczna: bez niej potrzeba ok. 4,1 GB wolnej pamięci RAM, a od 3,3 GB program rusza z lżejszym, niesprawdzonym jakościowo tłumaczem i mówi o tym w oknie (ADR-0157). Przełącznik „Użyj zintegrowanej grafiki do tłumaczenia (próba)” (domyślnie wyłączony) przenosi samego tłumacza na grafikę AMD albo Intel, gdy nie ma karty NVIDIA (ADR-0158). Wyjście z trybu zatrzymuje procesy. „Rozpocznij transmisję” w tym trybie najpierw podnosi silniki, jeśli nie działają (np. po ponownym otwarciu aplikacji).
+
+## Tryb lokalny na słabym komputerze
+
+1. Ustawienia → „Maszynowe — lokalne modele” → pobrać modele (bez karty ok. 2,8 GB).
+2. Zamknąć przeglądarkę i inne programy; potrzeba ok. 4,1 GB wolnego RAM, a z lżejszym tłumaczem 3,3 GB.
+3. Podłączyć zasilacz i wyłączyć usypianie.
+4. Kliknąć „Sprawdź ten komputer” (niżej), a dzień wcześniej: źródło „Plik lub link”, nagranie mszy, co najmniej 15 minut; patrzeć, czy opóźnienie rośnie.
+5. Gdy rośnie albo przekracza 15 s: tryb online.
+
+### Próba komputera
+
+Przycisk „Sprawdź ten komputer” w sekcji „Modele lokalne” (#971) przepuszcza ok. 60 s francuskiej mowy przez ten sam tor co transmisja, z tymi samymi silnikami, ale nikomu nie wysyła dźwięku. Mowę czyta głos na procesor z własnego tekstu projektu, więc próba nie potrzebuje internetu ani nagrania. Całość trwa ok. 2 minut.
+
+| Wynik      | Kiedy                                                                    | Co zrobić                                                  |
+| ---------- | ------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| Nadąża     | opóźnienie najwyżej 8 s, bez wzrostu, żadne zdanie nie wypadło           | tłumaczyć lokalnie, z podłączonym zasilaczem               |
+| Na granicy | opóźnienie ponad 8 s, ale bez wzrostu i bez zgub                         | zamknąć inne programy, podłączyć zasilacz, powtórzyć próbę |
+| Nie nadąża | opóźnienie rośnie (o 2 s lub więcej w czasie próby) albo zdania wypadają | tryb online; kosztuje i wysyła dźwięk mszy na zewnątrz     |
+
+- Pierwsza próba rusza sama po pobraniu modeli, jeśli nie trwa transmisja. Można ją przerwać.
+- Start transmisji, „Zatrzymaj”, pobieranie modeli i wyjście z trybu lokalnego przerywają próbę. Potem silniki wracają do stanu sprzed niej.
+- Wynik z datą zostaje na tym komputerze (`computer-check.json` w danych aplikacji), a pomiary zdań w osobnym dzienniku (`sesje/proby`, wpis `computer_check`). Okno pokazuje wynik także przy starcie transmisji lokalnej. Po zmianie modeli albo podziału pracy między kartę i procesor wynik jest nieaktualny.
+- Wynik niczego nie przestawia. Minuta nie pokaże zwolnienia po rozgrzaniu laptopa, dlatego próba 15-minutowym nagraniem nadal ma sens.
 
 ## Dźwięk z miksera (USB i jack)
 
@@ -24,6 +47,7 @@ Zalecany sposób: mikser → mała karta dźwiękowa USB (albo mikser z wyjście
 - **Wybór urządzenia**: okno pokazuje jedną listę wszystkich wejść. Bez wyboru program bierze domyślne wejście systemu. Zdanie „Dźwięk z: …” nad przyciskiem startu mówi, które to urządzenie; sprawdź je przed mszą i zrób test mikrofonu.
 - **Inne gniazdo USB**: gdy system zmieni nazwę urządzenia (np. na `Mikrofon (2- USB Audio Device)`), program sam je odnajdzie. Gdy pasuje kilka urządzeń, poprosi o wybór.
 - **Kanał**: przy wejściu z kilkoma kanałami program bierze najgłośniejszy, więc kabel symetryczny ani głos w jednym kanale nie ściszają dźwięku. Zmienia kanał dopiero przy przewadze 6 dB. Gdy na jednym kanale są organy, a na drugim głos, wybierz numer kanału z listy „Kanał”; działa to także w trakcie transmisji. Liczba kanałów i użyty kanał są w dzienniku sesji (`input_channel`).
+- **Odłączony mikrofon w trakcie mszy**: transmisja trwa, słuchacze słyszą ciszę, a adres się nie zmienia. Podłącz mikrofon z powrotem, program sam go otworzy (próby po 1,5, 2 i 4 s, potem co 5 s). Nigdy nie przełącza się na inny mikrofon. Po 10 minutach bez mikrofonu transmisja kończy się błędem. Dziennik sesji zapisuje `microphone_lost` i `microphone_back`, a `input_overflow` podaje próbki zgubione przez pełny bufor.
 
 ## Próba bez mikrofonu i dziennik sesji
 

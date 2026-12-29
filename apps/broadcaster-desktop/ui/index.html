@@ -376,10 +376,18 @@
         <fieldset id="local-models-section" hidden>
           <legend>Modele lokalne</legend>
           <p id="gpu-status" class="hint">Sprawdzanie karty graficznej…</p>
+          <label class="option">
+            <input id="integrated-gpu" type="checkbox" name="integrated_gpu" />
+            <span>
+              <strong>Użyj zintegrowanej grafiki do tłumaczenia (próba)</strong>
+              <small>Tylko AMD i Intel, bez karty NVIDIA. Na starszym komputerze może być wolniej.</small>
+            </span>
+          </label>
           <ul id="models-list" class="models"></ul>
           <p id="models-total" class="hint"></p>
           <div class="actions">
             <button id="download-models" type="button">Pobierz modele</button>
+            <button id="download-all-models" type="button" class="secondary">Pobierz wszystkie</button>
             <button id="cancel-models" type="button" class="secondary" disabled>Anuluj</button>
           </div>
           <div
@@ -394,6 +402,16 @@
             <div class="meter-fill"></div>
           </div>
           <p id="models-progress-text" class="hint">Nie pobierano modeli.</p>
+          <p class="hint">
+            Próba komputera sprawdza przed mszą, czy ten komputer nadąży z tłumaczeniem. Trwa ok. 2 minut i
+            nikomu nie wysyła dźwięku. Najpierw podłącz zasilacz: na baterii laptop zwalnia.
+          </p>
+          <div class="actions">
+            <button id="start-computer-check" type="button">Sprawdź ten komputer</button>
+            <button id="stop-computer-check" type="button" class="secondary" disabled>Przerwij próbę</button>
+          </div>
+          <p id="computer-check-status" role="status">Tego komputera jeszcze nie sprawdzano.</p>
+          <p id="computer-check-advice" class="hint" hidden></p>
         </fieldset>
 
         <fieldset>

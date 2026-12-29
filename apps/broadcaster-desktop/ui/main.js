@@ -9,6 +9,7 @@ import {
   installUpdateState,
   isBroadcastActive,
 } from './broadcast-status.js'
+import { CHECK_POLL_MS, describeComputerCheck, shouldAutoCheck, startNote } from './computer-check.js'
 import {
   GEMINI_VOICES,
   formFromSettings,
@@ -44,6 +45,7 @@ const stepsEmpty = document.querySelector('#steps-empty')
 const logFolder = document.querySelector('#log-folder')
 const logError = document.querySelector('#log-error')
 const saveAudio = document.querySelector('#save-audio')
+const integratedGpu = document.querySelector('#integrated-gpu')
 const openLogFolder = document.querySelector('#open-log-folder')
 /** Co ile otwarta lista kroków pyta o nowe fragmenty. Rozpoznanie i tłumaczenie trwają
  * krócej niż sekundę, więc rzadsze pytanie pokazywało tam zwykle zero. */
@@ -136,10 +138,15 @@ const gpuStatus = document.querySelector('#gpu-status')
 const modelsList = document.querySelector('#models-list')
 const modelsTotal = document.querySelector('#models-total')
 const downloadModels = document.querySelector('#download-models')
+const downloadAllModels = document.querySelector('#download-all-models')
 const cancelModels = document.querySelector('#cancel-models')
 const modelsProgress = document.querySelector('#models-progress')
 const modelsProgressFill = modelsProgress.querySelector('.meter-fill')
 const modelsProgressText = document.querySelector('#models-progress-text')
+const startCheck = document.querySelector('#start-computer-check')
+const stopCheck = document.querySelector('#stop-computer-check')
+const checkStatus = document.querySelector('#computer-check-status')
+const checkAdvice = document.querySelector('#computer-check-advice')
 const translationPauseBox = document.querySelector('#translation-pause')
 const toggleTranslationPause = document.querySelector('#toggle-translation-pause')
 const updaterVersion = document.querySelector('#updater-version')
@@ -185,6 +192,9 @@ let pickedDeviceId
 let pickedChannel
 let audioTestTimer = null
 let modelsRefreshTimer = null
+let checkTimer = null
+// Pobieranie zaczęte w tym oknie: po jego końcu próba komputera może ruszyć sama.
+let downloadStarted = false
 let translationPaused = false
 let availableUpdate = null
 let updateInstalling = false
@@ -327,6 +337,7 @@ function syncTranslationSections({ toggleEngines = false } = {}) {
   if (local) {
     refreshGpuStatus()
     refreshLocalModels()
+    refreshComputerCheck()
   }
   if (toggleEngines) {
     if (local) startLocalEngines()
@@ -369,7 +380,7 @@ async function startBroadcast(mode) {
     await invoke('start_local_engines')
     // Formularz mógł być edytowany w czasie startu silników: zapis mógł zostać odrzucony.
     if (!(await settingsSaved())) return null
-    setStatus('Silniki lokalne uruchomione.')
+    setStatus(`Silniki lokalne uruchomione. ${await computerCheckNote()}`.trim())
   }
   // Start w Rust wraca dopiero po całym starcie (nawet kilkadziesiąt sekund): krótkie
   // odpytanie pokaże „Łączenie…” i „Anuluj”, zanim przyjdzie odpowiedź.
@@ -506,6 +517,9 @@ function applyStatus(broadcast) {
     if (broadcast?.mode) previousDistribution = broadcast.mode
   }
 
+  // Działających silników program nie przestawi w trakcie transmisji, więc wybór byłby pozorny.
+  integratedGpu.disabled = isBroadcastActive(broadcast)
+
   if (broadcast?.tunnel_url) {
     tunnelBox.hidden = false
     tunnelUrl.value = broadcast.tunnel_url
@@ -555,6 +569,7 @@ function formSettings() {
     app_url: appUrl.value.trim() || null,
     server_url: serverUrl.value.trim() || null,
     save_audio: saveAudio.checked,
+    integrated_gpu: integratedGpu.checked,
   }
 }
 
@@ -604,6 +619,7 @@ async function loadSettings() {
       if (input) input.checked = true
     }
     saveAudio.checked = currentSettings.save_audio === true
+    integratedGpu.checked = currentSettings.integrated_gpu === true
     const online = formFromSettings(currentSettings.online)
     for (const input of form.querySelectorAll('input[name="online_preset"]')) {
       input.checked = input.value === online.preset
@@ -981,6 +997,11 @@ function formatBytes(bytes) {
   return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`
 }
 
+function formatGb(bytes) {
+  const gb = Math.max(0, Number(bytes) || 0) / (1024 * 1024 * 1024)
+  return `${gb.toFixed(1).replace('.', ',')} GB`
+}
+
 async function refreshGpuStatus() {
   if (!invoke) return
   try {
@@ -1007,19 +1028,89 @@ function applyModels(modelsState) {
     item.append(name, size)
     modelsList.append(item)
   }
-  modelsTotal.textContent = `Łącznie ${formatBytes(modelsState.total_disk_bytes)} z ${formatBytes(modelsState.total_expected_bytes)}.`
+  const missing = Math.max(0, modelsState.total_expected_bytes - modelsState.total_disk_bytes)
+  modelsTotal.textContent = `Łącznie ${formatBytes(modelsState.total_disk_bytes)} z ${formatBytes(modelsState.total_expected_bytes)}. Do pobrania: ${formatGb(missing)}.`
   downloadModels.disabled = modelsState.downloading
+  downloadAllModels.disabled = modelsState.downloading
   cancelModels.disabled = !modelsState.downloading
 }
 
 async function refreshLocalModels() {
   if (!invoke) return
   try {
-    applyModels(await invoke('list_local_models'))
+    const state = await invoke('list_local_models')
+    applyModels(state)
+    if (downloadStarted && !state.downloading) {
+      downloadStarted = false
+      await autoComputerCheck(state.models)
+    }
   } catch {
     modelsTotal.textContent = 'Nie udało się odczytać listy modeli.'
   }
 }
+
+function applyComputerCheck(check) {
+  const { running } = check.progress
+  const view = describeComputerCheck(check)
+  startCheck.disabled = running
+  stopCheck.disabled = !running
+  // Ten sam tekst nie jest ogłaszany ponownie przez czytnik ekranu.
+  if (checkStatus.textContent !== view.text) checkStatus.textContent = view.text
+  checkAdvice.textContent = view.advice
+  checkAdvice.hidden = !view.advice
+  if (checkTimer !== null) clearTimeout(checkTimer)
+  checkTimer = running ? setTimeout(refreshComputerCheck, CHECK_POLL_MS) : null
+}
+
+async function refreshComputerCheck() {
+  if (!invoke) return
+  try {
+    applyComputerCheck(await invoke('get_computer_check'))
+  } catch {
+    checkStatus.textContent = 'Nie udało się odczytać wyniku próby komputera.'
+  }
+}
+
+async function startComputerCheck() {
+  if (!invoke) return
+  startCheck.disabled = true
+  try {
+    await invoke('start_computer_check', { startedAt: sessionName() })
+    await refreshComputerCheck()
+  } catch (error) {
+    checkStatus.textContent = String(error)
+    startCheck.disabled = false
+  }
+}
+
+/** Pierwsza próba po pobraniu modeli; także wtedy, gdy nowe modele unieważniły wynik. */
+async function autoComputerCheck(models) {
+  const check = await invoke('get_computer_check')
+  const broadcasting = isBroadcastActive({ state: broadcastState.dataset.state })
+  if (shouldAutoCheck({ models, check, translation: currentTranslation(), broadcasting })) {
+    await startComputerCheck()
+  }
+}
+
+/** Wynik próby do pokazania przy starcie; jego brak nie może zatrzymać transmisji. */
+async function computerCheckNote() {
+  try {
+    return startNote(await invoke('get_computer_check'))
+  } catch {
+    return ''
+  }
+}
+
+startCheck.addEventListener('click', startComputerCheck)
+stopCheck.addEventListener('click', async () => {
+  if (!invoke) return
+  stopCheck.disabled = true
+  try {
+    await invoke('cancel_computer_check')
+  } catch (error) {
+    checkStatus.textContent = String(error)
+  }
+})
 
 function scheduleModelsRefresh() {
   if (modelsRefreshTimer !== null) clearTimeout(modelsRefreshTimer)
@@ -1044,6 +1135,7 @@ function applyModelProgress(progress) {
 
   if (!progress.done) {
     downloadModels.disabled = true
+    downloadAllModels.disabled = true
     cancelModels.disabled = false
     return
   }
@@ -1351,6 +1443,13 @@ form.addEventListener('change', async (event) => {
     else restoreAudioChoice()
   }
   if (event.target.name === 'distribution' || event.target.name === 'app_url') await refreshPairing()
+  if (event.target.name === 'integrated_gpu' && accepted) {
+    // Działające silniki mają stary podział. W trakcie transmisji program ich nie zatrzyma.
+    await stopLocalEngines()
+    await startLocalEngines()
+    await refreshGpuStatus()
+    await refreshComputerCheck()
+  }
 })
 
 /** Po odmowie programu albo nieudanym zapisie okno pokazuje dźwięk naprawdę zapisany na dysku. */
@@ -1479,20 +1578,26 @@ onlineKeysSection.addEventListener('click', async (event) => {
   }
 })
 
-downloadModels.addEventListener('click', async () => {
+async function startModelDownload(all) {
   if (!invoke) return
   downloadModels.disabled = true
+  downloadAllModels.disabled = true
   cancelModels.disabled = false
   modelsProgressText.textContent = 'Pobieranie modeli…'
   try {
-    await invoke('download_local_models', { mirrorUrl: null })
+    await invoke('download_local_models', { mirrorUrl: null, all })
+    downloadStarted = true
     await refreshLocalModels()
   } catch (error) {
     modelsProgressText.textContent = String(error)
     downloadModels.disabled = false
+    downloadAllModels.disabled = false
     cancelModels.disabled = true
   }
-})
+}
+
+downloadModels.addEventListener('click', () => startModelDownload(false))
+downloadAllModels.addEventListener('click', () => startModelDownload(true))
 
 cancelModels.addEventListener('click', async () => {
   if (!invoke) return

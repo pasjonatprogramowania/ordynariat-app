@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::online_stages::{OnlinePreset, OnlineStages};
-use broadcaster::live::PcmSource;
+use broadcaster::live::{PcmSource, Reopen};
 use broadcaster::pipeline::{EngineError, Stt, Translator, Tts};
 use broadcaster::server_sink::MemorySecretStore;
 use broadcaster::sink::SinkError;
@@ -977,6 +977,80 @@ fn a_source_that_ends_without_stop_becomes_an_error_and_frees_the_slot() {
     wait_until("zwolnione gniazdo", || !controller.is_live());
 }
 
+/// Mikrofon, który test odłącza flagą; martwy strumień wraca dopiero po ponownym otwarciu.
+struct LooseMicrophone {
+    tone: PacedTone,
+    unplugged: Arc<AtomicBool>,
+    dead: bool,
+}
+
+impl PcmSource for LooseMicrophone {
+    fn read(&mut self, max: usize) -> Vec<f32> {
+        self.dead |= self.unplugged.load(Ordering::SeqCst);
+        if self.dead {
+            return Vec::new();
+        }
+        self.tone.read(max)
+    }
+
+    fn error(&self) -> Option<String> {
+        self.dead
+            .then(|| "Urządzenie audio zostało odłączone.".to_string())
+    }
+
+    fn can_reopen(&self) -> bool {
+        true
+    }
+
+    fn reopen(&mut self) -> Reopen {
+        self.dead = self.unplugged.load(Ordering::SeqCst);
+        if self.dead {
+            Reopen::Failed
+        } else {
+            Reopen::Opened
+        }
+    }
+}
+
+/// Utrata mikrofonu (#957): okno ostrzega, a transmisja, tunel i adres zostają.
+#[test]
+fn a_lost_microphone_warns_and_keeps_the_broadcast_and_its_address() {
+    let fixture = Fixture::default();
+    let unplugged = Arc::new(AtomicBool::new(false));
+    let cable = Arc::clone(&unplugged);
+    let controller = controller_with(Backends {
+        source: Arc::new(move |_device: Option<String>, _rate: u32| {
+            Ok(Box::new(LooseMicrophone {
+                tone: PacedTone::default(),
+                unplugged: Arc::clone(&cable),
+                dead: false,
+            }) as Box<dyn PcmSource>)
+        }),
+        ..fixture.backends()
+    });
+    let started = controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    unplugged.store(true, Ordering::SeqCst);
+    wait_until("ostrzeżenie o mikrofonie", || {
+        controller.status().warning.as_deref()
+            == Some("Mikrofon odłączony. Podłącz go, transmisja czeka.")
+    });
+    let waiting = controller.status();
+    assert_eq!(waiting.state, "live");
+    assert_eq!(waiting.tunnel_url, started.tunnel_url);
+    unplugged.store(false, Ordering::SeqCst);
+    wait_until("powrót mikrofonu", || {
+        controller.status().warning.is_none()
+    });
+    let back = controller.status();
+    assert_eq!(back.state, "live");
+    assert_eq!(back.tunnel_url, started.tunnel_url);
+    assert_eq!(fixture.tunnels_started.load(Ordering::SeqCst), 1);
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
 #[test]
 fn distribution_switch_during_a_broadcast_replaces_the_output_and_keeps_the_engines() {
     let fixture = Fixture::default();
@@ -1120,7 +1194,7 @@ fn level_to_ratio_maps_silence_and_loud_levels_to_the_meter() {
 }
 
 /// Silnik testowy: proces systemowy żyjący `seconds` sekund na podanym porcie.
-fn test_engine(port: u16, seconds: u32) -> LocalEngines {
+pub(crate) fn test_engine(port: u16, seconds: u32) -> LocalEngines {
     use broadcaster::local_adapters::{EngineCommand, WaitPolicy};
     let (binary, args) = if cfg!(windows) {
         (
@@ -1148,7 +1222,7 @@ fn test_engine(port: u16, seconds: u32) -> LocalEngines {
 }
 
 /// Instaluje silniki testowe w kontrolerze.
-fn install_engine(controller: &BroadcastController, engines: LocalEngines) {
+pub(crate) fn install_engine(controller: &BroadcastController, engines: LocalEngines) {
     let cancel = controller.engine_start_cancel();
     controller
         .install_local_engines(engines, &cancel)
@@ -2626,6 +2700,12 @@ fn a_file_is_broadcast_without_any_microphone_and_leaves_a_log() {
     controller
         .set_secret("gemini_api_key", "klucz-testowy")
         .expect("klucz");
+    // Silniki startują przed dziennikiem, więc przyczyna musi na niego poczekać.
+    let failed = Some("sterownik grafiki nie działa".to_string());
+    install_engine(
+        &controller,
+        test_engine(18_972, 30).with_integrated_error(failed),
+    );
     let folder = std::env::temp_dir().join(format!("nadawca-sesje-{}", std::process::id()));
     controller.plan_session_log(folder.clone(), "2026-01-02_03-04-05".into(), "9.9.9".into());
     let settings = Settings {
@@ -2665,6 +2745,7 @@ fn a_file_is_broadcast_without_any_microphone_and_leaves_a_log() {
         "{log}"
     );
     assert!(!log.contains("tajny"), "adres w dzienniku: {log}");
+    assert!(log.contains("sterownik grafiki nie działa"), "{log}");
     assert_eq!(controller.log_error(), None);
 }
 

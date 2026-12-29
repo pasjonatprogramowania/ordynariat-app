@@ -401,6 +401,7 @@ fn free_card() -> GpuStatus {
         reason: String::new(),
         free_mib: Some(8_000),
         shared_memory: false,
+        integrated: None,
     }
 }
 

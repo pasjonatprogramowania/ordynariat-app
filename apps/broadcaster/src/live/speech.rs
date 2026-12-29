@@ -6,10 +6,10 @@
 //! ponad limit [`Pacer`] (10 s) wypada od najstarszej.
 
 use super::{
-    InputWatch, LiveState, POLL_INTERVAL, PcmSource, READ_SAMPLES, RecordingClock, ThreadDone,
-    TranslatorFactory, after_speech, input_time,
+    DeviceInput, Input, InputWatch, LiveState, POLL_INTERVAL, PcmSource, RecordingClock,
+    ThreadDone, TranslatorFactory, after_speech, input_time,
 };
-use crate::chunking::{FRAME_SAMPLES, Vad};
+use crate::chunking::{FRAME_SAMPLES, SAMPLE_RATE, Vad};
 use crate::gemini_translate::{OUTPUT_RATE, TranslateEvent};
 use crate::pacer::Pacer;
 use crate::parallel::{PauseControl, buffered};
@@ -148,10 +148,10 @@ pub(super) fn spawn_capture(
         let _done = ThreadDone {
             state: Arc::clone(&state),
         };
-        let mut source = match source() {
+        let mut input = match source() {
             Ok(source) => {
                 let _ = ready.send(Ok(()));
-                source
+                DeviceInput::new(source, SAMPLE_RATE)
             }
             Err(error) => {
                 let _ = ready.send(Err(error));
@@ -173,15 +173,23 @@ pub(super) fn spawn_capture(
         let mut recording = RecordingClock::new(Instant::now());
         let mut sentence_end = SentenceEnd::default();
         while !state.stop.load(Ordering::SeqCst) {
-            let mut samples = source.read(READ_SAMPLES);
+            let (mut samples, away) = match input.read(&state, Instant::now()) {
+                Input::Samples(samples) => (samples, false),
+                Input::Away(samples) => (samples, true),
+                Input::Returned(samples) => {
+                    sentence_end.reset();
+                    recording = RecordingClock::new(Instant::now());
+                    (samples, false)
+                }
+                Input::Ended => break,
+            };
             recording.read(samples.len(), Instant::now());
-            if let Some(error) = source.error() {
-                state.set_device_error(error);
-                state.request_stop();
-                break;
-            }
             watch.observe(&samples, &state);
-            let voice = source.clean(&mut samples);
+            let voice = if away {
+                None
+            } else {
+                input.clean(&mut samples)
+            };
             let epoch = pause.epoch();
             let paused = pause.is_paused();
             if epoch != last_epoch {
@@ -199,7 +207,10 @@ pub(super) fn spawn_capture(
                 translator.push(&vec![0.0; samples.len()]);
             } else {
                 translator.push(&samples);
-                sentence_end.listen(voice.as_deref().unwrap_or(&samples), &recording);
+                // Bez urządzenia cisza tylko zamyka zdanie, jak w trybie maszynowym.
+                if !away || sentence_end.vad.open_samples() > 0 {
+                    sentence_end.listen(voice.as_deref().unwrap_or(&samples), &recording);
+                }
             }
             let muted = paused || muted_until.is_some_and(|until| Instant::now() < until);
             for event in translator.poll() {
