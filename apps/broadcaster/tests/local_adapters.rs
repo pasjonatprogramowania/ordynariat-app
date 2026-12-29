@@ -929,7 +929,7 @@ fn sidecar_process_drop_stops_child() {
     for use_drop in [false, true] {
         let (binary, args) = long_running_sidecar();
         let mut process = local_adapters::SidecarProcess::spawn(&binary, &args).unwrap();
-        // Proces żyje ok. 30 s, więc PID bierzemy od razu, bez czekania na plik.
+        // Proces żyje kilka minut, więc PID bierzemy od razu, bez czekania na plik.
         let pid = process.id().expect("proces potomny ma PID");
         assert!(process.is_running(), "proces powinien działać");
         assert!(process_exists(pid), "proces potomny {pid} powinien działać");
@@ -948,18 +948,19 @@ fn sidecar_process_drop_stops_child() {
     }
 }
 
-/// Proces, który żyje ok. 30 s bez skryptu: `ping` na Windows, `sleep` gdzie indziej.
+/// Proces, który żyje ok. 5 min bez skryptu: `ping` na Windows, `sleep` gdzie indziej.
+/// Na maszynie CI sam start PowerShella w `process_exists` potrafi trwać ponad 30 s.
 fn long_running_sidecar() -> (PathBuf, Vec<String>) {
     #[cfg(windows)]
     {
         (
             PathBuf::from("ping"),
-            vec!["-n".to_string(), "31".to_string(), "127.0.0.1".to_string()],
+            vec!["-n".to_string(), "301".to_string(), "127.0.0.1".to_string()],
         )
     }
     #[cfg(not(windows))]
     {
-        (PathBuf::from("sleep"), vec!["30".to_string()])
+        (PathBuf::from("sleep"), vec!["300".to_string()])
     }
 }
 
