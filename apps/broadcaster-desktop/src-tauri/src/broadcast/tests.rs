@@ -2838,15 +2838,15 @@ fn lagging_backends(fixture: &Fixture, gate: Arc<SlowGate>) -> Backends {
 }
 
 #[test]
-fn local_lag_warning_triggers_on_high_latency_or_dropped() {
-    assert_eq!(local_lag_warning(0, 0), None);
-    assert_eq!(local_lag_warning(14_999, 0), None);
+fn local_lag_warning_triggers_on_high_latency_or_recent_drops() {
+    assert_eq!(local_lag_warning(0, false), None);
+    assert_eq!(local_lag_warning(14_999, false), None);
     assert_eq!(
-        local_lag_warning(15_000, 0).as_deref(),
+        local_lag_warning(15_000, false).as_deref(),
         Some(LOCAL_LAG_RECOMMEND_ONLINE)
     );
     assert_eq!(
-        local_lag_warning(0, 1).as_deref(),
+        local_lag_warning(0, true).as_deref(),
         Some(LOCAL_LAG_RECOMMEND_ONLINE)
     );
 }

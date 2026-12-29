@@ -6,11 +6,13 @@
 //! ponad limit [`Pacer`] (10 s) wypada od najstarszej.
 
 use super::{
-    InputWatch, LiveState, POLL_INTERVAL, PcmSource, READ_SAMPLES, ThreadDone, TranslatorFactory,
+    InputWatch, LiveState, POLL_INTERVAL, PcmSource, READ_SAMPLES, RecordingClock, ThreadDone,
+    TranslatorFactory, after_speech, input_time,
 };
+use crate::chunking::{FRAME_SAMPLES, Vad};
 use crate::gemini_translate::{OUTPUT_RATE, TranslateEvent};
 use crate::pacer::Pacer;
-use crate::parallel::PauseControl;
+use crate::parallel::{PauseControl, buffered};
 use crate::session_log::{self, State};
 use crate::sink::{OUTPUT_SAMPLE_RATE, Sink};
 use std::sync::atomic::Ordering;
@@ -97,6 +99,42 @@ impl LogTurn {
     }
 }
 
+/// Koniec ostatniego zdania mówcy, na które model jeszcze nie odpowiedział.
+#[derive(Default)]
+struct SentenceEnd {
+    vad: Vad,
+    pending: Vec<f32>,
+    heard: Option<Instant>,
+}
+
+impl SentenceEnd {
+    /// Szuka końca zdania w próbkach zakończonych ostatnią odczytaną.
+    fn listen(&mut self, voice: &[f32], recording: &RecordingClock) {
+        self.pending.extend_from_slice(voice);
+        while self.pending.len() >= FRAME_SAMPLES {
+            let frame: Vec<f32> = self.pending.drain(..FRAME_SAMPLES).collect();
+            let silence = self.vad.silence_samples() + frame.len();
+            if !self.vad.push_frame(&frame).is_empty() {
+                let after = after_speech(&self.vad, silence) + self.pending.len();
+                self.heard = Some(recording.before(after));
+            }
+        }
+    }
+
+    /// Koniec zdania, na które model właśnie zaczął odpowiadać. `None`, gdy mówca jest już
+    /// w następnym zdaniu na tyle długo, że odpowiedź może dotyczyć jego.
+    fn answered(&mut self) -> Option<Instant> {
+        let heard = self.heard.take();
+        heard.filter(|_| input_time(self.vad.open_samples()) < RESUME_TAIL)
+    }
+
+    fn reset(&mut self) {
+        self.vad.reset_segment();
+        self.pending.clear();
+        self.heard = None;
+    }
+}
+
 /// Wątek przechwytywania: mikrofon do klienta, zdarzenia klienta do bufora i migawki.
 pub(super) fn spawn_capture(
     source: impl FnOnce() -> Result<Box<dyn PcmSource>, String> + Send + 'static,
@@ -132,20 +170,24 @@ pub(super) fn spawn_capture(
         let mut withdrawn = 0u64;
         let (mut heard, mut spoken) = (String::new(), String::new());
         let mut log_turn: Option<LogTurn> = None;
+        let mut recording = RecordingClock::new(Instant::now());
+        let mut sentence_end = SentenceEnd::default();
         while !state.stop.load(Ordering::SeqCst) {
             let mut samples = source.read(READ_SAMPLES);
+            recording.read(samples.len(), Instant::now());
             if let Some(error) = source.error() {
                 state.set_device_error(error);
                 state.request_stop();
                 break;
             }
             watch.observe(&samples, &state);
-            let _ = source.clean(&mut samples);
+            let voice = source.clean(&mut samples);
             let epoch = pause.epoch();
             let paused = pause.is_paused();
             if epoch != last_epoch {
                 last_epoch = epoch;
                 translator.discard_pending();
+                sentence_end.reset();
                 withdrawn += lock(&speaker).discard() as u64;
                 muted_until = Some(Instant::now() + PAUSE_TAIL);
                 if let Some(turn) = log_turn.take() {
@@ -157,6 +199,7 @@ pub(super) fn spawn_capture(
                 translator.push(&vec![0.0; samples.len()]);
             } else {
                 translator.push(&samples);
+                sentence_end.listen(voice.as_deref().unwrap_or(&samples), &recording);
             }
             let muted = paused || muted_until.is_some_and(|until| Instant::now() < until);
             for event in translator.poll() {
@@ -164,11 +207,19 @@ pub(super) fn spawn_capture(
                     TranslateEvent::Audio(pcm) => {
                         state.clear_engine_error();
                         if !muted {
-                            lock(&speaker).feed(&pcm);
+                            let ahead = {
+                                let mut speaker = lock(&speaker);
+                                let ahead = buffered(&speaker);
+                                speaker.feed(&pcm);
+                                ahead
+                            };
                             let turn = log_turn.get_or_insert_with(LogTurn::open);
                             turn.last_at = Instant::now();
                             if !turn.playing {
                                 turn.playing = true;
+                                if let Some(heard) = sentence_end.answered() {
+                                    state.set_latency(heard.elapsed() + ahead);
+                                }
                                 let src = turn.source.clone();
                                 let dst = turn.translated.clone();
                                 session_log::step(turn.id, State::Playing, |row| {
