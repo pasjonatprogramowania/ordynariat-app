@@ -12,13 +12,17 @@ use std::fs::File;
 use std::io::{self, BufWriter, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
 use std::sync::{Mutex, MutexGuard};
+use std::thread;
 use std::time::{Duration, Instant};
 
 /// Ile ostatnich fragmentów pokazuje okno.
 const ROWS: usize = 50;
 /// Ile sesji zostaje na dysku.
 const KEPT_SESSIONS: usize = 10;
+/// Ile wierszy czeka na zapis, zanim dziennik zacznie je gubić.
+const LOG_QUEUE: usize = 256;
 
 /// Krok, na którym jest fragment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -67,9 +71,46 @@ pub struct Row {
 struct Session {
     started: Instant,
     path: Option<PathBuf>,
-    log: Option<File>,
+    writer: Option<LogWriter>,
+    /// Wiersze odrzucone, bo kolejka do pisarza była pełna.
+    dropped: u64,
     audio: Option<(BufWriter<File>, u32)>,
     rows: VecDeque<Row>,
+}
+
+/// Pisarz dziennika na osobnym wątku: dysk nie blokuje wątku mikrofonu.
+struct LogWriter {
+    sender: SyncSender<String>,
+    handle: Option<thread::JoinHandle<()>>,
+}
+
+impl LogWriter {
+    fn spawn<W: Write + Send + 'static>(mut writer: W) -> io::Result<Self> {
+        let (sender, receiver) = sync_channel::<String>(LOG_QUEUE);
+        let handle = thread::Builder::new()
+            .name("dziennik-sesji".to_string())
+            .spawn(move || {
+                while let Ok(line) = receiver.recv() {
+                    // Pełny dysk nie może zatrzymać mszy: dziennik milknie, transmisja trwa.
+                    if writeln!(writer, "{line}").is_err() {
+                        break;
+                    }
+                }
+                let _ = writer.flush();
+            })?;
+        Ok(Self {
+            sender,
+            handle: Some(handle),
+        })
+    }
+
+    /// Zamyka kolejkę i czeka, aż pisarz zapisze wszystkie wiersze.
+    fn finish(mut self) {
+        drop(self.sender);
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
 }
 
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
@@ -93,7 +134,6 @@ pub fn ms(time: Duration) -> u64 {
 
 impl Session {
     fn write(&mut self, event: &str, id: Option<u64>, data: Value) {
-        let Some(log) = self.log.as_mut() else { return };
         let mut line = json!({ "t": ms(self.started.elapsed()), "event": event });
         if let Some(id) = id {
             line["id"] = json!(id);
@@ -101,9 +141,37 @@ impl Session {
         if let (Some(line), Value::Object(data)) = (line.as_object_mut(), data) {
             line.extend(data);
         }
-        // Pełny dysk nie może zatrzymać mszy: dziennik milknie, transmisja trwa.
-        if writeln!(log, "{line}").is_err() {
-            self.log = None;
+        let line = line.to_string();
+        let mut disconnected = false;
+        if let Some(writer) = &self.writer {
+            if self.dropped > 0 {
+                let note = json!({
+                    "t": ms(self.started.elapsed()),
+                    "event": "log_dropped",
+                    "count": self.dropped,
+                })
+                .to_string();
+                match writer.sender.try_send(note) {
+                    Ok(()) => self.dropped = 0,
+                    Err(TrySendError::Full(_)) => {
+                        self.dropped += 1;
+                        return;
+                    }
+                    Err(TrySendError::Disconnected(_)) => {
+                        disconnected = true;
+                    }
+                }
+            }
+            if !disconnected {
+                match writer.sender.try_send(line) {
+                    Ok(()) => {}
+                    Err(TrySendError::Full(_)) => self.dropped += 1,
+                    Err(TrySendError::Disconnected(_)) => disconnected = true,
+                }
+            }
+        }
+        if disconnected {
+            self.writer = None;
         }
     }
 }
@@ -119,15 +187,25 @@ pub fn start(folder: Option<&Path>, name: &str, header: Value) -> io::Result<()>
         let path = folder.join(format!("{name}.jsonl"));
         Ok::<_, io::Error>((File::create(&path)?, path))
     });
-    let (file, error) = match opened.transpose() {
+    let (opened, mut error) = match opened.transpose() {
         Ok(file) => (file, None),
         Err(error) => (None, Some(error)),
     };
-    let (log, path) = file.unzip();
+    let (writer, path) = match opened {
+        Some((file, path)) => match LogWriter::spawn(file) {
+            Ok(writer) => (Some(writer), Some(path)),
+            Err(failure) => {
+                error = Some(failure);
+                (None, Some(path))
+            }
+        },
+        None => (None, None),
+    };
     let mut session = Session {
         started: Instant::now(),
         path,
-        log,
+        writer,
+        dropped: 0,
         audio: None,
         rows: VecDeque::with_capacity(ROWS),
     };
@@ -214,6 +292,9 @@ pub fn stop() {
         return;
     };
     session.write("stop", None, Value::Null);
+    if let Some(writer) = session.writer.take() {
+        writer.finish();
+    }
     if let Some((mut file, sample_rate)) = session.audio {
         let _ = (|| {
             let length = file.stream_position()?.saturating_sub(44);
@@ -308,5 +389,90 @@ pub fn event(name: &str, data: Value) {
     if let Some(session) = lock().as_mut() {
         let id = Some(CURRENT.get()).filter(|id| *id != 0);
         session.write(name, id, data);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc::{Receiver, Sender, channel};
+
+    /// Plik, którego pierwszy zapis czeka na zwolnienie: symuluje wolny dysk.
+    struct BlockingWriter {
+        file: File,
+        started: Sender<()>,
+        release: Receiver<()>,
+        blocked: bool,
+    }
+
+    impl Write for BlockingWriter {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            if !self.blocked {
+                self.blocked = true;
+                let _ = self.started.send(());
+                let _ = self.release.recv();
+            }
+            self.file.write(buf)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.file.flush()
+        }
+    }
+
+    #[test]
+    fn a_blocked_disk_does_not_block_writes_and_stop_flushes_in_order() {
+        let path = std::env::temp_dir().join(format!(
+            "nadawca-dziennik-wolny-{}.jsonl",
+            std::process::id()
+        ));
+        let file = File::create(&path).unwrap();
+        let (started_tx, started_rx) = channel();
+        let (release_tx, release_rx) = channel();
+        let writer = LogWriter::spawn(BlockingWriter {
+            file,
+            started: started_tx,
+            release: release_rx,
+            blocked: false,
+        })
+        .unwrap();
+        let mut session = Session {
+            started: Instant::now(),
+            path: Some(path.clone()),
+            writer: Some(writer),
+            audio: None,
+            rows: VecDeque::new(),
+            dropped: 0,
+        };
+        session.write("start", None, Value::Null);
+        started_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("pisarz nie stanął na pierwszym zapisie");
+        let began = Instant::now();
+        for number in 0..10u64 {
+            session.write("event", Some(number), json!({ "number": number }));
+        }
+        assert!(
+            began.elapsed() < Duration::from_millis(200),
+            "write czekał na dysk"
+        );
+        release_tx.send(()).unwrap();
+        session.write("stop", None, Value::Null);
+        if let Some(writer) = session.writer.take() {
+            writer.finish();
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let events: Vec<String> = text
+            .lines()
+            .map(|line| {
+                let value: Value = serde_json::from_str(line).unwrap();
+                value["event"].as_str().unwrap().to_string()
+            })
+            .collect();
+        let mut expected = vec!["start".to_string()];
+        expected.extend((0..10).map(|_| "event".to_string()));
+        expected.push("stop".to_string());
+        assert_eq!(events, expected);
     }
 }

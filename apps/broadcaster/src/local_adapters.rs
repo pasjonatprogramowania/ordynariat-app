@@ -1509,6 +1509,7 @@ struct ChatRequest {
     model: String,
     messages: Vec<ChatMessage>,
     temperature: f32,
+    max_tokens: u32,
 }
 
 /// Angielska nazwa języka dla promptu Hy-MT2 (model nie rozumie samych kodów).
@@ -1797,6 +1798,7 @@ impl Translator for LlamaServerTranslator {
                 content: translation_prompt(text, from, to),
             }],
             temperature: 0.0,
+            max_tokens: 256,
         };
         let body = self.generate(|model| model.send("/v1/chat/completions", &request))?;
         let parsed: ChatResponse = serde_json::from_str(&body)
