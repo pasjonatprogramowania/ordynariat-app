@@ -285,3 +285,130 @@ test('ADR-0097: błąd zapisu audytu nie tworzy ani nie zwraca kodu → 500', as
     assert.equal(restored.status, 200, JSON.stringify(restored.body))
   }
 })
+
+// #973: organizator pielgrzymki A nie może przejąć konta osoby z pielgrzymki B.
+const patch = (collection, id, token, body) =>
+  api('PATCH', `/api/collections/${collection}/records/${id}`, token, body)
+
+const participantBody = (s, extra = {}) => ({
+  pilgrimage: s.pgA.id,
+  group: s.groupA1.id,
+  first_name: 'Anna',
+  last_name: 'Testowa',
+  email: `p973-${uid()}@example.com`,
+  phone: '600100200',
+  consent_processing: true,
+  ...extra,
+})
+
+const createParticipant = (token, body) => api('POST', '/api/collections/participants/records', token, body)
+
+async function createAccount(prefix, pilgrimage) {
+  const created = await api('POST', '/api/collections/users/records', su, {
+    email: `${prefix}-${uid()}@example.com`,
+    role: 'user',
+    assigned_pilgrimage: pilgrimage,
+  })
+  assert.equal(created.status, 200, JSON.stringify(created.body))
+  return created.body
+}
+
+test('#973: cały łańcuch admin A → uczestnik → opiekun → kod osoby z B kończy się 403', async () => {
+  const s = await setup()
+  const victim = await createAccount('v973-chain', s.pgB.id)
+  const linked = await createParticipant(s.admin.token, participantBody(s, { user: victim.id }))
+  const guardianEmail = `g973-${uid()}@example.com`
+  const guardian = await api('POST', '/api/collections/users/records', s.admin.token, {
+    email: guardianEmail,
+    role: 'opiekun',
+    assigned_pilgrimage: s.pgA.id,
+    guardian_group: s.groupA1.id,
+  })
+  assert.equal(guardian.status, 200, JSON.stringify(guardian.body))
+  const session = await loginAs(base, guardianEmail)
+  const code = await loginCode(session.token, victim.id)
+  assert.equal(code.status, 403, 'opiekun z A dostał kod osoby z B')
+  assert.equal(linked.status, 400, 'admin A powiązał konto osoby z B')
+})
+
+test('#973: opiekun nie dostaje kodu osoby z B ani bez pielgrzymki, mimo zapisu w jego grupie', async () => {
+  const s = await setup()
+  for (const [prefix, pilgrimage] of [
+    ['v973-other', s.pgB.id],
+    ['v973-none', ''],
+  ]) {
+    const victim = await createAccount(prefix, pilgrimage)
+    const row = await createParticipant(su, participantBody(s, { user: victim.id, status: 'confirmed' }))
+    assert.equal(row.status, 200, JSON.stringify(row.body))
+    assert.equal((await loginCode(s.guardian.token, victim.id)).status, 403, prefix)
+  }
+})
+
+test('#973: admin A nie podmienia pola user w istniejącym zapisie na konto z B', async () => {
+  const s = await setup()
+  const victim = await createAccount('v973-patch', s.pgB.id)
+  const row = await createParticipant(s.admin.token, participantBody(s))
+  assert.equal(row.status, 200, JSON.stringify(row.body))
+  assert.equal((await patch('participants', row.body.id, s.admin.token, { user: victim.id })).status, 400)
+  const stored = await api('GET', `/api/collections/participants/records/${row.body.id}`, su)
+  assert.equal(stored.body.user, '')
+})
+
+test('#973: admin A nie zmienia pielgrzymki, e-maila ani hasła cudzego konta', async () => {
+  const s = await setup()
+  const generated = `test-${uid()}`
+  const foreign = await patch('users', s.userB.id, s.admin.token, { assigned_pilgrimage: s.pgA.id })
+  assert.ok([403, 404].includes(foreign.status), `konto z B: ${foreign.status}`)
+  for (const body of [
+    { email: `zmiana-${uid()}@example.com` },
+    { password: generated, passwordConfirm: generated },
+  ]) {
+    const own = await patch('users', s.userA2.id, s.admin.token, body)
+    assert.ok([400, 403, 404].includes(own.status), `${Object.keys(body)[0]}: ${own.status}`)
+  }
+})
+
+test('#973: admin wiąże konto własnej pielgrzymki i konto bez pielgrzymki, opiekun działa dalej', async () => {
+  const s = await setup()
+  const own = await createAccount('v973-own', s.pgA.id)
+  const row = await createParticipant(s.admin.token, participantBody(s))
+  const linked = await patch('participants', row.body.id, s.admin.token, { user: own.id })
+  assert.equal(linked.status, 200, JSON.stringify(linked.body))
+  assert.equal((await loginCode(s.guardian.token, own.id)).status, 200)
+
+  const unassigned = await createAccount('v973-wait', '')
+  const waiting = await createParticipant(s.admin.token, participantBody(s, { user: unassigned.id }))
+  assert.equal(waiting.status, 200, JSON.stringify(waiting.body))
+})
+
+test('#973: admin A prowadzi zapis osoby, której konto należy do B, bez zmiany pola user', async () => {
+  const s = await setup()
+  const person = await createAccount('v973-multi', s.pgB.id)
+  const session = await loginAs(base, person.email)
+  const row = await createParticipant(
+    session.token,
+    participantBody(s, {
+      user: person.id,
+      group: '',
+      military_unit: '1 Brygada Testowa',
+      rank: 'kapral',
+      position: 'kierowca',
+      consent_image: true,
+    }),
+  )
+  assert.equal(row.status, 200, JSON.stringify(row.body))
+  const managed = await patch('participants', row.body.id, s.admin.token, {
+    status: 'confirmed',
+    group: s.groupA1.id,
+    user: person.id,
+  })
+  assert.equal(managed.status, 200, JSON.stringify(managed.body))
+  assert.equal((await loginCode(s.guardian.token, person.id)).status, 403)
+})
+
+test('#973: superadmin nadal wiąże konto z dowolnej pielgrzymki', async () => {
+  const s = await setup()
+  const person = await createAccount('v973-super', s.pgB.id)
+  const row = await createParticipant(s.superadmin.token, participantBody(s, { user: person.id }))
+  assert.equal(row.status, 200, JSON.stringify(row.body))
+})
