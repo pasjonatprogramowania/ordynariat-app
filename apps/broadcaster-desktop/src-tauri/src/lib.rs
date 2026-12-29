@@ -410,13 +410,57 @@ pub fn progress_percent(downloaded: u64, total: u64) -> u8 {
     ((downloaded.min(total) * 100) / total).min(100) as u8
 }
 
-/// Modele tego komputera: lżejszy tłumacz tylko wtedy, gdy może się przydać (`light`)
-/// albo już jest na dysku (ADR-0157).
-fn wanted_models(models_dir: &Path, light: bool) -> impl Iterator<Item = &'static ModelSpec> {
-    let light = light || model_file(models_dir, LIGHT_TRANSLATOR).is_ok();
+/// Modele, które należą do tego komputera (albo wszystkie do skopiowania na inny).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ModelSelection {
+    gpu_available: bool,
+    large_mt: bool,
+    light_mt: bool,
+    all: bool,
+}
+
+impl ModelSelection {
+    /// Zestaw według karty graficznej i zapotrzebowania na lżejszy tłumacz.
+    pub fn for_gpu(gpu: &GpuStatus, light_mt: bool) -> Self {
+        Self {
+            gpu_available: gpu.available,
+            large_mt: Placement::for_gpu(gpu).large_mt,
+            light_mt,
+            all: false,
+        }
+    }
+
+    /// Pełna lista `MODELS` do skopiowania na inny komputer.
+    pub fn all() -> Self {
+        Self {
+            gpu_available: true,
+            large_mt: true,
+            light_mt: true,
+            all: true,
+        }
+    }
+
+    fn includes(self, spec: &ModelSpec) -> bool {
+        if self.all {
+            return true;
+        }
+        match spec.key {
+            "asr" | "tts" | "tts-codec" => self.gpu_available,
+            "mt-large" => self.large_mt,
+            LIGHT_TRANSLATOR => self.light_mt,
+            _ => true,
+        }
+    }
+}
+
+/// Modele tego komputera w kolejności `MODELS`; plik już pobrany zostaje na liście.
+fn wanted_models(
+    models_dir: &Path,
+    selection: ModelSelection,
+) -> impl Iterator<Item = &'static ModelSpec> + '_ {
     MODELS
         .iter()
-        .filter(move |spec| light || spec.key != LIGHT_TRANSLATOR)
+        .filter(move |spec| selection.includes(spec) || model_file(models_dir, spec.key).is_ok())
 }
 
 /// Spis modeli w katalogu: rozmiar na dysku (także plików `.part`) i obecność pliku końcowego.
@@ -426,9 +470,9 @@ fn wanted_models(models_dir: &Path, light: bool) -> impl Iterator<Item = &'stati
 pub fn inspect_local_models(
     models_dir: &Path,
     downloading: bool,
-    light: bool,
+    selection: ModelSelection,
 ) -> LocalModelsStatusDto {
-    let models: Vec<LocalModelDto> = wanted_models(models_dir, light)
+    let models: Vec<LocalModelDto> = wanted_models(models_dir, selection)
         .map(|spec| {
             let target = models_dir.join(spec.file);
             let part = models_dir.join(format!("{}.part", spec.file));
@@ -981,17 +1025,22 @@ fn list_local_models(
     Ok(inspect_local_models(
         &models_dir(&app)?,
         controller.is_downloading_models(),
-        may_need_light_translator(&controller),
+        current_model_selection(&controller, false),
     ))
 }
 
-/// Czy lżejszy tłumacz ma być na dysku. Działające silniki same zajmują RAM, więc wtedy
+/// Jakie modele należą do tego komputera; działające silniki same zajmują RAM, więc wtedy
 /// liczy się podział, z którym ruszyły.
-fn may_need_light_translator(controller: &BroadcastController) -> bool {
-    match controller.local_placement() {
-        Some(running) => running.light_mt,
-        None => Placement::for_gpu(&detect_gpu_status()).may_need_light_mt(free_ram_mib()),
+fn current_model_selection(controller: &BroadcastController, all: bool) -> ModelSelection {
+    if all {
+        return ModelSelection::all();
     }
+    let gpu = detect_gpu_status();
+    let light_mt = match controller.local_placement() {
+        Some(running) => running.light_mt,
+        None => Placement::for_gpu(&gpu).may_need_light_mt(free_ram_mib()),
+    };
+    ModelSelection::for_gpu(&gpu, light_mt)
 }
 
 #[tauri::command]
@@ -1113,10 +1162,13 @@ impl EngineSource {
     }
 }
 
-/// Podział bez większego tłumacza, gdy jego pliku nie ma jeszcze na dysku (ADR-0142).
-fn with_downloaded_translator(placement: Placement, models_dir: &Path) -> Placement {
+/// Podział bez etapów karty, których plików nie ma na dysku (ADR-0142): liczy je procesor.
+fn with_downloaded_models(placement: Placement, models_dir: &Path) -> Placement {
+    let has = |key: &str| model_file(models_dir, key).is_ok();
     Placement {
-        large_mt: placement.large_mt && model_file(models_dir, "mt-large").is_ok(),
+        stt_on_gpu: placement.stt_on_gpu && has("asr"),
+        tts_on_gpu: placement.tts_on_gpu && has("tts") && has("tts-codec"),
+        large_mt: placement.large_mt && has("mt-large"),
         ..placement
     }
 }
@@ -1229,8 +1281,7 @@ async fn start_local_engines(
         if controller.local_engines_ready() {
             return Ok(());
         }
-        let placement =
-            with_downloaded_translator(Placement::for_gpu(&detect_gpu_status()), &models);
+        let placement = with_downloaded_models(Placement::for_gpu(&detect_gpu_status()), &models);
         let free_ram = free_ram_mib();
         let placement = placement.fitted_to_ram(free_ram);
         // Przed szukaniem pliku: gdy nie mieści się nawet lżejszy zestaw, plik nie pomoże.
@@ -1263,6 +1314,7 @@ fn download_local_models(
     app: tauri::AppHandle,
     controller: tauri::State<BroadcastController>,
     mirror_url: Option<String>,
+    all: bool,
 ) -> Result<(), String> {
     let dir = models_dir(&app)?;
     let cancel = controller.begin_model_download()?;
@@ -1279,8 +1331,11 @@ fn download_local_models(
             {
                 sources.mirror = Some(mirror);
             }
-            let light = may_need_light_translator(&handle.state::<BroadcastController>());
-            for spec in wanted_models(&dir, light) {
+            let selection = current_model_selection(&handle.state::<BroadcastController>(), all);
+            let mut models: Vec<&'static ModelSpec> = wanted_models(&dir, selection).collect();
+            // Najpierw modele procesora, potem karty; w każdej grupie kolejność `MODELS`.
+            models.sort_by_key(|spec| matches!(spec.key, "asr" | "tts" | "tts-codec" | "mt-large"));
+            for spec in models {
                 if cancel.load(Ordering::SeqCst) {
                     break;
                 }
@@ -2163,10 +2218,104 @@ mod tests {
         }
     }
 
+    fn gpu(available: bool, free_mib: Option<u64>) -> GpuStatus {
+        GpuStatus {
+            available,
+            name: available.then(|| "NVIDIA GeForce RTX 4060".to_string()),
+            reason: "test".to_string(),
+            free_mib,
+            shared_memory: false,
+        }
+    }
+
+    fn model_keys(dir: &Path, selection: ModelSelection) -> Vec<&'static str> {
+        inspect_local_models(dir, false, selection)
+            .models
+            .iter()
+            .map(|model| {
+                MODELS
+                    .iter()
+                    .find(|spec| spec.key == model.key)
+                    .unwrap()
+                    .key
+            })
+            .collect()
+    }
+
+    #[test]
+    fn models_only_for_a_weak_computer_omit_card_models() {
+        let dir = temp_dir("models-no-card");
+        let keys = model_keys(&dir, ModelSelection::for_gpu(&gpu(false, None), false));
+        for key in ["mt-large", "asr", "tts", "tts-codec"] {
+            assert!(
+                !keys.contains(&key),
+                "{key} nie powinien być na liście: {keys:?}"
+            );
+        }
+        for key in ["denoiser", "asr-cpu", "mt", "cpu-voice-duration"] {
+            assert!(keys.contains(&key), "brak modelu procesora {key}: {keys:?}");
+        }
+    }
+
+    #[test]
+    fn a_large_card_lists_every_model_except_the_light_translator() {
+        let dir = temp_dir("models-large-card");
+        let keys = model_keys(&dir, ModelSelection::for_gpu(&gpu(true, Some(8192)), false));
+        let expected: Vec<&str> = MODELS
+            .iter()
+            .map(|spec| spec.key)
+            .filter(|key| *key != LIGHT_TRANSLATOR)
+            .collect();
+        assert_eq!(keys, expected);
+    }
+
+    #[test]
+    fn a_medium_card_has_voice_models_but_not_the_large_translator() {
+        let dir = temp_dir("models-medium-card");
+        let keys = model_keys(&dir, ModelSelection::for_gpu(&gpu(true, Some(6144)), false));
+        assert!(!keys.contains(&"mt-large"), "{keys:?}");
+        assert!(keys.contains(&"tts"), "{keys:?}");
+        assert!(keys.contains(&"tts-codec"), "{keys:?}");
+        if MODELS.iter().any(|spec| spec.key == "asr") {
+            assert!(keys.contains(&"asr"), "{keys:?}");
+        }
+    }
+
+    #[test]
+    fn a_card_connected_later_adds_models_and_present_files_stay_listed() {
+        let dir = temp_dir("models-card-later");
+        let no_card = ModelSelection::for_gpu(&gpu(false, None), false);
+        let before = model_keys(&dir, no_card);
+        assert!(!before.contains(&"tts"), "{before:?}");
+        let after = model_keys(&dir, ModelSelection::for_gpu(&gpu(true, Some(8192)), false));
+        for key in ["asr", "tts", "tts-codec", "mt-large"] {
+            if MODELS.iter().any(|spec| spec.key == key) {
+                assert!(after.contains(&key), "karta dodaje {key}: {after:?}");
+            }
+        }
+        let tts = MODELS.iter().find(|spec| spec.key == "tts").unwrap();
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(tts.file), b"x").unwrap();
+        let with_file = model_keys(&dir, no_card);
+        assert!(
+            with_file.contains(&"tts"),
+            "pobrany plik zostaje: {with_file:?}"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn downloading_all_lists_every_model() {
+        let dir = temp_dir("models-all");
+        let keys = model_keys(&dir, ModelSelection::all());
+        let expected: Vec<&str> = MODELS.iter().map(|spec| spec.key).collect();
+        assert_eq!(keys, expected);
+    }
+
     #[test]
     fn inspect_local_models_reports_disk_usage() {
         let dir = temp_dir("models");
-        let empty = inspect_local_models(&dir, false, true);
+        let empty = inspect_local_models(&dir, false, ModelSelection::all());
         assert_eq!(empty.models.len(), MODELS.len());
         assert_eq!(empty.total_disk_bytes, 0);
         assert_eq!(
@@ -2183,7 +2332,7 @@ mod tests {
         let second = &MODELS[1];
         fs::write(dir.join(format!("{}.part", second.file)), vec![0u8; 5]).unwrap();
 
-        let filled = inspect_local_models(&dir, true, true);
+        let filled = inspect_local_models(&dir, true, ModelSelection::all());
         let first_dto = filled
             .models
             .iter()
@@ -2370,20 +2519,50 @@ mod tests {
             large_mt: false,
             ..placement
         };
-        assert_eq!(with_downloaded_translator(placement, &dir), small);
-        let large = MODELS.iter().find(|spec| spec.key == "mt-large").unwrap();
         fs::create_dir_all(&dir).unwrap();
+        for spec in MODELS {
+            if ["asr", "tts", "tts-codec"].contains(&spec.key) {
+                fs::write(dir.join(spec.file), b"x").unwrap();
+            }
+        }
+        assert_eq!(with_downloaded_models(placement, &dir), small);
+        let large = MODELS.iter().find(|spec| spec.key == "mt-large").unwrap();
         fs::write(dir.join(large.file), b"x").unwrap();
-        assert_eq!(with_downloaded_translator(placement, &dir), placement);
-        assert_eq!(with_downloaded_translator(small, &dir), small);
+        assert_eq!(with_downloaded_models(placement, &dir), placement);
+        assert_eq!(with_downloaded_models(small, &dir), small);
+    }
+
+    /// Karta podłączona po pobraniu modeli: etapy bez plików liczy procesor zamiast błędu startu.
+    #[test]
+    fn stages_without_card_models_run_on_the_processor() {
+        let dir = temp_dir("card-without-models");
+        fs::create_dir_all(&dir).unwrap();
+        let add = |key: &str| {
+            let spec = MODELS.iter().find(|spec| spec.key == key).unwrap();
+            fs::write(dir.join(spec.file), b"x").unwrap();
+        };
+        let full = Placement::for_gpu(&gpu(true, Some(8_192)));
+        let on_card = |placement: Placement| {
+            let placement = with_downloaded_models(placement, &dir);
+            (placement.stt_on_gpu, placement.tts_on_gpu)
+        };
+        assert_eq!(on_card(full), (false, false));
+        add("asr");
+        add("tts");
+        assert_eq!(on_card(full), (full.stt_on_gpu, false), "głos bez kodeka");
+        add("tts-codec");
+        assert_eq!(on_card(full), (full.stt_on_gpu, true));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     /// Lżejszy tłumacz to 1,1 GB: pobiera go i pokazuje tylko komputer, któremu brakuje RAM-u.
     #[test]
     fn the_lighter_translator_is_listed_only_where_it_may_be_used() {
         let dir = temp_dir("mt-light");
+        let no_card = gpu(false, None);
         let listed = |light| {
-            let status = inspect_local_models(&dir, false, light);
+            let status =
+                inspect_local_models(&dir, false, ModelSelection::for_gpu(&no_card, light));
             let has = |key: &str| status.models.iter().any(|model| model.key == key);
             (has(LIGHT_TRANSLATOR), has("mt"))
         };

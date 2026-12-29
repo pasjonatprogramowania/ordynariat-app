@@ -14,6 +14,14 @@ Okno Tauri 2 do ustawiania transmisji tłumaczenia mszy (ADR-0109, część E za
 - instalatory dla Windows, Linux i macOS budowane po każdym merge do `master` (workflow `broadcaster-desktop-release.yml`, macOS bez podpisu),
 - start/stop silników lokalnych (ADR-0116, ADR-0134): wybór „Maszynowe — lokalne modele” sprawdza wolną pamięć karty graficznej i uruchamia `whisper-server`, `llama-server` i `tts-server`; co się nie mieści, liczy procesor (głos wtedy w procesie nadawcy), a okno mówi o tym przy liście modeli. Karta nie jest konieczna: bez niej potrzeba ok. 4,1 GB wolnej pamięci RAM, a od 3,3 GB program rusza z lżejszym, niesprawdzonym jakościowo tłumaczem i mówi o tym w oknie (ADR-0157). Wyjście z trybu zatrzymuje procesy. „Rozpocznij transmisję” w tym trybie najpierw podnosi silniki, jeśli nie działają (np. po ponownym otwarciu aplikacji).
 
+## Tryb lokalny na słabym komputerze
+
+1. Ustawienia → „Maszynowe — lokalne modele” → pobrać modele (bez karty ok. 2,8 GB).
+2. Zamknąć przeglądarkę i inne programy; potrzeba ok. 4,1 GB wolnego RAM, a z lżejszym tłumaczem 3,3 GB.
+3. Podłączyć zasilacz i wyłączyć usypianie.
+4. Dzień wcześniej: źródło „Plik lub link”, nagranie mszy, co najmniej 15 minut; patrzeć, czy opóźnienie rośnie.
+5. Gdy rośnie albo przekracza 15 s: tryb online.
+
 ## Dźwięk z miksera (USB i jack)
 
 Zalecany sposób: mikser → mała karta dźwiękowa USB (albo mikser z wyjściem USB) → komputer. Złącze USB-C działa tak samo jak USB-A, o ile urządzenie jest kartą dźwiękową.

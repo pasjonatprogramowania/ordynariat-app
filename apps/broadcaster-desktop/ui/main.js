@@ -136,6 +136,7 @@ const gpuStatus = document.querySelector('#gpu-status')
 const modelsList = document.querySelector('#models-list')
 const modelsTotal = document.querySelector('#models-total')
 const downloadModels = document.querySelector('#download-models')
+const downloadAllModels = document.querySelector('#download-all-models')
 const cancelModels = document.querySelector('#cancel-models')
 const modelsProgress = document.querySelector('#models-progress')
 const modelsProgressFill = modelsProgress.querySelector('.meter-fill')
@@ -981,6 +982,11 @@ function formatBytes(bytes) {
   return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`
 }
 
+function formatGb(bytes) {
+  const gb = Math.max(0, Number(bytes) || 0) / (1024 * 1024 * 1024)
+  return `${gb.toFixed(1).replace('.', ',')} GB`
+}
+
 async function refreshGpuStatus() {
   if (!invoke) return
   try {
@@ -1007,8 +1013,10 @@ function applyModels(modelsState) {
     item.append(name, size)
     modelsList.append(item)
   }
-  modelsTotal.textContent = `Łącznie ${formatBytes(modelsState.total_disk_bytes)} z ${formatBytes(modelsState.total_expected_bytes)}.`
+  const missing = Math.max(0, modelsState.total_expected_bytes - modelsState.total_disk_bytes)
+  modelsTotal.textContent = `Łącznie ${formatBytes(modelsState.total_disk_bytes)} z ${formatBytes(modelsState.total_expected_bytes)}. Do pobrania: ${formatGb(missing)}.`
   downloadModels.disabled = modelsState.downloading
+  downloadAllModels.disabled = modelsState.downloading
   cancelModels.disabled = !modelsState.downloading
 }
 
@@ -1044,6 +1052,7 @@ function applyModelProgress(progress) {
 
   if (!progress.done) {
     downloadModels.disabled = true
+    downloadAllModels.disabled = true
     cancelModels.disabled = false
     return
   }
@@ -1479,20 +1488,25 @@ onlineKeysSection.addEventListener('click', async (event) => {
   }
 })
 
-downloadModels.addEventListener('click', async () => {
+async function startModelDownload(all) {
   if (!invoke) return
   downloadModels.disabled = true
+  downloadAllModels.disabled = true
   cancelModels.disabled = false
   modelsProgressText.textContent = 'Pobieranie modeli…'
   try {
-    await invoke('download_local_models', { mirrorUrl: null })
+    await invoke('download_local_models', { mirrorUrl: null, all })
     await refreshLocalModels()
   } catch (error) {
     modelsProgressText.textContent = String(error)
     downloadModels.disabled = false
+    downloadAllModels.disabled = false
     cancelModels.disabled = true
   }
-})
+}
+
+downloadModels.addEventListener('click', () => startModelDownload(false))
+downloadAllModels.addEventListener('click', () => startModelDownload(true))
 
 cancelModels.addEventListener('click', async () => {
   if (!invoke) return
