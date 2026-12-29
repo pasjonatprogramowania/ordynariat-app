@@ -371,6 +371,7 @@ fn handle_client(
         // po zamknięciu port na ok. 2 minuty i przy wielu słuchaczach portów by zabrakło.
         let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
         if stream.write_all(&response).is_err()
+            || shutdown.load(Ordering::SeqCst)
             || (!buffer.has_bytes() && !wait_for_request(&stream, shutdown))
         {
             return;

@@ -133,7 +133,7 @@ pub fn ms(time: Duration) -> u64 {
 }
 
 impl Session {
-    fn write(&mut self, event: &str, id: Option<u64>, data: Value) {
+    fn line(&self, event: &str, id: Option<u64>, data: Value) -> String {
         let mut line = json!({ "t": ms(self.started.elapsed()), "event": event });
         if let Some(id) = id {
             line["id"] = json!(id);
@@ -141,16 +141,27 @@ impl Session {
         if let (Some(line), Value::Object(data)) = (line.as_object_mut(), data) {
             line.extend(data);
         }
-        let line = line.to_string();
+        line.to_string()
+    }
+
+    /// Zapisuje koniec sesji i czeka na pisarza, także przy pełnej kolejce.
+    fn close(&mut self) {
+        if let Some(writer) = self.writer.take() {
+            if self.dropped > 0 {
+                let note = self.line("log_dropped", None, json!({ "count": self.dropped }));
+                let _ = writer.sender.send(note);
+            }
+            let _ = writer.sender.send(self.line("stop", None, Value::Null));
+            writer.finish();
+        }
+    }
+
+    fn write(&mut self, event: &str, id: Option<u64>, data: Value) {
+        let line = self.line(event, id, data);
         let mut disconnected = false;
         if let Some(writer) = &self.writer {
             if self.dropped > 0 {
-                let note = json!({
-                    "t": ms(self.started.elapsed()),
-                    "event": "log_dropped",
-                    "count": self.dropped,
-                })
-                .to_string();
+                let note = self.line("log_dropped", None, json!({ "count": self.dropped }));
                 match writer.sender.try_send(note) {
                     Ok(()) => self.dropped = 0,
                     Err(TrySendError::Full(_)) => {
@@ -291,10 +302,7 @@ pub fn stop() {
     let Some(mut session) = lock().take() else {
         return;
     };
-    session.write("stop", None, Value::Null);
-    if let Some(writer) = session.writer.take() {
-        writer.finish();
-    }
+    session.close();
     if let Some((mut file, sample_rate)) = session.audio {
         let _ = (|| {
             let length = file.stream_position()?.saturating_sub(44);
@@ -457,10 +465,7 @@ mod tests {
             "write czekał na dysk"
         );
         release_tx.send(()).unwrap();
-        session.write("stop", None, Value::Null);
-        if let Some(writer) = session.writer.take() {
-            writer.finish();
-        }
+        session.close();
         let text = std::fs::read_to_string(&path).unwrap();
         let _ = std::fs::remove_file(&path);
         let events: Vec<String> = text
@@ -474,5 +479,52 @@ mod tests {
         expected.extend((0..10).map(|_| "event".to_string()));
         expected.push("stop".to_string());
         assert_eq!(events, expected);
+    }
+
+    #[test]
+    fn a_full_queue_still_ends_with_the_dropped_count_and_stop() {
+        let path = std::env::temp_dir().join(format!(
+            "nadawca-dziennik-pelny-{}.jsonl",
+            std::process::id()
+        ));
+        let (started_tx, _started_rx) = channel();
+        let (release_tx, release_rx) = channel();
+        let writer = LogWriter::spawn(BlockingWriter {
+            file: File::create(&path).unwrap(),
+            started: started_tx,
+            release: release_rx,
+            blocked: false,
+        })
+        .unwrap();
+        let mut session = Session {
+            started: Instant::now(),
+            path: Some(path.clone()),
+            writer: Some(writer),
+            audio: None,
+            rows: VecDeque::new(),
+            dropped: 0,
+        };
+        for number in 0..LOG_QUEUE as u64 + 50 {
+            session.write("event", Some(number), Value::Null);
+        }
+        let lost = session.dropped;
+        assert!(lost >= 49, "{lost}");
+        let release = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(200));
+            release_tx.send(()).unwrap();
+        });
+        session.close();
+        release.join().unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let last: Vec<Value> = text
+            .lines()
+            .rev()
+            .take(2)
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(last[0]["event"], "stop");
+        assert_eq!(last[1]["event"], "log_dropped");
+        assert_eq!(last[1]["count"], lost);
     }
 }
