@@ -307,6 +307,10 @@ impl Fixture {
                     }) as Box<dyn TunnelProcess>)
                 },
             ),
+            tunnel_retry: TunnelRetry {
+                delays: vec![Duration::from_millis(10); 3],
+                stable_after: Duration::from_secs(60),
+            },
             engines: Some(Arc::new(move || {
                 built.fetch_add(1, Ordering::SeqCst);
                 Ok(fake_engines())
@@ -315,6 +319,12 @@ impl Fixture {
             source_open_timeout: SOURCE_OPEN_TIMEOUT,
         }
     }
+}
+
+/// Kończy proces tunelu i nie pozwala uruchomić go od nowa.
+fn lose_tunnel_for_good(fixture: &Fixture) {
+    fixture.fail_tunnel.store(true, Ordering::SeqCst);
+    fixture.tunnel_running.store(false, Ordering::SeqCst);
 }
 
 /// Kontroler z magazynem w pamięci i fałszywymi zależnościami.
@@ -1154,13 +1164,17 @@ fn a_dead_tunnel_is_reported_in_the_status_warning_and_the_broadcast_stays_live(
         .expect("start");
     assert_eq!(started.warning, None);
 
-    fixture.tunnel_running.store(false, Ordering::SeqCst);
+    lose_tunnel_for_good(&fixture);
+    wait_until("koniec prób", || {
+        controller.status().warning.as_deref() == Some(TUNNEL_DEAD)
+    });
     let status = controller.status();
     assert_eq!(
         status.state, "live",
         "martwy tunel nie zatrzymuje transmisji"
     );
     assert_eq!(status.warning.as_deref(), Some(TUNNEL_DEAD));
+    assert_eq!(status.tunnel_url, None, "martwego adresu nie pokazujemy");
 
     controller.stop();
     wait_until("zamknięcie transmisji", || !controller.is_live());
@@ -1844,9 +1858,10 @@ fn a_dead_tunnel_warning_wins_over_a_recovered_engine_error() {
         controller.preview().translated_text == "Zdrowaś Mario" && calls.load(Ordering::SeqCst) >= 5
     });
 
-    fixture.tunnel_running.store(false, Ordering::SeqCst);
-    let warning = controller.status().warning;
-    assert_eq!(warning.as_deref(), Some(TUNNEL_DEAD));
+    lose_tunnel_for_good(&fixture);
+    wait_until("ostrzeżenie o martwym tunelu", || {
+        controller.status().warning.as_deref() == Some(TUNNEL_DEAD)
+    });
 }
 
 /// Wejście, które nic nie podaje (mikrofon milczy).
@@ -1878,9 +1893,10 @@ fn a_dead_tunnel_warning_wins_over_a_silent_microphone_warning() {
         controller.status().warning.is_some()
     });
 
-    fixture.tunnel_running.store(false, Ordering::SeqCst);
-    let warning = controller.status().warning;
-    assert_eq!(warning.as_deref(), Some(TUNNEL_DEAD));
+    lose_tunnel_for_good(&fixture);
+    wait_until("ostrzeżenie o martwym tunelu", || {
+        controller.status().warning.as_deref() == Some(TUNNEL_DEAD)
+    });
     controller.stop();
 }
 
@@ -2838,15 +2854,29 @@ fn lagging_backends(fixture: &Fixture, gate: Arc<SlowGate>) -> Backends {
 }
 
 #[test]
-fn local_lag_warning_triggers_on_high_latency_or_dropped() {
-    assert_eq!(local_lag_warning(0, 0), None);
-    assert_eq!(local_lag_warning(14_999, 0), None);
+fn a_changed_address_does_not_hide_the_local_lag() {
+    let lag = || local_lag_warning(0, true);
+    let both = address_or_lag_warning(true, lag()).expect("ostrzeżenie");
+    assert!(both.contains(TUNNEL_ADDRESS_CHANGED), "{both}");
+    assert!(both.contains(LOCAL_LAG_RECOMMEND_ONLINE), "{both}");
+    assert_eq!(address_or_lag_warning(false, lag()), lag());
     assert_eq!(
-        local_lag_warning(15_000, 0).as_deref(),
+        address_or_lag_warning(true, None).as_deref(),
+        Some(TUNNEL_ADDRESS_CHANGED)
+    );
+    assert_eq!(address_or_lag_warning(false, None), None);
+}
+
+#[test]
+fn local_lag_warning_triggers_on_high_latency_or_recent_drops() {
+    assert_eq!(local_lag_warning(0, false), None);
+    assert_eq!(local_lag_warning(14_999, false), None);
+    assert_eq!(
+        local_lag_warning(15_000, false).as_deref(),
         Some(LOCAL_LAG_RECOMMEND_ONLINE)
     );
     assert_eq!(
-        local_lag_warning(0, 1).as_deref(),
+        local_lag_warning(0, true).as_deref(),
         Some(LOCAL_LAG_RECOMMEND_ONLINE)
     );
 }
@@ -2912,8 +2942,10 @@ fn local_lag_recommends_online_mode_in_status_warning() {
     });
 
     // Martwy tunel nadal ma wyższy priorytet niż martwy silnik i zalecenie trybu online.
-    fixture.tunnel_running.store(false, Ordering::SeqCst);
-    assert_eq!(controller.status().warning.as_deref(), Some(TUNNEL_DEAD));
+    lose_tunnel_for_good(&fixture);
+    wait_until("ostrzeżenie o martwym tunelu", || {
+        controller.status().warning.as_deref() == Some(TUNNEL_DEAD)
+    });
 
     gate.release();
     controller.stop();
@@ -2957,4 +2989,241 @@ fn online_mode_does_not_show_local_lag_recommendation() {
     gate.release();
     controller.stop();
     wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+/// Tunel zastępczy z własnym przełącznikiem życia i własnym adresem (#960).
+struct NumberedTunnel {
+    url: String,
+    running: Arc<AtomicBool>,
+    dropped: Arc<AtomicUsize>,
+}
+
+impl TunnelProcess for NumberedTunnel {
+    fn public_url(&self) -> &str {
+        &self.url
+    }
+
+    fn is_running(&mut self) -> bool {
+        self.running.load(Ordering::SeqCst)
+    }
+}
+
+impl Drop for NumberedTunnel {
+    fn drop(&mut self) {
+        self.dropped.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// Kolejne starty tunelu: każdy dostaje nowy adres, jak quick tunnel.
+#[derive(Default)]
+struct Tunnels {
+    running: Mutex<Vec<Arc<AtomicBool>>>,
+    dropped: Arc<AtomicUsize>,
+}
+
+impl Tunnels {
+    fn starter(self: &Arc<Self>) -> TunnelStarter {
+        let tunnels = Arc::clone(self);
+        Arc::new(move |_explicit, _url, _cancel| Ok(tunnels.open()))
+    }
+
+    fn open(&self) -> Box<dyn TunnelProcess> {
+        let mut all = lock(&self.running);
+        let running = Arc::new(AtomicBool::new(true));
+        all.push(Arc::clone(&running));
+        Box::new(NumberedTunnel {
+            url: format!("https://tunel-{}.trycloudflare.com", all.len()),
+            running,
+            dropped: Arc::clone(&self.dropped),
+        })
+    }
+
+    fn started(&self) -> usize {
+        lock(&self.running).len()
+    }
+
+    fn dropped(&self) -> usize {
+        self.dropped.load(Ordering::SeqCst)
+    }
+
+    /// Kończy proces ostatnio uruchomionego tunelu.
+    fn kill_last(&self) {
+        lock(&self.running)
+            .last()
+            .expect("tunel")
+            .store(false, Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn a_dead_tunnel_is_restarted_with_a_new_address_and_the_broadcast_keeps_running() {
+    let tunnels = Arc::new(Tunnels::default());
+    let fixture = Fixture::default();
+    let controller = controller_with(Backends {
+        tunnel: tunnels.starter(),
+        ..fixture.backends()
+    });
+    let first = controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start")
+        .tunnel_url
+        .expect("adres");
+    assert!(first.starts_with("https://tunel-1."), "{first}");
+
+    tunnels.kill_last();
+    wait_until("nowy adres", || {
+        controller
+            .status()
+            .tunnel_url
+            .is_some_and(|url| url.starts_with("https://tunel-2."))
+    });
+    let status = controller.status();
+    let url = status.tunnel_url.clone().expect("nowy adres");
+    assert_eq!(status.state, "live");
+    assert_eq!(status.warning.as_deref(), Some(TUNNEL_ADDRESS_CHANGED));
+    // Ta sama ścieżka strumienia: lokalny serwer działa dalej.
+    assert_eq!(url, first.replace("tunel-1.", "tunel-2."));
+    let pairing = controller.pairing(Distribution::Tunnel, None);
+    assert_eq!(pairing.url.as_deref(), Some(url.as_str()));
+    assert!(pairing.qr_svg.is_some());
+    let sent = controller.preview().sent;
+    wait_until("dalsza wysyłka", || controller.preview().sent > sent);
+    assert_eq!(fixture.engines_built.load(Ordering::SeqCst), 0);
+    assert_eq!(tunnels.dropped(), 1, "stary proces został");
+
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+    assert_eq!(tunnels.dropped(), tunnels.started());
+}
+
+/// Kontroler z numerowanymi tunelami i podanymi zasadami ponownego startu; zwraca go
+/// po uruchomieniu transmisji.
+fn live_with_tunnels(starter: TunnelStarter, retry: TunnelRetry) -> BroadcastController {
+    let controller = controller_with(Backends {
+        tunnel: starter,
+        tunnel_retry: retry,
+        ..Fixture::default().backends()
+    });
+    controller
+        .start(Distribution::Tunnel, None, &tunnel_voice_settings())
+        .expect("start");
+    controller
+}
+
+#[test]
+fn restarts_stop_after_the_limit_and_leave_no_process() {
+    let tunnels = Arc::new(Tunnels::default());
+    // Każdy nowy tunel od razu pada: licznik prób nie może się zerować.
+    let starter: TunnelStarter = {
+        let tunnels = Arc::clone(&tunnels);
+        Arc::new(move |_explicit, _url, _cancel| {
+            let process = tunnels.open();
+            if tunnels.started() > 1 {
+                tunnels.kill_last();
+            }
+            Ok(process)
+        })
+    };
+    let controller = live_with_tunnels(
+        starter,
+        TunnelRetry {
+            delays: vec![Duration::from_millis(10); 3],
+            stable_after: Duration::from_secs(60),
+        },
+    );
+
+    tunnels.kill_last();
+    wait_until("koniec prób", || {
+        controller.status().warning.as_deref() == Some(TUNNEL_DEAD)
+    });
+    assert_eq!(tunnels.started(), 4, "start i trzy ponowienia");
+    assert_eq!(tunnels.dropped(), 4);
+    let status = controller.status();
+    assert_eq!(status.state, "live");
+    assert_eq!(status.tunnel_url, None);
+    assert_eq!(controller.pairing(Distribution::Tunnel, None).url, None);
+
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+}
+
+#[test]
+fn a_tunnel_that_ran_long_enough_gets_the_full_number_of_attempts_again() {
+    let tunnels = Arc::new(Tunnels::default());
+    let controller = live_with_tunnels(
+        tunnels.starter(),
+        TunnelRetry {
+            delays: vec![Duration::from_millis(10)],
+            stable_after: Duration::ZERO,
+        },
+    );
+    for next in 2..=4 {
+        tunnels.kill_last();
+        wait_until("kolejny tunel", || {
+            controller
+                .status()
+                .tunnel_url
+                .is_some_and(|url| url.starts_with(&format!("https://tunel-{next}.")))
+        });
+    }
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+    assert_eq!(tunnels.dropped(), tunnels.started());
+}
+
+#[test]
+fn stop_during_the_wait_before_a_restart_starts_nothing() {
+    let tunnels = Arc::new(Tunnels::default());
+    let controller = live_with_tunnels(
+        tunnels.starter(),
+        TunnelRetry {
+            delays: vec![Duration::from_secs(600)],
+            stable_after: Duration::from_secs(60),
+        },
+    );
+    tunnels.kill_last();
+    wait_until("ostrzeżenie o wznawianiu", || {
+        controller.status().warning.as_deref() == Some(TUNNEL_RESTARTING)
+    });
+    assert_eq!(controller.status().tunnel_url, None);
+
+    controller.stop();
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+    assert_eq!(tunnels.started(), 1);
+    assert_eq!(tunnels.dropped(), 1);
+}
+
+#[test]
+fn stop_during_a_restart_leaves_no_process() {
+    let tunnels = Arc::new(Tunnels::default());
+    let (entered_tx, entered_rx) = channel::<()>();
+    let entered = Mutex::new(entered_tx);
+    // Drugi start czeka jak cloudflared na adres i oddaje proces mimo anulowania.
+    let starter: TunnelStarter = {
+        let tunnels = Arc::clone(&tunnels);
+        Arc::new(move |_explicit, _url, cancel| {
+            if tunnels.started() > 0 {
+                let _ = lock(&entered).send(());
+                wait_until("anulowanie startu tunelu", || cancel.load(Ordering::SeqCst));
+            }
+            Ok(tunnels.open())
+        })
+    };
+    let controller = live_with_tunnels(
+        starter,
+        TunnelRetry {
+            delays: vec![Duration::from_millis(10)],
+            stable_after: Duration::from_secs(60),
+        },
+    );
+    tunnels.kill_last();
+    entered_rx
+        .recv_timeout(Duration::from_secs(10))
+        .expect("ponowny start doszedł do tunelu");
+
+    let stopped = controller.stop();
+    assert_eq!(stopped.state, "stopped");
+    wait_until("zamknięcie transmisji", || !controller.is_live());
+    assert_eq!(tunnels.started(), 2);
+    assert_eq!(tunnels.dropped(), 2, "proces z przerwanego startu został");
 }

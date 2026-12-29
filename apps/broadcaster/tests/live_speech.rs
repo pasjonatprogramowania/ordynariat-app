@@ -38,6 +38,23 @@ impl PcmSource for Microphone {
     }
 }
 
+/// Mikrofon w czasie rzeczywistym: 1,5 s mowy, potem cisza.
+struct OneSentence(usize, Instant);
+
+impl PcmSource for OneSentence {
+    fn read(&mut self, _max: usize) -> Vec<f32> {
+        self.0 += 320;
+        // Do wyznaczonej chwili, nie o stały czas: macOS w CI śpi dłużej, niż prosimy.
+        let due = self.1 + Duration::from_micros(self.0 as u64 * 1_000 / 16);
+        thread::sleep(due.saturating_duration_since(Instant::now()));
+        vec![if self.0 <= 24_000 { MICROPHONE } else { 0.0 }; 320]
+    }
+
+    fn error(&self) -> Option<String> {
+        None
+    }
+}
+
 /// Wspólny stan atrapy: co dostała i co ma oddać.
 #[derive(Default)]
 struct Fake {
@@ -361,4 +378,28 @@ fn speech_mode_pacer_speeds_up_backlog_over_three_seconds_without_dropping() {
         "zbyt mało dźwięku doszło do słuchaczy: {heard}"
     );
     kit.live.stop();
+}
+
+/// Okno pokazuje czas od końca zdania mówcy do pierwszego dźwięku odpowiedzi.
+/// Mutacja: brak pomiaru zostawia 0, czyli „—” w oknie.
+#[test]
+fn the_window_shows_the_delay_from_the_end_of_a_sentence_to_its_translation() {
+    let fake = Arc::new(Fake::default());
+    let (sink, _heard) = mpsc::channel();
+    let live = start(
+        Arc::clone(&fake),
+        || Ok(Box::new(OneSentence(0, Instant::now()))),
+        sink,
+    )
+    .expect("start");
+    // 1,5 s mowy i 1 s ciszy przeszły do tłumacza.
+    wait_until("sekunda po końcu zdania", || {
+        fake.pushed.lock().unwrap().len() >= 40_000
+    });
+    assert_eq!(live.snapshot().latency_ms, 0, "odpowiedzi jeszcze nie ma");
+    fake.speak(TRANSLATION, Duration::from_millis(500));
+    wait_until("opóźnienie w oknie", || live.snapshot().latency_ms > 0);
+    let latency = live.snapshot().latency_ms;
+    assert!((900..4000).contains(&latency), "opóźnienie {latency} ms");
+    live.stop();
 }
