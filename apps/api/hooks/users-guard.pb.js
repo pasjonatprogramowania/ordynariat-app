@@ -324,6 +324,22 @@ onRecordUpdateRequest((e) => {
     if (newPilgrimage !== oldPilgrimage) {
       // Admin może wyłącznie przypisać konto bez pielgrzymki do swojej.
       if (!(oldPilgrimage === '' && newPilgrimage === ownPilgrimage)) fail()
+      // #973: przypisanie daje adminowi kod logowania do konta. Osobę z aktywnym
+      // zapisem w innej pielgrzymce przypisuje więc tylko superadministrator.
+      const foreign = $app.findRecordsByFilter(
+        'participants',
+        "user = {:user} && pilgrimage != {:own} && status != 'cancelled'",
+        '',
+        1,
+        0,
+        { user: String(e.record.id), own: ownPilgrimage },
+      )
+      if (foreign.length > 0) {
+        throw new ApiError(
+          403,
+          'Ta osoba jest zapisana na inną pielgrzymkę. Przypisać ją może tylko superadministrator.',
+        )
+      }
     }
     if (!isSelf && oldPilgrimage !== '' && oldPilgrimage !== ownPilgrimage) fail()
     // Zmiana grupy opiekuna: tylko na rekordzie roli opiekun (obecnej albo

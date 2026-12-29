@@ -74,13 +74,18 @@ routerAdd('POST', '/api/ordynariat/delete-participant', (e) => {
     }
   }
 
+  // #973: konto osoby z innej pielgrzymki zostaje, usuwamy tylko jej zapis.
+  const accountPilgrimage = targetUser ? normStr(targetUser.get('assigned_pilgrimage')) : ''
+  const foreignAccount =
+    !isSU && !who.superadmin && accountPilgrimage !== '' && accountPilgrimage !== who.pilgrimage
+
   const chatCascade = require(__hooks + '/lib/participantChatCascade.js')
   let accountDeleted = false
   try {
     // #525: wszystko w jednej transakcji - przy bledzie zadnej czesciowej zmiany.
     $app.runInTransaction((txApp) => {
       txApp.delete(participant)
-      if (userId && targetUser) {
+      if (userId && targetUser && !foreignAccount) {
         // Konto bez innych zapisow: usuwamy je razem z danymi uzytkownika.
         let otherRegistrations = 0
         try {
