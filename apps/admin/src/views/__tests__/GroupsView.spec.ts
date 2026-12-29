@@ -36,6 +36,7 @@ const { contextState, repos } = vi.hoisted(() => ({
       listPage: vi.fn(),
       remove: vi.fn(),
       assignParticipants: vi.fn(),
+      contentUsage: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
     },
@@ -143,6 +144,8 @@ describe('GroupsView - multi-select', () => {
     repos.groups.listPage.mockReset()
     repos.groups.remove.mockReset()
     repos.groups.assignParticipants.mockReset()
+    repos.groups.contentUsage.mockReset()
+    repos.groups.contentUsage.mockResolvedValue({ ok: true, data: { total: 0, chatMessages: 0, counts: {} } })
     repos.participants.listPage.mockReset()
     repos.groups.listPage.mockResolvedValue({
       ok: true,
@@ -276,6 +279,71 @@ describe('GroupsView - multi-select', () => {
     expect(call.filter).toContain('role = "opiekun"')
     expect(call.filter).toContain('(assigned_pilgrimage = "p1" || assigned_pilgrimage = "")')
     wrapper.unmount()
+  })
+
+  // #967: usuwanie grupy z treściami
+  const blocked = {
+    ok: true,
+    data: { total: 3, chatMessages: 0, counts: { news: 2, plan_days: 1, events: 0 } },
+  }
+  const confirmButton = () =>
+    document.body.querySelector('[data-testid="group-delete-confirm"]') as HTMLButtonElement
+
+  it('pokazuje liczbę treści i blokuje usunięcie bez przenoszenia uczestników', async () => {
+    repos.groups.contentUsage.mockResolvedValue(blocked)
+    repos.participants.listPage.mockResolvedValue({
+      ok: true,
+      data: { items: [{ id: 'u1', group: 'g1' }], totalItems: 1, page: 1 },
+    })
+    const wrapper = await mountGroups()
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === 'Usuń')
+      ?.trigger('click')
+    await flushPromises()
+    expect(repos.groups.contentUsage).toHaveBeenCalledWith(['g1'])
+    expect(document.body.textContent).toContain('treści widoczne tylko dla usuwanych grup: 3')
+    expect(document.body.textContent).toContain('aktualności: 2, dni planu: 1')
+    confirmButton().click()
+    await flushPromises()
+    expect(repos.groups.assignParticipants).not.toHaveBeenCalled()
+    expect(repos.groups.remove).not.toHaveBeenCalled()
+  })
+
+  it('usuwanie zbiorcze pyta o wszystkie zaznaczone i też blokuje', async () => {
+    repos.groups.contentUsage.mockResolvedValue(blocked)
+    const wrapper = await mountGroups()
+    await wrapper
+      .findComponent('[data-testid="admin-groups-select-all"]')
+      .findComponent(QCheckbox)
+      .setValue(true)
+    await flushPromises()
+    await wrapper.find('[data-testid="bulk-delete"]').trigger('click')
+    await flushPromises()
+    expect(repos.groups.contentUsage).toHaveBeenCalledWith(['g1', 'g2'])
+    expect(document.body.textContent).toContain('aktualności: 2')
+    ;(document.body.querySelector('[data-testid="bulk-delete-confirm"]') as HTMLButtonElement).click()
+    await flushPromises()
+    expect(repos.groups.remove).not.toHaveBeenCalled()
+  })
+
+  it('ostrzega o wiadomościach czatu, a błąd sprawdzenia blokuje usunięcie', async () => {
+    repos.groups.contentUsage.mockResolvedValue({ ok: true, data: { total: 0, chatMessages: 4, counts: {} } })
+    const wrapper = await mountGroups()
+    const open = () =>
+      wrapper
+        .findAll('button')
+        .find((button) => button.text() === 'Usuń')
+        ?.trigger('click')
+    await open()
+    await flushPromises()
+    expect(document.body.textContent).toContain('wiadomości: 4')
+
+    repos.groups.contentUsage.mockResolvedValue({ ok: false, error: { message: 'Brak sieci' } })
+    confirmButton().click()
+    await flushPromises()
+    expect(repos.groups.remove).not.toHaveBeenCalled()
+    expect(Notify.create).toHaveBeenCalledWith(expect.objectContaining({ message: 'Brak sieci' }))
   })
 })
 

@@ -55,6 +55,7 @@ const audio = (): HTMLAudioElement =>
   document.querySelector('[data-testid="live-mass-audio"]') as HTMLAudioElement
 
 beforeEach(() => {
+  vi.spyOn(Math, 'random').mockReturnValue(0.5)
   localStorage.clear()
   harness.session.isAuthenticated = true
   harness.repos.liveMass.status.mockReset().mockResolvedValue(ok({ live: true }))

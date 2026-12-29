@@ -10,6 +10,7 @@ import { useRoute } from 'vue-router'
 import { Notify } from 'quasar'
 import type { AdminUser, Group } from '@ordynariat/shared'
 import { formatPhonePl, groupFormSchema } from '@ordynariat/shared'
+import type { GroupContentUsage } from '@ordynariat/api-client'
 import { useAdminContextStore } from '@/stores/adminContext'
 import { adminRepos, useAdminSessionStore } from '@/stores/adminSession'
 import { useRefreshOnResume } from '@/composables/useRefreshOnResume'
@@ -301,7 +302,36 @@ const deleteOptions = computed(() =>
   groups.value.filter((g) => g.id !== deleteTarget.value?.id).map((g) => ({ label: g.name, value: g.id })),
 )
 
+/* ------------------------- treści usuwanych grup (#967) ------------------------- */
+
+/** `null` = jeszcze nie sprawdzono; wtedy przycisk „Usuń” jest zablokowany. */
+const usage = ref<GroupContentUsage | null>(null)
+let usageRequest = 0
+
+const blockedKinds = computed(() =>
+  Object.entries(usage.value?.counts ?? {})
+    .filter(([, count]) => count > 0)
+    .map(([kind, count]) => `${t(`groups.contentKinds.${kind}`)}: ${count}`)
+    .join(', '),
+)
+
+/** Zwraca `true`, gdy grupy można usunąć bez odsłonięcia ich treści. */
+const checkContent = async (ids: string[]): Promise<boolean> => {
+  const request = ++usageRequest
+  const result = await adminRepos.groups.contentUsage(ids)
+  if (request !== usageRequest) return false
+  if (!result.ok) {
+    usage.value = null
+    Notify.create({ type: 'negative', message: result.error.message || t('common.error') })
+    return false
+  }
+  usage.value = result.data
+  return result.data.total === 0
+}
+
 const askDelete = (row: Group): void => {
+  usage.value = null
+  void checkContent([row.id])
   deleteTarget.value = row
   deleteCount.value = memberCount.value[row.id] ?? 0
   deleteMoveTo.value = null
@@ -317,6 +347,8 @@ const confirmDelete = async (): Promise<void> => {
   if (!target) return
   deleteBusy.value = true
   try {
+    // Sprawdzenie przed przenosinami: odmowa serwera nie może zostawić grupy bez ludzi.
+    if (!(await checkContent([target.id]))) return
     const page = await adminRepos.participants.listPage(pilgrimageId.value, {
       perPage: 500,
       filter: `pilgrimage = "${pilgrimageId.value}" && group = "${target.id}"`,
@@ -348,6 +380,8 @@ const confirmDelete = async (): Promise<void> => {
 
 const askBulkDelete = (): void => {
   bulkMoveTo.value = null
+  usage.value = null
+  void checkContent(selected.value.map((g) => g.id))
   bulkOpen.value = true
 }
 
@@ -361,6 +395,7 @@ const confirmBulkDelete = async (): Promise<void> => {
   if (targets.length === 0) return
   bulkBusy.value = true
   try {
+    if (!(await checkContent(targets.map((g) => g.id)))) return
     let failed = 0
     for (const group of targets) {
       const page = await adminRepos.participants.listPage(pilgrimageId.value, {
@@ -787,6 +822,12 @@ useRefreshOnResume(() => {
         </q-card-section>
         <q-card-section class="q-gutter-sm">
           <div>{{ t('groups.removeConfirm', { name: deleteTarget?.name, count: deleteCount }) }}</div>
+          <q-banner v-if="usage && usage.total > 0" class="bg-negative text-white" role="alert">
+            {{ t('groups.contentBlocked', { count: usage.total, list: blockedKinds }) }}
+          </q-banner>
+          <q-banner v-if="usage && usage.chatMessages > 0" class="bg-warning">
+            {{ t('groups.chatRemoved', { count: usage.chatMessages }) }}
+          </q-banner>
           <q-select
             v-model="deleteMoveTo"
             :options="deleteOptions"
@@ -812,6 +853,8 @@ useRefreshOnResume(() => {
             no-caps
             :label="t('common.delete')"
             :loading="deleteBusy"
+            :disable="!usage || usage.total > 0"
+            data-testid="group-delete-confirm"
             @click="confirmDelete"
           />
         </q-card-actions>
@@ -825,6 +868,12 @@ useRefreshOnResume(() => {
         </q-card-section>
         <q-card-section class="q-gutter-sm">
           <div>{{ t('bulk.deleteConfirm', { count: selected.length }) }}</div>
+          <q-banner v-if="usage && usage.total > 0" class="bg-negative text-white" role="alert">
+            {{ t('groups.contentBlocked', { count: usage.total, list: blockedKinds }) }}
+          </q-banner>
+          <q-banner v-if="usage && usage.chatMessages > 0" class="bg-warning">
+            {{ t('groups.chatRemoved', { count: usage.chatMessages }) }}
+          </q-banner>
           <q-select
             v-model="bulkMoveTo"
             :options="bulkMoveOptions"
@@ -843,6 +892,7 @@ useRefreshOnResume(() => {
             no-caps
             :label="t('common.delete')"
             :loading="bulkBusy"
+            :disable="!usage || usage.total > 0"
             data-testid="bulk-delete-confirm"
             @click="confirmBulkDelete"
           />
