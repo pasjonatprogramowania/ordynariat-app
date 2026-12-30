@@ -7,6 +7,7 @@
  */
 import { computed, ref, type UnwrapRef } from 'vue'
 import type { LiveMassPairing } from './liveMassPairing'
+import { needsMediaSource, openMp3Stream, type Mp3Stream } from './mp3MediaSource'
 
 export type LiveMassMode = 'voice' | 'machine'
 export type LiveMassPlayerState = 'idle' | 'connecting' | 'playing' | 'paused' | 'reconnecting' | 'error'
@@ -196,6 +197,13 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
   /** Porcje HLS już grały w tym słuchaniu, więc nieudana próba to tylko słaby zasięg. */
   let hlsWorked = false
   let hlsRefusals = 0
+  /** Strumień podawany przez stronę w Chromium od 161 (ADR-0159). */
+  let mp3Stream: Mp3Stream | null = null
+  const closeMp3Stream = () => {
+    mp3Stream?.close()
+    mp3Stream = null
+  }
+  const isClosedMp3Stream = () => !mp3Stream && Boolean(audioEl?.src.startsWith('blob:'))
   /** Losowy numer, po którym aplikacja nadawcy liczy słuchaczy HLS. */
   const listenerId = Math.random().toString(36).slice(2)
   let audioUnlocked = false
@@ -352,7 +360,8 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
   }
 
   function onPlaying(): void {
-    if (unlocking) return
+    // Zapas zamkniętego strumienia to nie jest jeszcze nowe połączenie.
+    if (unlocking || isClosedMp3Stream()) return
     clearStalledTimer()
     clearReconnect()
     reconnects = 0
@@ -366,6 +375,12 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     startCatchup()
   }
 
+  /** Po pauzie systemu przeglądarka wznawia element sama, a zamknięty strumień już nic nie da. */
+  function onPlay(): void {
+    if (shouldPlay && !unlocking && state.value === 'paused' && isClosedMp3Stream())
+      resume(RECONNECT_LIMIT_MS)
+  }
+
   /** Zewnętrzna pauza: połączenie telefoniczne, odłączenie słuchawek, system. */
   function onPause(): void {
     if (unlocking) return
@@ -373,6 +388,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     resetPlaybackRate()
     clearStalledTimer()
     if (!shouldPlay || stopping || audioEl?.ended || audioEl?.error) return
+    closeMp3Stream()
     state.value = 'paused'
     setPlaybackState('paused')
   }
@@ -398,16 +414,16 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     )
   }
 
-  /** Przy HLS koniec nadawania to tylko brak nowych porcji: przeglądarka czeka bez błędu. */
+  /** Przy HLS i MediaSource brak nowych danych to nie błąd: przeglądarka tylko czeka. */
   function onWaiting(): void {
     onPlaybackStutter()
-    if (hlsState !== 'off') onStalled()
+    if (hlsState !== 'off' || mp3Stream) onStalled()
   }
 
   /** Czas idzie dalej; bez danych na zapas to tylko ostatni sygnał przed ciszą. */
   function onTimeUpdate(): void {
     const starved = (audioEl?.readyState ?? 0) < HAVE_FUTURE_DATA
-    if (hlsState === 'off' || !starved) clearStalledTimer()
+    if ((hlsState === 'off' && !mp3Stream) || !starved) clearStalledTimer()
     if (catchupTimer !== null && audioEl && Date.now() - catchupStartedAt >= CATCHUP_WARMUP_MS) {
       const ahead = bufferedAheadSeconds(audioEl)
       if (ahead !== null && ahead < CATCHUP_MIN_BUFFER_S) finishCatchup()
@@ -461,6 +477,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
 
   /** Wznawia słuchanie po próbach, które ustały same; `limitMs` = 0 to jedna próba. */
   function resume(limitMs: number): void {
+    clearReconnect()
     resumableUntil = 0
     shouldPlay = true
     reconnects = 0
@@ -482,6 +499,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     el.style.display = 'none'
     enablePreservesPitch(el)
     el.playbackRate = 1
+    el.addEventListener('play', onPlay)
     el.addEventListener('playing', onPlaying)
     el.addEventListener('pause', onPause)
     el.addEventListener('error', onDropped)
@@ -519,6 +537,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
   async function connect(): Promise<void> {
     const current = ++attempt
     hlsState = 'off'
+    closeMp3Stream()
     const el = ensureAudio()
     stopCatchupTimer()
     catchupDoneForConnection = false
@@ -584,7 +603,8 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
         // Starszy nadawca nie ma tej listy albo telefon jej nie gra: zostaje zwykły strumień.
       }
     }
-    el.src = url
+    if (source.value === 'server' && needsMediaSource(navigator.userAgent)) mp3Stream = openMp3Stream(el, url)
+    el.src = mp3Stream?.src ?? url
     if (awaitingStart.value || state.value === 'reconnecting') onStalled()
     try {
       await el.play()
@@ -638,6 +658,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     stopCatchupTimer()
     resetPlaybackRate()
     attempt++
+    closeMp3Stream()
     shouldPlay = false
     resumableUntil = 0
     unlocking = false
@@ -662,6 +683,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
 
   function teardownAudio(): void {
     attempt++
+    closeMp3Stream()
     clearReconnect()
     clearStalledTimer()
     stopCatchupTimer()
@@ -869,6 +891,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
       window.removeEventListener('online', onOnline)
     }
     if (audioEl) {
+      audioEl.removeEventListener('play', onPlay)
       audioEl.removeEventListener('playing', onPlaying)
       audioEl.removeEventListener('pause', onPause)
       audioEl.removeEventListener('error', onDropped)
