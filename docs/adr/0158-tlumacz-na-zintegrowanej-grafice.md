@@ -51,7 +51,19 @@ Nie podaje rodzaju karty. Dla grafiki zintegrowanej „wolna pamięć” to zwyk
 
 ### Neutralne
 
-- Pomiar całego toru na AMD i Intel (15 minut mszy) zostaje do zrobienia w #972.
+- Pomiar na grafice Intel zostaje do zrobienia w #972: nie mamy takiego komputera.
+
+## Pomiar po wdrożeniu (2026-12-30)
+
+Cały tor, 15 minut prawdziwej mszy od 27:00, Ryzen 7 6800H ograniczony do 4 rdzeni, karta NVIDIA ukryta. Tłumacz Hy-MT2 Q8.
+
+| Tłumacz liczy | Mediana | 95% zdań do | Najgorsze | Sam tłumacz, mediana | Pamięć prywatna |
+| --- | --- | --- | --- | --- | --- |
+| zintegrowana Radeon 680M | 6,7 s | 11,9 s | 14,6 s | 1,1 s | 4,8 GB |
+| procesor | 7,3 s | 14,0 s | 18,0 s | 1,8 s | 4,4 GB |
+
+W obu przebiegach zagrały wszystkie 142 zdania. Inne programy zajmowały średnio 23% procesora w pierwszym i 19% w drugim,
+więc bezwzględne czasy są zawyżone. Zysk jest mały, dlatego przełącznik zostaje domyślnie wyłączony.
 
 ## Rozważone alternatywy
 

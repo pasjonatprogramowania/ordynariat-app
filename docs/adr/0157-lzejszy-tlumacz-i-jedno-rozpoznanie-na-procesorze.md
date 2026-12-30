@@ -17,7 +17,7 @@ Bez karty graficznej tryb lokalny działa na granicy. Pomiar z #970 na prawdziwe
 
 `whisper-server` b5907 oddaje w `verbose_json` pole `language_probabilities` także przy ustalonym języku, o ile żądanie nie ma `no_language_probabilities` (sprawdzone w kodzie `examples/server/server.cpp`).
 
-Jakości Hy-MT2 1,8B Q4_K_M **nie potwierdził test na ślepo**, którego wymaga ADR-0142.
+Test na ślepo, którego wymaga ADR-0142, wykonano po wdrożeniu. Wynik jest w sekcji „Pomiary po wdrożeniu”.
 
 ## Decyzja
 
@@ -37,20 +37,50 @@ Jakości Hy-MT2 1,8B Q4_K_M **nie potwierdził test na ślepo**, którego wymaga
 ### Negatywne / koszty
 
 - Zdanie w innym języku niż msza trwa na procesorze dłużej niż dotąd, bo pierwszy tekst idzie do kosza.
-- Tłumaczenie na lżejszym zestawie może być gorsze. Przed użyciem Q4_K_M w innych przypadkach trzeba testu na ślepo.
+- Lżejszy tłumacz tłumaczy inaczej niż pełny. Test na ślepo nie wykazał, że gorzej, ale oceniał go agent, a nie tłumacz.
 - Komputer bez karty, który ma podczas pobierania mniej niż 6,1 GB wolnego RAM-u, pobiera o 1,1 GB więcej.
 - Progi pochodzą z pomiaru na Windows. Na Macu ich nie zmierzono.
 
 ### Neutralne
 
 - Na 2 rdzeniach żaden zestaw nie nadąża (19 s i rośnie). Tam zostaje tryb online.
-- Próby 40 minut na 4 rdzeniach nie powtórzono.
+
+## Pomiary po wdrożeniu (2026-12-30)
+
+Kod z `master`, Ryzen 7 6800H ograniczony do 4 rdzeni, bez karty, zestaw lekki (Whisper small, Hy-MT2 Q4_K_M, Supertonic).
+Czas od końca zdania do początku polskiego głosu.
+
+**40 minut prawdziwej mszy od 27:00:** 262 fragmenty, 261 zagranych, 1 bez mowy, 0 zgubionych. Mediana 5,5 s, 95% zdań do 10,4 s,
+najgorsze 18,5 s. Modele i program zajęły najwyżej 4,0 GB pamięci prywatnej. Inne programy używały średnio 10% procesora.
+
+| Minuty | Udział mowy | Najmniejsze | Mediana | Największe |
+| --- | --- | --- | --- | --- |
+| 0–5 | 73% | 3,6 s | 4,5 s | 9,1 s |
+| 5–10 | 85% | 3,4 s | 5,5 s | 10,7 s |
+| 10–15 | 26% | 3,8 s | 4,9 s | 9,3 s |
+| 15–20 | 21% | 3,7 s | 4,6 s | 18,2 s |
+| 20–25 | 5% | 4,9 s | 8,2 s | 15,7 s |
+| 25–30 | 60% | 4,2 s | 5,7 s | 7,9 s |
+| 30–35 | 54% | 2,6 s | 7,5 s | 18,5 s |
+| 35–40 | 18% | 3,5 s | 7,5 s | 11,9 s |
+
+Zaległości nie narastają: po gęstej mowie opóźnienie wraca do 3–4 s także w ostatnich minutach.
+Wcześniejszy przebieg, przy innych programach zajmujących średnio 29% procesora, miał medianę 6,9 s i 4 zgubione zdania.
+
+**Test na ślepo Q8 i Q4_K_M:** 530 zdań z czterech zbiorów, 416 przetłumaczonych różnie, z nich 160 wylosowanych do oceny.
+Kolejność w parze była losowa, a klucz otwarto po ocenie. Oceniał agent (Claude Opus 5.6), zgodnie z samym sobą w 12 z 12 powtórzonych par.
+
+| Lepszy Q8 | Lepszy Q4_K_M | Bez różnicy |
+| --- | --- | --- |
+| 24 | 29 | 107 |
+
+Różnica mieści się w przypadku (test znaków, p = 0,58). Q4_K_M liczył te same zdania 457 s, Q8 772 s.
 
 ## Rozważone alternatywy
 
 | Alternatywa | Dlaczego odrzucona |
 | --- | --- |
-| Q4_K_M na każdym komputerze bez karty | Szybszy, ale jakość nie jest sprawdzona (ADR-0142). |
+| Q4_K_M na każdym komputerze bez karty | W chwili decyzji jakość nie była sprawdzona. Po teście na ślepo można to rozważyć w nowym ADR. |
 | Pobieranie Q4_K_M wszędzie | 1,1 GB więcej na komputerach, które go nie użyją. |
 | Whisper small Q8 | Zysk 0,2 GB RAM-u i podobny czas; inny tekst w 1 z 6 fragmentów. |
 
