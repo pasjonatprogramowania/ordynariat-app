@@ -1235,15 +1235,12 @@ fn resolve_engine_paths(
     cancel: &AtomicBool,
     handle: &tauri::AppHandle,
 ) -> Result<(EnginePaths, EngineModels), String> {
-    let (stt_engine, stt_model) = if placement.stt_on_gpu {
-        ("stt", "asr")
-    } else {
-        ("stt-cpu", "asr-cpu")
-    };
     // Najpierw to, czego nie da się pobrać: brak silnika na tę platformę, potem brak modeli.
-    let (stt, stt_cpu, mt, tts) = (
-        EngineSource::find(stt_engine)?,
-        EngineSource::find("stt-cpu")?,
+    let (stt, mt, tts) = (
+        placement
+            .stt_on_gpu
+            .then(|| EngineSource::find("stt"))
+            .transpose()?,
         EngineSource::find("mt")?,
         placement
             .tts_on_gpu
@@ -1263,8 +1260,13 @@ fn resolve_engine_paths(
     };
     let models = EngineModels {
         denoiser: model_file(models_dir, "denoiser")?,
-        stt: model_file(models_dir, stt_model)?,
+        stt: if placement.stt_on_gpu {
+            model_file(models_dir, "asr")?
+        } else {
+            PathBuf::new()
+        },
         stt_cpu: model_file(models_dir, "asr-cpu")?,
+        stt_cpu_audio: model_file(models_dir, "asr-cpu-audio")?,
         mt: small_translator_file(models_dir, placement)?,
         mt_large: if placement.large_mt {
             model_file(models_dir, "mt-large")?
@@ -1276,8 +1278,9 @@ fn resolve_engine_paths(
         cpu_voice: models_dir.to_path_buf(),
     };
     let paths = EnginePaths {
-        stt: stt.binary(engines_dir, cancel, handle)?,
-        stt_cpu: stt_cpu.binary(engines_dir, cancel, handle)?,
+        stt: stt
+            .map(|stt| stt.binary(engines_dir, cancel, handle))
+            .transpose()?,
         mt: mt.binary(engines_dir, cancel, handle)?,
         tts: tts
             .map(|tts| tts.binary(engines_dir, cancel, handle))
@@ -2401,7 +2404,13 @@ mod tests {
                 "{key} nie powinien być na liście: {keys:?}"
             );
         }
-        for key in ["denoiser", "asr-cpu", "mt", "cpu-voice-duration"] {
+        for key in [
+            "denoiser",
+            "asr-cpu",
+            "asr-cpu-audio",
+            "mt",
+            "cpu-voice-duration",
+        ] {
             assert!(keys.contains(&key), "brak modelu procesora {key}: {keys:?}");
         }
     }

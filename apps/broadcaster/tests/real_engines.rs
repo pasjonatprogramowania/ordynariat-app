@@ -97,15 +97,7 @@ fn french_speech_becomes_polish_speech() {
 
     let placement = Placement::for_gpu(&gpu());
     let paths = EnginePaths {
-        stt: engine(
-            &engine_dir,
-            if placement.stt_on_gpu {
-                "stt"
-            } else {
-                "stt-cpu"
-            },
-        ),
-        stt_cpu: engine(&engine_dir, "stt-cpu"),
+        stt: placement.stt_on_gpu.then(|| engine(&engine_dir, "stt")),
         mt: engine(&engine_dir, "mt"),
         tts: placement.tts_on_gpu.then(|| engine(&engine_dir, "tts")),
     };
@@ -115,8 +107,8 @@ fn french_speech_becomes_polish_speech() {
     {
         model(&model_dir, spec.key);
     }
-    let gpu_voice = |key: &str| {
-        if placement.tts_on_gpu {
+    let on_card = |used: bool, key: &str| {
+        if used {
             model(&model_dir, key)
         } else {
             PathBuf::new()
@@ -124,23 +116,13 @@ fn french_speech_becomes_polish_speech() {
     };
     let models = EngineModels {
         denoiser: model(&model_dir, "denoiser"),
-        stt: model(
-            &model_dir,
-            if placement.stt_on_gpu {
-                "asr"
-            } else {
-                "asr-cpu"
-            },
-        ),
+        stt: on_card(placement.stt_on_gpu, "asr"),
         stt_cpu: model(&model_dir, "asr-cpu"),
+        stt_cpu_audio: model(&model_dir, "asr-cpu-audio"),
         mt: model(&model_dir, "mt"),
-        mt_large: if placement.large_mt {
-            model(&model_dir, "mt-large")
-        } else {
-            PathBuf::new()
-        },
-        tts: gpu_voice("tts"),
-        tts_codec: gpu_voice("tts-codec"),
+        mt_large: on_card(placement.large_mt, "mt-large"),
+        tts: on_card(placement.tts_on_gpu, "tts"),
+        tts_codec: on_card(placement.tts_on_gpu, "tts-codec"),
         cpu_voice: model_dir.clone(),
     };
 
