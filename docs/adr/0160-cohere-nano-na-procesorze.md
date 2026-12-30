@@ -18,8 +18,8 @@ Przyjmujemy Cohere Transcribe 2.0 Nano Q8 wszędzie tam, gdzie mowę rozpoznaje 
 
 1. **Silnik:** drugi proces `llama-server` z plikiem `--mmproj`, bez karty (`-ngl 0 --device none --no-mmproj-offload`). Liczba wątków jak w ADR-0157 pkt 2.
 2. **Pliki:** `ggml-org/cohere-transcribe-2.0-nano-GGUF`, wersja `b136349f147af4160b079e667e00601eda37a4a8`, razem 473 MB zamiast 488 MB.
-3. **Jedno pytanie, bez podawania języka:** `/v1/chat/completions` z poleceniem systemowym `<|clean|><|unklang|>`. `clean` pomija „euh” i powtórzenia. Model sam radzi sobie z francuskim i włoskim, więc odpada drugie rozpoznanie. Nie podaje jednak, jaki język usłyszał: dziennik sesji zapisze „nieznany”.
-4. **Próg pewności:** gdy średnia `logprob` słów odpowiedzi jest niższa niż −0,35, program odrzuca fragment i zapisuje to w dzienniku. Obecny filtr transkryptu zostaje.
+3. **Najpierw język mszy, potem ewentualnie włoski.** Program pyta `/v1/chat/completions` z poleceniem systemowym `<|clean|><|fr|>`. Gdy średnia `logprob` odpowiedzi jest niższa niż −0,10, pyta drugi raz z `<|it|>`. Włoski wygrywa, gdy jego średnia jest wyższa o więcej niż 0,03. Dziennik sesji zapisuje wybrany język. `clean` pomija „euh” i powtórzenia.
+4. **Próg pewności:** gdy wybrana odpowiedź ma średnią `logprob` niższą niż −0,35, program odrzuca fragment i zapisuje to w dzienniku. Obecny filtr transkryptu zostaje.
 5. **Próg RAM-u się nie zmienia:** 700 MB na rozpoznawanie.
 6. **Whisper small znika z pobierania** dopiero po udanej próbie łaciny i próbie na żywo.
 
@@ -39,9 +39,17 @@ Ryzen 7 6800H, 4 wątki. Dźwięk podzielony i odszumiony jak w programie. Wzorc
 
 **Hałas.** Dwa czytania z innej mszy, każde w pięciu wersjach (czyste, pogłos, trzaski, wiatr, tłum): Nano 9% błędnych słów, turbo 13%, small 29%.
 
-**Włoski.** 33 fragmenty modlitwy eucharystycznej, 326 słów. Zapis bez podanego języka różni się od zapisu z podanym włoskim w 4 słowach, a z podanym francuskim w 35.
+**Język.** 33 fragmenty włoskiej modlitwy eucharystycznej (326 słów, wzorcem jest zapis z podanym włoskim) i 165 fragmentów francuskich (1656 słów):
 
-**Śpiew i cisza.** Podział dźwięku przepuścił 0 fragmentów ze 110 s śpiewu na jednej mszy i 1 ze 125 s psalmu na drugiej. Ten jeden model zmyślił z pewnością −0,67. Model pytany o śpiew wprost, z pominięciem podziału, zmyśla częściej i próg nie łapie wszystkiego.
+| Sposób | Różnice, włoski | Błędy, francuski | Drugie pytanie, francuski |
+| --- | --- | --- | --- |
+| zawsze francuski | 35 | 59 | brak |
+| **reguła z pkt 3** | **7** | **59** | **14 ze 165** |
+| bez podanego języka | 4 | 61 | brak |
+
+Regułę dobrano na tych samych fragmentach. Na innych, w większości zaszumionych czytaniach (205 fragmentów, 1863 słowa) drugie pytanie padło 24 razy i dołożyło jeden błąd.
+
+**Śpiew i cisza.** Podział dźwięku przepuścił 0 fragmentów ze 110 s śpiewu na jednej mszy i 1 ze 125 s psalmu na drugiej. Ten jeden miał zmyślony tekst i pewność −0,67, więc próg go odrzuca. Model pytany o śpiew wprost, z pominięciem podziału, zmyśla częściej i próg nie łapie wszystkiego.
 
 **Próg −0,35.** Dobrany na 168 fragmentach, sprawdzony na innych: z 85 fragmentów kazań odrzucił 1 (przekręcony), z 226 fragmentów czytań, w większości zaszumionych, 4 (wszystkie przekręcone).
 
@@ -52,13 +60,14 @@ Ryzen 7 6800H, 4 wątki. Dźwięk podzielony i odszumiony jak w programie. Wzorc
 ### Pozytywne
 
 - Na procesorze błędów jest ok. 5 razy mniej, a rozpoznanie trwa ponad 2 razy krócej.
-- Zdanie włoskie nie wymaga drugiego rozpoznania.
+- Francuskie zdanie zwykle wymaga jednego pytania.
 - Nie dochodzi nowy silnik do pobrania.
 
 ### Negatywne / koszty
 
 - Łaciny mówionej nie sprawdzono, a w opisie modelu jej nie ma. Bez udanej próby Whisper small zostaje.
-- Program traci informację o języku zdania na procesorze.
+- Inne języki niż francuski i włoski (np. niemiecki albo polski z ADR-0145) nie są na procesorze wybierane osobno.
+- Zdanie niepewne i włoskie kosztuje drugie pytanie, ok. 0,4 s.
 - Dźwięk w `llama-server` jest oznaczony jako eksperymentalny. Zmiana wersji silnika wymaga powtórzenia testu na prawdziwym silniku.
 - Próg pewności zależy od modelu. Po zmianie modelu trzeba go dobrać od nowa.
 - Długiej próby i całego toru z tym modelem jeszcze nie było.
@@ -74,7 +83,7 @@ Ryzen 7 6800H, 4 wątki. Dźwięk podzielony i odszumiony jak w programie. Wzorc
 | Whisper turbo na procesorze | Większy i wolniejszy, a w próbie mniej dokładny od Nano. |
 | Cohere Transcribe 2.0 (pełny) | 2,3 GB; za duży dla komputera z 8 GB. |
 | TinyASR | Gorszy wynik dla francuskiego i osobny plik na każdy język. |
-| Drugie pytanie po włosku przy niskiej pewności | Zbędne: tryb bez języka daje prawie ten sam zapis za jednym razem. |
+| Bez podanego języka (`<\|unklang\|>`) | Jedno pytanie na wszystko, ale kilka francuskich zdań zapisał po angielsku, a pojedyncze po arabsku i japońsku. |
 
 ## Powiązane
 
