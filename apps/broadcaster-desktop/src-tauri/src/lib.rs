@@ -1084,10 +1084,16 @@ fn check_gpu_status(
     let models = models_dir(&app)?;
     // Działające silniki same zajmują kartę, więc wolna pamięć nic już o nich nie mówi.
     let placement = controller.local_placement().unwrap_or_else(|| {
-        // Przed pobraniem modeli okno mówi o tych, które program pobierze.
-        let has_light =
-            model_file(&models, LIGHT_TRANSLATOR).is_ok() || model_file(&models, "mt").is_err();
-        Placement::for_gpu(&status).with_light_mt(has_light, free_ram_mib())
+        let (placement, free_ram) = (Placement::for_gpu(&status), free_ram_mib());
+        if ["mt", LIGHT_TRANSLATOR]
+            .iter()
+            .any(|key| model_file(&models, key).is_ok())
+        {
+            with_downloaded_models(placement, &models, free_ram)
+        } else {
+            // Przed pobraniem modeli okno mówi o tych, które program pobierze.
+            placement.with_light_mt(true, free_ram)
+        }
     });
     Ok(GpuStatusDto::new(&status, placement))
 }

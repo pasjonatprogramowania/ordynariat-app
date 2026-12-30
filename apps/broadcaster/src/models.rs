@@ -71,7 +71,7 @@ const COHERE_NANO_AUDIO: ModelSpec = ModelSpec {
     sha256: "8d63b09ac86cea21f190e35a3e7dabd0a1357499590fa9c7984c6e72c51ef90c",
 };
 
-/// Klucz lżejszego tłumacza w [`MODELS`]; pobiera się tylko tam, gdzie może się przydać (ADR-0157).
+/// Klucz lżejszego tłumacza w [`MODELS`]: tłumaczy wszędzie tam, gdzie nie robi tego karta (ADR-0162).
 pub const LIGHT_TRANSLATOR: &str = "mt-light";
 
 /// Komplet modeli trybu lokalnego (ADR-0105, ADR-0116), na kartę i na procesor (ADR-0134).

@@ -17,7 +17,7 @@ Test na ślepo z ADR-0157 (160 zdań) nie wykrył różnicy jakości między tł
 
 ## Decyzja
 
-1. **Na procesorze zawsze tłumaczy Hy-MT2 Q4_K_M**, niezależnie od rdzeni i RAM-u. Jest szybszy w każdym pomiarze i zajmuje o 0,7 GB RAM-u mniej, a test na ślepo nie wykazał, że tłumaczy gorzej. Grafika zintegrowana (przełącznik z ADR-0158) używa tego samego pliku.
+1. **Na procesorze zawsze tłumaczy Hy-MT2 Q4_K_M**, niezależnie od rdzeni i RAM-u. Jest szybszy w każdym pomiarze i zajmuje o 0,8 GB RAM-u mniej, a test na ślepo nie wykazał, że tłumaczy gorzej. Grafika zintegrowana (przełącznik z ADR-0158) używa tego samego pliku.
 2. **Komputer bez karty pobiera tylko Q4_K_M** (1,1 GB zamiast 1,9 GB). Tłumacze na kartę zostają na liście, gdy komputer ma kartę.
 3. **Gdy pliku Q4_K_M nie ma, a Q8 jest na dysku i mieści się w RAM-ie, tłumaczy Q8.** Dzięki temu aktualizacja bez sieci nie zatrzyma mszy. Tak samo karta podłączona później: gdy jej tłumacza nie ma na dysku, tłumaczy procesor. Q8 zostaje na procesorze także wtedy, gdy karta zawiedzie w trakcie mszy i przejmie po niej procesor.
 4. **Jakość głosu zależy od rdzeni fizycznych:**
@@ -73,15 +73,15 @@ Drugi fragment tej samej mszy, 4 minuty, 16 dłuższych zdań (mediana 5 s mowy 
 | 8 | Q4_K_M | 8 | 4,2 s | 10,6 s | 2,0 GB |
 | 8 | Q8 | 8 | 4,6 s | 11,0 s | 2,8 GB |
 
-Oba fragmenty mówią to samo: Q4_K_M ma medianę niższą o 0,4–0,9 s, a 8 kroków głosu kosztuje 0,4–0,8 s. Próg 6 rdzeni to wybór między jakością a czasem, a nie granica, od której 8 kroków nic nie kosztuje. Na 6 rdzeniach z 8 krokami mediana wyniosła 3,4 i 4,2 s, a na 4 rdzeniach z 5 krokami 2,8 i 4,1 s. Inne programy zajmowały średnio od 7 do 23% procesora.
+Oba fragmenty mówią to samo: Q4_K_M ma medianę niższą o 0,4–0,9 s, a 8 kroków głosu kosztuje z nim 0,4–0,8 s. Próg 6 rdzeni to wybór między jakością a czasem, a nie granica, od której 8 kroków nic nie kosztuje. Na 6 rdzeniach z 8 krokami mediana wyniosła 3,4 i 4,2 s, a na 4 rdzeniach z 5 krokami 2,8 i 4,1 s. Inne programy zajmowały średnio od 7 do 23% procesora.
 
-PROBA_20
+20 minut tej samej mszy bez przerwy, 4 rdzenie, Q4_K_M, 5 kroków: 165 zdań zagranych, żadne nie zginęło. Mediana 3,0 s, 95% zdań do 6,4 s, najgorsze 7,8 s, RAM 2,4 GB. Mediany kolejnych ćwiartek: 2,9, 3,0, 3,3 i 3,0 s, więc zaległość nie rosła. Dwa fragmenty program pominął, bo nie był pewien, czy to mowa.
 
 ## Konsekwencje
 
 ### Pozytywne
 
-- Każdy komputer bez karty mówi szybciej (mediana o 0,4–0,9 s), zajmuje o 0,7 GB RAM-u mniej i pobiera o 0,8 GB mniej.
+- Każdy komputer bez karty mówi szybciej (mediana o 0,4–0,9 s), zajmuje o 0,8 GB RAM-u mniej i pobiera o 0,8 GB mniej.
 - Wszystkie komputery bez karty mają ten sam zestaw modeli, więc jest jedna ścieżka do testowania.
 
 ### Negatywne / koszty
