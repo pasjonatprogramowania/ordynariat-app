@@ -47,7 +47,7 @@ Ryzen 7 6800H, 4 wątki. Dźwięk podzielony i odszumiony jak w programie. Wzorc
 | **reguła z pkt 3** | **7** | **59** | **14 ze 165** |
 | bez podanego języka | 4 | 61 | brak |
 
-Regułę dobrano na tych samych fragmentach. Na innych, w większości zaszumionych czytaniach (205 fragmentów, 1863 słowa) drugie pytanie padło 24 razy i dołożyło jeden błąd.
+Regułę dobrano na tych samych fragmentach. Na innych, w większości zaszumionych czytaniach (205 fragmentów, 1878 słów) drugie pytanie padło 24 razy i dołożyło jeden błąd.
 
 **Śpiew i cisza.** Podział dźwięku przepuścił 0 fragmentów ze 110 s śpiewu na jednej mszy i 1 ze 125 s psalmu na drugiej. Ten jeden miał zmyślony tekst i pewność −0,67, więc próg go odrzuca. Model pytany o śpiew wprost, z pominięciem podziału, zmyśla częściej i próg nie łapie wszystkiego.
 
