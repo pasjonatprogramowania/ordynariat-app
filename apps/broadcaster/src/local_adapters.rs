@@ -8,6 +8,7 @@
 use crate::capture::Resampler;
 use crate::fixed_texts::FixedTexts;
 use crate::glossary::matching_terms;
+use crate::google_adapters::base64_encode;
 use crate::overlap::new_words;
 use crate::pipeline::{CONTEXT_SENTENCES, EngineError, Stt, Translator, Tts};
 use crate::session_log;
@@ -491,11 +492,9 @@ pub struct EngineCommand {
 /// Ścieżki binarek trzech silników lokalnych.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnginePaths {
-    /// `whisper-server` dla wybranego podziału.
-    pub stt: PathBuf,
-    /// `whisper-server` na procesor, na wypadek awarii karty.
-    pub stt_cpu: PathBuf,
-    /// `llama-server`.
+    /// `whisper-server`; `None`, gdy mowę rozpoznaje procesor.
+    pub stt: Option<PathBuf>,
+    /// `llama-server`: tłumaczenie, a na procesorze także rozpoznawanie mowy (ADR-0160).
     pub mt: PathBuf,
     /// `tts-server`; `None`, gdy głos liczy procesor w procesie nadawcy.
     pub tts: Option<PathBuf>,
@@ -506,10 +505,12 @@ pub struct EnginePaths {
 pub struct EngineModels {
     /// Filtr szumu, liczony w procesie nadawcy.
     pub denoiser: PathBuf,
-    /// Model whisper.cpp dla wybranego podziału.
+    /// Model whisper.cpp na kartę; pusta ścieżka, gdy mowę rozpoznaje procesor.
     pub stt: PathBuf,
-    /// Mniejszy model whisper.cpp na procesor.
+    /// Cohere Nano na procesor (ADR-0160).
     pub stt_cpu: PathBuf,
+    /// Część Cohere Nano, która słucha dźwięku (`--mmproj`).
+    pub stt_cpu_audio: PathBuf,
     /// Mały model tłumaczenia dla `llama-server`, także zapas na procesor; przy
     /// [`Placement::light_mt`] plik lżejszego modelu.
     pub mt: PathBuf,
@@ -1215,17 +1216,17 @@ fn engine_commands(
     if let Some(index) = placement.integrated {
         mt_args.extend(["--device".to_string(), format!("Vulkan{index}")]);
     }
-    let mut commands = vec![
-        EngineCommand {
+    let stt = match &paths.stt {
+        Some(whisper) => EngineCommand {
             name: "stt",
-            binary: paths.stt.clone(),
-            args: whisper_server_args(
-                &model_argument(&models.stt, &paths.stt),
-                stt_port,
-                placement.stt_on_gpu,
-            ),
+            binary: whisper.clone(),
+            args: whisper_server_args(&model_argument(&models.stt, whisper), stt_port),
             port: stt_port,
         },
+        None => cpu_stt_command(paths, models, stt_port),
+    };
+    let mut commands = vec![
+        stt,
         EngineCommand {
             name: "mt",
             binary: paths.mt.clone(),
@@ -1327,6 +1328,32 @@ fn shared_card_limit(total_mib: u64, free_mib: u64) -> u64 {
     free_mib.min(total_mib * 65 / 100)
 }
 
+/// Rozpoznawanie mowy na procesorze: Cohere Nano w `llama-server` (ADR-0160).
+fn cpu_stt_command(paths: &EnginePaths, models: &EngineModels, port: u16) -> EngineCommand {
+    let mut args = llama_server_args(
+        &model_argument(&models.stt_cpu, &paths.mt),
+        port,
+        false,
+        CPU_STT_CONTEXT,
+        false,
+    );
+    args.extend([
+        "--mmproj".to_string(),
+        model_argument(&models.stt_cpu_audio, &paths.mt)
+            .display()
+            .to_string(),
+        "--no-mmproj-offload".to_string(),
+        "--threads".to_string(),
+        cpu_threads().to_string(),
+    ]);
+    EngineCommand {
+        name: "stt",
+        binary: paths.mt.clone(),
+        args,
+        port,
+    }
+}
+
 /// Jak wznowić rozpoznawanie i tłumaczenie po awarii. Głos ma zapas w adapterze ([`BackupVoice`]).
 fn backup_plans(
     paths: &EnginePaths,
@@ -1340,7 +1367,7 @@ fn backup_plans(
         .iter()
         .filter_map(|command| {
             let port = command.port;
-            let (on_gpu, needed_mib, binary, args) = match command.name {
+            let (on_gpu, needed_mib, on_cpu) = match command.name {
                 "stt" => (
                     placement.stt_on_gpu,
                     if placement.large_mt {
@@ -1348,12 +1375,7 @@ fn backup_plans(
                     } else {
                         STT_GPU_MIB + GPU_RESERVE_MIB
                     },
-                    &paths.stt_cpu,
-                    whisper_server_args(
-                        &model_argument(&models.stt_cpu, &paths.stt_cpu),
-                        port,
-                        false,
-                    ),
+                    cpu_stt_command(paths, models, port),
                 ),
                 "mt" => (
                     placement.mt_on_gpu,
@@ -1364,14 +1386,18 @@ fn backup_plans(
                     } else {
                         MT_GPU_MIB + GPU_RESERVE_MIB
                     },
-                    &paths.mt,
-                    llama_server_args(
-                        &model_argument(&models.mt, &paths.mt),
+                    EngineCommand {
+                        name: "mt",
+                        binary: paths.mt.clone(),
+                        args: llama_server_args(
+                            &model_argument(&models.mt, &paths.mt),
+                            port,
+                            false,
+                            SMALL_MT_CONTEXT,
+                            lock_memory,
+                        ),
                         port,
-                        false,
-                        SMALL_MT_CONTEXT,
-                        lock_memory,
-                    ),
+                    },
                 ),
                 _ => return None,
             };
@@ -1386,12 +1412,7 @@ fn backup_plans(
                         gpu
                     },
                 }),
-                on_cpu: EngineCommand {
-                    name: command.name,
-                    binary: binary.clone(),
-                    args,
-                    port,
-                },
+                on_cpu,
                 moved_to_cpu: !on_gpu,
             };
             Some((command.name, plan))
@@ -1399,10 +1420,8 @@ fn backup_plans(
         .collect()
 }
 
-/// Okno dźwięku Whispera na procesorze: 512 ramek to 10,2 s, a wypowiedź ma najwyżej 9,5 s.
-///
-/// Pełne okno 30 s trwa na procesorze prawie trzy razy dłużej.
-const CPU_AUDIO_FRAMES: &str = "512";
+/// Kontekst Cohere Nano w tokenach: dźwięk wypowiedzi (najwyżej 9,5 s) i jej zapis.
+const CPU_STT_CONTEXT: u32 = 4096;
 
 /// Rdzenie fizyczne; `None`, gdy system ich nie podaje.
 #[cfg(windows)]
@@ -1471,28 +1490,18 @@ pub(crate) fn cpu_threads() -> usize {
     thread_limit(logical_cores(), physical_cores())
 }
 
-fn whisper_server_args(model: &Path, port: u16, on_gpu: bool) -> Vec<String> {
-    // Serwer domyślnie bierze 4 wątki.
-    let threads = if on_gpu {
-        thread_limit(logical_cores(), None)
-    } else {
-        cpu_threads()
-    };
-    let mut args = vec![
+fn whisper_server_args(model: &Path, port: u16) -> Vec<String> {
+    vec![
+        // Serwer domyślnie bierze 4 wątki.
         "--threads".to_string(),
-        threads.to_string(),
+        thread_limit(logical_cores(), None).to_string(),
         "-m".to_string(),
         model.display().to_string(),
         "--host".to_string(),
         "127.0.0.1".to_string(),
         "--port".to_string(),
         port.to_string(),
-    ];
-    if !on_gpu {
-        // Na macOS ten sam program liczy na karcie i na procesorze (ADR-0140).
-        args.extend(["--no-gpu", "--audio-ctx", CPU_AUDIO_FRAMES].map(String::from));
-    }
-    args
+    ]
 }
 
 /// Kontekst małego tłumacza w tokenach.
@@ -1685,7 +1694,81 @@ fn spoken_language<'a>(chances: &HashMap<String, f32>, main: &'a str) -> &'a str
     best.0
 }
 
-/// STT przez whisper.cpp `whisper-server` (`POST /inference`, multipart).
+/// O ile pewniejszy musi być zapis po włosku, żeby wygrał z językiem mszy (ADR-0160).
+const SECOND_LANGUAGE_LEAD: f32 = 0.03;
+/// Drugi język mszy, o który program pyta Cohere Nano.
+const SECOND_LANGUAGE: &str = "it";
+/// Średni `logprob`, od którego zapis w języku mszy nie wymaga drugiego pytania.
+const SURE: f32 = -0.10;
+/// Średni `logprob`, poniżej którego zdania są zwykle zmyślone, np. w śpiewie.
+const TOO_UNSURE: f32 = -0.35;
+/// Najdłuższy zapis jednej wypowiedzi.
+const MAX_SPEECH_TOKENS: u32 = 160;
+
+#[derive(Deserialize)]
+struct SpeechResponse {
+    choices: Vec<SpeechChoice>,
+}
+
+#[derive(Deserialize)]
+struct SpeechChoice {
+    message: SpeechMessage,
+    #[serde(default)]
+    logprobs: Option<SpeechLogprobs>,
+}
+
+#[derive(Deserialize)]
+struct SpeechMessage {
+    #[serde(default)]
+    content: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct SpeechLogprobs {
+    #[serde(default)]
+    content: Vec<SpeechToken>,
+}
+
+#[derive(Deserialize)]
+struct SpeechToken {
+    logprob: f32,
+}
+
+/// Zapis z Cohere Nano i średni `logprob` jego słów.
+struct CpuAnswer {
+    text: String,
+    certainty: f32,
+}
+
+impl From<SpeechResponse> for CpuAnswer {
+    fn from(response: SpeechResponse) -> Self {
+        let Some(choice) = response.choices.into_iter().next() else {
+            return Self {
+                text: String::new(),
+                certainty: 0.0,
+            };
+        };
+        let words = choice.logprobs.map(|all| all.content).unwrap_or_default();
+        let sum: f32 = words.iter().map(|word| word.logprob).sum();
+        Self {
+            text: choice
+                .message
+                .content
+                .unwrap_or_default()
+                .trim()
+                .to_string(),
+            // Bez podanej pewności zdanie zostaje.
+            certainty: sum / words.len().max(1) as f32,
+        }
+    }
+}
+
+fn bad_stt_answer(error: serde_json::Error) -> EngineError {
+    EngineError::Failed(format!("nieprawidłowa odpowiedź STT: {error}"))
+}
+
+/// Rozpoznawanie mowy: na karcie Whisper w `whisper-server` (`POST /inference`, multipart),
+/// na procesorze Cohere Nano w `llama-server` (ADR-0160).
 pub struct WhisperServerStt {
     config: LocalEndpointConfig,
     agent: ureq::Agent,
@@ -1730,13 +1813,13 @@ impl WhisperServerStt {
         stt
     }
 
-    fn infer(&self, content_type: &str, body: &[u8]) -> Result<String, EngineError> {
+    fn post(&self, path: &str, content_type: &str, body: &[u8]) -> Result<String, EngineError> {
         let on_card = |engine: &EngineHandle| !engine.moved_to_cpu();
         let on_card = self.engine.as_ref().is_some_and(on_card);
         let timeout = Some(stt_timeout(on_card, self.config.timeout));
         let response = self
             .agent
-            .post(format!("{}/inference", self.config.base_url))
+            .post(format!("{}{path}", self.config.base_url))
             .config()
             .timeout_recv_response(timeout)
             .timeout_per_read(timeout)
@@ -1767,22 +1850,51 @@ impl WhisperServerStt {
         Ok(answer.into_text())
     }
 
-    /// Tekst od razu w języku mszy, z szansami języków w tej samej odpowiedzi; drugie żądanie
-    /// tylko wtedy, gdy padł inny język (ADR-0157).
-    fn recognize_at_once<'a>(
-        &self,
-        pcm: &[f32],
-        main: &'a str,
-    ) -> Result<(&'a str, String), EngineError> {
-        let answer = self.ask(pcm, &[("language", main)])?;
-        let lang = spoken_language(&answer.language_probabilities, main);
+    /// Tekst fragmentu na procesorze (ADR-0160): najpierw w języku mszy, a gdy model nie jest
+    /// pewny, drugi raz po włosku. Zdanie, którego nadal nie jest pewny, przepada.
+    fn recognize_on_cpu(&self, pcm: &[f32], main: &str) -> Result<String, EngineError> {
+        let mut lang = main;
+        let mut best = self.ask_cpu(pcm, main)?;
+        if main != SECOND_LANGUAGE && best.certainty < SURE {
+            let other = self.ask_cpu(pcm, SECOND_LANGUAGE)?;
+            if other.certainty > best.certainty + SECOND_LANGUAGE_LEAD {
+                (lang, best) = (SECOND_LANGUAGE, other);
+            }
+        }
         session_log::language(lang);
-        let text = if lang == main {
-            answer.into_text()
-        } else {
-            self.recognize(pcm, lang)?
-        };
-        Ok((lang, text))
+        if best.certainty < TOO_UNSURE {
+            session_log::event(
+                "unsure_speech_dropped",
+                serde_json::json!({ "text": best.text, "certainty": best.certainty }),
+            );
+            return Ok(String::new());
+        }
+        Ok(best.text)
+    }
+
+    fn ask_cpu(&self, pcm: &[f32], lang: &str) -> Result<CpuAnswer, EngineError> {
+        let wav = wav::encode_pcm16_mono(&wav::Mono {
+            sample_rate: 16_000,
+            samples: pcm.to_vec(),
+        });
+        let body = serde_json::json!({
+            "messages": [
+                { "role": "system", "content": format!("<|clean|><|{lang}|>") },
+                { "role": "user", "content": [{
+                    "type": "input_audio",
+                    "input_audio": { "data": base64_encode(&wav), "format": "wav" },
+                }] },
+            ],
+            "temperature": 0.0,
+            "max_tokens": MAX_SPEECH_TOKENS,
+            "logprobs": true,
+        })
+        .to_string();
+        let answer = with_revival(self.engine.as_ref(), || {
+            self.post("/v1/chat/completions", "application/json", body.as_bytes())
+        })?;
+        let answer: SpeechResponse = serde_json::from_str(&answer).map_err(bad_stt_answer)?;
+        Ok(answer.into())
     }
 
     /// Język i tekst fragmentu na karcie: osobne wykrycie języka, potem rozpoznanie,
@@ -1822,17 +1934,17 @@ impl WhisperServerStt {
         push_field(&mut body, &boundary, "response_format", "verbose_json");
         finish_multipart(&mut body, &boundary);
         let content_type = format!("multipart/form-data; boundary={boundary}");
-        let body = with_revival(self.engine.as_ref(), || self.infer(&content_type, &body))?;
-        serde_json::from_str(&body)
-            .map_err(|error| EngineError::Failed(format!("nieprawidłowa odpowiedź STT: {error}")))
+        let body = with_revival(self.engine.as_ref(), || {
+            self.post("/inference", &content_type, &body)
+        })?;
+        serde_json::from_str(&body).map_err(bad_stt_answer)
     }
 
     fn on_cpu(&self) -> bool {
         self.engine.as_ref().is_some_and(EngineHandle::moved_to_cpu)
     }
 
-    /// Czy fragment wolno rozpoznać razem z poprzednim. Na procesorze nie: Whisper słucha tam
-    /// oknem ok. 10 s i dłuższy dźwięk po cichu ucina.
+    /// Czy fragment wolno rozpoznać razem z poprzednim. Na procesorze nie: liczy tam inny model.
     ///
     /// Inny język też nie: Whisper zapisuje wtedy nowe słowa w języku poprzednich.
     fn can_join(
@@ -1878,10 +1990,13 @@ impl Stt for WhisperServerStt {
         let received = Instant::now();
         // Po błędzie następny fragment zaczyna od nowa.
         let previous = self.previous.take();
-        let (lang, text) = if self.on_cpu() {
-            self.recognize_at_once(pcm, lang)?
-        } else {
-            self.detect_and_recognize(previous, pcm, lang, received)?
+        if self.on_cpu() {
+            return self.recognize_on_cpu(pcm, lang);
+        }
+        let (lang, text) = match self.detect_and_recognize(previous, pcm, lang, received) {
+            // Karta zawiodła w trakcie: na procesorze słucha inny serwer, z innym adresem.
+            Err(_) if self.on_cpu() => return self.recognize_on_cpu(pcm, lang),
+            result => result?,
         };
         self.previous = Some(HeardFragment {
             pcm: pcm.to_vec(),
@@ -2490,8 +2605,9 @@ mod tests {
         let file = |name: &str| PathBuf::from(name);
         let models = EngineModels {
             denoiser: file("dpdfnet4.onnx"),
-            stt: file("ggml-small.bin"),
-            stt_cpu: file("ggml-small.bin"),
+            stt: file("turbo.bin"),
+            stt_cpu: file("nano.gguf"),
+            stt_cpu_audio: file("nano-audio.gguf"),
             mt: file("mt-small.gguf"),
             mt_large: file("mt.gguf"),
             tts: file("tts.gguf"),
@@ -2500,8 +2616,7 @@ mod tests {
         };
         let commands = |tts: Option<PathBuf>, on_gpu: bool| {
             let paths = EnginePaths {
-                stt: file("whisper-server"),
-                stt_cpu: file("whisper-server"),
+                stt: on_gpu.then(|| file("whisper-server")),
                 mt: file("llama-server"),
                 tts,
             };
@@ -2521,15 +2636,23 @@ mod tests {
             cpu.iter().map(|c| c.name).collect::<Vec<_>>(),
             ["stt", "mt"]
         );
-        assert!(cpu[0].args.join(" ").contains("--no-gpu --audio-ctx 512"));
+        // Na procesorze mowę rozpoznaje Cohere Nano w `llama-server` (ADR-0160).
+        assert_eq!(cpu[0].binary, file("llama-server"));
+        let speech = cpu[0].args.join(" ");
+        assert!(speech.contains("-m nano.gguf"), "{speech}");
+        assert!(speech.contains("-ngl 0 --device none"), "{speech}");
+        assert!(
+            speech.contains("--mmproj nano-audio.gguf --no-mmproj-offload"),
+            "{speech}"
+        );
         assert!(cpu[1].args.join(" ").contains("-ngl 0 --device none"));
         let gpu = commands(Some(file("tts-server")), true);
         assert_eq!(
             gpu.iter().map(|c| c.name).collect::<Vec<_>>(),
             ["stt", "mt", "tts"]
         );
-        assert!(!gpu[0].args.join(" ").contains("--audio-ctx"));
-        assert!(!gpu[0].args.contains(&"--no-gpu".to_string()));
+        assert_eq!(gpu[0].binary, file("whisper-server"));
+        assert!(gpu[0].args.join(" ").contains("-m turbo.bin"));
         let translator = gpu[1].args.join(" ");
         assert!(translator.contains("-m mt.gguf") && translator.contains("-ngl 99"));
         // Większy model mieści się na karcie tylko z krótszym kontekstem (ADR-0142).
@@ -2548,8 +2671,7 @@ mod tests {
         let voices = ["--voice-dir".to_string(), "voices".to_string()];
         assert!(gpu[2].args.windows(2).any(|args| args == voices));
         let paths_with_tts = EnginePaths {
-            stt: file("whisper-server"),
-            stt_cpu: file("whisper-server"),
+            stt: Some(file("whisper-server")),
             mt: file("llama-server"),
             tts: Some(file("tts-server")),
         };
@@ -2689,7 +2811,7 @@ mod tests {
         assert_eq!(engines.moved_stages(), ["rozpoznawanie mowy"]);
         assert!(!engines.placement().unwrap().stt_on_gpu);
 
-        // Whisper na procesorze ma krótkie okno, więc nie dostaje poprzedniego fragmentu.
+        // Na procesorze liczy inny model, więc nie dostaje poprzedniego fragmentu.
         let stt = WhisperServerStt::reviving(engines.engine("stt").unwrap().clone());
         let previous = HeardFragment {
             pcm: vec![0.1; 160],
@@ -2859,8 +2981,7 @@ Pages purgeable:                           6400.
         assert_eq!(placement.cpu_stages(), ["rozpoznawanie mowy", "głos"]);
         assert!(!placement.large_mt);
         let paths = EnginePaths {
-            stt: "stt".into(),
-            stt_cpu: "stt".into(),
+            stt: None,
             mt: "mt".into(),
             tts: None,
         };
@@ -2868,6 +2989,7 @@ Pages purgeable:                           6400.
             denoiser: "filter".into(),
             stt: "a".into(),
             stt_cpu: "a".into(),
+            stt_cpu_audio: "a-audio".into(),
             mt: "small".into(),
             mt_large: "large".into(),
             tts: "c".into(),
@@ -2876,7 +2998,7 @@ Pages purgeable:                           6400.
         };
         let commands = engine_commands(&paths, &models, placement, false, true).unwrap();
         let args = |index: usize| commands[index].args.join(" ");
-        assert!(args(0).contains("--no-gpu"), "{}", args(0));
+        assert!(args(0).contains("--mmproj a-audio"), "{}", args(0));
         assert!(args(1).contains("-m small"), "{}", args(1));
         assert!(args(1).ends_with("-ngl 99 --device Vulkan1"), "{}", args(1));
 
@@ -2979,10 +3101,10 @@ Pages purgeable:                           6400.
         let app = Path::new(r"C:\Users\Paweł\AppData\Roaming\nadawca");
         assert_eq!(
             model_argument(
-                &app.join(r"models\ggml-small.bin"),
+                &app.join(r"models\ggml-large-v3-turbo-q5_0.bin"),
                 &app.join(r"engines\stt-b5907\Release\whisper-server.exe"),
             ),
-            Path::new(r"..\..\..\models\ggml-small.bin")
+            Path::new(r"..\..\..\models\ggml-large-v3-turbo-q5_0.bin")
         );
         assert_eq!(
             model_argument(
@@ -3018,8 +3140,7 @@ Pages purgeable:                           6400.
 
     #[test]
     fn whisper_server_uses_more_than_its_default_four_threads_when_available() {
-        let threads = |on_gpu| -> usize {
-            let args = whisper_server_args(Path::new("stt.bin"), 8080, on_gpu);
+        let threads = |args: Vec<String>| -> usize {
             let index = args
                 .iter()
                 .position(|arg| arg == "--threads")
@@ -3027,10 +3148,11 @@ Pages purgeable:                           6400.
             args[index + 1].parse().unwrap()
         };
         let cores = std::thread::available_parallelism().map_or(4, usize::from);
-        assert_eq!(threads(true), cores.min(8), "karta: bez zmian");
+        let card = whisper_server_args(Path::new("stt.bin"), 8080);
+        assert_eq!(threads(card), cores.min(8), "karta: bez zmian");
         let physical = physical_cores().expect("system podaje rdzenie");
         assert!((1..=cores).contains(&physical), "{physical} z {cores}");
-        assert_eq!(threads(false), physical.min(8));
+        assert_eq!(cpu_threads(), physical.min(8));
     }
 
     /// Drugi wątek tego samego rdzenia nie przyspiesza, a zabiera czas innym silnikom (ADR-0157).
@@ -3055,8 +3177,7 @@ Pages purgeable:                           6400.
     #[test]
     fn every_engine_listens_on_the_port_the_adapter_calls() {
         let paths = EnginePaths {
-            stt: "stt".into(),
-            stt_cpu: "stt-cpu".into(),
+            stt: Some("stt".into()),
             mt: "mt".into(),
             tts: Some("tts".into()),
         };
@@ -3064,6 +3185,7 @@ Pages purgeable:                           6400.
             denoiser: PathBuf::from("dpdfnet4.onnx"),
             stt: "a".into(),
             stt_cpu: "a-cpu".into(),
+            stt_cpu_audio: "a-cpu-audio".into(),
             mt: "b".into(),
             mt_large: "b-large".into(),
             tts: "c".into(),

@@ -350,6 +350,8 @@ enum Fault {
     Crash,
     /// HTTP 500 z działającego procesu.
     BadAnswer,
+    /// Połączenie zerwane, a potem pod tym adresem słucha `llama-server`, który nie zna `/inference`.
+    Replaced,
     /// Poprawna odpowiedź po czasie: karta zajęta przez inny program.
     Slow,
 }
@@ -378,12 +380,17 @@ fn serve_stt_after(mut faults: u32, fault: Fault) -> u16 {
             if !is_health && faults > 0 {
                 faults -= 1;
                 match fault {
-                    Fault::Crash => continue,
+                    Fault::Crash | Fault::Replaced => continue,
                     Fault::BadAnswer => status = "500 Internal Server Error",
                     Fault::Slow => thread::sleep(Duration::from_millis(2_600)),
                 }
             }
-            let body = "{\"text\":\"Le Seigneur\"}";
+            if matches!(fault, Fault::Replaced) && data.starts_with(b"POST /inference") {
+                status = "404 Not Found";
+            }
+            // Pierwsze pole czyta adapter karty, drugie adapter procesora.
+            let body =
+                r#"{"text":"Le Seigneur","choices":[{"message":{"content":"Le Seigneur"}}]}"#;
             let _ = write!(
                 stream,
                 "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -514,6 +521,20 @@ fn an_engine_moves_to_the_processor_when_the_card_is_full() {
     );
     wait_for_pid(&cpu_pid);
     assert!(!gpu_pid.exists(), "karta jest pełna");
+    engines.stop();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Na procesorze słucha inny serwer niż na karcie, a zdanie ma przetrwać zmianę (ADR-0160).
+#[test]
+fn a_sentence_survives_the_change_of_the_server_after_the_card_failed() {
+    let dir = temp_dir("revive-other-server");
+    let (mut engines, _, cpu_pid) = crashed_stt(&dir, (1, Fault::Replaced), full_card);
+    let mut stt = WhisperServerStt::reviving(engines.engine("stt").unwrap().clone());
+    let heard = Ok("Le Seigneur".to_string());
+    assert_eq!(stt.transcribe(&[0.1; 1600], "fr"), heard);
+    wait_for_pid(&cpu_pid);
+    assert_eq!(stt.transcribe(&[0.1; 1600], "fr"), heard, "następne zdanie");
     engines.stop();
     let _ = std::fs::remove_dir_all(&dir);
 }

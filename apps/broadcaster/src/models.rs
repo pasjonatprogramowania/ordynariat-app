@@ -51,14 +51,24 @@ const WHISPER_TURBO: ModelSpec = ModelSpec {
     sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
 };
 
-/// Whisper small dla silnika liczącego na procesorze (ADR-0134).
-const WHISPER_SMALL: ModelSpec = ModelSpec {
+/// Cohere Transcribe 2.0 Nano: rozpoznawanie mowy na procesorze (ADR-0160).
+const COHERE_NANO: ModelSpec = ModelSpec {
     key: "asr-cpu",
-    repo: "ggerganov/whisper.cpp",
-    revision: "5359861c739e955e79d9a303bcbc70fb988958b1",
-    file: "ggml-small.bin",
-    size: 487_601_967,
-    sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+    repo: "ggml-org/cohere-transcribe-2.0-nano-GGUF",
+    revision: "b136349f147af4160b079e667e00601eda37a4a8",
+    file: "cohere-transcribe-2.0-nano-Q8_0.gguf",
+    size: 89_564_544,
+    sha256: "f74c2d3aad7fd4d21a35d4f073c52f773174f23f08e45714310defbc5ca711b7",
+};
+
+/// Część [`COHERE_NANO`], która słucha dźwięku (`--mmproj`).
+const COHERE_NANO_AUDIO: ModelSpec = ModelSpec {
+    key: "asr-cpu-audio",
+    repo: "ggml-org/cohere-transcribe-2.0-nano-GGUF",
+    revision: "b136349f147af4160b079e667e00601eda37a4a8",
+    file: "mmproj-cohere-transcribe-2.0-nano-Q8_0.gguf",
+    size: 383_457_888,
+    sha256: "8d63b09ac86cea21f190e35a3e7dabd0a1357499590fa9c7984c6e72c51ef90c",
 };
 
 /// Klucz lżejszego tłumacza w [`MODELS`]; pobiera się tylko tam, gdzie może się przydać (ADR-0157).
@@ -67,10 +77,11 @@ pub const LIGHT_TRANSLATOR: &str = "mt-light";
 /// Komplet modeli trybu lokalnego (ADR-0105, ADR-0116), na kartę i na procesor (ADR-0134).
 pub const MODELS: &[ModelSpec] = &[
     DENOISER,
-    // Wydanie whisper.cpp dla Linuksa liczy tylko na procesorze.
+    // Na Linuksie mowę rozpoznaje tylko procesor.
     #[cfg(not(target_os = "linux"))]
     WHISPER_TURBO,
-    WHISPER_SMALL,
+    COHERE_NANO,
+    COHERE_NANO_AUDIO,
     ModelSpec {
         key: "mt",
         repo: "tencent/Hy-MT2-1.8B-GGUF",
@@ -199,7 +210,7 @@ pub struct EngineSpec {
     pub format: ArchiveFormat,
 }
 
-/// Silniki dla Windows x64: whisper.cpp CUDA i na procesor (STT), llama.cpp Vulkan (MT), codec.cpp Vulkan (TTS).
+/// Silniki dla Windows x64: whisper.cpp CUDA (STT), llama.cpp Vulkan (MT i STT na procesorze), codec.cpp Vulkan (TTS).
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 pub const ENGINES: &[EngineSpec] = &[
     EngineSpec {
@@ -211,17 +222,6 @@ pub const ENGINES: &[EngineSpec] = &[
         archive: "whisper-bin-win-cuda-12.4.0-x64.zip",
         size: 735_571_214,
         sha256: "34f872ce724ca1ff0a4afca481853e5ee74250f8cb22153e499f953562846039",
-        binary: "whisper-server",
-        format: ArchiveFormat::Zip,
-    },
-    EngineSpec {
-        key: "stt-cpu",
-        version: "b5907",
-        license: "MIT",
-        url: "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip",
-        archive: "whisper-bin-x64.zip",
-        size: 9_168_428,
-        sha256: "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b",
         binary: "whisper-server",
         format: ArchiveFormat::Zip,
     },
@@ -249,20 +249,9 @@ pub const ENGINES: &[EngineSpec] = &[
     },
 ];
 
-/// Silniki dla Linux x64: whisper.cpp (STT), llama.cpp Vulkan (MT), codec.cpp Vulkan (TTS).
+/// Silniki dla Linux x64: llama.cpp Vulkan (MT i STT), codec.cpp Vulkan (TTS).
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 pub const ENGINES: &[EngineSpec] = &[
-    EngineSpec {
-        key: "stt-cpu",
-        version: "b5907",
-        license: "MIT",
-        url: "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-ubuntu-x64.tar.gz",
-        archive: "whisper-bin-ubuntu-x64.tar.gz",
-        size: 10_413_708,
-        sha256: "a6199027fe5b4239c84171d2bca4c0ff44ec86a515494d5a39b237b212d429bd",
-        binary: "whisper-server",
-        format: ArchiveFormat::TarGz,
-    },
     EngineSpec {
         key: "mt",
         version: "b13581",
@@ -1491,7 +1480,7 @@ mod tests {
         // Lustro ma oba modele Whispera, bo wybór zależy od systemu nadawcy.
         let mut expected: Vec<String> = MODELS
             .iter()
-            .chain(&[WHISPER_SMALL, WHISPER_TURBO])
+            .chain(&[WHISPER_TURBO])
             .map(|spec| format!("{} {} {}", spec.repo, spec.file, spec.revision))
             .collect();
         expected.sort();
