@@ -47,11 +47,11 @@ Test na ślepo, którego wymaga ADR-0142, wykonano po wdrożeniu. Wynik jest w s
 
 ## Pomiary po wdrożeniu (2026-12-30)
 
-Kod z `master`, Ryzen 7 6800H ograniczony do 4 rdzeni, bez karty, zestaw lekki (Whisper small, Hy-MT2 Q4_K_M, Supertonic).
+Kod z `master` z łatką pomiarową, która ustawia liczbę rdzeni. Ryzen 7 6800H ograniczony do 4 rdzeni, bez karty, zestaw lekki (Whisper small, Hy-MT2 Q4_K_M, Supertonic).
 Czas od końca zdania do początku polskiego głosu.
 
 **40 minut prawdziwej mszy od 27:00:** 262 fragmenty, 261 zagranych, 1 bez mowy, 0 zgubionych. Mediana 5,5 s, 95% zdań do 10,4 s,
-najgorsze 18,5 s. Modele i program zajęły najwyżej 4,0 GB pamięci prywatnej. Inne programy używały średnio 10% procesora.
+najgorsze 18,5 s. Modele i program zajęły najwyżej 3,4 GB pamięci fizycznej (4,0 GB prywatnej). To tyle, ile próg startu lżejszego zestawu (3,3 GB), więc zapas 500 MB trzeba sprawdzić na komputerze z 8 GB. Inne programy używały średnio 10% procesora.
 
 | Minuty | Udział mowy | Najmniejsze | Mediana | Największe |
 | --- | --- | --- | --- | --- |
@@ -64,17 +64,19 @@ najgorsze 18,5 s. Modele i program zajęły najwyżej 4,0 GB pamięci prywatnej.
 | 30–35 | 54% | 2,6 s | 7,5 s | 18,5 s |
 | 35–40 | 18% | 3,5 s | 7,5 s | 11,9 s |
 
-Zaległości nie narastają: po gęstej mowie opóźnienie wraca do 3–4 s także w ostatnich minutach.
+Nie widać stałego narastania: zaległość znika w przerwach, a pojedyncze zdania po 35. minucie mają znowu 3,5–3,9 s.
+Trend całego przebiegu jest jednak dodatni (+0,73 s na 10 minut), a mediany kolejnych ćwiartek zdań to 4,6, 5,4, 5,2 i 7,1 s.
+Przyczyny wyższej ostatniej ćwiartki nie ustalono, więc warunek „bez wzrostu” z #970 nie jest w pełni potwierdzony.
 Wcześniejszy przebieg, przy innych programach zajmujących średnio 29% procesora, miał medianę 6,9 s i 4 zgubione zdania.
 
-**Test na ślepo Q8 i Q4_K_M:** 530 zdań z czterech zbiorów, 416 przetłumaczonych różnie, z nich 160 wylosowanych do oceny.
-Kolejność w parze była losowa, a klucz otwarto po ocenie. Oceniał agent (Claude Opus 5.6), zgodnie z samym sobą w 12 z 12 powtórzonych par.
+**Test na ślepo Q8 i Q4_K_M:** 530 zdań z czterech zbiorów, 416 przetłumaczonych różnie. Do oceny wylosowano po 40 z każdego zbioru, razem 160.
+Kolejność w parze była losowa, a klucz otwarto po ocenie. Oceniał agent (Claude Opus 5.6), zgodnie z samym sobą w 12 z 12 powtórzonych par (8 z nich to „bez różnicy”).
 
 | Lepszy Q8 | Lepszy Q4_K_M | Bez różnicy |
 | --- | --- | --- |
 | 24 | 29 | 107 |
 
-Różnica mieści się w przypadku (test znaków, p = 0,58). Q4_K_M liczył te same zdania 457 s, Q8 772 s.
+Test nie wykrył różnicy (test znaków, p = 0,58), co nie dowodzi, że jakość jest równa. Największą przewagę Q4_K_M miał w jednym zbiorze: 14 do 6 (p = 0,12). Q4_K_M liczył te same zdania 457 s, Q8 772 s.
 
 ## Rozważone alternatywy
 

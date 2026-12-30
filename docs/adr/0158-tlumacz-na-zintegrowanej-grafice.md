@@ -13,7 +13,7 @@ Program widzi tylko karty NVIDIA i Apple. Na laptopie bez osobnej karty wszystko
 
 `llama-server` dla Windows i Linuksa to wersja Vulkan, więc umie liczyć na zintegrowanej grafice. Pomiar z #972 (Radeon 680M, sam tłumacz, mediana z 12 zdań): Q8 0,94 s na grafice, 1,58 s na 4 rdzeniach. Proces zajmował 2,6 GB RAM-u.
 
-Nie zmierzono całego toru ani żadnej grafiki Intel. Starsza grafika może być wolniejsza od procesora. Próba komputera, która to rozstrzygnie (#971), jeszcze nie istnieje.
+W chwili decyzji nie zmierzono całego toru (wynik jest w sekcji „Pomiar po wdrożeniu”) ani żadnej grafiki Intel. Starsza grafika może być wolniejsza od procesora. Próba komputera, która to rozstrzygnie (#971), jeszcze nie istnieje.
 
 Polecenie `llama-server --list-devices` w wersji b13581 (sprawdzone w `common/arg.cpp` i uruchomione raz) wypisuje:
 
@@ -57,10 +57,10 @@ Nie podaje rodzaju karty. Dla grafiki zintegrowanej „wolna pamięć” to zwyk
 
 Cały tor, 15 minut prawdziwej mszy od 27:00, Ryzen 7 6800H ograniczony do 4 rdzeni, karta NVIDIA ukryta. Tłumacz Hy-MT2 Q8.
 
-| Tłumacz liczy | Mediana | 95% zdań do | Najgorsze | Sam tłumacz, mediana | Pamięć prywatna |
+| Tłumacz liczy | Mediana | 95% zdań do | Najgorsze | Sam tłumacz, mediana | Pamięć fizyczna (prywatna) |
 | --- | --- | --- | --- | --- | --- |
-| zintegrowana Radeon 680M | 6,7 s | 11,9 s | 14,6 s | 1,1 s | 4,8 GB |
-| procesor | 7,3 s | 14,0 s | 18,0 s | 1,8 s | 4,4 GB |
+| zintegrowana Radeon 680M | 6,7 s | 11,9 s | 14,6 s | 1,1 s | 4,1 GB (4,8 GB) |
+| procesor | 7,3 s | 14,0 s | 18,0 s | 1,8 s | 3,7 GB (4,4 GB) |
 
 W obu przebiegach zagrały wszystkie 142 zdania. Inne programy zajmowały średnio 23% procesora w pierwszym i 19% w drugim,
 więc bezwzględne czasy są zawyżone. Zysk jest mały, dlatego przełącznik zostaje domyślnie wyłączony.
@@ -72,7 +72,7 @@ więc bezwzględne czasy są zawyżone. Zysk jest mały, dlatego przełącznik z
 | Włączyć od razu wszędzie | Bez próby komputera starsza grafika mogłaby spowolnić mszę. |
 | Rozpoznawać po ilości pamięci | Zintegrowana grafika podaje 16 GB, więcej niż wiele osobnych kart. |
 | Pytać system o rodzaj karty (DXGI, Vulkan) | Osobny kod na każdy system, a numer urządzenia i tak musi pochodzić z `llama-server`. |
-| Lżejszy tłumacz Q4_K_M na grafice | Szybszy, ale jego jakości nie sprawdzono (ADR-0142, ADR-0157). |
+| Lżejszy tłumacz Q4_K_M na grafice | W chwili decyzji jego jakości nie sprawdzono. Test na ślepo z ADR-0157 nie wykrył różnicy; zmiana wymaga nowego ADR. |
 
 ## Powiązane
 
