@@ -68,6 +68,9 @@ const MT_RAM_MIB: u64 = 2_300;
 const LIGHT_MT_RAM_MIB: u64 = 1_550;
 /// Mały tłumacz na grafice zintegrowanej: bierze RAM, w pomiarze 2,6 GB (ADR-0158).
 const INTEGRATED_MT_RAM_MIB: u64 = 2_700;
+/// Ile silnik ma na start przed mszą. Głos na karcie Maca w CI startuje 42–49 s, a raz ponad 60 s;
+/// wznowienie w trakcie mszy ma krótszy limit z [`WaitPolicy`].
+const START_TIMEOUT: Duration = Duration::from_secs(120);
 /// RAM, który zostaje systemowi i innym programom.
 const RAM_RESERVE_MIB: u64 = 500;
 /// Ile wspólnej pamięci musi zostać po starcie, żeby tłumacz mógł zablokować swój model.
@@ -598,7 +601,10 @@ impl LocalEngines {
         let backups = backup_plans(paths, models, placement, &commands, gpu, lock_memory);
         let mut engines = Self::launch(
             commands,
-            WaitPolicy::default(),
+            WaitPolicy {
+                timeout: START_TIMEOUT,
+                ..WaitPolicy::default()
+            },
             cancel,
             &mut |process, config, policy| process.wait_ready(&config.base_url, policy, cancel),
         )?;
