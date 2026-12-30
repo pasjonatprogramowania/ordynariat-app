@@ -165,7 +165,7 @@ pub fn fingerprint(placement: Placement) -> String {
     };
     let used = |key: &str| match key {
         "asr" => placement.stt_on_gpu,
-        "asr-cpu" => !placement.stt_on_gpu,
+        "asr-cpu" | "asr-cpu-audio" => !placement.stt_on_gpu,
         "tts" | "tts-codec" => placement.tts_on_gpu,
         "mt" | "mt-large" | LIGHT_TRANSLATOR => key == translator,
         _ if key.starts_with("cpu-voice") => !placement.tts_on_gpu,

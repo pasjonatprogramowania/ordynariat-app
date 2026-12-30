@@ -2,6 +2,7 @@
 
 use broadcaster::local_adapters;
 use broadcaster::pipeline::{EngineError, Stt, Translator, Tts};
+use broadcaster::session_log;
 use broadcaster::wav;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -247,23 +248,63 @@ fn an_unsure_or_unexpected_language_falls_back_to_the_language_of_the_mass() {
     assert_eq!(language_used(serde_json::json!({})), "fr");
 }
 
-/// Adapter silnika, który od startu liczy na procesorze; serwerem jest atrapa [`whisper_server`].
+/// Odpowiedź `llama-server` z Cohere Nano: tekst i pewność (`logprob`) każdego słowa.
+fn heard(text: &str, logprobs: &[f32]) -> serde_json::Value {
+    let words: Vec<_> = logprobs
+        .iter()
+        .map(|logprob| serde_json::json!({ "token": "x", "logprob": logprob }))
+        .collect();
+    serde_json::json!({
+        "choices": [{ "message": { "content": text }, "logprobs": { "content": words } }]
+    })
+}
+
+/// Adapter silnika, który od startu liczy na procesorze. Atrapa oddaje kolejne odpowiedzi
+/// i zapamiętuje polecenie z każdego żądania.
 fn on_processor(
     answers: Vec<serde_json::Value>,
 ) -> (
     local_adapters::LocalEngines,
     local_adapters::WhisperServerStt,
-    JoinHandle<Vec<(String, usize)>>,
+    JoinHandle<Vec<String>>,
 ) {
-    let answers = answers.iter().map(ToString::to_string).collect();
-    // Brak szans dla osobnego wykrycia języka: takie żądanie zatrzyma atrapę błędem.
-    let (url, handle) = whisper_server(Vec::new(), answers);
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let handle = thread::spawn(move || {
+        let answer = |body: serde_json::Value| {
+            let (mut stream, _) = listener.accept().unwrap();
+            let request = read_request(&mut stream);
+            let head = String::from_utf8_lossy(&request).to_ascii_lowercase();
+            assert!(head.starts_with("post /v1/chat/completions"), "{head}");
+            let asked: serde_json::Value = serde_json::from_slice(request_body(&request)).unwrap();
+            assert_eq!(asked["logprobs"], true);
+            assert_eq!(asked["temperature"], 0.0);
+            let audio = &asked["messages"][1]["content"][0];
+            assert_eq!(audio["type"], "input_audio");
+            assert_eq!(audio["input_audio"]["format"], "wav");
+            // "RIFF" w base64.
+            let data = audio["input_audio"]["data"].as_str().unwrap();
+            assert!(data.starts_with("UklGR"), "{data}");
+            let body = body.to_string();
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+            asked["messages"][0]["content"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        };
+        answers.into_iter().map(answer).collect()
+    });
     let (binary, args) = long_running_sidecar();
     let command = local_adapters::EngineCommand {
         name: "stt",
         binary,
         args,
-        port: url.rsplit(':').next().unwrap().parse().unwrap(),
+        port,
     };
     let mut engines = local_adapters::LocalEngines::launch(
         vec![command.clone()],
@@ -282,37 +323,78 @@ fn on_processor(
     (engines, stt, handle)
 }
 
-/// Na procesorze drugie wysłanie tego samego dźwięku kosztuje ponad pół sekundy (ADR-0157).
+/// Co usłyszy program na francuskiej mszy i o co zapyta (ADR-0160).
+fn heard_on_processor(answers: Vec<serde_json::Value>) -> (String, Vec<String>) {
+    let (_engines, mut stt, handle) = on_processor(answers);
+    let text = stt.transcribe(&[0.1; 160], "fr").unwrap();
+    (text, handle.join().unwrap())
+}
+
+const FRENCH: &str = "<|clean|><|fr|>";
+const ITALIAN: &str = "<|clean|><|it|>";
+
 #[test]
-fn processor_hears_the_language_and_the_words_in_one_request() {
-    let (_engines, mut stt, handle) = on_processor(vec![serde_json::json!({
-        "text": "Prions le Seigneur",
-        "language_probabilities": { "fr": 0.9, "it": 0.05 },
-    })]);
-    assert_eq!(
-        stt.transcribe(&[0.1; 160], "fr").unwrap(),
-        "Prions le Seigneur"
-    );
-    assert_eq!(handle.join().unwrap(), [("fr".to_string(), 160)]);
+fn processor_asks_once_when_it_is_sure() {
+    let (text, asked) = heard_on_processor(vec![heard("Prions le Seigneur", &[-0.02, -0.17])]);
+    assert_eq!(text, "Prions le Seigneur");
+    assert_eq!(asked, [FRENCH], "średnia -0,095 wystarcza");
 }
 
 #[test]
-fn processor_asks_again_only_when_another_language_was_spoken() {
-    let (_engines, mut stt, handle) = on_processor(vec![
-        serde_json::json!({
-            "text": "Prenez et mangez-en tous",
-            "language_probabilities": { "it": 0.9, "fr": 0.05 },
-        }),
-        serde_json::json!({ "text": "Prendete e mangiatene tutti" }),
-    ]);
-    assert_eq!(
-        stt.transcribe(&[0.1; 160], "fr").unwrap(),
-        "Prendete e mangiatene tutti"
-    );
-    assert_eq!(
-        handle.join().unwrap(),
-        [("fr".to_string(), 160), ("it".to_string(), 160)]
-    );
+fn processor_takes_italian_only_when_it_is_clearly_surer() {
+    let unsure = || heard("Mistero de la fede", &[-0.17]);
+    let (text, asked) = heard_on_processor(vec![unsure(), heard("Mistero della fede", &[-0.13])]);
+    assert_eq!(text, "Mistero della fede");
+    assert_eq!(asked, [FRENCH, ITALIAN]);
+
+    let (text, _) = heard_on_processor(vec![unsure(), heard("Mistero della fede", &[-0.15])]);
+    assert_eq!(text, "Mistero de la fede", "przewaga 0,02 to za mało");
+}
+
+/// Drugie pytanie nie może zabrać zdania, które już jest po francusku.
+#[test]
+fn processor_keeps_the_french_words_when_the_second_question_gives_nothing() {
+    let french = || heard("Prions le Seigneur", &[-0.15]);
+    let bare = serde_json::json!({ "choices": [{ "message": { "content": "Preghiamo" } }] });
+    let null = serde_json::json!({
+        "choices": [{ "message": { "content": null }, "logprobs": { "content": null } }]
+    });
+    let broken = serde_json::json!({ "error": "x" });
+    for second in [heard("", &[]), heard("", &[-0.01]), bare, null, broken] {
+        let (text, asked) = heard_on_processor(vec![french(), second.clone()]);
+        assert_eq!(text, "Prions le Seigneur", "{second}");
+        assert_eq!(asked, [FRENCH, ITALIAN]);
+    }
+}
+
+#[test]
+fn processor_drops_words_the_model_is_not_sure_of() {
+    let text = |certainty: f32| {
+        let answers = vec![heard("Salut", &[certainty]), heard("Saluto", &[-0.9])];
+        heard_on_processor(answers).0
+    };
+    let folder = std::env::temp_dir().join(format!("nadawca-niepewne-{}", std::process::id()));
+    session_log::start(Some(&folder), "sesja", serde_json::json!({})).unwrap();
+    assert_eq!(text(-0.36), "");
+    assert_eq!(text(-0.34), "Salut");
+    session_log::stop();
+    let log = std::fs::read_to_string(folder.join("sesja.jsonl")).unwrap();
+    let dropped: Vec<_> = log
+        .lines()
+        .filter(|line| line.contains("unsure_speech_dropped"))
+        .collect();
+    assert_eq!(dropped.len(), 1, "{log}");
+    assert!(dropped[0].contains("Salut"), "{log}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn processor_survives_silence_and_an_answer_without_certainty() {
+    let (text, asked) = heard_on_processor(vec![heard("", &[])]);
+    assert_eq!((text.as_str(), asked.len()), ("", 1));
+    let bare = serde_json::json!({ "choices": [{ "message": { "content": "Amen." } }] });
+    let (text, asked) = heard_on_processor(vec![bare]);
+    assert_eq!((text.as_str(), asked.len()), ("Amen.", 1));
 }
 
 /// Wspólny dźwięk dwóch języków Whisper zapisuje w pierwszym z nich: włoskie słowa

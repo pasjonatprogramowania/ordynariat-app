@@ -17,7 +17,7 @@ które ktoś przewidział. ADR-0126 dopuszcza `fast-check` tylko w `packages/api
 2. Obowiązują zasady z ADR-0126: niezmiennik zamiast konkretnego wyniku, sztuczny zegar, stałe ziarno, osobny zwykły
    test na każdy znaleziony błąd.
 3. Test odtwarzacza ma własny model przeglądarki: element audio, sieć, nadajnik, API i pauzę systemu.
-4. W Rust nie dodajemy biblioteki. Tam, gdzie zdarzeń jest mało, zwykła pętla sprawdza wszystkie krótkie ciągi.
+4. W Rust i w oknie nadawcy nie dodajemy biblioteki. Tam, gdzie zdarzeń jest mało, zwykła pętla sprawdza wszystkie krótkie ciągi.
 
 ## Konsekwencje
 

@@ -281,5 +281,8 @@ test('okno ustawień opisuje główny język mszy i podpowiedź wielojęzycznoś
   )
   assert.match(html, /<span>Główny język mszy<\/span>/)
   assert.match(html, /aria-describedby="source-lang-hint"/)
-  assert.match(html, /<span id="source-lang-hint" class="hint">Włoski i łacinę program rozpozna sam<\/span>/)
+  assert.match(
+    html,
+    /<span id="source-lang-hint" class="hint"\s*>Włoski program rozpozna sam\. Łacina bez karty/,
+  )
 })

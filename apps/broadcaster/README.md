@@ -98,10 +98,10 @@ Klucze idą wyłącznie w nagłówkach `Authorization`, nigdy w URL ani logach;
 
 `openrouter_speech.rs` tłumaczy mowę na mowę modelem `openai/gpt-realtime-2.1-mini` przez OpenRouter. Wystarczy jeden klucz OpenRouter. Tryb kosztuje około 2 USD za godzinę mszy. Sesja jest odnawiana co 4 minuty, gdy żadna odpowiedź nie jest w toku. OpenRouter rezerwuje środki na każdą rozmowę, więc przed mszą zostaw na koncie i w limicie klucza co najmniej 2 USD ponad koszt transmisji.
 
-## Modele (ADR-0106, ADR-0116, ADR-0130, ADR-0134, ADR-0142)
+## Modele (ADR-0106, ADR-0116, ADR-0130, ADR-0134, ADR-0142, ADR-0160)
 
 Tryb lokalny pobiera ok. 8,1 GB plików: filtr szumu `dpdfnet4.onnx`, modele STT
-whisper.cpp `ggml-large-v3-turbo-q5_0.bin` (karta) i `ggml-small.bin` (procesor), modele tłumaczenia
+`ggml-large-v3-turbo-q5_0.bin` (whisper.cpp, karta) i `cohere-transcribe-2.0-nano-Q8_0.gguf` z plikiem `mmproj-…` (llama.cpp, procesor), modele tłumaczenia
 `Hy-MT3-7B-IQ2.gguf` (karta 8 GB lub większa) i `Hy-MT2-1.8B-Q8_0.gguf` (reszta i zapas), parę TTS Chatterbox (`chatterbox-mtl-q8_0.gguf` i `codec-q8_0.gguf`, karta)
 oraz głos Supertonic 3 (procesor).
 
@@ -123,10 +123,10 @@ Nadawca pobiera je z **naszego lustra** (`/models` serwera albo Cloudflare R2), 
 lub timeout z **Hugging Face**. Plik częściowy to `<plik>.part`; nazwę docelową dostaje dopiero po
 weryfikacji SHA-256, więc silnik nigdy nie wczyta połowy.
 
-Silniki (STT `whisper-server`, MT `llama-server`, TTS `tts-server`) są pobierane z oficjalnych
+Silniki (STT na karcie `whisper-server`, MT i STT na procesorze `llama-server`, TTS `tts-server`) są pobierane z oficjalnych
 wydań GitHub tym samym mechanizmem: archiwum z SHA-256, rozpakowanie systemowym `tar` do
-`engines/<rola>-<wersja>` (ADR-0116). Na Windows po aktualizacji można ręcznie usunąć stary
-`engines/stt-b5907`; nadawca już go nie używa. Whisper na karcie wymaga
+`engines/<rola>-<wersja>` (ADR-0116). Na Windows po aktualizacji można ręcznie usunąć stare
+`engines/stt-b5907`, `engines/stt-cpu-b5907` i `models/ggml-small.bin`; nadawca już ich nie używa. Whisper na karcie wymaga
 aktualnego sterownika NVIDIA (CUDA 12.4).
 
 Zmienne środowiskowe:
