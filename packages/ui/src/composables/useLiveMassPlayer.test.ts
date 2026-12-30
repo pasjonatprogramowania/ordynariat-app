@@ -237,6 +237,29 @@ describe('przerwa nadajnika (#958)', () => {
   })
 })
 
+it('odmowa grania w trakcie rozmowy nie kończy prób', async () => {
+  const { state } = await start()
+  emit('error')
+  emit('pause')
+  blocked = true
+  await advance(3_000)
+  expect(state.value).toBe('reconnecting')
+  blocked = false
+  await advance(5_000)
+  expect(state.value).toBe('playing')
+})
+
+it('strumień zerwany w trakcie rozmowy łączy się po niej od nowa', async () => {
+  const { state } = await start()
+  emit('pause')
+  expect(state.value).toBe('paused')
+  emit('play')
+  emit('waiting')
+  await advance(60_000)
+  expect(state.value).toBe('playing')
+  expect(getTicket).toHaveBeenCalledTimes(2)
+})
+
 it('resztka dźwięku po rozmowie nie kończy prób, gdy sieci jeszcze nie ma', async () => {
   const { state } = await start()
   emit('error')

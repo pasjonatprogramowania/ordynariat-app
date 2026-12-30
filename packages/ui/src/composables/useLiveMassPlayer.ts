@@ -191,6 +191,8 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
   /** Użytkownik chce słuchać - odróżnia pauzę systemową od świadomego stopu. */
   let shouldPlay = false
   let stopping = false
+  /** System przerwał dźwięk (rozmowa) i jeszcze go nie oddał: odmowa grania nie jest wtedy końcem. */
+  let interrupted = false
   let unlocking = false
   /** `trying`: błąd odtwarzacza oznacza przejście na zwykły strumień, a nie zerwanie. */
   let hlsState: 'off' | 'trying' | 'on' = 'off'
@@ -366,6 +368,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     clearReconnect()
     reconnects = 0
     awaitingStart.value = false
+    interrupted = false
     if (hlsState !== 'off') {
       hlsState = 'on'
       hlsWorked = true
@@ -377,8 +380,16 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
 
   /** Po pauzie systemu przeglądarka wznawia element sama, a zamknięty strumień już nic nie da. */
   function onPlay(): void {
-    if (shouldPlay && !unlocking && state.value === 'paused' && isClosedMp3Stream())
+    if (!shouldPlay || unlocking || state.value !== 'paused') return
+    if (isClosedMp3Stream()) {
       resume(RECONNECT_LIMIT_MS)
+      return
+    }
+    // Zwykły strumień mógł się zerwać w trakcie rozmowy: bez dźwięku po chwili łączymy od nowa.
+    reconnects = 0
+    retryDeadline = Date.now() + RECONNECT_LIMIT_MS
+    state.value = 'reconnecting'
+    onStalled()
   }
 
   /** Zewnętrzna pauza: połączenie telefoniczne, odłączenie słuchawek, system. */
@@ -388,6 +399,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     resetPlaybackRate()
     clearStalledTimer()
     if (!shouldPlay || stopping || audioEl?.ended || audioEl?.error) return
+    interrupted = true
     // W trakcie ponawiania i tak nic nie gra: rozmowa nie może przerwać prób.
     if (state.value === 'reconnecting') return
     closeMp3Stream()
@@ -571,9 +583,13 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
           el.pause()
           stopping = false
         }
-        // „playing” to resztka starego połączenia, którą po rozmowie wznowiła przeglądarka.
-        if ((state.value === 'reconnecting' || state.value === 'playing') && shouldPlay) onDropped()
-        else state.value = 'error'
+        if (state.value === 'connecting') {
+          state.value = 'error'
+          return
+        }
+        // Rozmowa mogła w tym czasie zmienić stan: resztka starego dźwięku to jeszcze nie msza.
+        state.value = 'reconnecting'
+        onDropped()
         return
       }
       url = new URL(res.data.streamUrl, adapter.getBaseUrl()).href
@@ -595,11 +611,11 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
         if (current !== attempt || state.value === 'paused' || reconnectTimer !== null) return
         hlsState = 'off'
         clearStalledTimer()
-        if (isBlocked(error)) {
+        if (isBlocked(error) && !interrupted) {
           stopWithError()
           return
         }
-        if (hlsWorked || ++hlsRefusals < HLS_REFUSALS) {
+        if (interrupted || hlsWorked || ++hlsRefusals < HLS_REFUSALS) {
           onDropped()
           return
         }
@@ -613,7 +629,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
       await el.play()
     } catch (error) {
       if (current !== attempt || state.value === 'paused' || reconnectTimer !== null) return
-      if (isBlocked(error)) {
+      if (isBlocked(error) && !interrupted) {
         stopWithError()
         return
       }
@@ -632,6 +648,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     reconnects = 0
     resumableUntil = 0
     offAir = false
+    interrupted = false
     retryDeadline = Date.now() + RECONNECT_LIMIT_MS
     hlsWorked = false
     hlsRefusals = 0

@@ -30,7 +30,8 @@ vi.mock('./mp3MediaSource', () => ({
 
 type Kind = 'server' | 'media' | 'address'
 type Step =
-  | { do: 'listen' | 'pause' | 'stop' | 'systemPause' | 'systemPlay' | 'hide' | 'show' | 'status' }
+  | { do: 'listen' | 'pause' | 'stop' | 'systemPlay' | 'hide' | 'show' | 'status' }
+  | { do: 'systemPause'; blocks: boolean }
   | {
       do: 'broadcast' | 'network'
       on: boolean
@@ -48,6 +49,10 @@ class World {
   hidden = false
   /** System przerwał dźwięk (rozmowa) i sam go wznowi. */
   heldBySystem = false
+  /** W trakcie rozmowy system odmawia grania. */
+  private blocks = false
+  /** Adres, który grał przed rozmową: tylko jego system wznowi. */
+  private heldSrc = ''
   /** Przeglądarka zgłosiła kłopot z tym połączeniem. */
   private broken = false
   /** Element po zdarzeniu `error`: nic już nie zagra bez nowego adresu, więc system go nie pauzuje. */
@@ -152,6 +157,10 @@ class World {
     if (src !== this.loaded) this.paused = true
     this.failed = false
     this.loaded = src
+    if (this.heldBySystem && this.blocks) {
+      this.paused = true
+      throw new DOMException('trwa rozmowa', 'NotAllowedError')
+    }
     if (this.paused) this.emit('play')
     this.paused = false
     // Cichy dźwięk, którym odtwarzacz prosi o zgodę na granie.
@@ -174,6 +183,18 @@ class World {
     this.broken = true
     if (signal === 'error') this.failed = true
     this.emit(signal)
+    if (signal === 'waiting') this.starve()
+  }
+
+  /** Brak danych: zwykły strumień przeglądarka po 3 s zgłasza jako `stalled`, MediaSource nie. */
+  private starve(): void {
+    if (this.kind === 'media') return
+    const src = this.loaded
+    this.pending++
+    setTimeout(() => {
+      this.pending--
+      if (this.loaded === src && this.broken && !this.failed) this.emit('stalled')
+    }, 3_000)
   }
 
   async run(step: Step): Promise<void> {
@@ -192,16 +213,19 @@ class World {
       case 'systemPause':
         if (this.paused || !this.loaded || this.failed) break
         this.heldBySystem = true
+        this.blocks = step.blocks
+        this.heldSrc = this.loaded
         this.paused = true
         this.emit('pause')
         break
       case 'systemPlay':
         if (!this.heldBySystem) break
         this.heldBySystem = false
-        if (!this.loaded || !this.paused) break
+        if (!this.loaded || !this.paused || this.failed || this.loaded !== this.heldSrc) break
         this.paused = false
         this.emit('play')
-        this.emit('playing')
+        this.emit(this.broken ? 'waiting' : 'playing')
+        if (this.broken) this.starve()
         break
       case 'broadcast':
         this.onAir = step.on
@@ -236,12 +260,17 @@ class World {
   }
 }
 
+const call: fc.Arbitrary<Step> = fc.oneof(
+  fc.record({ do: fc.constant('systemPause' as const), blocks: fc.boolean() }),
+  fc.record({ do: fc.constant('systemPlay' as const) }),
+)
+
 const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 4, arbitrary: fc.record({ do: fc.constant('listen' as const) }) },
   { weight: 3, arbitrary: fc.record({ do: fc.constantFrom('pause' as const, 'stop' as const) }) },
   {
     weight: 5,
-    arbitrary: fc.record({ do: fc.constantFrom('systemPause' as const, 'systemPlay' as const) }),
+    arbitrary: call,
   },
   {
     weight: 7,
@@ -269,8 +298,8 @@ const settings = {
   seed: Number(process.env.FC_SEED ?? 20261230),
   numRuns: Number(process.env.FC_RUNS ?? 300),
 }
-// Szersze szukanie trwa dłużej niż domyślny limit czasu testu.
-const options = process.env.FC_RUNS ? { timeout: 600_000 } : {}
+// Setki przebiegów trwają na wolnym komputerze dłużej niż domyślny limit czasu testu.
+const options = { timeout: process.env.FC_RUNS ? 600_000 : 60_000 }
 
 const inWorld = async (kind: Kind, latency: number, check: (world: World) => Promise<void>) => {
   vi.useFakeTimers()
@@ -366,6 +395,7 @@ describe.each(['server', 'media', 'address'] as const)(
             await world.run({ do: 'network', on: true, signal: 'error' })
             await world.run({ do: 'wait', ms: 40_000 })
             expect(world.player.state.value).toBe('playing')
+            expect(world.undisturbed, 'naprawdę gra').toBe(true)
           })
         }),
         settings,
@@ -374,7 +404,7 @@ describe.each(['server', 'media', 'address'] as const)(
 
     it('wraca sam po krótkiej przerwie bez zdarzenia o powrocie sieci', async () => {
       const interruption: fc.Arbitrary<Step> = fc.oneof(
-        fc.record({ do: fc.constantFrom('systemPause' as const, 'systemPlay' as const) }),
+        call,
         fc.record({
           do: fc.constant('network' as const),
           on: fc.boolean(),
@@ -394,6 +424,7 @@ describe.each(['server', 'media', 'address'] as const)(
             await world.run({ do: 'network', on: true, signal: 'error', quiet: true })
             await world.run({ do: 'wait', ms: 40_000 })
             expect(world.player.state.value).toBe('playing')
+            expect(world.undisturbed, 'naprawdę gra').toBe(true)
           })
         }),
         settings,
