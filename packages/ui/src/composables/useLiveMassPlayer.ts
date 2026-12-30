@@ -191,8 +191,12 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
   /** Użytkownik chce słuchać - odróżnia pauzę systemową od świadomego stopu. */
   let shouldPlay = false
   let stopping = false
-  /** System przerwał dźwięk (rozmowa) i jeszcze go nie oddał: odmowa grania nie jest wtedy końcem. */
-  let interrupted = false
+  /** Dźwięk grał od ostatniego „Słuchaj”, więc późniejsza odmowa grania to rozmowa, a nie brak gestu. */
+  let played = false
+  /** Początek odmów grania po dźwięku; 0, gdy ich nie ma. */
+  let blockedSince = 0
+  /** `resumableUntil` sprzed ostatniego wznowienia: odmowa w trakcie rozmowy go nie zużywa. */
+  let resumedUntil = 0
   let unlocking = false
   /** `trying`: błąd odtwarzacza oznacza przejście na zwykły strumień, a nie zerwanie. */
   let hlsState: 'off' | 'trying' | 'on' = 'off'
@@ -307,6 +311,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
   /** Kończy czekanie na start tunelu albo blokadę odtwarzania: bez dalszych prób i bez zasobów. */
   function stopWithError(): void {
     shouldPlay = false
+    played = false
     awaitingStart.value = false
     clearReconnect()
     clearStalledTimer()
@@ -368,7 +373,8 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     clearReconnect()
     reconnects = 0
     awaitingStart.value = false
-    interrupted = false
+    played = true
+    blockedSince = 0
     if (hlsState !== 'off') {
       hlsState = 'on'
       hlsWorked = true
@@ -397,11 +403,10 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     if (unlocking) return
     stopCatchupTimer()
     resetPlaybackRate()
+    // W trakcie ponawiania i tak nic nie gra: rozmowa nie może przerwać prób.
+    if (shouldPlay && state.value === 'reconnecting') return
     clearStalledTimer()
     if (!shouldPlay || stopping || audioEl?.ended || audioEl?.error) return
-    interrupted = true
-    // W trakcie ponawiania i tak nic nie gra: rozmowa nie może przerwać prób.
-    if (state.value === 'reconnecting') return
     closeMp3Stream()
     state.value = 'paused'
     setPlaybackState('paused')
@@ -489,9 +494,23 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     )
   }
 
+  /** Odmowa grania: bez gestu to koniec, a po dźwięku, który grał, to rozmowa i próbujemy dalej. */
+  function onBlocked(): void {
+    blockedSince ||= Date.now()
+    if (!played || Date.now() - blockedSince >= RESUME_LIMIT_MS) {
+      stopWithError()
+      // Przy serwerze wznawia odpytywany status, więc kolejna próba po odmowie szłaby bez końca.
+      if (source.value === 'address') resumableUntil = resumedUntil
+      return
+    }
+    state.value = 'reconnecting'
+    onDropped()
+  }
+
   /** Wznawia słuchanie po próbach, które ustały same; `limitMs` = 0 to jedna próba. */
   function resume(limitMs: number): void {
     clearReconnect()
+    resumedUntil = resumableUntil
     resumableUntil = 0
     shouldPlay = true
     reconnects = 0
@@ -607,15 +626,18 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
         if (current === attempt) hlsState = 'on'
         return
       } catch (error) {
-        // Pauza systemu (rozmowa) albo zaplanowana już kolejna próba: nic więcej nie uruchamiamy.
-        if (current !== attempt || state.value === 'paused' || reconnectTimer !== null) return
-        hlsState = 'off'
-        clearStalledTimer()
-        if (isBlocked(error) && !interrupted) {
-          stopWithError()
+        // Zaplanowana już kolejna próba: nic więcej nie uruchamiamy.
+        if (current !== attempt || reconnectTimer !== null) return
+        if (isBlocked(error)) {
+          hlsState = 'off'
+          onBlocked()
           return
         }
-        if (interrupted || hlsWorked || ++hlsRefusals < HLS_REFUSALS) {
+        // Pauza systemu (rozmowa): element wznowi sam system.
+        if (state.value === 'paused') return
+        hlsState = 'off'
+        clearStalledTimer()
+        if (hlsWorked || ++hlsRefusals < HLS_REFUSALS) {
           onDropped()
           return
         }
@@ -628,11 +650,12 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     try {
       await el.play()
     } catch (error) {
-      if (current !== attempt || state.value === 'paused' || reconnectTimer !== null) return
-      if (isBlocked(error) && !interrupted) {
-        stopWithError()
+      if (current !== attempt || reconnectTimer !== null) return
+      if (isBlocked(error)) {
+        onBlocked()
         return
       }
+      if (state.value === 'paused') return
       const retry = state.value === 'reconnecting' || awaitingStart.value
       if (retry && shouldPlay) onDropped()
       else {
@@ -648,7 +671,9 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     reconnects = 0
     resumableUntil = 0
     offAir = false
-    interrupted = false
+    played = false
+    blockedSince = 0
+    resumedUntil = 0
     retryDeadline = Date.now() + RECONNECT_LIMIT_MS
     hlsWorked = false
     hlsRefusals = 0

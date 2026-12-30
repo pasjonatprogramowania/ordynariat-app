@@ -7,6 +7,7 @@
  * 3. Dźwięku, który gra bez przeszkód, odtwarzacz sam nie przerywa.
  * 4. Gdy transmisji nie ma, próby kończą się po limicie i nie zostawiają timerów.
  * 5. Gdy słuchacz chce słuchać, a sieć i transmisja wróciły, dźwięk wraca bez dotykania ekranu.
+ *    Wyjątek: rozmowa trwająca w chwili, gdy po limicie prób wraca transmisja z serwera.
  * 6. Po krótkiej przerwie wraca także wtedy, gdy przeglądarka nie zgłosiła powrotu sieci.
  *
  * Przy błędzie fast-check wypisuje ziarno i najkrótszy ciąg. Szersze szukanie: FC_SEED i FC_RUNS.
@@ -49,6 +50,8 @@ class World {
   hidden = false
   /** System przerwał dźwięk (rozmowa) i sam go wznowi. */
   heldBySystem = false
+  /** Próby ustały i dźwięk jeszcze nie wrócił. */
+  private gaveUp = false
   /** W trakcie rozmowy system odmawia grania. */
   private blocks = false
   /** Adres, który grał przed rozmową: tylko jego system wznowi. */
@@ -211,9 +214,12 @@ class World {
         this.player[step.do]()
         break
       case 'systemPause':
-        if (this.paused || !this.loaded || this.failed) break
+        if (this.heldBySystem) break
+        // Rozmowa może się zacząć także wtedy, gdy nic nie gra: wtedy nie ma zdarzenia `pause`.
         this.heldBySystem = true
         this.blocks = step.blocks
+        this.heldSrc = ''
+        if (this.paused || !this.loaded || this.failed) break
         this.heldSrc = this.loaded
         this.paused = true
         this.emit('pause')
@@ -252,6 +258,18 @@ class World {
         await vi.advanceTimersByTimeAsync(step.ms)
     }
     await vi.advanceTimersByTimeAsync(0)
+    const state = this.player.state.value
+    if (state === 'playing') this.gaveUp = false
+    else if (state === 'idle' || state === 'error') this.gaveUp = true
+  }
+
+  /**
+   * Gdy próby ustały po limicie, status serwera wznawia dźwięk jeden raz, a po odmowie zostaje
+   * przycisk „Słuchaj” (test „zablokowany dźwięk po wznowieniu”). Od końca prób do powrotu dźwięku
+   * rozmowy więc nie ma.
+   */
+  get noCalls(): boolean {
+    return this.kind !== 'address' && this.gaveUp
   }
 
   /** Gra i nic w świecie tego nie zakłóca. */
@@ -386,7 +404,9 @@ describe.each(['server', 'media', 'address'] as const)(
             for (const next of steps) {
               // Bez poleceń słuchacza i bez długich przerw: po 30 minutach odtwarzacz ma milczeć.
               if (next.do === 'pause' || next.do === 'stop' || next.do === 'listen') continue
+              if (world.noCalls && next.do === 'systemPause') continue
               await world.run(next)
+              if (world.noCalls) await world.run({ do: 'systemPlay' })
             }
             await world.run({ do: 'show' })
             await world.run({ do: 'systemPlay' })
