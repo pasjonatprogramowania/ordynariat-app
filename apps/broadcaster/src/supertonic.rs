@@ -41,7 +41,7 @@ const MAX_CHUNK: usize = 180;
 const FULL_STEPS: usize = 8;
 /// Najmniej kroków, przy których głos brzmi dobrze: 4 właściciel ocenił jako słabe, 3 jako złe.
 const FEWEST_STEPS: usize = 5;
-/// Od tylu rdzeni fizycznych pełna jakość nie opóźnia mszy (pomiar w ADR-0162).
+/// Od tylu rdzeni fizycznych komputer nadąża z pełną jakością; kosztuje ona 0,4–0,8 s (ADR-0162).
 const CORES_FOR_FULL_QUALITY: usize = 6;
 /// Krótsza przerwa od poprzedniego zdania znaczy, że to zdanie już czekało na głos.
 const QUEUED_WITHIN: Duration = Duration::from_millis(100);

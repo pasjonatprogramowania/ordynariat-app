@@ -95,7 +95,7 @@ fn french_speech_becomes_polish_speech() {
     let speech = std::fs::read(std::env::var_os("REAL_ENGINES_SPEECH").expect("mowa")).unwrap();
     let (model_dir, engine_dir) = (dir.join("models"), dir.join("engines"));
 
-    let placement = Placement::for_gpu(&gpu());
+    let placement = Placement::for_gpu(&gpu()).with_light_mt(true, None);
     let paths = EnginePaths {
         stt: placement.stt_on_gpu.then(|| engine(&engine_dir, "stt")),
         mt: engine(&engine_dir, "mt"),
@@ -119,7 +119,10 @@ fn french_speech_becomes_polish_speech() {
         stt: on_card(placement.stt_on_gpu, "asr"),
         stt_cpu: model(&model_dir, "asr-cpu"),
         stt_cpu_audio: model(&model_dir, "asr-cpu-audio"),
-        mt: model(&model_dir, "mt"),
+        mt: model(
+            &model_dir,
+            if placement.light_mt { "mt-light" } else { "mt" },
+        ),
         mt_large: on_card(placement.large_mt, "mt-large"),
         tts: on_card(placement.tts_on_gpu, "tts"),
         tts_codec: on_card(placement.tts_on_gpu, "tts-codec"),

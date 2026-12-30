@@ -1081,10 +1081,14 @@ fn check_gpu_status(
     controller: tauri::State<BroadcastController>,
 ) -> Result<GpuStatusDto, String> {
     let status = detect_card(&app)?;
+    let models = models_dir(&app)?;
     // Działające silniki same zajmują kartę, więc wolna pamięć nic już o nich nie mówi.
-    let placement = controller
-        .local_placement()
-        .unwrap_or_else(|| Placement::for_gpu(&status).with_light_mt(true, free_ram_mib()));
+    let placement = controller.local_placement().unwrap_or_else(|| {
+        // Przed pobraniem modeli okno mówi o tych, które program pobierze.
+        let has_light =
+            model_file(&models, LIGHT_TRANSLATOR).is_ok() || model_file(&models, "mt").is_err();
+        Placement::for_gpu(&status).with_light_mt(has_light, free_ram_mib())
+    });
     Ok(GpuStatusDto::new(&status, placement))
 }
 
@@ -1207,13 +1211,13 @@ fn with_downloaded_models(
     let has = |key: &str| model_file(models_dir, key).is_ok();
     let has_light = has(LIGHT_TRANSLATOR);
     // Bez obu plików zostaje karta, a start powie, czego brakuje.
-    let mt_on_gpu = placement.mt_on_gpu && (has("mt") || !has_light);
+    let mt_on_gpu =
+        placement.mt_on_gpu && (placement.integrated.is_some() || has("mt") || !has_light);
     Placement {
         stt_on_gpu: placement.stt_on_gpu && has("asr"),
         tts_on_gpu: placement.tts_on_gpu && has("tts") && has("tts-codec"),
         mt_on_gpu,
         large_mt: mt_on_gpu && placement.large_mt && has("mt-large"),
-        integrated: placement.integrated.filter(|_| mt_on_gpu),
         ..placement
     }
     .with_light_mt(has_light, free_ram)
@@ -2431,6 +2435,17 @@ mod tests {
         assert_eq!(keys, expected);
     }
 
+    /// Zajęta karta może się zwolnić przed mszą, a jeśli nie, tłumaczy procesor.
+    #[test]
+    fn a_busy_card_lists_both_small_translators() {
+        let dir = temp_dir("models-busy-card");
+        let keys = model_keys(&dir, ModelSelection::for_gpu(&gpu(true, Some(2_000))));
+        assert!(
+            keys.contains(&"mt") && keys.contains(&LIGHT_TRANSLATOR),
+            "{keys:?}"
+        );
+    }
+
     #[test]
     fn a_medium_card_has_voice_models_but_not_the_large_translator() {
         let dir = temp_dir("models-medium-card");
@@ -2790,6 +2805,18 @@ mod tests {
 
         // Karta podłączona po pobraniu modeli na procesor.
         fs::remove_file(dir.join("Hy-MT2-1.8B-Q8_0.gguf")).unwrap();
+        let integrated = Placement::for_gpu(&GpuStatus {
+            integrated: Some(1),
+            shared_memory: true,
+            ..gpu(true, Some(16_000))
+        });
+        let laptop = planned(integrated, Some(16_000));
+        assert_eq!(
+            laptop.integrated,
+            Some(1),
+            "opcja działa bez pełnego tłumacza"
+        );
+        assert!(laptop.mt_on_gpu && laptop.light_mt);
         let later = planned(card, None);
         assert!(!later.mt_on_gpu && !later.large_mt && later.light_mt);
         let _ = fs::remove_dir_all(&dir);

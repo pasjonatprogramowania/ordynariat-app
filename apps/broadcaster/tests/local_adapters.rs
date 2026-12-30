@@ -1116,6 +1116,25 @@ fn the_processor_translates_with_the_lighter_model() {
     );
 }
 
+/// Komputer bez karty pobiera tylko lżejszego tłumacza, więc grafika zintegrowana też go używa.
+#[test]
+fn integrated_graphics_translate_with_the_lighter_model() {
+    let laptop = local_adapters::GpuStatus {
+        integrated: Some(1),
+        shared_memory: true,
+        ..gpu(true, Some(16_000))
+    };
+    let plan = local_adapters::Placement::for_gpu(&laptop);
+    assert_eq!(plan.integrated, Some(1));
+    let light = plan.with_light_mt(true, Some(16_000));
+    assert!(light.light_mt && light.mt_on_gpu);
+    let full = plan.with_light_mt(false, Some(16_000));
+    assert!(
+        !full.light_mt && full.mt_on_gpu,
+        "na dysku jest tylko pełny"
+    );
+}
+
 /// Po aktualizacji bez sieci na dysku jest tylko pełny tłumacz: msza ma ruszyć, gdy się mieści.
 #[test]
 fn a_missing_lighter_translator_is_replaced_by_the_full_one_when_it_fits() {

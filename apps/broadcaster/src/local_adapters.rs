@@ -111,7 +111,7 @@ pub struct Placement {
     pub mt_on_gpu: bool,
     /// Czy na karcie tłumaczy większy model (ADR-0142).
     pub large_mt: bool,
-    /// Czy na procesorze tłumaczy lżejszy model (ADR-0157, ADR-0162).
+    /// Czy tłumaczy lżejszy model: na procesorze i grafice zintegrowanej (ADR-0162).
     pub light_mt: bool,
     /// Czy karta i procesor dzielą jedną pamięć (Apple Silicon, grafika zintegrowana).
     pub shared_memory: bool,
@@ -216,15 +216,17 @@ impl Placement {
         .sum()
     }
 
-    /// Ten sam podział z lżejszym tłumaczem na procesorze (ADR-0162). Pełny zastępuje go tylko
-    /// wtedy, gdy lżejszego nie ma na dysku (`has_light`), a pełny mieści się w wolnym RAM-ie.
+    /// Ten sam podział z lżejszym tłumaczem na procesorze i grafice zintegrowanej (ADR-0162).
+    /// Pełny zastępuje go tylko wtedy, gdy lżejszego nie ma na dysku (`has_light`), a pełny
+    /// mieści się w wolnym RAM-ie.
     pub fn with_light_mt(self, has_light: bool, free_mib: Option<u64>) -> Self {
         let full = Self {
             light_mt: false,
             ..self
         };
         Self {
-            light_mt: !self.mt_on_gpu && (has_light || full.check_ram(free_mib).is_err()),
+            light_mt: (!self.mt_on_gpu || self.integrated.is_some())
+                && (has_light || full.check_ram(free_mib).is_err()),
             ..self
         }
     }
