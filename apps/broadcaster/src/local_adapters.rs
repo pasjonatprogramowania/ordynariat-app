@@ -1,7 +1,8 @@
 //! Lokalne silniki nadawcy: natywne serwery STT / MT / TTS jako sidecar (ADR-0116).
 //!
 //! Każdy silnik rozmawia z lokalnym serwerem po HTTP: whisper.cpp `whisper-server`
-//! (STT), llama.cpp `llama-server` (MT) i codec.cpp `tts-server` (TTS).
+//! (STT na karcie), llama.cpp `llama-server` (MT i STT na procesorze) i codec.cpp
+//! `tts-server` (TTS).
 //! `SidecarProcess` pilnuje, żeby proces serwera nie został osierocony po zakończeniu
 //! transmisji, a `LocalEngines` uruchamia cały zestaw „wszystko albo nic”.
 
@@ -1726,7 +1727,7 @@ struct SpeechMessage {
 #[derive(Deserialize)]
 struct SpeechLogprobs {
     #[serde(default)]
-    content: Vec<SpeechToken>,
+    content: Option<Vec<SpeechToken>>,
 }
 
 #[derive(Deserialize)]
@@ -1734,21 +1735,28 @@ struct SpeechToken {
     logprob: f32,
 }
 
-/// Zapis z Cohere Nano i średni `logprob` jego słów.
+/// Zapis z Cohere Nano i średni `logprob` jego słów; `None`, gdy serwer go nie podał.
+#[derive(Default)]
 struct CpuAnswer {
     text: String,
-    certainty: f32,
+    certainty: Option<f32>,
+}
+
+impl CpuAnswer {
+    fn is_less_certain_than(&self, limit: f32) -> bool {
+        self.certainty.is_some_and(|certainty| certainty < limit)
+    }
 }
 
 impl From<SpeechResponse> for CpuAnswer {
     fn from(response: SpeechResponse) -> Self {
         let Some(choice) = response.choices.into_iter().next() else {
-            return Self {
-                text: String::new(),
-                certainty: 0.0,
-            };
+            return Self::default();
         };
-        let words = choice.logprobs.map(|all| all.content).unwrap_or_default();
+        let words = choice
+            .logprobs
+            .and_then(|all| all.content)
+            .unwrap_or_default();
         let sum: f32 = words.iter().map(|word| word.logprob).sum();
         Self {
             text: choice
@@ -1757,8 +1765,7 @@ impl From<SpeechResponse> for CpuAnswer {
                 .unwrap_or_default()
                 .trim()
                 .to_string(),
-            // Bez podanej pewności zdanie zostaje.
-            certainty: sum / words.len().max(1) as f32,
+            certainty: (!words.is_empty()).then(|| sum / words.len() as f32),
         }
     }
 }
@@ -1855,14 +1862,17 @@ impl WhisperServerStt {
     fn recognize_on_cpu(&self, pcm: &[f32], main: &str) -> Result<String, EngineError> {
         let mut lang = main;
         let mut best = self.ask_cpu(pcm, main)?;
-        if main != SECOND_LANGUAGE && best.certainty < SURE {
-            let other = self.ask_cpu(pcm, SECOND_LANGUAGE)?;
-            if other.certainty > best.certainty + SECOND_LANGUAGE_LEAD {
-                (lang, best) = (SECOND_LANGUAGE, other);
-            }
+        if main != SECOND_LANGUAGE
+            && best.is_less_certain_than(SURE)
+            // Nieudane drugie pytanie nie może zabrać zapisu, który już jest.
+            && let Ok(other) = self.ask_cpu(pcm, SECOND_LANGUAGE)
+            && !other.text.is_empty()
+            && other.certainty > best.certainty.map(|sure| sure + SECOND_LANGUAGE_LEAD)
+        {
+            (lang, best) = (SECOND_LANGUAGE, other);
         }
         session_log::language(lang);
-        if best.certainty < TOO_UNSURE {
+        if best.is_less_certain_than(TOO_UNSURE) {
             session_log::event(
                 "unsure_speech_dropped",
                 serde_json::json!({ "text": best.text, "certainty": best.certainty }),
@@ -1941,7 +1951,11 @@ impl WhisperServerStt {
     }
 
     fn on_cpu(&self) -> bool {
-        self.engine.as_ref().is_some_and(EngineHandle::moved_to_cpu)
+        // Z czekaniem na blokadę: pomyłka wysłałaby dźwięk do serwera, którego już nie ma.
+        self.engine.as_ref().is_some_and(|engine| {
+            let state = engine.lock();
+            state.restart.as_ref().is_some_and(|plan| plan.moved_to_cpu)
+        })
     }
 
     /// Czy fragment wolno rozpoznać razem z poprzednim. Na procesorze nie: liczy tam inny model.

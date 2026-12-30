@@ -2,6 +2,7 @@
 
 use broadcaster::local_adapters;
 use broadcaster::pipeline::{EngineError, Stt, Translator, Tts};
+use broadcaster::session_log;
 use broadcaster::wav;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -350,13 +351,41 @@ fn processor_takes_italian_only_when_it_is_clearly_surer() {
     assert_eq!(text, "Mistero de la fede", "przewaga 0,02 to za mało");
 }
 
+/// Drugie pytanie nie może zabrać zdania, które już jest po francusku.
+#[test]
+fn processor_keeps_the_french_words_when_the_second_question_gives_nothing() {
+    let french = || heard("Prions le Seigneur", &[-0.15]);
+    let bare = serde_json::json!({ "choices": [{ "message": { "content": "Preghiamo" } }] });
+    let null = serde_json::json!({
+        "choices": [{ "message": { "content": null }, "logprobs": { "content": null } }]
+    });
+    let broken = serde_json::json!({ "error": "x" });
+    for second in [heard("", &[]), heard("", &[-0.01]), bare, null, broken] {
+        let (text, asked) = heard_on_processor(vec![french(), second.clone()]);
+        assert_eq!(text, "Prions le Seigneur", "{second}");
+        assert_eq!(asked, [FRENCH, ITALIAN]);
+    }
+}
+
 #[test]
 fn processor_drops_words_the_model_is_not_sure_of() {
-    let (text, _) = heard_on_processor(vec![
-        heard("Monta l'Asphalt", &[-0.52]),
-        heard("Monta l'asfalto", &[-0.6]),
-    ]);
-    assert_eq!(text, "");
+    let text = |certainty: f32| {
+        let answers = vec![heard("Salut", &[certainty]), heard("Saluto", &[-0.9])];
+        heard_on_processor(answers).0
+    };
+    let folder = std::env::temp_dir().join(format!("nadawca-niepewne-{}", std::process::id()));
+    session_log::start(Some(&folder), "sesja", serde_json::json!({})).unwrap();
+    assert_eq!(text(-0.36), "");
+    assert_eq!(text(-0.34), "Salut");
+    session_log::stop();
+    let log = std::fs::read_to_string(folder.join("sesja.jsonl")).unwrap();
+    let dropped: Vec<_> = log
+        .lines()
+        .filter(|line| line.contains("unsure_speech_dropped"))
+        .collect();
+    assert_eq!(dropped.len(), 1, "{log}");
+    assert!(dropped[0].contains("Salut"), "{log}");
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]

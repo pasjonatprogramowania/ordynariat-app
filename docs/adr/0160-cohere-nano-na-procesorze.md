@@ -75,11 +75,31 @@ Regułę dobrano na tych samych fragmentach. Na innych czytaniach, w większośc
 - Zdanie niepewne i włoskie kosztuje drugie pytanie, ok. 0,4 s.
 - Dźwięk w `llama-server` jest oznaczony jako eksperymentalny. Zmiana wersji silnika wymaga powtórzenia testu na prawdziwym silniku.
 - Próg pewności zależy od modelu. Po zmianie modelu trzeba go dobrać od nowa.
-- Długiej próby i całego toru z tym modelem jeszcze nie było.
+- Całego toru nie sprawdzono na prawdziwym słabym laptopie, tylko na mocnym procesorze ograniczonym do 4 rdzeni.
+- Każda instalacja, także z kartą, musi pobrać 473 MB, zanim tryb lokalny znowu ruszy.
 
 ### Neutralne
 
 - Na karcie Nano może zwolnić pamięć dla większego tłumacza. To osobna decyzja po pomiarze.
+
+## Próba 40 minut (2026-12-30)
+
+Ten sam fragment prawdziwej mszy od 27:00, w czasie rzeczywistym, cały tor na 4 rdzeniach, lżejszy tłumacz, głos z 8 krokami. Opóźnienie od końca zdania do polskiego głosu.
+
+| | Whisper small | Cohere Nano |
+| --- | --- | --- |
+| Mediana | 6,9 s | 4,4 s |
+| 95% zdań poniżej | 13,0 s | 9,3 s |
+| Najgorsze | 17,9 s | 14,7 s |
+| Mediana w kolejnych 10 minutach | 6,6 / 5,8 / 5,9 / 8,9 s | 3,6 / 3,8 / 4,6 / 6,6 s |
+| Rozpoznawanie, mediana | 2,2 s | 0,4 s |
+| Pamięć prywatna, najwięcej | 4,0 GB | 2,7 GB |
+| Zgubione zdania | 4 | 0 |
+
+- Silnik nie zawiódł ani razu.
+- Zaległość nie narastała bez końca: między 15. a 20. minutą mediana wróciła do 2,5 s. Koniec był jednak wolniejszy (7,3 s w ostatnich 5 minutach), tak samo jak z Whisperem.
+- Próg pewności odrzucił 3 krótkie wypowiedzi (1–2 słowa), z wynikiem od −0,37 do −0,82.
+- Próba szła na kodzie pomiarowym sprzed poprawek z recenzji. Poprawki zmieniły tylko zachowanie przy pustej albo nieudanej drugiej odpowiedzi.
 
 ## Rozważone alternatywy
 

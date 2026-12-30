@@ -123,10 +123,10 @@ Nadawca pobiera je z **naszego lustra** (`/models` serwera albo Cloudflare R2), 
 lub timeout z **Hugging Face**. Plik częściowy to `<plik>.part`; nazwę docelową dostaje dopiero po
 weryfikacji SHA-256, więc silnik nigdy nie wczyta połowy.
 
-Silniki (STT `whisper-server`, MT `llama-server`, TTS `tts-server`) są pobierane z oficjalnych
+Silniki (STT na karcie `whisper-server`, MT i STT na procesorze `llama-server`, TTS `tts-server`) są pobierane z oficjalnych
 wydań GitHub tym samym mechanizmem: archiwum z SHA-256, rozpakowanie systemowym `tar` do
-`engines/<rola>-<wersja>` (ADR-0116). Na Windows po aktualizacji można ręcznie usunąć stary
-`engines/stt-b5907`; nadawca już go nie używa. Whisper na karcie wymaga
+`engines/<rola>-<wersja>` (ADR-0116). Na Windows po aktualizacji można ręcznie usunąć stare
+`engines/stt-b5907`, `engines/stt-cpu-b5907` i `models/ggml-small.bin`; nadawca już ich nie używa. Whisper na karcie wymaga
 aktualnego sterownika NVIDIA (CUDA 12.4).
 
 Zmienne środowiskowe:

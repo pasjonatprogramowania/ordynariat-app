@@ -1477,7 +1477,7 @@ mod tests {
             .lines()
             .filter(|line| !line.is_empty() && !line.starts_with('#'))
             .collect();
-        // Lustro ma oba modele Whispera, bo wybór zależy od systemu nadawcy.
+        // Lustro ma też model Whispera, którego nadawca na Linuksie nie pobiera.
         let mut expected: Vec<String> = MODELS
             .iter()
             .chain(&[WHISPER_TURBO])
