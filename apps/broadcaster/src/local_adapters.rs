@@ -1765,7 +1765,7 @@ impl From<SpeechResponse> for CpuAnswer {
                 .unwrap_or_default()
                 .trim()
                 .to_string(),
-            certainty: (!words.is_empty()).then(|| sum / words.len() as f32),
+            certainty: (!words.is_empty()).then_some(sum / words.len() as f32),
         }
     }
 }
