@@ -6,8 +6,10 @@ import {
   BROADCAST_BUSY_POLL_MS,
   BROADCAST_POLL_MS,
   audioChoice,
+  audioStartRefusal,
+  channelChoice,
+  describeAudioSource,
   describeBroadcastState,
-  deviceForAudioSource,
   installUpdateState,
   isBroadcastActive,
 } from '../../apps/broadcaster-desktop/ui/broadcast-status.js'
@@ -150,121 +152,76 @@ test('aktywna transmisja: tylko zatrzymanie i błąd znaczą brak', () => {
   assert.equal(isBroadcastActive(null), true)
 })
 
-// Lista w kolejności pokazywanej w oknie (grupy: mikrofon, USB, jack).
 const AUDIO_DEVICES = [
-  { id: 'mic-1', kind: 'microphone', is_default: true },
-  { id: 'usb-1', kind: 'usb', is_default: false },
-  { id: 'usb-2', kind: 'usb', is_default: true },
-  { id: 'jack-1', kind: 'jack', is_default: false },
+  { id: 'mic-1', name: 'Mikrofon', is_default: false, channels: 1 },
+  { id: 'mixer', name: 'X18/XR18', is_default: true, channels: 18 },
 ]
+const PORT_2 = 'Mikrofon (2- USB Audio Device)'
+const PORT_3 = 'Mikrofon (3- USB Audio Device)'
+const withIds = (...ids) => ids.map((id) => ({ id, name: id, is_default: false, channels: 2 }))
 
-test('odmowa zmiany: urządzenie i źródło wracają z zapisanych ustawień', () => {
-  assert.deepEqual(audioChoice({ audio_source: 'usb', selected_device_id: 'usb-1' }, AUDIO_DEVICES), {
-    deviceId: 'usb-1',
-    audioSource: 'usb',
-    reason: 'saved',
+test('zapisane urządzenie wygrywa z domyślnym, porównane bez otaczających spacji', () => {
+  for (const saved of ['mic-1', ' mic-1 ']) {
+    assert.deepEqual(audioChoice({ selected_device_id: saved }, AUDIO_DEVICES), {
+      deviceId: 'mic-1',
+      audioSource: 'microphone',
+      reason: 'saved',
+    })
+  }
+})
+
+test('nic nie wybrano: domyślne wejście systemu, bez pytania o rodzaj wejścia', () => {
+  // Ustawienia sprzed #962 mogły mieć „usb” albo „jack”; nazwa urządzenia nie blokuje startu.
+  for (const source of ['microphone', 'usb', 'jack', undefined]) {
+    assert.deepEqual(audioChoice({ audio_source: source }, AUDIO_DEVICES), {
+      deviceId: 'mixer',
+      audioSource: 'microphone',
+      reason: 'system-default',
+    })
+    assert.equal(audioStartRefusal({ audio_source: source }, AUDIO_DEVICES), null)
+  }
+  assert.equal(audioChoice(null, []).deviceId, null)
+  assert.equal(describeAudioSource(null, []), 'Dźwięk z: domyślne wejście systemu')
+})
+
+test('zapisane urządzenie spoza listy: odmowa z nazwą, a nie inny wybór', () => {
+  const settings = { selected_device_id: 'usb-9' }
+  assert.equal(audioChoice(settings, AUDIO_DEVICES).reason, 'saved-missing')
+  assert.equal(audioChoice(settings, AUDIO_DEVICES).deviceId, null)
+  const refusal = 'Nie znaleziono urządzenia wejściowego: usb-9. Wybierz inne wejście audio.'
+  assert.equal(audioStartRefusal(settings, AUDIO_DEVICES), refusal)
+  assert.equal(describeAudioSource(settings, AUDIO_DEVICES), refusal)
+  // Pusta lista nie gubi zapisanego urządzenia (Rust zostaje przy nim).
+  assert.equal(audioChoice(settings, []).deviceId, 'usb-9')
+})
+
+test('urządzenie w innym gnieździe USB: jedno pasuje, kilka wymaga wyboru', () => {
+  const settings = { selected_device_id: 'Mikrofon (USB Audio Device)' }
+  const moved = audioChoice(settings, withIds('Mikrofon (Realtek)', PORT_2))
+  assert.deepEqual([moved.deviceId, moved.reason], [PORT_2, 'renamed'])
+  const many = audioChoice(settings, withIds(PORT_2, PORT_3))
+  assert.deepEqual([many.deviceId, many.reason], [null, 'ambiguous'])
+  assert.match(audioStartRefusal(settings, withIds(PORT_2, PORT_3)), /Wybierz jedno z listy/)
+  // Dokładna nazwa wygrywa z podobną.
+  assert.equal(audioChoice({ selected_device_id: PORT_3 }, withIds(PORT_2, PORT_3)).deviceId, PORT_3)
+  // Cyfry, które są częścią nazwy, zostają.
+  assert.equal(audioChoice({ selected_device_id: 'X18/XR18' }, withIds('XR18')).reason, 'saved-missing')
+})
+
+test('kanał: liczba z urządzenia, a kanał, którego nie ma, znaczy automatyczny', () => {
+  const settings = { selected_device_id: 'mixer', input_channel: 7 }
+  assert.deepEqual(channelChoice(settings, AUDIO_DEVICES), { count: 18, selected: 7 })
+  assert.equal(describeAudioSource(settings, AUDIO_DEVICES), 'Dźwięk z: X18/XR18, kanał 7')
+  assert.deepEqual(channelChoice({ ...settings, selected_device_id: 'mic-1' }, AUDIO_DEVICES), {
+    count: 1,
+    selected: null,
   })
+  assert.deepEqual(channelChoice(settings, []), { count: 0, selected: null })
 })
 
-test('brak zapisanego urządzenia: okno pokazuje to, co wybrałby program (domyślne źródła)', () => {
-  // Jak `pick_input_device` w Rust: domyślne urządzenie rodzaju, nie pierwsza pozycja listy.
-  assert.deepEqual(audioChoice({ audio_source: 'usb', selected_device_id: null }, AUDIO_DEVICES), {
-    deviceId: 'usb-2',
-    audioSource: 'usb',
-    reason: 'program',
-  })
-  // Bez domyślnego: pierwsze urządzenie rodzaju.
-  assert.equal(audioChoice({ audio_source: 'jack' }, AUDIO_DEVICES).deviceId, 'jack-1')
-  // Mikrofon bez swojego urządzenia: Rust bierze domyślne wejście systemu, które lista oznacza.
-  assert.deepEqual(
-    audioChoice({ audio_source: 'microphone' }, [{ id: 'usb-1', kind: 'usb', is_default: true }]),
-    { deviceId: 'usb-1', audioSource: 'microphone', reason: 'system-default' },
-  )
-})
-
-test('zapisane urządzenie spoza listy: lista pokaże zastępstwo „odłączone”, a nie inny wybór', () => {
-  assert.deepEqual(audioChoice({ audio_source: 'usb', selected_device_id: 'usb-9' }, AUDIO_DEVICES), {
-    deviceId: null,
-    audioSource: 'usb',
-    reason: 'saved-missing',
-  })
-})
-
-test('zapisane urządzenie wygrywa z radiem źródła: Rust użyje zapisanego', () => {
-  assert.equal(
-    audioChoice({ audio_source: 'usb', selected_device_id: 'mic-1' }, AUDIO_DEVICES).deviceId,
-    'mic-1',
-  )
-})
-
-test('brak urządzenia rodzaju USB/jack: start odmówi, lista nie pokaże innego rodzaju', () => {
-  const onlyMic = [{ id: 'mic-1', kind: 'microphone', is_default: true }]
-  assert.deepEqual(audioChoice({ audio_source: 'usb' }, onlyMic), {
-    deviceId: null,
-    audioSource: 'usb',
-    reason: 'no-device',
-  })
-  assert.equal(audioChoice({ audio_source: 'jack' }, onlyMic).reason, 'no-device')
-})
-
-test('pusta lista urządzeń nie gubi zapisanego urządzenia (Rust zostaje przy nim)', () => {
-  assert.equal(audioChoice({ audio_source: 'usb', selected_device_id: 'usb-1' }, []).deviceId, 'usb-1')
-})
-
-test('zapisane urządzenie porównywane bez otaczających spacji, jak w Rust', () => {
-  assert.deepEqual(audioChoice({ audio_source: 'usb', selected_device_id: ' usb-1 ' }, AUDIO_DEVICES), {
-    deviceId: 'usb-1',
-    audioSource: 'usb',
-    reason: 'saved',
-  })
-})
-
-test('odmowa zmiany bez wczytanych ustawień ani urządzeń nie wywraca okna', () => {
-  assert.deepEqual(audioChoice(null, []), {
-    deviceId: null,
-    audioSource: 'microphone',
-    reason: 'system-default',
-  })
-})
-
-test('zmiana źródła z mikrofonu laptopa na USB kasuje zapisany mikrofon i daje urządzenie USB', () => {
-  const nextId = deviceForAudioSource('mic-1', 'usb', AUDIO_DEVICES)
-  assert.equal(nextId, null)
-  const choice = audioChoice({ audio_source: 'usb', selected_device_id: nextId }, AUDIO_DEVICES)
-  assert.deepEqual(choice, { deviceId: 'usb-2', audioSource: 'usb', reason: 'program' })
-})
-
-test('odłączone USB: zmiana źródła na mikrofon kasuje stare urządzenie i pozwala zacząć', () => {
-  const nextId = deviceForAudioSource('usb-9', 'microphone', AUDIO_DEVICES)
-  assert.equal(nextId, null)
-  const choice = audioChoice({ audio_source: 'microphone', selected_device_id: nextId }, AUDIO_DEVICES)
-  assert.deepEqual(choice, { deviceId: 'mic-1', audioSource: 'microphone', reason: 'program' })
-  // Pusta lista: też kasuje odłączone USB, więc mikrofon użyje domyślnego wejścia.
-  assert.equal(deviceForAudioSource('usb-9', 'microphone', []), null)
-  const fallback = audioChoice({ audio_source: 'microphone', selected_device_id: null }, [])
-  assert.deepEqual(fallback, { deviceId: null, audioSource: 'microphone', reason: 'system-default' })
-  // Odłączone urządzenie znika też, gdy nowe źródło ma ten sam rodzaj.
-  assert.equal(deviceForAudioSource('usb-9', 'usb', AUDIO_DEVICES), null)
-})
-
-test('zmiana źródła zostawia zapisane urządzenie tylko tego samego rodzaju', () => {
-  assert.equal(deviceForAudioSource('usb-1', 'usb', AUDIO_DEVICES), 'usb-1')
-  assert.equal(deviceForAudioSource('mic-1', 'microphone', AUDIO_DEVICES), 'mic-1')
-  assert.equal(deviceForAudioSource(' usb-1 ', 'usb', AUDIO_DEVICES), 'usb-1')
-  assert.equal(deviceForAudioSource('mic-1', 'jack', AUDIO_DEVICES), null)
-  assert.equal(deviceForAudioSource('mic-1', 'file', AUDIO_DEVICES), null)
-  assert.equal(deviceForAudioSource(null, 'usb', AUDIO_DEVICES), null)
-  assert.equal(deviceForAudioSource('   ', 'usb', AUDIO_DEVICES), null)
-  assert.equal(deviceForAudioSource('mic-1', null, AUDIO_DEVICES), null)
-  assert.equal(deviceForAudioSource('mic-1', 'microphone', null), null)
-})
-
-test('main.js czyści zapisane urządzenie przy zmianie źródła przed zapisem', () => {
-  assert.match(MAIN_JS, /if \(pickedDeviceId !== undefined\) return pickedDeviceId/)
-  const clearIndex = MAIN_JS.indexOf('pickedDeviceId = deviceForAudioSource(')
-  const saveIndex = MAIN_JS.indexOf('const accepted = await saveSettings()')
-  assert.ok(clearIndex > 0, 'main.js nie wywołuje deviceForAudioSource')
-  assert.ok(saveIndex > clearIndex, 'deviceForAudioSource musi wywołać się przed zapisem formularza')
+test('okno nie pyta o rodzaj wejścia: zostaje urządzenie albo plik', () => {
+  const sources = [...INDEX_HTML.matchAll(/name="audio_source" value="(\w+)"/g)].map(([, value]) => value)
+  assert.deepEqual(sources, ['microphone', 'file'])
 })
 
 test('instalacja zablokowana też w trakcie zmiany trybu transmisji', () => {

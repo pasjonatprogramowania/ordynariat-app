@@ -8,6 +8,7 @@ pub mod child_guard;
 pub mod chunking;
 pub mod clock;
 pub mod cloudflared;
+pub mod computer_check;
 pub mod denoise;
 pub mod fixed_texts;
 pub mod gemini_live;

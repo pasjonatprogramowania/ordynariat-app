@@ -2,11 +2,14 @@ import {
   BROADCAST_BUSY_POLL_MS,
   BROADCAST_POLL_MS,
   audioChoice,
+  audioStartRefusal,
+  channelChoice,
+  describeAudioSource,
   describeBroadcastState,
-  deviceForAudioSource,
   installUpdateState,
   isBroadcastActive,
 } from './broadcast-status.js'
+import { CHECK_POLL_MS, describeComputerCheck, shouldAutoCheck, startNote } from './computer-check.js'
 import {
   GEMINI_VOICES,
   formFromSettings,
@@ -42,11 +45,15 @@ const stepsEmpty = document.querySelector('#steps-empty')
 const logFolder = document.querySelector('#log-folder')
 const logError = document.querySelector('#log-error')
 const saveAudio = document.querySelector('#save-audio')
+const integratedGpu = document.querySelector('#integrated-gpu')
 const openLogFolder = document.querySelector('#open-log-folder')
 /** Co ile otwarta lista kroków pyta o nowe fragmenty. Rozpoznanie i tłumaczenie trwają
  * krócej niż sekundę, więc rzadsze pytanie pokazywało tam zwykle zero. */
 const STEPS_POLL_MS = 250
 const audioDevice = document.querySelector('#audio-device')
+const inputChannel = document.querySelector('#input-channel')
+const inputChannelField = document.querySelector('#input-channel-field')
+const audioSourceSummary = document.querySelector('#audio-source-summary')
 const refreshAudioDevices = document.querySelector('#refresh-audio-devices')
 const audioDevicesStatus = document.querySelector('#audio-devices-status')
 const serverToken = document.querySelector('#server-token')
@@ -131,10 +138,15 @@ const gpuStatus = document.querySelector('#gpu-status')
 const modelsList = document.querySelector('#models-list')
 const modelsTotal = document.querySelector('#models-total')
 const downloadModels = document.querySelector('#download-models')
+const downloadAllModels = document.querySelector('#download-all-models')
 const cancelModels = document.querySelector('#cancel-models')
 const modelsProgress = document.querySelector('#models-progress')
 const modelsProgressFill = modelsProgress.querySelector('.meter-fill')
 const modelsProgressText = document.querySelector('#models-progress-text')
+const startCheck = document.querySelector('#start-computer-check')
+const stopCheck = document.querySelector('#stop-computer-check')
+const checkStatus = document.querySelector('#computer-check-status')
+const checkAdvice = document.querySelector('#computer-check-advice')
 const translationPauseBox = document.querySelector('#translation-pause')
 const toggleTranslationPause = document.querySelector('#toggle-translation-pause')
 const updaterVersion = document.querySelector('#updater-version')
@@ -161,11 +173,6 @@ const SECRET_KEYS = [
   'google_cloud_api_key',
   'gemini_api_key',
 ]
-const DEVICE_GROUPS = [
-  { kind: 'microphone', label: 'Mikrofon' },
-  { kind: 'usb', label: 'USB' },
-  { kind: 'jack', label: 'Jack' },
-]
 const AUDIO_TEST_POLL_MS = 250
 
 let previousDistribution = 'server'
@@ -181,8 +188,13 @@ let audioDevices = []
 let readingAudioDevices = false
 // Urządzenie wybrane lub wyczyszczone w tej sesji (`undefined` = zostaje wartość z dysku).
 let pickedDeviceId
+// Kanał wybrany w tej sesji (`null` = automatycznie, `undefined` = zostaje wartość z dysku).
+let pickedChannel
 let audioTestTimer = null
 let modelsRefreshTimer = null
+let checkTimer = null
+// Pobieranie zaczęte w tym oknie: po jego końcu próba komputera może ruszyć sama.
+let downloadStarted = false
 let translationPaused = false
 let availableUpdate = null
 let updateInstalling = false
@@ -325,6 +337,7 @@ function syncTranslationSections({ toggleEngines = false } = {}) {
   if (local) {
     refreshGpuStatus()
     refreshLocalModels()
+    refreshComputerCheck()
   }
   if (toggleEngines) {
     if (local) startLocalEngines()
@@ -367,7 +380,7 @@ async function startBroadcast(mode) {
     await invoke('start_local_engines')
     // Formularz mógł być edytowany w czasie startu silników: zapis mógł zostać odrzucony.
     if (!(await settingsSaved())) return null
-    setStatus('Silniki lokalne uruchomione.')
+    setStatus(`Silniki lokalne uruchomione. ${await computerCheckNote()}`.trim())
   }
   // Start w Rust wraca dopiero po całym starcie (nawet kilkadziesiąt sekund): krótkie
   // odpytanie pokaże „Łączenie…” i „Anuluj”, zanim przyjdzie odpowiedź.
@@ -504,6 +517,9 @@ function applyStatus(broadcast) {
     if (broadcast?.mode) previousDistribution = broadcast.mode
   }
 
+  // Działających silników program nie przestawi w trakcie transmisji, więc wybór byłby pozorny.
+  integratedGpu.disabled = isBroadcastActive(broadcast)
+
   if (broadcast?.tunnel_url) {
     tunnelBox.hidden = false
     tunnelUrl.value = broadcast.tunnel_url
@@ -548,10 +564,12 @@ function formSettings() {
     distribution: data.get('distribution') ?? 'server',
     // Pokazane zastępstwo nie jest wyborem: bez kliknięcia urządzenia idzie to, co na dysku.
     selected_device_id: selectedDeviceId(),
+    input_channel: pickedChannel === undefined ? (currentSettings?.input_channel ?? null) : pickedChannel,
     online: settingsFromForm(onlineValues()),
     app_url: appUrl.value.trim() || null,
     server_url: serverUrl.value.trim() || null,
     save_audio: saveAudio.checked,
+    integrated_gpu: integratedGpu.checked,
   }
 }
 
@@ -593,12 +611,15 @@ async function loadSettings() {
   try {
     currentSettings = await invoke('load_settings')
     pickedDeviceId = undefined
+    pickedChannel = undefined
     // Tylko pola radio: wartości tekstowe (np. app_url) nie mogą trafić do selektora CSS.
+    // Starsze ustawienia miały osobne źródła „usb” i „jack”: Rust zwraca dla nich „microphone”.
     for (const key of ['audio_source', 'translation', 'distribution']) {
       const input = form.querySelector(`input[name="${key}"][value="${currentSettings[key]}"]`)
       if (input) input.checked = true
     }
     saveAudio.checked = currentSettings.save_audio === true
+    integratedGpu.checked = currentSettings.integrated_gpu === true
     const online = formFromSettings(currentSettings.online)
     for (const input of form.querySelectorAll('input[name="online_preset"]')) {
       input.checked = input.value === online.preset
@@ -630,6 +651,21 @@ async function loadAudioDevices() {
     audioDevices = await invoke('list_audio_devices')
   } catch {
     audioDevices = []
+  }
+}
+
+/**
+ * Bez wybranego urządzenia start bierze domyślne wejście systemu, a ono mogło się zmienić od
+ * otwarcia okna (np. po podłączeniu karty USB): okno czyta je ponownie, żeby pokazać prawdę.
+ */
+async function refreshDefaultDevice() {
+  await audioSwitchQueue
+  if (audioChoice(currentSettings, audioDevices).reason !== 'system-default') return
+  try {
+    audioDevices = await invoke('list_audio_devices')
+    renderAudioDevices()
+  } catch {
+    // Błąd odczytu nie blokuje startu: zostaje poprzednia lista.
   }
 }
 
@@ -671,35 +707,45 @@ function placeholderDeviceOption(label) {
   return option
 }
 
+/** Opcja listy `<select>`. */
+function selectOption(value, label) {
+  const option = document.createElement('option')
+  option.value = value
+  option.textContent = label
+  return option
+}
+
+/** Pokazuje wybór kanału, gdy urządzenie ma ich więcej niż jeden. */
+function renderInputChannels() {
+  const { count, selected } = channelChoice(currentSettings, audioDevices)
+  inputChannelField.hidden = count < 2
+  inputChannel.replaceChildren()
+  inputChannel.append(selectOption('', 'Automatycznie'))
+  for (let channel = 1; channel <= count; channel += 1) {
+    inputChannel.append(selectOption(String(channel), `Kanał ${channel}`))
+  }
+  inputChannel.value = selected === null ? '' : String(selected)
+}
+
 function renderAudioDevices() {
   syncAudioSource()
+  renderInputChannels()
+  audioSourceSummary.textContent = describeAudioSource(currentSettings, audioDevices)
   audioDevice.replaceChildren()
   audioDevice.disabled = audioDevices.length === 0
   if (audioDevices.length === 0) {
-    const option = document.createElement('option')
-    option.value = ''
-    option.textContent = 'Brak urządzeń wejściowych'
-    audioDevice.append(option)
+    audioDevice.append(selectOption('', 'Brak urządzeń wejściowych'))
     return
   }
-  const choice = audioChoice(currentSettings, renderedDevices())
+  const choice = audioChoice(currentSettings, audioDevices)
   if (choice.reason === 'saved-missing') {
     audioDevice.append(placeholderDeviceOption('Zapisane urządzenie jest odłączone. Wybierz inne.'))
-  } else if (choice.reason === 'no-device') {
-    audioDevice.append(placeholderDeviceOption('Brak urządzenia tego rodzaju.'))
+  } else if (choice.reason === 'ambiguous') {
+    audioDevice.append(placeholderDeviceOption('Jest kilka takich urządzeń. Wybierz jedno.'))
   }
-  for (const group of DEVICE_GROUPS) {
-    const items = audioDevices.filter((device) => device.kind === group.kind)
-    if (items.length === 0) continue
-    const optgroup = document.createElement('optgroup')
-    optgroup.label = group.label
-    for (const device of items) {
-      const option = document.createElement('option')
-      option.value = device.id
-      option.textContent = device.is_default ? `${device.name} (domyślne)` : device.name
-      optgroup.append(option)
-    }
-    audioDevice.append(optgroup)
+  for (const device of audioDevices) {
+    const label = device.is_default ? `${device.name} (domyślne)` : device.name
+    audioDevice.append(selectOption(device.id, label))
   }
   audioDevice.value = choice.deviceId ?? ''
 }
@@ -951,6 +997,11 @@ function formatBytes(bytes) {
   return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`
 }
 
+function formatGb(bytes) {
+  const gb = Math.max(0, Number(bytes) || 0) / (1024 * 1024 * 1024)
+  return `${gb.toFixed(1).replace('.', ',')} GB`
+}
+
 async function refreshGpuStatus() {
   if (!invoke) return
   try {
@@ -977,19 +1028,89 @@ function applyModels(modelsState) {
     item.append(name, size)
     modelsList.append(item)
   }
-  modelsTotal.textContent = `Łącznie ${formatBytes(modelsState.total_disk_bytes)} z ${formatBytes(modelsState.total_expected_bytes)}.`
+  const missing = Math.max(0, modelsState.total_expected_bytes - modelsState.total_disk_bytes)
+  modelsTotal.textContent = `Łącznie ${formatBytes(modelsState.total_disk_bytes)} z ${formatBytes(modelsState.total_expected_bytes)}. Do pobrania: ${formatGb(missing)}.`
   downloadModels.disabled = modelsState.downloading
+  downloadAllModels.disabled = modelsState.downloading
   cancelModels.disabled = !modelsState.downloading
 }
 
 async function refreshLocalModels() {
   if (!invoke) return
   try {
-    applyModels(await invoke('list_local_models'))
+    const state = await invoke('list_local_models')
+    applyModels(state)
+    if (downloadStarted && !state.downloading) {
+      downloadStarted = false
+      await autoComputerCheck(state.models)
+    }
   } catch {
     modelsTotal.textContent = 'Nie udało się odczytać listy modeli.'
   }
 }
+
+function applyComputerCheck(check) {
+  const { running } = check.progress
+  const view = describeComputerCheck(check)
+  startCheck.disabled = running
+  stopCheck.disabled = !running
+  // Ten sam tekst nie jest ogłaszany ponownie przez czytnik ekranu.
+  if (checkStatus.textContent !== view.text) checkStatus.textContent = view.text
+  checkAdvice.textContent = view.advice
+  checkAdvice.hidden = !view.advice
+  if (checkTimer !== null) clearTimeout(checkTimer)
+  checkTimer = running ? setTimeout(refreshComputerCheck, CHECK_POLL_MS) : null
+}
+
+async function refreshComputerCheck() {
+  if (!invoke) return
+  try {
+    applyComputerCheck(await invoke('get_computer_check'))
+  } catch {
+    checkStatus.textContent = 'Nie udało się odczytać wyniku próby komputera.'
+  }
+}
+
+async function startComputerCheck() {
+  if (!invoke) return
+  startCheck.disabled = true
+  try {
+    await invoke('start_computer_check', { startedAt: sessionName() })
+    await refreshComputerCheck()
+  } catch (error) {
+    checkStatus.textContent = String(error)
+    startCheck.disabled = false
+  }
+}
+
+/** Pierwsza próba po pobraniu modeli; także wtedy, gdy nowe modele unieważniły wynik. */
+async function autoComputerCheck(models) {
+  const check = await invoke('get_computer_check')
+  const broadcasting = isBroadcastActive({ state: broadcastState.dataset.state })
+  if (shouldAutoCheck({ models, check, translation: currentTranslation(), broadcasting })) {
+    await startComputerCheck()
+  }
+}
+
+/** Wynik próby do pokazania przy starcie; jego brak nie może zatrzymać transmisji. */
+async function computerCheckNote() {
+  try {
+    return startNote(await invoke('get_computer_check'))
+  } catch {
+    return ''
+  }
+}
+
+startCheck.addEventListener('click', startComputerCheck)
+stopCheck.addEventListener('click', async () => {
+  if (!invoke) return
+  stopCheck.disabled = true
+  try {
+    await invoke('cancel_computer_check')
+  } catch (error) {
+    checkStatus.textContent = String(error)
+  }
+})
 
 function scheduleModelsRefresh() {
   if (modelsRefreshTimer !== null) clearTimeout(modelsRefreshTimer)
@@ -1014,6 +1135,7 @@ function applyModelProgress(progress) {
 
   if (!progress.done) {
     downloadModels.disabled = true
+    downloadAllModels.disabled = true
     cancelModels.disabled = false
     return
   }
@@ -1299,33 +1421,42 @@ form.addEventListener('change', async (event) => {
     syncOnlineSections()
   }
   if (event.target.name === 'audio_source') {
-    // Zmiana rodzaju źródła unieważnia trwający wybór z listy i kasuje urządzenie innego rodzaju.
+    // Zmiana źródła unieważnia trwający wybór z listy.
     const seq = ++audioSwitchSeq
     // Spóźniona odpowiedź programu nie może nadpisać na dysku nowego źródła.
     await audioSwitchQueue
     // Nowszy wybór źródła albo urządzenia zapisuje się sam.
     if (seq !== audioSwitchSeq) return
-    pickedDeviceId = deviceForAudioSource(selectedDeviceId(), event.target.value, audioDevices)
+  }
+  if (event.target.name === 'input_channel') {
+    // Trwająca zmiana urządzenia zapisuje kanał automatyczny: wybór użytkownika idzie po niej.
+    const channel = Number(event.target.value) || null
+    await audioSwitchQueue
+    pickedChannel = channel
   }
   previousDistribution = currentDistribution()
   const accepted = await saveSettings()
-  // Odrzucone źródło dźwięku zostawiłoby radio na wartości, której program nie przyjął,
-  // a każdy następny zapis powtarzałby ten sam błąd.
-  if (!accepted && event.target.name === 'audio_source') restoreAudioChoice()
-  // Przyjęte źródło: lista pokazuje to, co wybrałby program, bez zapisywania tego wyboru.
-  if (accepted && event.target.name === 'audio_source') renderAudioDevices()
+  if (event.target.name === 'audio_source' || event.target.name === 'input_channel') {
+    // Odrzucone źródło dźwięku zostawiłoby radio na wartości, której program nie przyjął,
+    // a każdy następny zapis powtarzałby ten sam błąd.
+    if (accepted) renderAudioDevices()
+    else restoreAudioChoice()
+  }
   if (event.target.name === 'distribution' || event.target.name === 'app_url') await refreshPairing()
+  if (event.target.name === 'integrated_gpu' && accepted) {
+    // Działające silniki mają stary podział. W trakcie transmisji program ich nie zatrzyma.
+    await stopLocalEngines()
+    await startLocalEngines()
+    await refreshGpuStatus()
+    await refreshComputerCheck()
+  }
 })
-
-/** Urządzenia w kolejności pokazywanej w liście: grupy z DEVICE_GROUPS. */
-function renderedDevices() {
-  return DEVICE_GROUPS.flatMap((group) => audioDevices.filter((device) => device.kind === group.kind))
-}
 
 /** Po odmowie programu albo nieudanym zapisie okno pokazuje dźwięk naprawdę zapisany na dysku. */
 function restoreAudioChoice() {
   pickedDeviceId = undefined
-  const { audioSource } = audioChoice(currentSettings, renderedDevices())
+  pickedChannel = undefined
+  const { audioSource } = audioChoice(currentSettings, audioDevices)
   const input = form.querySelector(`input[name="audio_source"][value="${audioSource}"]`)
   if (input) input.checked = true
   // Dopiero po przywróceniu wyboru: inaczej odmowa zatrzymałaby nadawane nagranie.
@@ -1364,8 +1495,8 @@ audioDevice.addEventListener('change', () => {
   const device = audioDevices.find((item) => item.id === audioDevice.value)
   if (!device) return
   pickedDeviceId = device.id
-  const input = form.querySelector(`input[name="audio_source"][value="${device.kind}"]`)
-  if (input) input.checked = true
+  // Numer kanału dotyczył poprzedniego urządzenia.
+  pickedChannel = null
   const seq = ++audioSwitchSeq
   // Zmiany biegną jedna po drugiej; switchAudioDevice sam obsługuje błąd, więc łańcuch nie pęka.
   audioSwitchQueue = audioSwitchQueue.then(() => switchAudioDevice(device.id, seq))
@@ -1374,24 +1505,10 @@ audioDevice.addEventListener('change', () => {
 
 refreshAudioDevices.addEventListener('click', () => refreshAudioDeviceList())
 
-/** Odmowa startu dla pokazanego wyboru (ta sama treść co `pick_input_device` w Rust). */
-function audioStartRefusal(choice) {
-  if (choice.reason === 'saved-missing') {
-    return `Nie znaleziono urządzenia wejściowego: ${currentSettings?.selected_device_id ?? ''}. Wybierz inne wejście audio.`
-  }
-  if (choice.reason === 'no-device') {
-    return choice.audioSource === 'usb'
-      ? 'Nie znaleziono wejścia USB. Podłącz mikrofon USB albo wybierz inne wejście audio.'
-      : 'Nie znaleziono wejścia typu jack. Podłącz wejście jack albo wybierz inne wejście audio.'
-  }
-  return null
-}
-
 audioTestStart.addEventListener('click', async () => {
   if (!invoke) return
-  const choice = audioChoice(currentSettings, renderedDevices())
-  const shownDeviceId = audioDevice.value || choice.deviceId
-  const refusal = shownDeviceId ? null : audioStartRefusal(choice)
+  const shownDeviceId = audioDevice.value || audioChoice(currentSettings, audioDevices).deviceId
+  const refusal = shownDeviceId ? null : audioStartRefusal(currentSettings, audioDevices)
   if (refusal) {
     // Ten sam wybór nie wystartuje transmisji: test nie udaje innego urządzenia.
     audioTestStatus.textContent = refusal
@@ -1461,20 +1578,26 @@ onlineKeysSection.addEventListener('click', async (event) => {
   }
 })
 
-downloadModels.addEventListener('click', async () => {
+async function startModelDownload(all) {
   if (!invoke) return
   downloadModels.disabled = true
+  downloadAllModels.disabled = true
   cancelModels.disabled = false
   modelsProgressText.textContent = 'Pobieranie modeli…'
   try {
-    await invoke('download_local_models', { mirrorUrl: null })
+    await invoke('download_local_models', { mirrorUrl: null, all })
+    downloadStarted = true
     await refreshLocalModels()
   } catch (error) {
     modelsProgressText.textContent = String(error)
     downloadModels.disabled = false
+    downloadAllModels.disabled = false
     cancelModels.disabled = true
   }
-})
+}
+
+downloadModels.addEventListener('click', () => startModelDownload(false))
+downloadAllModels.addEventListener('click', () => startModelDownload(true))
 
 cancelModels.addEventListener('click', async () => {
   if (!invoke) return
@@ -1544,6 +1667,7 @@ toggleBroadcast.addEventListener('click', async () => {
   toggleBroadcast.disabled = true
   setStatus('') // stary błąd nie może wisieć przy działającej transmisji
   try {
+    if (action === 'start') await refreshDefaultDevice()
     const result =
       action === 'stop' ? await invoke('stop_broadcast') : await startBroadcast(currentDistribution())
     if (seq !== statusPollSeq) return

@@ -4,12 +4,16 @@
 //! potok transmisji jest w bibliotece `apps/broadcaster`.
 
 use crate::sidecar::{check_program, resolve_sidecar};
+use broadcast::computer_check::{CheckLog, CheckProgress, CheckResultDto, SavedCheck};
 use broadcast::{BroadcastController, BroadcastPreview, BroadcastStatus, PREVIEW_INTERVAL};
-use broadcaster::capture::{AudioDeviceKind, CaptureError, InputDeviceInfo, list_input_devices};
-use broadcaster::local_adapters::{EngineModels, EnginePaths, GpuStatus, LocalEngines, Placement};
+use broadcaster::capture::{CaptureError, InputDeviceInfo, list_input_devices, set_input_channel};
+use broadcaster::local_adapters::{
+    EngineModels, EnginePaths, GpuStatus, LocalEngines, Placement, find_integrated_gpu,
+    free_ram_mib,
+};
 use broadcaster::models::{
-    DownloadError, EngineSpec, MODELS, Progress, Sources, download_model, engine_spec,
-    ensure_engine,
+    DownloadError, EngineSpec, LIGHT_TRANSLATOR, MODELS, ModelSpec, Progress, Sources,
+    download_model, engine_spec, ensure_engine, installed_engine,
 };
 use broadcaster::sink::{IcecastAddress, SinkError};
 use online_stages::OnlineStages;
@@ -56,9 +60,10 @@ pub fn is_allowed_secret_key(key: &str) -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AudioSource {
+    /// Urządzenie wejściowe: mikrofon, karta USB albo gniazdo jack. Rodzaju nie rozróżniamy,
+    /// bo nazwa urządzenia go nie zdradza (#962); `usb` i `jack` są w starszych ustawieniach.
+    #[serde(alias = "usb", alias = "jack")]
     Microphone,
-    Usb,
-    Jack,
     /// Odtwarzacz w oknie: plik z dysku albo link (ADR-0146).
     File,
 }
@@ -89,6 +94,9 @@ pub struct Settings {
     /// Identyfikator wybranego urządzenia wejściowego (nazwa systemowa).
     #[serde(default)]
     pub selected_device_id: Option<String>,
+    /// Kanał wejścia wybrany ręcznie (od 1); `None` = najgłośniejszy kanał.
+    #[serde(default)]
+    pub input_channel: Option<u16>,
     /// Etapy trybu online: provider STT, MT i TTS (bez kluczy API).
     #[serde(default)]
     pub online: OnlineStages,
@@ -101,6 +109,9 @@ pub struct Settings {
     /// Czy obok dziennika sesji zapisywać dźwięk z wejścia (ADR-0146).
     #[serde(default)]
     pub save_audio: bool,
+    /// Czy tłumaczyć na zintegrowanej grafice AMD albo Intel (próba, ADR-0158).
+    #[serde(default)]
+    pub integrated_gpu: bool,
 }
 
 impl Default for Settings {
@@ -110,10 +121,12 @@ impl Default for Settings {
             translation: TranslationMode::MachineOnline,
             distribution: Distribution::Server,
             selected_device_id: None,
+            input_channel: None,
             online: OnlineStages::new_install(),
             app_url: None,
             server_url: None,
             save_audio: false,
+            integrated_gpu: false,
         }
     }
 }
@@ -266,8 +279,9 @@ fn start_problem(
 pub struct AudioDeviceDto {
     pub id: String,
     pub name: String,
-    pub kind: String,
     pub is_default: bool,
+    /// Liczba kanałów; 0 = nieznana.
+    pub channels: u16,
 }
 
 /// Przedział wykrytej mowy na osi czasu testu mikrofonu.
@@ -386,6 +400,10 @@ impl GpuStatusDto {
         if !placement.tts_on_gpu {
             summary += " Polski głos będzie inny niż na karcie.";
         }
+        if placement.light_mt {
+            summary += " Brakuje pamięci RAM na pełny zestaw, więc tłumaczy lżejszy model: \
+                        tłumaczenie może być gorsze. Pełny ruszy po zamknięciu innych programów.";
+        }
         Self { summary }
     }
 }
@@ -398,13 +416,78 @@ pub fn progress_percent(downloaded: u64, total: u64) -> u8 {
     ((downloaded.min(total) * 100) / total).min(100) as u8
 }
 
+/// Modele, które należą do tego komputera (albo wszystkie do skopiowania na inny).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ModelSelection {
+    gpu_available: bool,
+    large_mt: bool,
+    light_mt: bool,
+    all: bool,
+}
+
+impl ModelSelection {
+    /// Zestaw według karty graficznej i zapotrzebowania na lżejszy tłumacz.
+    pub fn for_gpu(gpu: &GpuStatus, light_mt: bool) -> Self {
+        Self {
+            gpu_available: gpu.available,
+            large_mt: Placement::for_gpu(gpu).large_mt,
+            light_mt,
+            all: false,
+        }
+    }
+
+    /// Zestaw przy działających silnikach o podziale `running`: ich pamięć karty liczy się jak wolna.
+    pub fn for_running(gpu: &GpuStatus, running: Placement) -> Self {
+        let gpu = GpuStatus {
+            free_mib: gpu.free_mib.map(|free| free + running.card_mib()),
+            ..gpu.clone()
+        };
+        Self::for_gpu(&gpu, running.light_mt)
+    }
+
+    /// Pełna lista `MODELS` do skopiowania na inny komputer.
+    pub fn all() -> Self {
+        Self {
+            gpu_available: true,
+            large_mt: true,
+            light_mt: true,
+            all: true,
+        }
+    }
+
+    fn includes(self, spec: &ModelSpec) -> bool {
+        if self.all {
+            return true;
+        }
+        match spec.key {
+            "asr" | "tts" | "tts-codec" => self.gpu_available,
+            "mt-large" => self.large_mt,
+            LIGHT_TRANSLATOR => self.light_mt,
+            _ => true,
+        }
+    }
+}
+
+/// Modele tego komputera w kolejności `MODELS`; plik już pobrany zostaje na liście.
+fn wanted_models(
+    models_dir: &Path,
+    selection: ModelSelection,
+) -> impl Iterator<Item = &'static ModelSpec> + '_ {
+    MODELS
+        .iter()
+        .filter(move |spec| selection.includes(spec) || model_file(models_dir, spec.key).is_ok())
+}
+
 /// Spis modeli w katalogu: rozmiar na dysku (także plików `.part`) i obecność pliku końcowego.
 ///
 /// Plik końcowy powstaje dopiero po weryfikacji SHA-256, więc jego istnienie
 /// oznacza pobrany model.
-pub fn inspect_local_models(models_dir: &Path, downloading: bool) -> LocalModelsStatusDto {
-    let models: Vec<LocalModelDto> = MODELS
-        .iter()
+pub fn inspect_local_models(
+    models_dir: &Path,
+    downloading: bool,
+    selection: ModelSelection,
+) -> LocalModelsStatusDto {
+    let models: Vec<LocalModelDto> = wanted_models(models_dir, selection)
         .map(|spec| {
             let target = models_dir.join(spec.file);
             let part = models_dir.join(format!("{}.part", spec.file));
@@ -438,6 +521,8 @@ fn no_gpu(reason: &str) -> GpuStatus {
         name: None,
         reason: reason.to_string(),
         free_mib: None,
+        shared_memory: false,
+        integrated: None,
     }
 }
 
@@ -455,6 +540,8 @@ fn parse_nvidia_smi(output: &str) -> GpuStatus {
         name: Some(name.to_string()),
         reason: "wykryto kartę NVIDIA".to_string(),
         free_mib: free.trim().parse().ok(),
+        shared_memory: false,
+        integrated: None,
     }
 }
 
@@ -468,7 +555,9 @@ pub fn detect_gpu_status() -> GpuStatus {
             available: true,
             name: Some("Apple Silicon (Metal)".to_string()),
             reason: "wykryto Apple Silicon".to_string(),
-            free_mib: None,
+            free_mib: broadcaster::local_adapters::free_shared_memory_mib(),
+            shared_memory: true,
+            integrated: None,
         }
     }
     #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
@@ -487,7 +576,27 @@ pub fn detect_gpu_status() -> GpuStatus {
     }
 }
 
+/// Karta do podziału silników: Apple albo NVIDIA, a bez nich zintegrowana grafika, gdy
+/// użytkownik ją włączył i silnik tłumacza jest już na dysku (ADR-0158).
+fn card_for_engines(status: GpuStatus, settings: &Settings, engines_dir: &Path) -> GpuStatus {
+    if status.available || !settings.integrated_gpu {
+        return status;
+    }
+    engine_spec("mt")
+        .and_then(|spec| installed_engine(spec, engines_dir))
+        .and_then(|server| find_integrated_gpu(&server))
+        .unwrap_or(status)
+}
+
+/// [`card_for_engines`] z zapisanymi ustawieniami tej aplikacji.
+fn detect_card(app: &tauri::AppHandle) -> Result<GpuStatus, String> {
+    let settings = SettingsStore::new(settings_path(app)?).load();
+    let engines = engines_dir(app)?;
+    Ok(card_for_engines(detect_gpu_status(), &settings, &engines))
+}
+
 /// Zapisuje wybrane urządzenie w ustawieniach; nieznane urządzenie to czytelny błąd.
+/// Ręczny wybór kanału dotyczył poprzedniego urządzenia, więc nowe zaczyna od automatycznego.
 pub fn apply_selected_device(
     settings: &mut Settings,
     available: &[String],
@@ -497,6 +606,9 @@ pub fn apply_selected_device(
         return Err(format!(
             "Nie znaleziono urządzenia wejściowego: {device_id}. Odśwież listę urządzeń."
         ));
+    }
+    if settings.selected_device_id.as_deref() != Some(device_id) {
+        settings.input_channel = None;
     }
     settings.selected_device_id = Some(device_id.to_string());
     Ok(())
@@ -680,7 +792,10 @@ fn save_settings(
             );
         }
     }
-    store.save(&settings).map_err(|error| error.to_string())
+    store.save(&settings).map_err(|error| error.to_string())?;
+    // Działa od razu, także w trakcie transmisji.
+    set_input_channel(settings.input_channel);
+    Ok(())
 }
 
 /// Sprawdza ustawienia bez zapisu; te same sprawdzenia treści co `save_settings`.
@@ -729,13 +844,8 @@ fn audio_devices_dto(
         .map(|device| AudioDeviceDto {
             id: device.id,
             name: device.name,
-            kind: match device.kind {
-                AudioDeviceKind::Microphone => "microphone",
-                AudioDeviceKind::Usb => "usb",
-                AudioDeviceKind::Jack => "jack",
-            }
-            .to_string(),
             is_default: device.is_default,
+            channels: device.channels,
         })
         .collect())
 }
@@ -795,6 +905,7 @@ async fn start_broadcast(
     started_at: Option<String>,
 ) -> Result<BroadcastStatus, String> {
     let settings = SettingsStore::new(settings_path(&app)?).load();
+    set_input_channel(settings.input_channel);
     let log_name = started_at.as_deref().and_then(session_name);
     let explicit = cloudflared_bin
         .map(|path| path.trim().to_string())
@@ -806,7 +917,17 @@ async fn start_broadcast(
         if let (Ok(folder), Some(name)) = (sessions_dir(&handle), log_name) {
             controller.plan_session_log(folder, name, version(handle.clone()));
         }
-        controller.start(mode, explicit.as_deref(), &settings)
+        let status = controller.start(mode, explicit.as_deref(), &settings)?;
+        if controller
+            .local_placement()
+            .is_some_and(|placement| placement.light_mt)
+        {
+            broadcaster::session_log::event(
+                "light_translator",
+                serde_json::json!({ "reason": "za mało wolnej pamięci RAM" }),
+            );
+        }
+        Ok(status)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -873,6 +994,7 @@ fn switch_audio_device(
         .collect();
     apply_selected_device(&mut settings, &available, &device_id)?;
     store.save(&settings).map_err(|error| error.to_string())?;
+    set_input_channel(settings.input_channel);
     Ok(settings)
 }
 
@@ -897,12 +1019,11 @@ fn start_audio_test(
     device_id: Option<String>,
     mode: Option<String>,
 ) -> Result<AudioTestStatusDto, String> {
+    let settings = SettingsStore::new(settings_path(&app)?).load();
+    set_input_channel(settings.input_channel);
     let test_mode = match mode.as_deref() {
         Some(code) => broadcaster::mic_test::MicTestMode::from_code(code),
-        None => {
-            let settings = SettingsStore::new(settings_path(&app)?).load();
-            mic_test_mode_from_settings(&settings)
-        }
+        None => mic_test_mode_from_settings(&settings),
     };
     let denoiser_path = if test_mode == broadcaster::mic_test::MicTestMode::Local {
         models_dir(&app)
@@ -932,7 +1053,8 @@ fn stop_audio_test(controller: tauri::State<BroadcastController>) -> AudioTestSt
     controller.stop_audio_test()
 }
 
-#[tauri::command]
+// `async`: sprawdzenie karty uruchamia program, więc nie może zatrzymać okna.
+#[tauri::command(async)]
 fn list_local_models(
     app: tauri::AppHandle,
     controller: tauri::State<BroadcastController>,
@@ -940,17 +1062,38 @@ fn list_local_models(
     Ok(inspect_local_models(
         &models_dir(&app)?,
         controller.is_downloading_models(),
+        current_model_selection(&controller, false),
     ))
 }
 
-#[tauri::command]
-fn check_gpu_status(controller: tauri::State<BroadcastController>) -> GpuStatusDto {
-    let status = detect_gpu_status();
+/// Jakie modele należą do tego komputera; działające silniki same zajmują RAM i kartę, więc wtedy
+/// liczy się podział, z którym ruszyły.
+fn current_model_selection(controller: &BroadcastController, all: bool) -> ModelSelection {
+    if all {
+        return ModelSelection::all();
+    }
+    let gpu = detect_gpu_status();
+    match controller.local_placement() {
+        Some(running) => ModelSelection::for_running(&gpu, running),
+        None => {
+            let light_mt = Placement::for_gpu(&gpu).may_need_light_mt(free_ram_mib());
+            ModelSelection::for_gpu(&gpu, light_mt)
+        }
+    }
+}
+
+// `async`: sprawdzenie karty uruchamia program, więc nie może zatrzymać okna.
+#[tauri::command(async)]
+fn check_gpu_status(
+    app: tauri::AppHandle,
+    controller: tauri::State<BroadcastController>,
+) -> Result<GpuStatusDto, String> {
+    let status = detect_card(&app)?;
     // Działające silniki same zajmują kartę, więc wolna pamięć nic już o nich nie mówi.
     let placement = controller
         .local_placement()
-        .unwrap_or_else(|| Placement::for_gpu(&status));
-    GpuStatusDto::new(&status, placement)
+        .unwrap_or_else(|| Placement::for_gpu(&status).fitted_to_ram(free_ram_mib()));
+    Ok(GpuStatusDto::new(&status, placement))
 }
 
 /// Komunikat startu porzuconego po wyjściu z trybu lokalnego.
@@ -1062,12 +1205,27 @@ impl EngineSource {
     }
 }
 
-/// Podział bez większego tłumacza, gdy jego pliku nie ma jeszcze na dysku (ADR-0142).
-fn with_downloaded_translator(placement: Placement, models_dir: &Path) -> Placement {
+/// Podział bez etapów karty, których plików nie ma na dysku (ADR-0142): liczy je procesor.
+fn with_downloaded_models(placement: Placement, models_dir: &Path) -> Placement {
+    let has = |key: &str| model_file(models_dir, key).is_ok();
     Placement {
-        large_mt: placement.large_mt && model_file(models_dir, "mt-large").is_ok(),
+        stt_on_gpu: placement.stt_on_gpu && has("asr"),
+        tts_on_gpu: placement.tts_on_gpu && has("tts") && has("tts-codec"),
+        large_mt: placement.large_mt && has("mt-large"),
         ..placement
     }
+}
+
+/// Plik małego tłumacza dla podziału: pełny albo lżejszy (ADR-0157).
+fn small_translator_file(models_dir: &Path, placement: Placement) -> Result<PathBuf, String> {
+    if !placement.light_mt {
+        return model_file(models_dir, "mt");
+    }
+    model_file(models_dir, LIGHT_TRANSLATOR).map_err(|_| {
+        "Za mało wolnej pamięci RAM na pełny zestaw modeli, a lżejszego tłumacza nie ma na dysku. \
+         Zamknij inne programy albo pobierz modele lokalne jeszcze raz."
+            .to_string()
+    })
 }
 
 fn resolve_engine_paths(
@@ -1107,7 +1265,7 @@ fn resolve_engine_paths(
         denoiser: model_file(models_dir, "denoiser")?,
         stt: model_file(models_dir, stt_model)?,
         stt_cpu: model_file(models_dir, "asr-cpu")?,
-        mt: model_file(models_dir, "mt")?,
+        mt: small_translator_file(models_dir, placement)?,
         mt_large: if placement.large_mt {
             model_file(models_dir, "mt-large")?
         } else {
@@ -1128,10 +1286,19 @@ fn resolve_engine_paths(
     Ok((paths, models))
 }
 
-/// Uruchamia silniki trybu lokalnego na karcie i procesorze (ADR-0134); pobiera brakujące
-/// binarki w tle, więc okno nie czeka na rozpakowanie archiwów.
+/// Uruchamia silniki trybu lokalnego na prośbę użytkownika: zostają też po próbie komputera.
 #[tauri::command]
 async fn start_local_engines(
+    app: tauri::AppHandle,
+    controller: tauri::State<'_, BroadcastController>,
+) -> Result<(), String> {
+    controller.claim_local_engines();
+    launch_local_engines(app.clone(), controller).await
+}
+
+/// Uruchamia silniki trybu lokalnego na karcie i procesorze (ADR-0134); pobiera brakujące
+/// binarki w tle, więc okno nie czeka na rozpakowanie archiwów.
+async fn launch_local_engines(
     app: tauri::AppHandle,
     controller: tauri::State<'_, BroadcastController>,
 ) -> Result<(), String> {
@@ -1166,8 +1333,13 @@ async fn start_local_engines(
         if controller.local_engines_ready() {
             return Ok(());
         }
-        let placement =
-            with_downloaded_translator(Placement::for_gpu(&detect_gpu_status()), &models);
+        let placement = with_downloaded_models(Placement::for_gpu(&detect_card(&handle)?), &models);
+        let free_ram = free_ram_mib();
+        let placement = placement.fitted_to_ram(free_ram);
+        // Przed szukaniem pliku: gdy nie mieści się nawet lżejszy zestaw, plik nie pomoże.
+        placement
+            .check_ram(free_ram)
+            .map_err(|error| error.to_string())?;
         let (paths, models) = resolve_engine_paths(&engines, &models, placement, &cancel, &handle)?;
         let local = LocalEngines::start(&paths, &models, placement, detect_gpu_status, &cancel)
             .map_err(|error| cancelled(error.to_string()))?;
@@ -1184,6 +1356,99 @@ fn stop_local_engines(controller: tauri::State<BroadcastController>) {
     controller.leave_local_mode();
 }
 
+fn computer_check_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join("computer-check.json"))
+        .map_err(|error| error.to_string())
+}
+
+/// Zaczyna próbę komputera (issue #971) i wraca od razu; postęp podaje `get_computer_check`.
+///
+/// `started_at` to czas komputera z okna: nazwa dziennika i data wyniku.
+#[tauri::command]
+fn start_computer_check(
+    app: tauri::AppHandle,
+    controller: tauri::State<BroadcastController>,
+    started_at: String,
+) -> Result<(), String> {
+    let settings = SettingsStore::new(settings_path(&app)?).load();
+    let path = computer_check_path(&app)?;
+    let log = CheckLog {
+        // Osobno: powtarzane próby nie mogą wypchnąć dzienników mszy (zostaje ich 10).
+        folder: sessions_dir(&app)?.join("proby"),
+        name: session_name(&started_at).ok_or("Nieprawidłowy czas próby.")?,
+        app_version: version(app.clone()),
+    };
+    controller.begin_computer_check()?;
+    let handle = app.clone();
+    let spawned = std::thread::Builder::new()
+        .name("computer-check".to_string())
+        .spawn(move || {
+            let launch = || {
+                let controller = handle.state::<BroadcastController>();
+                tauri::async_runtime::block_on(launch_local_engines(handle.clone(), controller))
+            };
+            handle.state::<BroadcastController>().run_computer_check(
+                &settings,
+                log,
+                launch,
+                |saved| {
+                    saved
+                        .save(&path)
+                        .map_err(|error| format!("Nie udało się zapisać wyniku próby: {error}"))
+                },
+            );
+        });
+    if let Err(error) = spawned {
+        let message = format!("Nie udało się uruchomić próby komputera: {error}");
+        controller.finish_computer_check(Some(message.clone()));
+        return Err(message);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn cancel_computer_check(controller: tauri::State<BroadcastController>) {
+    controller.cancel_computer_check();
+}
+
+/// Postęp trwającej próby albo wynik ostatniej.
+#[derive(Debug, Clone, Serialize)]
+struct ComputerCheckDto {
+    progress: CheckProgress,
+    result: Option<CheckResultDto>,
+}
+
+// `async`: sprawdzenie karty uruchamia program, więc nie może zatrzymać okna.
+#[tauri::command(async)]
+fn get_computer_check(
+    app: tauri::AppHandle,
+    controller: tauri::State<BroadcastController>,
+) -> Result<ComputerCheckDto, String> {
+    let progress = controller.computer_check_progress();
+    // W trakcie próby okno pyta często: sprawdzanie karty zakłóciłoby pomiar.
+    let saved = if progress.running {
+        None
+    } else {
+        SavedCheck::load(&computer_check_path(&app)?)
+    };
+    let result = match saved {
+        Some(saved) => {
+            let models = models_dir(&app)?;
+            // Bez działających silników: podział, z którym by ruszyły.
+            let placement = match controller.local_placement() {
+                Some(running) => running,
+                None => with_downloaded_models(Placement::for_gpu(&detect_card(&app)?), &models)
+                    .fitted_to_ram(free_ram_mib()),
+            };
+            Some(CheckResultDto::new(&saved, placement))
+        }
+        None => None,
+    };
+    Ok(ComputerCheckDto { progress, result })
+}
+
 #[tauri::command]
 fn cancel_model_download(controller: tauri::State<BroadcastController>) {
     controller.cancel_model_download();
@@ -1194,6 +1459,7 @@ fn download_local_models(
     app: tauri::AppHandle,
     controller: tauri::State<BroadcastController>,
     mirror_url: Option<String>,
+    all: bool,
 ) -> Result<(), String> {
     let dir = models_dir(&app)?;
     let cancel = controller.begin_model_download()?;
@@ -1210,7 +1476,11 @@ fn download_local_models(
             {
                 sources.mirror = Some(mirror);
             }
-            for spec in MODELS.iter() {
+            let selection = current_model_selection(&handle.state::<BroadcastController>(), all);
+            let mut models: Vec<&'static ModelSpec> = wanted_models(&dir, selection).collect();
+            // Najpierw modele procesora, potem karty; w każdej grupie kolejność `MODELS`.
+            models.sort_by_key(|spec| matches!(spec.key, "asr" | "tts" | "tts-codec" | "mt-large"));
+            for spec in models {
                 if cancel.load(Ordering::SeqCst) {
                     break;
                 }
@@ -1323,6 +1593,9 @@ pub fn run() {
             check_gpu_status,
             start_local_engines,
             stop_local_engines,
+            start_computer_check,
+            cancel_computer_check,
+            get_computer_check,
             download_local_models,
             cancel_model_download,
             get_session_log,
@@ -1414,7 +1687,8 @@ mod tests {
     fn saves_and_loads_settings() {
         let store = temp_store("roundtrip");
         let settings = Settings {
-            audio_source: AudioSource::Usb,
+            audio_source: AudioSource::File,
+            input_channel: Some(2),
             translation: TranslationMode::Voice,
             distribution: Distribution::Tunnel,
             ..Settings::default()
@@ -1647,7 +1921,7 @@ mod tests {
         )
         .unwrap();
         let legacy = store.load();
-        assert_eq!(legacy.audio_source, AudioSource::Usb);
+        assert_eq!(legacy.audio_source, AudioSource::Microphone);
         assert_eq!(legacy.app_url, None);
         assert_eq!(legacy.server_url, None);
         cleanup(&store);
@@ -1874,11 +2148,16 @@ mod tests {
     fn old_settings_json_without_new_fields_uses_defaults() {
         let old = r#"{"audio_source":"usb","translation":"voice","distribution":"tunnel"}"#;
         let settings: Settings = serde_json::from_str(old).expect("stary JSON ustawień");
-        assert_eq!(settings.audio_source, AudioSource::Usb);
+        assert_eq!(settings.audio_source, AudioSource::Microphone);
         assert_eq!(settings.translation, TranslationMode::Voice);
         assert_eq!(settings.distribution, Distribution::Tunnel);
         assert_eq!(settings.selected_device_id, None);
+        assert_eq!(settings.input_channel, None);
         assert_eq!(settings.online, OnlineStages::default());
+        // Oba dawne rodzaje wejścia znaczą to samo: urządzenie wejściowe.
+        let jack = old.replace("usb", "jack");
+        let settings: Settings = serde_json::from_str(&jack).expect("stary JSON ustawień");
+        assert_eq!(settings.audio_source, AudioSource::Microphone);
     }
 
     #[test]
@@ -1886,7 +2165,7 @@ mod tests {
         let old = r#"{"audio_source":"usb","translation":"voice","distribution":"tunnel",
             "online_provider":"google_cloud","app_url":"https://app.example.org"}"#;
         let settings: Settings = serde_json::from_str(old).expect("stary JSON ustawień");
-        assert_eq!(settings.audio_source, AudioSource::Usb);
+        assert_eq!(settings.audio_source, AudioSource::Microphone);
         assert_eq!(settings.translation, TranslationMode::Voice);
         assert_eq!(settings.distribution, Distribution::Tunnel);
         assert_eq!(settings.app_url.as_deref(), Some("https://app.example.org"));
@@ -2087,10 +2366,136 @@ mod tests {
         }
     }
 
+    fn gpu(available: bool, free_mib: Option<u64>) -> GpuStatus {
+        GpuStatus {
+            available,
+            name: available.then(|| "NVIDIA GeForce RTX 4060".to_string()),
+            reason: "test".to_string(),
+            free_mib,
+            shared_memory: false,
+            integrated: None,
+        }
+    }
+
+    fn model_keys(dir: &Path, selection: ModelSelection) -> Vec<&'static str> {
+        inspect_local_models(dir, false, selection)
+            .models
+            .iter()
+            .map(|model| {
+                MODELS
+                    .iter()
+                    .find(|spec| spec.key == model.key)
+                    .unwrap()
+                    .key
+            })
+            .collect()
+    }
+
+    #[test]
+    fn models_only_for_a_weak_computer_omit_card_models() {
+        let dir = temp_dir("models-no-card");
+        let keys = model_keys(&dir, ModelSelection::for_gpu(&gpu(false, None), false));
+        for key in ["mt-large", "asr", "tts", "tts-codec"] {
+            assert!(
+                !keys.contains(&key),
+                "{key} nie powinien być na liście: {keys:?}"
+            );
+        }
+        for key in ["denoiser", "asr-cpu", "mt", "cpu-voice-duration"] {
+            assert!(keys.contains(&key), "brak modelu procesora {key}: {keys:?}");
+        }
+    }
+
+    #[test]
+    fn a_large_card_lists_every_model_except_the_light_translator() {
+        let dir = temp_dir("models-large-card");
+        let keys = model_keys(&dir, ModelSelection::for_gpu(&gpu(true, Some(8192)), false));
+        let expected: Vec<&str> = MODELS
+            .iter()
+            .map(|spec| spec.key)
+            .filter(|key| *key != LIGHT_TRANSLATOR)
+            .collect();
+        assert_eq!(keys, expected);
+    }
+
+    #[test]
+    fn a_medium_card_has_voice_models_but_not_the_large_translator() {
+        let dir = temp_dir("models-medium-card");
+        let keys = model_keys(&dir, ModelSelection::for_gpu(&gpu(true, Some(6144)), false));
+        assert!(!keys.contains(&"mt-large"), "{keys:?}");
+        assert!(keys.contains(&"tts"), "{keys:?}");
+        assert!(keys.contains(&"tts-codec"), "{keys:?}");
+        if MODELS.iter().any(|spec| spec.key == "asr") {
+            assert!(keys.contains(&"asr"), "{keys:?}");
+        }
+    }
+
+    #[test]
+    fn a_card_connected_later_adds_models_and_present_files_stay_listed() {
+        let dir = temp_dir("models-card-later");
+        let no_card = ModelSelection::for_gpu(&gpu(false, None), false);
+        let before = model_keys(&dir, no_card);
+        assert!(!before.contains(&"tts"), "{before:?}");
+        let after = model_keys(&dir, ModelSelection::for_gpu(&gpu(true, Some(8192)), false));
+        for key in ["asr", "tts", "tts-codec", "mt-large"] {
+            if MODELS.iter().any(|spec| spec.key == key) {
+                assert!(after.contains(&key), "karta dodaje {key}: {after:?}");
+            }
+        }
+        let tts = MODELS.iter().find(|spec| spec.key == "tts").unwrap();
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(tts.file), b"x").unwrap();
+        let with_file = model_keys(&dir, no_card);
+        assert!(
+            with_file.contains(&"tts"),
+            "pobrany plik zostaje: {with_file:?}"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Mutacja: bez doliczenia pamięci własnych silników duży tłumacz znika z listy pobierania.
+    #[test]
+    fn running_engines_do_not_hide_the_large_translator() {
+        let dir = temp_dir("models-running");
+        let empty_card = gpu(true, Some(8_192));
+        let on_cpu = Placement::for_gpu(&gpu(false, None));
+        let small_on_card = Placement {
+            large_mt: false,
+            ..Placement::for_gpu(&empty_card)
+        };
+        // Zostało na karcie: mały tłumacz zajmuje 2250 MiB; z rozpoznaniem i głosem 5050 MiB.
+        let only_translator = Placement {
+            mt_on_gpu: true,
+            ..on_cpu
+        };
+        for (free, running) in [
+            (8_192, on_cpu),
+            (8_192 - 2_250, only_translator),
+            (8_192 - small_on_card.card_mib(), small_on_card),
+        ] {
+            let selection = ModelSelection::for_running(&gpu(true, Some(free)), running);
+            assert!(
+                model_keys(&dir, selection).contains(&"mt-large"),
+                "{running:?}"
+            );
+        }
+        let small_card =
+            ModelSelection::for_running(&gpu(true, Some(6_144 - 2_250)), only_translator);
+        assert!(!model_keys(&dir, small_card).contains(&"mt-large"));
+    }
+
+    #[test]
+    fn downloading_all_lists_every_model() {
+        let dir = temp_dir("models-all");
+        let keys = model_keys(&dir, ModelSelection::all());
+        let expected: Vec<&str> = MODELS.iter().map(|spec| spec.key).collect();
+        assert_eq!(keys, expected);
+    }
+
     #[test]
     fn inspect_local_models_reports_disk_usage() {
         let dir = temp_dir("models");
-        let empty = inspect_local_models(&dir, false);
+        let empty = inspect_local_models(&dir, false, ModelSelection::all());
         assert_eq!(empty.models.len(), MODELS.len());
         assert_eq!(empty.total_disk_bytes, 0);
         assert_eq!(
@@ -2107,7 +2512,7 @@ mod tests {
         let second = &MODELS[1];
         fs::write(dir.join(format!("{}.part", second.file)), vec![0u8; 5]).unwrap();
 
-        let filled = inspect_local_models(&dir, true);
+        let filled = inspect_local_models(&dir, true, ModelSelection::all());
         let first_dto = filled
             .models
             .iter()
@@ -2138,6 +2543,12 @@ mod tests {
         assert_eq!(settings.selected_device_id, None);
         apply_selected_device(&mut settings, &available, "mic-1").expect("znane urządzenie");
         assert_eq!(settings.selected_device_id.as_deref(), Some("mic-1"));
+        settings.input_channel = Some(2);
+        apply_selected_device(&mut settings, &available, "mic-1").expect("to samo urządzenie");
+        assert_eq!(settings.input_channel, Some(2));
+        let other = vec!["usb-1".to_string()];
+        apply_selected_device(&mut settings, &other, "usb-1").expect("inne urządzenie");
+        assert_eq!(settings.input_channel, None);
 
         let controller = crate::broadcast::tests::controller();
         let error = controller
@@ -2160,16 +2571,16 @@ mod tests {
         let devices = vec![InputDeviceInfo {
             id: "usb-1".to_string(),
             name: "Karta USB".to_string(),
-            kind: AudioDeviceKind::Usb,
             is_default: true,
+            channels: 18,
         }];
         assert_eq!(
             audio_devices_dto(Ok(devices)).unwrap(),
             vec![AudioDeviceDto {
                 id: "usb-1".to_string(),
                 name: "Karta USB".to_string(),
-                kind: "usb".to_string(),
                 is_default: true,
+                channels: 18,
             }]
         );
     }
@@ -2265,6 +2676,7 @@ mod tests {
         let gpu = parse_nvidia_smi("NVIDIA GeForce RTX 4060, 7249\r\nInna, 100\r\n");
         assert_eq!(gpu.name.as_deref(), Some("NVIDIA GeForce RTX 4060"));
         assert_eq!(gpu.free_mib, Some(7249));
+        assert!(!gpu.shared_memory);
         let unknown = parse_nvidia_smi("NVIDIA GeForce RTX 4060, [N/A]");
         assert!(unknown.available);
         assert_eq!(unknown.free_mib, None);
@@ -2276,21 +2688,107 @@ mod tests {
     fn a_missing_larger_translator_does_not_stop_the_start() {
         let dir = temp_dir("mt-large");
         let placement = Placement {
-            stt_on_gpu: true,
+            // Dla Linuksa nie ma modelu mowy na kartę.
+            stt_on_gpu: cfg!(not(target_os = "linux")),
             tts_on_gpu: true,
             mt_on_gpu: true,
             large_mt: true,
+            light_mt: false,
+            shared_memory: false,
+            integrated: None,
         };
         let small = Placement {
             large_mt: false,
             ..placement
         };
-        assert_eq!(with_downloaded_translator(placement, &dir), small);
-        let large = MODELS.iter().find(|spec| spec.key == "mt-large").unwrap();
         fs::create_dir_all(&dir).unwrap();
+        for spec in MODELS {
+            if ["asr", "tts", "tts-codec"].contains(&spec.key) {
+                fs::write(dir.join(spec.file), b"x").unwrap();
+            }
+        }
+        assert_eq!(with_downloaded_models(placement, &dir), small);
+        let large = MODELS.iter().find(|spec| spec.key == "mt-large").unwrap();
         fs::write(dir.join(large.file), b"x").unwrap();
-        assert_eq!(with_downloaded_translator(placement, &dir), placement);
-        assert_eq!(with_downloaded_translator(small, &dir), small);
+        assert_eq!(with_downloaded_models(placement, &dir), placement);
+        assert_eq!(with_downloaded_models(small, &dir), small);
+    }
+
+    /// Karta podłączona po pobraniu modeli: etapy bez plików liczy procesor zamiast błędu startu.
+    #[test]
+    fn stages_without_card_models_run_on_the_processor() {
+        let dir = temp_dir("card-without-models");
+        fs::create_dir_all(&dir).unwrap();
+        let add = |key: &str| {
+            // Na Linuksie listy nie ma pozycji `asr`: mowę rozpoznaje tam procesor.
+            for spec in MODELS.iter().filter(|spec| spec.key == key) {
+                fs::write(dir.join(spec.file), b"x").unwrap();
+            }
+        };
+        let full = Placement::for_gpu(&gpu(true, Some(8_192)));
+        let on_card = |placement: Placement| {
+            let placement = with_downloaded_models(placement, &dir);
+            (placement.stt_on_gpu, placement.tts_on_gpu)
+        };
+        assert_eq!(on_card(full), (false, false));
+        add("asr");
+        add("tts");
+        assert_eq!(on_card(full), (full.stt_on_gpu, false), "głos bez kodeka");
+        add("tts-codec");
+        assert_eq!(on_card(full), (full.stt_on_gpu, true));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Lżejszy tłumacz to 1,1 GB: pobiera go i pokazuje tylko komputer, któremu brakuje RAM-u.
+    #[test]
+    fn the_lighter_translator_is_listed_only_where_it_may_be_used() {
+        let dir = temp_dir("mt-light");
+        let no_card = gpu(false, None);
+        let listed = |light| {
+            let status =
+                inspect_local_models(&dir, false, ModelSelection::for_gpu(&no_card, light));
+            let has = |key: &str| status.models.iter().any(|model| model.key == key);
+            (has(LIGHT_TRANSLATOR), has("mt"))
+        };
+        assert_eq!(listed(false), (false, true));
+        assert_eq!(listed(true), (true, true));
+
+        let full = Placement::for_gpu(&GpuStatus {
+            available: false,
+            name: None,
+            reason: "test".to_string(),
+            free_mib: None,
+            shared_memory: false,
+            integrated: None,
+        });
+        let light = full.fitted_to_ram(Some(3_584));
+        let missing = small_translator_file(&dir, light).unwrap_err();
+        assert!(missing.contains("pobierz modele"), "{missing}");
+
+        fs::create_dir_all(&dir).unwrap();
+        for file in ["Hy-MT2-1.8B-Q8_0.gguf", "Hy-MT2-1.8B-Q4_K_M.gguf"] {
+            fs::write(dir.join(file), b"x").unwrap();
+        }
+        assert_eq!(listed(false), (true, true), "już pobrany");
+        let file = |placement| small_translator_file(&dir, placement).unwrap();
+        assert_eq!(file(full), dir.join("Hy-MT2-1.8B-Q8_0.gguf"));
+        assert_eq!(file(light), dir.join("Hy-MT2-1.8B-Q4_K_M.gguf"));
+        let status = no_card_summary(light);
+        assert!(status.contains("lżejszy model"), "{status}");
+        assert!(!no_card_summary(full).contains("lżejszy model"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn no_card_summary(placement: Placement) -> String {
+        let status = GpuStatus {
+            available: false,
+            name: None,
+            reason: "test".to_string(),
+            free_mib: None,
+            shared_memory: false,
+            integrated: None,
+        };
+        GpuStatusDto::new(&status, placement).summary
     }
 
     #[test]
@@ -2300,12 +2798,17 @@ mod tests {
             tts_on_gpu: on_gpu,
             mt_on_gpu: on_gpu,
             large_mt: on_gpu,
+            light_mt: false,
+            shared_memory: false,
+            integrated: None,
         };
         let card = GpuStatus {
             available: true,
             name: Some("RTX 4060".to_string()),
             reason: "wykryto kartę NVIDIA".to_string(),
             free_mib: Some(7000),
+            shared_memory: false,
+            integrated: None,
         };
         assert_eq!(
             GpuStatusDto::new(&card, placement(true)).summary,
@@ -2318,11 +2821,59 @@ mod tests {
         );
     }
 
+    /// ADR-0158: bez zgody użytkownika, bez silnika na dysku albo z niedziałającym silnikiem
+    /// program zachowuje się jak bez karty. Pole nie trafia do starszych plików ustawień.
+    #[test]
+    fn the_integrated_card_is_off_until_the_user_and_the_engine_allow_it() {
+        let old = serde_json::json!({
+            "audio_source": "microphone",
+            "translation": "machine_local",
+            "distribution": "server",
+        });
+        let old: Settings = serde_json::from_value(old).unwrap();
+        assert!(!old.integrated_gpu && !Settings::default().integrated_gpu);
+
+        let dir = temp_dir("integrated-gpu");
+        let none = GpuStatus {
+            available: false,
+            name: None,
+            reason: "brak karty".to_string(),
+            free_mib: None,
+            shared_memory: false,
+            integrated: None,
+        };
+        let allowed = Settings {
+            integrated_gpu: true,
+            ..Settings::default()
+        };
+        let card = |status: &GpuStatus, settings| card_for_engines(status.clone(), settings, &dir);
+        assert_eq!(card(&none, &allowed), none, "silnika nie ma na dysku");
+        if let Some(spec) = engine_spec("mt") {
+            let folder = dir.join(format!("{}-{}", spec.key, spec.version));
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join(spec.binary), b"x").unwrap();
+            assert_eq!(card(&none, &allowed), none, "silnik nie działa");
+        }
+        let nvidia = GpuStatus {
+            available: true,
+            name: Some("RTX 4060".to_string()),
+            ..none.clone()
+        };
+        assert_eq!(card(&nvidia, &allowed), nvidia, "NVIDIA bez zmian");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn gpu_detection_returns_a_status_without_panic() {
         let status = detect_gpu_status();
         assert!(!status.reason.is_empty());
         assert_eq!(status.available, status.name.is_some());
+        let apple = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+        assert_eq!(status.shared_memory, apple);
+        assert!(
+            !apple || status.free_mib.is_some(),
+            "Mac podaje wolną pamięć"
+        );
     }
 
     #[test]

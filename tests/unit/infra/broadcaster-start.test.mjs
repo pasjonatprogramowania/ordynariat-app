@@ -13,11 +13,19 @@ import {
   BROADCAST_BUSY_POLL_MS,
   BROADCAST_POLL_MS,
   audioChoice,
-  deviceForAudioSource,
+  audioStartRefusal,
+  channelChoice,
+  describeAudioSource,
   describeBroadcastState,
   installUpdateState,
   isBroadcastActive,
 } from '../../../apps/broadcaster-desktop/ui/broadcast-status.js'
+import {
+  CHECK_POLL_MS,
+  describeComputerCheck,
+  shouldAutoCheck,
+  startNote,
+} from '../../../apps/broadcaster-desktop/ui/computer-check.js'
 import { countSteps, describeStep } from '../../../apps/broadcaster-desktop/ui/session-steps.js'
 
 const uiFile = (name) =>
@@ -31,6 +39,7 @@ const ONLINE_STAGES_JS = uiFile('online-stages.js')
 // trafiają do kontekstu (online-stages.js jako skrypt, broadcast-status.js wprost).
 const MAIN_JS = uiFile('main.js')
   .replace(/^import[\s\S]*?from '\.\/broadcast-status\.js'\r?\n/, '')
+  .replace(/^import .* from '\.\/computer-check\.js'\r?\n/m, '')
   .replace(/^import[\s\S]*?from '\.\/online-stages\.js'\r?\n/, '')
   .replace(/^import .* from '\.\/player\.js'\r?\n/m, '')
   .replace(/^import .* from '\.\/session-steps\.js'\r?\n/m, '')
@@ -158,7 +167,8 @@ function fakeElement(overrides = {}) {
  * `enginesPending`: `start_local_engines` czeka, aż test wywoła `resolveEngines()`;
  * `state`: początkowy stan kontrolera (`connecting` przed `live`); `startError`: błąd `start_broadcast`;
  * `mode`: początkowy tryb kontrolera (domyślnie `server`, jak `Session::new` w Rust);
- * `saved`: tryb zapisany na dysku, który wczytuje `load_settings`.
+ * `saved`: tryb zapisany na dysku, który wczytuje `load_settings`;
+ * `computerCheck`: odpowiedź `get_computer_check`; `models`: lista z `list_local_models`.
  */
 async function createApp({
   translation = 'voice',
@@ -168,6 +178,7 @@ async function createApp({
   saved = 'server',
   savedDevice = null,
   savedSource = 'microphone',
+  savedChannel = null,
   audioDevices = [],
   deviceReads = [],
   audioTestReplies = [],
@@ -185,6 +196,8 @@ async function createApp({
   checkError = null,
   switchError = null,
   playerError = null,
+  computerCheck = null,
+  models = null,
 } = {}) {
   const choice = {
     translation,
@@ -203,6 +216,7 @@ async function createApp({
   let savedDistribution = saved
   let savedDeviceId = savedDevice
   let savedSourceValue = savedSource
+  let savedChannelValue = savedChannel
   let controllerState = state ?? (live ? 'live' : 'stopped')
   let ready = false
   let focused = null
@@ -221,6 +235,7 @@ async function createApp({
     return element
   }
   elements.set('#audio-device', fakeSelect())
+  elements.set('#input-channel', fakeSelect())
   elements.set(
     '#settings',
     fakeElement({
@@ -270,12 +285,14 @@ async function createApp({
           translation: choice.translation,
           distribution: savedDistribution,
           selected_device_id: savedDeviceId,
+          input_channel: savedChannelValue,
         }
       case 'save_settings': {
         const keepSaved = () => {
           savedDistribution = args.settings.distribution
           savedDeviceId = args.settings.selected_device_id
           savedSourceValue = args.settings.audio_source
+          savedChannelValue = args.settings.input_channel
         }
         const result = saves[saveIndex++] ?? 'ok'
         if (result === 'error') throw 'Formularz ma błąd'
@@ -374,13 +391,15 @@ async function createApp({
         const result = switches[switchIndex++] ?? 'ok'
         if (result === 'error') throw 'Zatrzymaj transmisję, aby zmienić urządzenie wejściowe.'
         const accept = () => {
-          // Jak w Rust: zmiana urządzenia zapisuje tylko selected_device_id, źródło zostaje z dysku.
+          // Jak w Rust: zmiana urządzenia zapisuje urządzenie i zeruje kanał, źródło zostaje z dysku.
           savedDeviceId = args.deviceId
+          savedChannelValue = null
           return {
             audio_source: savedSourceValue,
             translation: choice.translation,
             distribution: savedDistribution,
             selected_device_id: savedDeviceId,
+            input_channel: savedChannelValue,
             online: {},
             app_url: null,
             server_url: null,
@@ -407,7 +426,15 @@ async function createApp({
       case 'get_pairing':
         return { url: null, qr_svg: null }
       case 'stop_local_engines':
+      case 'download_local_models':
+      case 'start_computer_check':
         return null
+      case 'get_computer_check':
+        if (!computerCheck) throw 'komenda poza zakresem testu'
+        return computerCheck
+      case 'list_local_models':
+        if (!models) throw 'komenda poza zakresem testu'
+        return { models, downloading: false, total_expected_bytes: 0, total_disk_bytes: 0 }
       default:
         throw 'komenda poza zakresem testu'
     }
@@ -456,7 +483,13 @@ async function createApp({
     installUpdateState,
     isBroadcastActive,
     audioChoice,
-    deviceForAudioSource,
+    audioStartRefusal,
+    channelChoice,
+    describeAudioSource,
+    CHECK_POLL_MS,
+    describeComputerCheck,
+    shouldAutoCheck,
+    startNote,
     countSteps,
     describeStep,
     sessionName: () => SESSION,
@@ -564,6 +597,7 @@ async function createApp({
     /** Komendy wykonane od `mark` z ich argumentami, bez odczytów okna. */
     argsSince: (mark) => invocations.slice(mark).filter(({ command }) => !READ_ONLY.includes(command)),
     status: () => get('#status').textContent,
+    press: (selector) => get(selector).handlers.click(),
     state: () => get('#broadcast-state').dataset.state,
     change: (name) => get('#settings').handlers.change({ target: { name, value: choice[name] } }),
     click: () => get('#toggle-broadcast').handlers.click(),
@@ -596,6 +630,7 @@ async function createApp({
       }
     },
     toggleDisabled: () => get('#toggle-broadcast').disabled === true,
+    integratedGpuDisabled: () => get('#integrated-gpu').disabled === true,
     /** Transmisja kończy się po stronie kontrolera, gdy okno jest otwarte. */
     endBroadcast: () => {
       controllerState = 'stopped'
@@ -618,6 +653,18 @@ async function createApp({
       return get('#audio-device').handlers.change()
     },
     audioDeviceValue: () => get('#audio-device').value,
+    /** Wybór kanału w oknie, jak zdarzenie `change` listy; '' = automatycznie. */
+    selectChannel: (value) => {
+      get('#input-channel').value = value
+      return get('#settings').handlers.change({ target: { name: 'input_channel', value } })
+    },
+    channelView: () => ({
+      hidden: get('#input-channel-field').hidden === true,
+      value: get('#input-channel').value,
+      options: get('#input-channel').options.map((option) => option.value),
+    }),
+    /** Zdanie „Dźwięk z: …” nad przyciskiem startu. */
+    audioSummary: () => get('#audio-source-summary').textContent,
     /** Identyfikatory opcji listy w kolejności pokazania. */
     audioOptions: () => get('#audio-device').options.map((option) => option.value),
     /** Opcja listy numer `index` (od zera): wartość, tekst i wyłączenie. */
@@ -730,6 +777,64 @@ test('tryb lokalny: błąd silników zatrzymuje start i trafia do statusu', asyn
   await app.click()
   assert.deepEqual(app.startCalls(), ['start_local_engines'])
   assert.equal(app.status(), 'Brak modelu mt')
+})
+
+test('przełącznik grafiki zintegrowanej jest zablokowany tylko w trakcie transmisji', async () => {
+  const live = await createApp({ translation: 'machine_local', live: true })
+  assert.equal(live.integratedGpuDisabled(), true)
+  const stopped = await createApp({ translation: 'machine_local' })
+  assert.equal(stopped.integratedGpuDisabled(), false)
+})
+
+/** Odpowiedź `get_computer_check` po skończonej próbie. */
+const finishedCheck = (result) => ({
+  progress: { running: false, phase: 'speech', elapsed_s: 0, total_s: 0, error: null },
+  result,
+})
+
+test('tryb lokalny: start pokazuje wynik próby komputera', async () => {
+  const app = await createApp({
+    translation: 'machine_local',
+    computerCheck: finishedCheck({
+      title: 'Nie nadąża',
+      advice: 'Użyj trybu online.',
+      checked_at: '2026-01-02_03-04-05',
+      stale: false,
+      max_latency_ms: 19_000,
+      lost: 0,
+    }),
+  })
+  await app.click()
+  assert.match(app.status(), /Nie nadąża\. Użyj trybu online\./)
+  assert.equal(app.state(), 'live', 'wynik próby nie blokuje startu')
+})
+
+test('po pobraniu modeli próba komputera rusza sama, z czasem z okna', async () => {
+  const app = await createApp({
+    translation: 'machine_local',
+    computerCheck: finishedCheck(null),
+    models: [{ file: 'model.gguf', disk_bytes: 1, expected_bytes: 1, downloaded: true }],
+  })
+  assert.ok(!app.calls.includes('start_computer_check'), 'samo otwarcie okna nie zaczyna próby')
+  await app.press('#download-models')
+  const started = app.invocations.filter(({ command }) => command === 'start_computer_check')
+  assert.deepEqual(plain(started.map(({ args }) => args)), [{ startedAt: SESSION }])
+})
+
+test('niepełne pobieranie i trwająca transmisja nie zaczynają próby komputera', async () => {
+  const model = { file: 'model.gguf', disk_bytes: 1, expected_bytes: 2 }
+  for (const options of [
+    { models: [{ ...model, downloaded: false }] },
+    { models: [{ ...model, downloaded: true }], live: true },
+  ]) {
+    const app = await createApp({
+      translation: 'machine_local',
+      computerCheck: finishedCheck(null),
+      ...options,
+    })
+    await app.press('#download-models')
+    assert.ok(!app.calls.includes('start_computer_check'))
+  }
 })
 
 test('głos tłumacza: start nie dotyka silników', async () => {
@@ -1446,12 +1551,11 @@ test('Anuluj po odpytaniu w oknie zostawia tryb aktywnej transmisji', async () =
 
 // Urządzenie wejściowe (#760): program odmawia zmiany w trakcie transmisji. Po odmowie okno
 // musi pokazywać to, co jest na dysku (urządzenie i źródło), a nie wybór, który nie został przyjęty.
-// `kind` urządzenia decyduje o radiu źródła, a kolejność listy o domyślnym wyborze.
 
 const DEVICES = [
-  { id: 'mic-1', name: 'Mikrofon', kind: 'microphone', is_default: true },
-  { id: 'usb-1', name: 'Karta USB', kind: 'usb', is_default: false },
-  { id: 'jack-1', name: 'Wejście jack', kind: 'jack', is_default: false },
+  { id: 'mic-1', name: 'Mikrofon', is_default: true },
+  { id: 'usb-1', name: 'Karta USB', is_default: false },
+  { id: 'jack-1', name: 'Wejście jack', is_default: false },
 ]
 
 test('odmowa zmiany urządzenia w transmisji: wracają urządzenie i źródło z dysku, błąd programu widoczny', async () => {
@@ -1472,31 +1576,30 @@ test('odmowa bez zapisanego urządzenia: lista wraca na domyślny wybór, źród
   const app = await createApp({
     live: true,
     audioDevices: DEVICES,
-    savedSource: 'jack',
+    savedSource: 'microphone',
     switches: ['error'],
   })
   await app.selectAudioDevice('usb-1')
-  assert.equal(app.audioDeviceValue(), 'jack-1', 'lista nie pokazała domyślnego wejścia jack')
-  assert.equal(app.audioSource(), 'jack', 'radio nie wróciło do zapisanego źródła')
+  assert.equal(app.audioDeviceValue(), 'mic-1', 'lista nie pokazała domyślnego wejścia')
+  assert.equal(app.audioSource(), 'microphone', 'radio nie wróciło do zapisanego źródła')
 })
 
-// Lista w oknie jest grupowana po rodzaju (mikrofon, USB, jack), a wybór programu idzie
-// za źródłem: domyślne urządzenie rodzaju, nie pierwsze urządzenie w kolejności systemu.
+// Jedna lista wszystkich wejść (#962), w kolejności systemu; rodzaj z nazwy nic nie ukrywa.
 const DEVICES_SYSTEM_ORDER = [
-  { id: 'jack-1', name: 'Wejście jack', kind: 'jack', is_default: false },
-  { id: 'mic-1', name: 'Mikrofon', kind: 'microphone', is_default: true },
-  { id: 'usb-1', name: 'Karta USB', kind: 'usb', is_default: false },
-  { id: 'usb-2', name: 'Druga karta USB', kind: 'usb', is_default: true },
+  { id: 'jack-1', name: 'Wejście jack', is_default: false },
+  { id: 'mic-1', name: 'Mikrofon', is_default: false },
+  { id: 'usb-1', name: 'Karta USB', is_default: false },
+  { id: 'usb-2', name: 'Druga karta USB', is_default: true },
 ]
 
-test('lista urządzeń jest grupowana po rodzaju, w kolejności grup', async () => {
+test('lista pokazuje wszystkie urządzenia w kolejności systemu', async () => {
   const app = await createApp({ audioDevices: DEVICES_SYSTEM_ORDER })
-  assert.deepEqual(app.audioOptions(), ['mic-1', 'usb-1', 'usb-2', 'jack-1'])
+  assert.deepEqual(app.audioOptions(), ['jack-1', 'mic-1', 'usb-1', 'usb-2'])
 })
 
-test('lista pokazuje domyślne urządzenie źródła, nie pierwszą pozycję listy', async () => {
-  const app = await createApp({ audioDevices: DEVICES_SYSTEM_ORDER, savedSource: 'usb' })
-  assert.equal(app.audioDeviceValue(), 'usb-2', 'wybrano pierwsze urządzenie listy, nie domyślne USB')
+test('lista pokazuje domyślne wejście systemu, nie pierwszą pozycję listy', async () => {
+  const app = await createApp({ audioDevices: DEVICES_SYSTEM_ORDER, savedSource: 'microphone' })
+  assert.equal(app.audioDeviceValue(), 'usb-2', 'wybrano pierwsze urządzenie listy, nie domyślne')
 })
 
 test('odmowa z zapisanym urządzeniem spoza listy: lista pokazuje „odłączone”, nie martwy identyfikator', async () => {
@@ -1504,7 +1607,7 @@ test('odmowa z zapisanym urządzeniem spoza listy: lista pokazuje „odłączone
     live: true,
     audioDevices: DEVICES_SYSTEM_ORDER,
     savedDevice: 'gone-1',
-    savedSource: 'usb',
+    savedSource: 'microphone',
     switches: ['error'],
   })
   await app.selectAudioDevice('jack-1')
@@ -1514,11 +1617,11 @@ test('odmowa z zapisanym urządzeniem spoza listy: lista pokazuje „odłączone
     text: 'Zapisane urządzenie jest odłączone. Wybierz inne.',
     disabled: true,
   })
-  assert.equal(app.audioSource(), 'usb', 'radio nie wróciło do zapisanego źródła')
+  assert.equal(app.audioSource(), 'microphone', 'radio nie wróciło do zapisanego źródła')
 })
 
 test('pokazane zastępstwo nie trafia do zapisu: zapis innego pola zostawia puste urządzenie', async () => {
-  const app = await createApp({ audioDevices: DEVICES_SYSTEM_ORDER, savedSource: 'usb' })
+  const app = await createApp({ audioDevices: DEVICES_SYSTEM_ORDER, savedSource: 'microphone' })
   assert.equal(app.audioDeviceValue(), 'usb-2', 'brak pokazanego zastępstwa')
   await app.change('app_url')
   const saved = app.invocations.filter(({ command }) => command === 'save_settings').at(-1)
@@ -1529,7 +1632,7 @@ test('zapis innego pola przy odłączonym urządzeniu: zastępstwo zostaje, a za
   const app = await createApp({
     audioDevices: DEVICES_SYSTEM_ORDER,
     savedDevice: 'gone-1',
-    savedSource: 'usb',
+    savedSource: 'microphone',
   })
   assert.equal(app.audioDeviceValue(), '')
   await app.change('app_url')
@@ -1573,8 +1676,8 @@ test('druga zmiana urządzenia w trakcie pierwszej: spóźniona odmowa nie miesz
   await first
   await second
   assert.equal(app.audioDeviceValue(), 'jack-1', 'spóźniona odmowa cofnęła wybór')
-  assert.equal(app.audioSource(), 'jack', 'radio nie pokazuje ostatniego wyboru')
-  assert.deepEqual(app.savedAudio(), { device: 'jack-1', source: 'jack' })
+  assert.equal(app.audioSource(), 'microphone', 'radio nie pokazuje ostatniego wyboru')
+  assert.deepEqual(app.savedAudio(), { device: 'jack-1', source: 'microphone' })
 })
 
 test('odmowa po wcześniejszym udanym zapisie: okno pokazuje ostatni zapis, nie stan sprzed zapisu', async () => {
@@ -1587,7 +1690,7 @@ test('odmowa po wcześniejszym udanym zapisie: okno pokazuje ostatni zapis, nie 
   await app.selectAudioDevice('usb-1')
   await app.selectAudioDevice('jack-1')
   assert.equal(app.audioDeviceValue(), 'usb-1', 'lista nie pokazuje ostatniego zapisanego urządzenia')
-  assert.equal(app.audioSource(), 'usb', 'radio nie pokazuje ostatniego zapisanego źródła')
+  assert.equal(app.audioSource(), 'microphone', 'radio nie pokazuje ostatniego zapisanego źródła')
 })
 
 test('pierwszy zapis odrzucony po drugim wyborze nie cofa listy', async () => {
@@ -1617,7 +1720,7 @@ test('odmowa zapisu po kliknięciu źródła: radio wraca do zapisanego źródł
     savedSource: 'microphone',
     saves: ['error'],
   })
-  app.choice.audio_source = 'usb'
+  app.choice.audio_source = 'file'
   await app.change('audio_source')
   assert.equal(app.audioSource(), 'microphone', 'radio zostało na odrzuconym źródle')
   assert.equal(app.audioDeviceValue(), 'mic-1', 'lista nie wróciła do zapisanego urządzenia')
@@ -1683,7 +1786,7 @@ test('wybór prawdziwego urządzenia zdejmuje zastępstwo i zapisuje wybór', as
   await app.selectAudioDevice('usb-1')
   assert.equal(app.audioDeviceValue(), 'usb-1')
   assert.notEqual(app.audioOptionAt(0)?.value, '', 'zastępstwo zostało na liście')
-  assert.deepEqual(app.savedAudio(), { device: 'usb-1', source: 'usb' })
+  assert.deepEqual(app.savedAudio(), { device: 'usb-1', source: 'microphone' })
 })
 
 test('urządzenie wróciło do listy: znowu jest wybrane', async () => {
@@ -1695,42 +1798,14 @@ test('urządzenie wróciło do listy: znowu jest wybrane', async () => {
   assert.equal(app.audioDeviceValue(), 'jack-1', 'lista przeszła na domyślne mikrofonu')
 })
 
-test('zmiana źródła bez zapisanego urządzenia: lista pokazuje domyślne nowego rodzaju, bez zapisu urządzenia', async () => {
-  const app = await createApp({ audioDevices: DEVICES_SYSTEM_ORDER, savedSource: 'microphone' })
-  assert.equal(app.audioDeviceValue(), 'mic-1')
-  app.choice.audio_source = 'usb'
-  await app.change('audio_source')
-  assert.equal(app.audioDeviceValue(), 'usb-2', 'lista została przy starym urządzeniu')
-  const saved = app.invocations.filter(({ command }) => command === 'save_settings').at(-1)
-  assert.equal(saved.args.settings.selected_device_id, null, 'zapis przyjął pokazane zastępstwo')
-})
-
-test('zmiana źródła na USB bez urządzenia USB: wyłączona pozycja „Brak urządzenia tego rodzaju.”', async () => {
-  const app = await createApp({
-    audioDevices: [{ id: 'mic-1', name: 'Mikrofon', kind: 'microphone', is_default: true }],
-  })
-  app.choice.audio_source = 'usb'
-  await app.change('audio_source')
-  assert.equal(app.audioDeviceValue(), '')
-  assert.deepEqual(app.audioOptionAt(0), {
-    value: '',
-    text: 'Brak urządzenia tego rodzaju.',
-    disabled: true,
-  })
-})
-
-test('zmiana źródła przy zapisanym urządzeniu innego rodzaju: lista i zapis przechodzą na nowy rodzaj', async () => {
-  const app = await createApp({
-    audioDevices: DEVICES,
-    savedDevice: 'mic-1',
-    savedSource: 'microphone',
-  })
-  app.choice.audio_source = 'usb'
-  const mark = app.mark()
-  await app.change('audio_source')
-  assert.equal(app.audioDeviceValue(), 'usb-1', 'lista została przy starym mikrofonie')
-  const saved = app.argsSince(mark).find(({ command }) => command === 'save_settings')
-  assert.equal(saved.args.settings.selected_device_id, null, 'stare urządzenie zostało w zapisie')
+test('zmiana źródła na plik i z powrotem zostawia wybrane urządzenie', async () => {
+  const app = await createApp({ audioDevices: DEVICES, savedDevice: 'usb-1' })
+  for (const source of ['file', 'microphone']) {
+    app.choice.audio_source = source
+    await app.change('audio_source')
+    assert.deepEqual(app.savedAudio(), { device: 'usb-1', source })
+  }
+  assert.equal(app.audioDeviceValue(), 'usb-1')
 })
 
 for (const [name, pick, expected] of [
@@ -1738,7 +1813,7 @@ for (const [name, pick, expected] of [
   [
     'powrót do poprzedniego źródła',
     (app) => {
-      app.choice.audio_source = 'jack'
+      app.choice.audio_source = 'microphone'
       return app.change('audio_source')
     },
     'jack-1',
@@ -1754,7 +1829,7 @@ for (const [name, pick, expected] of [
     const switching = app.selectAudioDevice('jack-1')
     await settle()
     const mark = app.mark()
-    app.choice.audio_source = 'usb'
+    app.choice.audio_source = 'file'
     const older = app.change('audio_source')
     const newer = pick(app)
     app.resolveSwitch('ok')
@@ -1774,7 +1849,7 @@ test('start w trakcie zmiany źródła czeka na jej zapis', async () => {
   const switching = app.selectAudioDevice('jack-1')
   await settle()
   const mark = app.mark()
-  app.choice.audio_source = 'usb'
+  app.choice.audio_source = 'file'
   const change = app.change('audio_source')
   const start = app.click()
   await settle()
@@ -1785,8 +1860,8 @@ test('start w trakcie zmiany źródła czeka na jej zapis', async () => {
   const startAt = calls.findIndex(({ command }) => command === 'start_broadcast')
   const saved = calls.slice(0, startAt).findLast(({ command }) => command === 'save_settings')
   assert.ok(startAt > 0, 'transmisja nie ruszyła')
-  assert.equal(saved.args.settings.audio_source, 'usb')
-  assert.equal(saved.args.settings.selected_device_id, null)
+  assert.equal(saved.args.settings.audio_source, 'file')
+  assert.equal(saved.args.settings.selected_device_id, 'jack-1')
 })
 
 test('zmiana źródła czeka na trwające przełączenie urządzenia, więc jej zapis jest ostatni', async () => {
@@ -1799,7 +1874,7 @@ test('zmiana źródła czeka na trwające przełączenie urządzenia, więc jej 
   const switching = app.selectAudioDevice('jack-1')
   await settle()
   const mark = app.mark()
-  app.choice.audio_source = 'usb'
+  app.choice.audio_source = 'file'
   const change = app.change('audio_source')
   await settle()
   assert.deepEqual(app.commandsSince(mark), [], 'zapis wyprzedził trwające przełączenie')
@@ -1808,8 +1883,8 @@ test('zmiana źródła czeka na trwające przełączenie urządzenia, więc jej 
   await change
   const saves = app.argsSince(mark).filter(({ command }) => command === 'save_settings')
   assert.equal(saves.length, 1)
-  assert.equal(saves[0].args.settings.audio_source, 'usb')
-  assert.equal(saves[0].args.settings.selected_device_id, null)
+  assert.equal(saves[0].args.settings.audio_source, 'file')
+  assert.equal(saves[0].args.settings.selected_device_id, 'jack-1')
 })
 
 test('test mikrofonu przy odłączonym urządzeniu: odmowa startu, bez wysłania innego urządzenia', async () => {
@@ -1827,58 +1902,25 @@ test('test mikrofonu przy odłączonym urządzeniu: odmowa startu, bez wysłania
   )
 })
 
-test('test mikrofonu bez urządzenia rodzaju: ta sama odmowa co start, bez testowania innego rodzaju', async () => {
-  const app = await createApp({
-    audioDevices: [{ id: 'mic-1', name: 'Mikrofon', kind: 'microphone', is_default: true }],
-  })
-  app.choice.audio_source = 'usb'
-  await app.change('audio_source')
-  const mark = app.mark()
-  await app.audioTestClick()
-  assert.deepEqual(app.commandsSince(mark), [])
-  assert.equal(
-    app.audioTestStatus(),
-    'Nie znaleziono wejścia USB. Podłącz mikrofon USB albo wybierz inne wejście audio.',
-  )
-})
-
 test('test mikrofonu używa urządzenia pokazanego na liście', async () => {
-  const app = await createApp({ audioDevices: DEVICES_SYSTEM_ORDER, savedSource: 'usb' })
+  const app = await createApp({ audioDevices: DEVICES_SYSTEM_ORDER, savedSource: 'microphone' })
   assert.equal(app.audioDeviceValue(), 'usb-2')
   await app.audioTestClick()
   assert.equal(app.audioTestDevice(), 'usb-2')
 })
 
-test('pusta lista urządzeń: test mikrofonu wysyła null (domyślne wejście), USB/jack dostają odmowę', async () => {
+test('pusta lista urządzeń: test mikrofonu wysyła null (domyślne wejście)', async () => {
   const mic = await createApp({ audioDevices: [], savedSource: 'microphone' })
   assert.equal(mic.audioDeviceValue(), '', 'pusta lista pokazała jakąś wartość')
   const micMark = mic.mark()
   await mic.audioTestClick()
   assert.ok(mic.commandsSince(micMark).includes('start_audio_test'), 'mikrofon nie wystartował testu')
   assert.equal(mic.audioTestDevice(), null, 'test wysłał tekst opcji zamiast domyślnego wejścia')
-
-  const usb = await createApp({ audioDevices: [], savedSource: 'usb' })
-  const usbMark = usb.mark()
-  await usb.audioTestClick()
-  assert.deepEqual(usb.commandsSince(usbMark), [], 'test USB coś wysłał bez urządzeń')
-  assert.equal(
-    usb.audioTestStatus(),
-    'Nie znaleziono wejścia USB. Podłącz mikrofon USB albo wybierz inne wejście audio.',
-  )
-
-  const jack = await createApp({ audioDevices: [], savedSource: 'jack' })
-  const jackMark = jack.mark()
-  await jack.audioTestClick()
-  assert.deepEqual(jack.commandsSince(jackMark), [], 'test jack coś wysłał bez urządzeń')
-  assert.equal(
-    jack.audioTestStatus(),
-    'Nie znaleziono wejścia typu jack. Podłącz wejście jack albo wybierz inne wejście audio.',
-  )
 })
 
 test('system-default bez urządzenia domyślnego: lista bez wyboru, test wysyła null jak start', async () => {
   const app = await createApp({
-    audioDevices: [{ id: 'usb-1', name: 'Karta USB', kind: 'usb', is_default: false }],
+    audioDevices: [{ id: 'usb-1', name: 'Karta USB', is_default: false }],
     savedSource: 'microphone',
   })
   assert.equal(app.audioDeviceValue(), '', 'lista wybrała urządzenie, którego start nie użyje')
@@ -1924,6 +1966,109 @@ test('spóźniony zapis pierwszej zmiany nie przestawia listy na jej urządzenie
   assert.equal(app.audioDeviceValue(), 'jack-1')
 })
 
+// Wejście z miksera (#962): okno mówi, skąd pójdzie dźwięk, i pozwala wybrać kanał.
+
+test('przed startem okno pokazuje nazwę urządzenia, z którego pójdzie dźwięk', async () => {
+  const app = await createApp({ audioDevices: DEVICES })
+  assert.equal(app.audioSummary(), 'Dźwięk z: Mikrofon (domyślne wejście systemu)')
+  await app.selectAudioDevice('usb-1')
+  assert.equal(app.audioSummary(), 'Dźwięk z: Karta USB')
+  app.choice.audio_source = 'file'
+  await app.change('audio_source')
+  assert.equal(app.audioSummary(), 'Dźwięk z: plik lub link')
+})
+
+test('start bez wyboru czyta listę jeszcze raz: nowe domyślne wejście widać w oknie', async () => {
+  const devices = [{ id: 'mic-1', name: 'Mikrofon', is_default: true }]
+  const app = await createApp({ audioDevices: devices })
+  devices[0].is_default = false
+  devices.push({ id: 'mixer', name: 'X18/XR18', is_default: true })
+  const mark = app.mark()
+  await app.click()
+  assert.equal(app.audioSummary(), 'Dźwięk z: X18/XR18 (domyślne wejście systemu)')
+  const commands = app.commandsSince(mark)
+  assert.ok(commands.indexOf('list_audio_devices') < commands.indexOf('start_broadcast'))
+})
+
+test('błąd odczytu listy przy starcie nie blokuje transmisji', async () => {
+  const app = await createApp({ audioDevices: DEVICES, deviceReads: ['ok', 'error'] })
+  await app.click()
+  assert.equal(app.state(), 'live')
+  assert.deepEqual(app.audioOptions(), ['mic-1', 'usb-1', 'jack-1'])
+})
+
+test('zapisane urządzenie w innym gnieździe USB jest wybrane bez zapisu, z informacją', async () => {
+  const app = await createApp({
+    audioDevices: [
+      { id: 'mic-1', name: 'Mikrofon', is_default: true },
+      { id: 'Mikrofon (2- USB Audio Device)', name: 'Mikrofon (2- USB Audio Device)', is_default: false },
+    ],
+    savedDevice: 'Mikrofon (USB Audio Device)',
+  })
+  assert.equal(app.audioDeviceValue(), 'Mikrofon (2- USB Audio Device)')
+  assert.match(app.audioSummary(), /2- USB Audio Device\) \(zapisane urządzenie w innym gnieździe\)$/)
+  assert.ok(!app.calls.includes('save_settings'))
+  await app.audioTestClick()
+  assert.equal(app.audioTestDevice(), 'Mikrofon (2- USB Audio Device)')
+})
+
+test('kilka urządzeń o zapisanej nazwie: okno prosi o wybór i nie zgaduje', async () => {
+  const app = await createApp({
+    audioDevices: [2, 3].map((port) => {
+      const name = `Mikrofon (${port}- USB Audio Device)`
+      return { id: name, name, is_default: port === 2 }
+    }),
+    savedDevice: 'Mikrofon (USB Audio Device)',
+  })
+  assert.equal(app.audioDeviceValue(), '')
+  assert.equal(app.audioOptionAt(0).text, 'Jest kilka takich urządzeń. Wybierz jedno.')
+  assert.match(app.audioSummary(), /Wybierz jedno z listy urządzeń/)
+})
+
+const MIXER = [
+  { id: 'mic-1', name: 'Mikrofon', is_default: true, channels: 1 },
+  { id: 'mixer', name: 'X18/XR18', is_default: false, channels: 18 },
+]
+
+test('wybór kanału: tylko przy wielu kanałach, zapis od razu, także w trakcie transmisji', async () => {
+  const app = await createApp({ live: true, audioDevices: MIXER, savedDevice: 'mixer' })
+  assert.equal(app.channelView().hidden, false)
+  assert.equal(app.channelView().value, '')
+  assert.equal(app.channelView().options.length, 19)
+  const mark = app.mark()
+  await app.selectChannel('7')
+  assert.deepEqual(app.commandsSince(mark), ['save_settings'])
+  assert.equal(app.argsSince(mark)[0].args.settings.input_channel, 7)
+  assert.equal(app.audioSummary(), 'Dźwięk z: X18/XR18, kanał 7')
+  await app.selectChannel('')
+  assert.equal(app.argsSince(mark).at(-1).args.settings.input_channel, null)
+
+  const mono = await createApp({ audioDevices: MIXER, savedDevice: 'mic-1' })
+  assert.equal(mono.channelView().hidden, true)
+})
+
+test('zapisany kanał przetrwa zapis innego pola, a nowe urządzenie wraca do automatycznego', async () => {
+  const app = await createApp({ audioDevices: MIXER, savedDevice: 'mixer', savedChannel: 3 })
+  assert.equal(app.channelView().value, '3')
+  const lastSaved = () =>
+    app.invocations.filter(({ command }) => command === 'save_settings').at(-1).args.settings
+  await app.change('app_url')
+  assert.equal(lastSaved().input_channel, 3)
+  await app.selectAudioDevice('mic-1')
+  assert.equal(lastSaved().input_channel, null)
+})
+
+test('odrzucony zapis kanału: lista wraca do kanału z dysku', async () => {
+  const app = await createApp({
+    audioDevices: MIXER,
+    savedDevice: 'mixer',
+    savedChannel: 3,
+    saves: ['error'],
+  })
+  await app.selectChannel('5')
+  assert.equal(app.channelView().value, '3')
+})
+
 // Odświeżanie listy urządzeń (#772): lista była czytana tylko przy starcie, więc mikrofon
 // podłączony później pojawiał się dopiero po restarcie. Odświeżenie czyta listę ponownie
 // i stosuje tę samą regułę co start (audioChoice), bez zapisu na dysk i bez zmiany źródła.
@@ -1932,7 +2077,7 @@ test('spóźniony zapis pierwszej zmiany nie przestawia listy na jej urządzenie
 
 test('odświeżenie listy: odłączone zapisane urządzenie daje zastępstwo, powrót znów je wybiera, bez zapisu', async () => {
   const devices = DEVICES.map((device) => ({ ...device }))
-  const app = await createApp({ audioDevices: devices, savedDevice: 'usb-1', savedSource: 'usb' })
+  const app = await createApp({ audioDevices: devices, savedDevice: 'usb-1', savedSource: 'microphone' })
   assert.equal(app.audioDeviceValue(), 'usb-1')
   const mark = app.mark()
   devices.splice(
@@ -1947,10 +2092,10 @@ test('odświeżenie listy: odłączone zapisane urządzenie daje zastępstwo, po
     disabled: true,
   })
   assert.equal(app.audioDeviceValue(), '', 'lista pokazała urządzenie, którego nie ma')
-  devices.push({ id: 'usb-1', name: 'Karta USB', kind: 'usb', is_default: false })
+  devices.push({ id: 'usb-1', name: 'Karta USB', is_default: false })
   await app.refreshClick()
   assert.equal(app.audioDeviceValue(), 'usb-1', 'powrót urządzenia nie wybrał go znowu')
-  assert.equal(app.audioSource(), 'usb', 'odświeżenie zmieniło źródło')
+  assert.equal(app.audioSource(), 'microphone', 'odświeżenie zmieniło źródło')
   assert.deepEqual(app.commandsSince(mark), ['list_audio_devices', 'list_audio_devices'])
 })
 
@@ -1989,7 +2134,7 @@ test('wybór urządzenia w trakcie odczytu listy wygrywa: odświeżenie czeka na
   await picking
   await refreshing
   assert.equal(app.audioDeviceValue(), 'usb-1')
-  assert.deepEqual(app.savedAudio(), { device: 'usb-1', source: 'usb' })
+  assert.deepEqual(app.savedAudio(), { device: 'usb-1', source: 'microphone' })
 })
 
 test('dwa szybkie kliknięcia odświeżenia to jeden odczyt listy', async () => {
@@ -2035,7 +2180,7 @@ test('dwa wybory w trakcie odczytu: odświeżenie czeka na ostatnią zmianę kol
   await second
   await refreshing
   assert.equal(app.audioDeviceValue(), 'jack-1')
-  assert.deepEqual(app.savedAudio(), { device: 'jack-1', source: 'jack' })
+  assert.deepEqual(app.savedAudio(), { device: 'jack-1', source: 'microphone' })
 })
 
 test('odświeżenie w trakcie zapisu źródła: radio zostaje na wyborze użytkownika', async () => {
@@ -2045,14 +2190,14 @@ test('odświeżenie w trakcie zapisu źródła: radio zostaje na wyborze użytko
     deviceReads: ['ok', 'pending'],
     saves: ['pending'],
   })
-  app.choice.audio_source = 'usb'
+  app.choice.audio_source = 'file'
   const saving = app.change('audio_source')
   await settle()
   const refreshing = app.refreshClick()
   await settle()
   app.resolveDeviceRead()
   await settle()
-  assert.equal(app.audioSource(), 'usb', 'odświeżenie cofnęło radio do zapisanego źródła')
+  assert.equal(app.audioSource(), 'file', 'odświeżenie cofnęło radio do zapisanego źródła')
   app.resolveSave()
   await saving
   await refreshing

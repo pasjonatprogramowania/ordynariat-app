@@ -7,9 +7,14 @@
 use std::collections::VecDeque;
 use std::error::Error;
 use std::fmt;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
+use crate::live::Reopen;
+use crate::session_log;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
 /// Docelowa częstotliwość próbkowania potoku (16 kHz mono).
@@ -18,30 +23,34 @@ pub const TARGET_SAMPLE_RATE: u32 = 16_000;
 /// Liczba próbek 10-sekundowego nagrania testowego (16 kHz mono).
 pub const TEST_RECORDING_SAMPLES: usize = 16_000 * 10;
 
-/// Rodzaj wejścia audio rozpoznany po nazwie urządzenia.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AudioDeviceKind {
-    /// Mikrofon wbudowany lub zwykłe wejście.
-    Microphone,
-    /// Wejście USB.
-    Usb,
-    /// Wejście liniowe / jack 3.5 mm.
-    Jack,
+/// Najdłuższa porcja (w ramkach) przetwarzana naraz w callbacku audio. Dłuższe dane idą
+/// w kilku porcjach, więc bufor roboczy ma stały rozmiar i callback nie alokuje pamięci.
+const CALLBACK_FRAMES: usize = 1024;
+/// Najczęściej co ile zmiana kanału trafia do dziennika sesji.
+const CHANNEL_LOG_INTERVAL: Duration = Duration::from_secs(10);
+/// Najczęściej co ile liczba zgubionych próbek trafia do dziennika sesji.
+const OVERFLOW_LOG_INTERVAL: Duration = Duration::from_secs(10);
+/// Po takim czasie błędów bez ani jednej próbki strumień, który sam czyta dalej, uznajemy
+/// za martwy.
+const FAILING_LIMIT: Duration = Duration::from_secs(2);
+/// Na Windows `cpal` kończy strumień po każdym błędzie. Na Linuksie i macOS czyta dalej, więc
+/// błąd może być chwilowy.
+const ERROR_ENDS_STREAM: bool = cfg!(windows);
+
+/// Kanał wejścia wybrany przez użytkownika (od 1); 0 = automatycznie.
+///
+/// Jeden na proces, jak dziennik sesji: callback audio czyta go bez blokad, więc wybór
+/// działa od razu także w trakcie transmisji i w teście mikrofonu.
+static INPUT_CHANNEL: AtomicU16 = AtomicU16::new(0);
+
+/// Ustawia kanał wejścia (od 1); `None` = najgłośniejszy kanał.
+pub fn set_input_channel(channel: Option<u16>) {
+    INPUT_CHANNEL.store(channel.unwrap_or(0), Ordering::Relaxed);
 }
 
-/// Rozpoznaje rodzaj wejścia po nazwie urządzenia (bez rozróżniania wielkości liter).
-pub fn classify_device_kind(name: &str) -> AudioDeviceKind {
-    let lower = name.to_lowercase();
-    if lower.contains("usb") {
-        AudioDeviceKind::Usb
-    } else if ["line", "jack", "aux", "3.5"]
-        .iter()
-        .any(|hint| lower.contains(hint))
-    {
-        AudioDeviceKind::Jack
-    } else {
-        AudioDeviceKind::Microphone
-    }
+/// Kanał wejścia wybrany przez użytkownika (od 1); `None` = najgłośniejszy kanał.
+pub fn input_channel() -> Option<u16> {
+    Some(INPUT_CHANNEL.load(Ordering::Relaxed)).filter(|channel| *channel > 0)
 }
 
 /// Informacja o wejściowym urządzeniu audio.
@@ -51,10 +60,10 @@ pub struct InputDeviceInfo {
     pub id: String,
     /// Czytelna nazwa urządzenia.
     pub name: String,
-    /// Rodzaj wejścia rozpoznany po nazwie.
-    pub kind: AudioDeviceKind,
     /// Czy to domyślne urządzenie wejściowe systemu.
     pub is_default: bool,
+    /// Liczba kanałów; 0, gdy system jej nie podał.
+    pub channels: u16,
 }
 
 /// Błąd przechwytywania dźwięku.
@@ -128,7 +137,135 @@ impl Biquad {
 /// Dobroci sekcji Butterwortha 4. rzędu (kaskada dwóch biquadów).
 const BUTTERWORTH_4_Q: [f32; 2] = [0.541_196_1, 1.306_563];
 
-/// Stanowy resampler liniowy do mono f32, domyślnie 16 kHz.
+/// Co ile sekund (jako dzielnik częstotliwości) porównujemy kanały: 1/100 s.
+const PICK_HOPS_PER_SECOND: u32 = 100;
+/// Wygaszanie energii na krok 10 ms: stała czasowa 100 ms, czyli okno ok. 200 ms.
+const PICK_DECAY: f32 = 0.904_837_4;
+/// Przewaga energii, od której zmieniamy kanał (4 razy = 6 dB).
+const PICK_ADVANTAGE: f32 = 4.0;
+/// Cisza (-70 dBFS): szum pustego kanału nie wygrywa z wyciszonym głosem.
+const PICK_MIN_ENERGY: f32 = 1e-7;
+/// Przejście między kanałami trwa 1/50 s (20 ms).
+const PICK_FADES_PER_SECOND: u32 = 50;
+
+/// Wybiera z ramki jeden kanał: wskazany przez użytkownika albo najgłośniejszy (#962).
+///
+/// Średnia kanałów gubiła głos: przeciwne fazy z wyjścia symetrycznego miksera znoszą się
+/// do zera, a puste kanały ściszają resztę. Pamięć przydziela tylko [`ChannelPicker::new`].
+#[derive(Debug, Clone)]
+struct ChannelPicker {
+    /// Suma i suma kwadratów próbek każdego kanału w bieżącym kroku.
+    hop: Vec<(f32, f32)>,
+    /// Wygładzona energia każdego kanału (bez składowej stałej).
+    energy: Vec<f32>,
+    hop_frames: u32,
+    hop_filled: u32,
+    /// Kanał wskazany przez użytkownika (od zera).
+    manual: Option<usize>,
+    active: usize,
+    previous: usize,
+    fade_frames: u32,
+    fade_left: u32,
+    started: bool,
+}
+
+impl ChannelPicker {
+    fn new(rate: u32, channels: u16) -> Self {
+        let channels = usize::from(channels);
+        Self {
+            hop: vec![(0.0, 0.0); channels],
+            energy: vec![0.0; channels],
+            hop_frames: (rate / PICK_HOPS_PER_SECOND).max(1),
+            hop_filled: 0,
+            manual: None,
+            active: 0,
+            previous: 0,
+            fade_frames: (rate / PICK_FADES_PER_SECOND).max(1),
+            fade_left: 0,
+            started: false,
+        }
+    }
+
+    /// Ustawia wybór użytkownika (kanał od 1). Kanał, którego urządzenie nie ma, znaczy
+    /// wybór automatyczny: ustawienie mogło zostać po innym urządzeniu.
+    fn set_manual(&mut self, channel: Option<u16>) {
+        self.manual = channel
+            .and_then(|channel| usize::from(channel).checked_sub(1))
+            .filter(|channel| *channel < self.energy.len());
+        if let (false, Some(channel)) = (self.started, self.manual) {
+            self.active = channel;
+        }
+    }
+
+    /// Próbka mono z jednej ramki.
+    fn next<T: ToF32>(&mut self, frame: &[T]) -> f32 {
+        self.started = true;
+        if frame.len() == 1 {
+            return frame[0].as_f32();
+        }
+        for (sample, (sum, squares)) in frame.iter().zip(&mut self.hop) {
+            let sample = sample.as_f32();
+            *sum += sample;
+            *squares += sample * sample;
+        }
+        let current = frame[self.active].as_f32();
+        let mono = if self.fade_left > 0 {
+            let old = frame[self.previous].as_f32();
+            let share = self.fade_left as f32 / self.fade_frames as f32;
+            self.fade_left -= 1;
+            current + (old - current) * share
+        } else {
+            current
+        };
+        self.hop_filled += 1;
+        if self.hop_filled == self.hop_frames {
+            self.finish_hop();
+        }
+        mono
+    }
+
+    /// Kończy krok 10 ms: odświeża energie i w razie potrzeby zaczyna przejście.
+    fn finish_hop(&mut self) {
+        let frames = self.hop_frames as f32;
+        for ((sum, squares), energy) in self.hop.iter_mut().zip(&mut self.energy) {
+            // Bez składowej stałej: przesunięcie zera w taniej karcie nie jest dźwiękiem.
+            let mean = *sum / frames;
+            let power = (*squares / frames - mean * mean).max(0.0);
+            *energy = *energy * PICK_DECAY + power * (1.0 - PICK_DECAY);
+            (*sum, *squares) = (0.0, 0.0);
+        }
+        self.hop_filled = 0;
+        // Trwające przejście najpierw się kończy: przerwane dałoby trzask.
+        if self.fade_left > 0 {
+            return;
+        }
+        let target = self.manual.unwrap_or_else(|| self.loudest());
+        if target != self.active {
+            self.previous = self.active;
+            self.active = target;
+            self.fade_left = self.fade_frames;
+        }
+    }
+
+    /// Najgłośniejszy kanał, o ile wyraźnie przewyższa bieżący; inaczej bieżący.
+    fn loudest(&self) -> usize {
+        let mut best = self.active;
+        for (channel, energy) in self.energy.iter().enumerate() {
+            if *energy > self.energy[best] {
+                best = channel;
+            }
+        }
+        let energy = self.energy[best];
+        if energy >= PICK_MIN_ENERGY && energy >= self.energy[self.active] * PICK_ADVANTAGE {
+            best
+        } else {
+            self.active
+        }
+    }
+}
+
+/// Stanowy resampler liniowy do mono f32, domyślnie 16 kHz. Z wejścia wielokanałowego
+/// bierze jeden kanał (patrz [`ChannelPicker`]).
 ///
 /// Przy decymacji (źródło > cel) przed interpolacją działa kaskada dwóch
 /// biquadów Butterwortha 4. rzędu z odcięciem 0,45 × cel, żeby nie aliasować
@@ -138,7 +275,7 @@ const BUTTERWORTH_4_Q: [f32; 2] = [0.541_196_1, 1.306_563];
 /// kolejne fragmenty sygnału sklejają się bez skoków i trzasków.
 #[derive(Debug, Clone)]
 pub struct Resampler {
-    channels: u16,
+    picker: ChannelPicker,
     ratio: f64,
     phase: f64,
     prev: f32,
@@ -170,7 +307,7 @@ impl Resampler {
             BUTTERWORTH_4_Q.map(|q| Biquad::low_pass(src_rate, cutoff_hz, q))
         });
         Ok(Self {
-            channels,
+            picker: ChannelPicker::new(src_rate, channels),
             ratio: f64::from(src_rate) / f64::from(target_rate),
             phase: 0.0,
             prev: 0.0,
@@ -179,34 +316,45 @@ impl Resampler {
         })
     }
 
+    /// Wskazuje kanał (od 1) zamiast najgłośniejszego; `None` = automatycznie. Działa w trakcie
+    /// pracy: przejście na inny kanał jest płynne.
+    pub fn set_channel(&mut self, channel: Option<u16>) {
+        self.picker.set_manual(channel);
+    }
+
+    /// Kanał, z którego idzie dźwięk (od 1).
+    pub fn active_channel(&self) -> u16 {
+        u16::try_from(self.picker.active + 1).unwrap_or(u16::MAX)
+    }
+
+    /// Ile próbek najwyżej powstanie z `frames` ramek.
+    fn max_output(&self, frames: usize) -> usize {
+        (frames as f64 / self.ratio).ceil() as usize + 1
+    }
+
     /// Przetwarza próbki f32 przeplatane kanałami, dopisując wynik do `out`.
     pub fn process_f32(&mut self, interleaved: &[f32], out: &mut Vec<f32>) {
-        for frame in interleaved.chunks_exact(usize::from(self.channels)) {
-            let mono = frame.iter().sum::<f32>() / f32::from(self.channels);
-            self.push_mono(mono, out);
-        }
+        self.process(interleaved, out);
     }
 
     /// Przetwarza próbki i16 przeplatane kanałami, dopisując wynik do `out`.
     pub fn process_i16(&mut self, interleaved: &[i16], out: &mut Vec<f32>) {
-        for frame in interleaved.chunks_exact(usize::from(self.channels)) {
-            let mono = frame
-                .iter()
-                .map(|sample| f32::from(*sample) / 32768.0)
-                .sum::<f32>()
-                / f32::from(self.channels);
-            self.push_mono(mono, out);
-        }
+        self.process(interleaved, out);
     }
 
     /// Przetwarza próbki u16 przeplatane kanałami, dopisując wynik do `out`.
     pub fn process_u16(&mut self, interleaved: &[u16], out: &mut Vec<f32>) {
-        for frame in interleaved.chunks_exact(usize::from(self.channels)) {
-            let mono = frame
-                .iter()
-                .map(|sample| (f32::from(*sample) - 32768.0) / 32768.0)
-                .sum::<f32>()
-                / f32::from(self.channels);
+        self.process(interleaved, out);
+    }
+
+    /// Przetwarza próbki i32 (część kart na Linuksie), dopisując wynik do `out`.
+    pub fn process_i32(&mut self, interleaved: &[i32], out: &mut Vec<f32>) {
+        self.process(interleaved, out);
+    }
+
+    fn process<T: ToF32>(&mut self, interleaved: &[T], out: &mut Vec<f32>) {
+        for frame in interleaved.chunks_exact(self.picker.energy.len()) {
+            let mono = self.picker.next(frame);
             self.push_mono(mono, out);
         }
     }
@@ -359,9 +507,33 @@ impl Default for TestRecorder {
     }
 }
 
+/// Dostęp do urządzeń audio; każde użycie `cpal` zaczyna się tutaj.
+///
+/// Na Windows `cpal` trzyma jeden obiekt systemowy (COM) na cały proces, ale zamyka COM razem
+/// z wątkiem, który go utworzył. Gdy był to krótki wątek, następne pytanie o urządzenia kończyło
+/// program błędem dostępu do pamięci. Dlatego obiekt tworzy wątek, który nigdy się nie kończy.
+fn audio_host() -> cpal::Host {
+    #[cfg(windows)]
+    {
+        static KEEPER: std::sync::Once = std::sync::Once::new();
+        KEEPER.call_once(|| {
+            let (ready, created) = mpsc::channel();
+            thread::spawn(move || {
+                let _ = cpal::default_host().default_input_device();
+                let _ = ready.send(());
+                loop {
+                    thread::park();
+                }
+            });
+            let _ = created.recv();
+        });
+    }
+    cpal::default_host()
+}
+
 /// Listuje wejściowe urządzenia audio dostępne w systemie.
 pub fn list_input_devices() -> Result<Vec<InputDeviceInfo>, CaptureError> {
-    let host = cpal::default_host();
+    let host = audio_host();
     let default_name = host
         .default_input_device()
         .and_then(|device| device.name().ok());
@@ -374,13 +546,75 @@ pub fn list_input_devices() -> Result<Vec<InputDeviceInfo>, CaptureError> {
             continue;
         };
         result.push(InputDeviceInfo {
-            kind: classify_device_kind(&name),
             is_default: default_name.as_deref() == Some(name.as_str()),
+            channels: device
+                .default_input_config()
+                .map_or(0, |config| config.channels()),
             id: name.clone(),
             name,
         });
     }
     Ok(result)
+}
+
+/// Nazwa urządzenia bez numeru, który Windows dopisuje po przełożeniu kabla do innego gniazda:
+/// `Mikrofon (2- USB Audio Device)` → `Mikrofon (USB Audio Device)`.
+fn name_without_port_number(name: &str) -> String {
+    let start = name.find('(').map_or(0, |bracket| bracket + 1);
+    let (prefix, rest) = name.split_at(start);
+    let unnumbered = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+    match unnumbered.strip_prefix("- ") {
+        Some(base) if unnumbered.len() < rest.len() => format!("{prefix}{base}"),
+        _ => name.to_string(),
+    }
+}
+
+/// Wynik szukania urządzenia po nazwie.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DeviceMatch {
+    /// Nazwa na liście: dokładnie ta albo z innym numerem gniazda.
+    Found(String),
+    /// Pasuje kilka urządzeń; w środku wspólna nazwa bez numeru gniazda.
+    Ambiguous(String),
+    /// Nie ma takiego urządzenia.
+    Missing,
+}
+
+/// Szuka urządzenia na liście: najpierw dokładna nazwa, potem nazwa bez numeru gniazda.
+pub fn match_device<'a>(
+    id: &str,
+    names: impl IntoIterator<Item = &'a str, IntoIter: Clone>,
+) -> DeviceMatch {
+    let names = names.into_iter();
+    if names.clone().any(|name| name == id) {
+        return DeviceMatch::Found(id.to_string());
+    }
+    let base = name_without_port_number(id);
+    let mut same = names.filter(|name| name_without_port_number(name) == base);
+    match (same.next(), same.next()) {
+        (Some(name), None) => DeviceMatch::Found(name.to_string()),
+        (Some(_), Some(_)) => DeviceMatch::Ambiguous(base),
+        (None, _) => DeviceMatch::Missing,
+    }
+}
+
+/// Szuka na liście `names` urządzenia `id`, które wróciło po odłączeniu.
+///
+/// `present` to nazwy z chwili otwarcia. Bliźniacze urządzenie, które było wtedy podłączone
+/// obok, to inny mikrofon i nie może zastąpić utraconego.
+fn find_returned(id: &str, present: &[String], names: &[String]) -> Option<String> {
+    let count = |list: &[String]| list.iter().filter(|name| *name == id).count();
+    if count(names) > 0 && count(names) < count(present) {
+        return None;
+    }
+    let candidates = names
+        .iter()
+        .filter(|name| *name == id || !present.contains(name))
+        .map(String::as_str);
+    match match_device(id, candidates) {
+        DeviceMatch::Found(name) => Some(name),
+        DeviceMatch::Ambiguous(_) | DeviceMatch::Missing => None,
+    }
 }
 
 /// Konwersja próbki cpal do f32.
@@ -407,43 +641,152 @@ impl ToF32 for u16 {
     }
 }
 
+impl ToF32 for i32 {
+    fn as_f32(&self) -> f32 {
+        *self as f32 / 2_147_483_648.0
+    }
+}
+
+/// Droga próbek z callbacku audio do bufora: wybór kanału, resampling, zapis.
+///
+/// Po utworzeniu nie przydziela pamięci.
+struct CallbackWriter {
+    resampler: Resampler,
+    channels: usize,
+    mono: Vec<f32>,
+    buffer: PcmRingBuffer,
+    /// Kanał, z którego idzie dźwięk (od 1), do odczytu poza callbackiem.
+    active_channel: Arc<AtomicU16>,
+    /// Próbki, które wypadły z pełnego bufora.
+    lost: Arc<AtomicU64>,
+}
+
+impl CallbackWriter {
+    fn new(
+        resampler: Resampler,
+        channels: u16,
+        buffer: PcmRingBuffer,
+        active_channel: Arc<AtomicU16>,
+        lost: Arc<AtomicU64>,
+    ) -> Self {
+        Self {
+            mono: Vec::with_capacity(resampler.max_output(CALLBACK_FRAMES)),
+            resampler,
+            channels: usize::from(channels),
+            buffer,
+            active_channel,
+            lost,
+        }
+    }
+
+    /// Przyjmuje próbki z karty; `channel` to wybór użytkownika.
+    fn write<T: ToF32>(&mut self, data: &[T], channel: Option<u16>) {
+        self.resampler.set_channel(channel);
+        for part in data.chunks(CALLBACK_FRAMES * self.channels) {
+            self.mono.clear();
+            self.resampler.process(part, &mut self.mono);
+            let lost = self.buffer.push_slice(&self.mono);
+            self.lost.fetch_add(lost as u64, Ordering::Relaxed);
+        }
+        self.active_channel
+            .store(self.resampler.active_channel(), Ordering::Relaxed);
+    }
+}
+
+/// Stan strumienia widziany przez callbacki `cpal` i odbiorcę próbek.
+struct StreamHealth {
+    created: Instant,
+    /// Od kiedy (ms od `created`, plus 1) są same błędy bez próbek; 0 = strumień działa.
+    failing_since: AtomicU64,
+    lost: AtomicBool,
+    last_error: Mutex<Option<CaptureError>>,
+}
+
+impl StreamHealth {
+    fn new() -> Self {
+        Self {
+            created: Instant::now(),
+            failing_since: AtomicU64::new(0),
+            lost: AtomicBool::new(false),
+            last_error: Mutex::new(None),
+        }
+    }
+
+    fn millis(&self, now: Instant) -> u64 {
+        let elapsed = now.saturating_duration_since(self.created).as_millis();
+        u64::try_from(elapsed).unwrap_or(u64::MAX - 1) + 1
+    }
+
+    /// Błąd z callbacku. `ends_stream` = po błędzie tego rodzaju strumień już nie działa.
+    fn failed(&self, error: &cpal::StreamError, ends_stream: bool, now: Instant) {
+        // Martwe urządzenie na Linuksie zgłasza błąd w ciasnej pętli: zapisujemy pierwszy.
+        let first = self
+            .failing_since
+            .compare_exchange(0, self.millis(now), Ordering::Relaxed, Ordering::Relaxed)
+            .is_ok();
+        let gone = ends_stream || matches!(error, cpal::StreamError::DeviceNotAvailable);
+        if first || gone {
+            self.set_error(CaptureError::Disconnected(error.to_string()));
+        }
+        if gone {
+            self.lost.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Przyszły próbki: wcześniejszy błąd był chwilowy.
+    fn delivered(&self) {
+        if self.failing_since.load(Ordering::Relaxed) != 0 {
+            self.failing_since.store(0, Ordering::Relaxed);
+        }
+    }
+
+    fn is_lost(&self, now: Instant) -> bool {
+        let since = self.failing_since.load(Ordering::Relaxed);
+        self.lost.load(Ordering::Relaxed)
+            || (since != 0
+                && self.millis(now).saturating_sub(since) >= FAILING_LIMIT.as_millis() as u64)
+    }
+
+    fn set_error(&self, error: CaptureError) {
+        *self.lock_error() = Some(error);
+    }
+
+    /// Błąd, który zatrzymał strumień; chwilowego nie zgłasza.
+    fn error(&self, now: Instant) -> Option<CaptureError> {
+        self.is_lost(now)
+            .then(|| self.lock_error().clone())
+            .flatten()
+    }
+
+    fn lock_error(&self) -> MutexGuard<'_, Option<CaptureError>> {
+        self.last_error
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
 /// Buduje i uruchamia strumień wejściowy dla danego formatu próbek.
 fn build_stream<T>(
     device: &cpal::Device,
     config: &cpal::StreamConfig,
-    mut resampler: Resampler,
-    buffer: PcmRingBuffer,
-    disconnected: Arc<AtomicBool>,
-    last_error: Arc<Mutex<Option<CaptureError>>>,
+    mut writer: CallbackWriter,
+    health: Arc<StreamHealth>,
 ) -> Result<cpal::Stream, CaptureError>
 where
     T: cpal::SizedSample + ToF32 + 'static,
 {
-    let data_flag = Arc::clone(&disconnected);
-    let error_flag = Arc::clone(&disconnected);
-    let error_slot = Arc::clone(&last_error);
-    let mut raw = Vec::new();
-    let mut mono = Vec::new();
+    let data_health = Arc::clone(&health);
     let stream = device
         .build_input_stream(
             config,
             move |data: &[T], _info: &cpal::InputCallbackInfo| {
-                if data_flag.load(Ordering::Relaxed) {
+                if data_health.lost.load(Ordering::Relaxed) {
                     return;
                 }
-                raw.clear();
-                raw.extend(data.iter().map(|sample| sample.as_f32()));
-                mono.clear();
-                resampler.process_f32(&raw, &mut mono);
-                buffer.push_slice(&mono);
+                data_health.delivered();
+                writer.write(data, input_channel());
             },
-            move |error| {
-                error_flag.store(true, Ordering::Relaxed);
-                let mut slot = error_slot
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                *slot = Some(CaptureError::Disconnected(error.to_string()));
-            },
+            move |error| health.failed(&error, ERROR_ENDS_STREAM, Instant::now()),
             None,
         )
         .map_err(|error| CaptureError::StreamFailed(error.to_string()))?;
@@ -453,34 +796,69 @@ where
     Ok(stream)
 }
 
-/// Otwiera strumień wejściowy dla wskazanego lub domyślnego urządzenia.
-///
-/// Zwraca identyfikator aktywnego urządzenia i uruchomiony strumień.
+/// Które urządzenie otworzyć.
+enum Target {
+    /// Domyślne wejście systemu.
+    Default,
+    /// Urządzenie o dokładnie tej nazwie.
+    Named(String),
+    /// Utracone urządzenie; `present` to nazwy wejść z chwili jego otwarcia.
+    Returned { id: String, present: Vec<String> },
+}
+
+/// Otwarte urządzenie.
+struct Opened {
+    id: String,
+    channels: u16,
+    /// Nazwy wszystkich wejść z chwili otwarcia.
+    present: Vec<String>,
+}
+
+/// Otwiera strumień wejściowy wskazanego urządzenia.
 fn open_stream(
-    device_id: Option<&str>,
+    target: Target,
     rate: u32,
-    buffer: PcmRingBuffer,
-    disconnected: Arc<AtomicBool>,
-    last_error: Arc<Mutex<Option<CaptureError>>>,
-) -> Result<(String, cpal::Stream), CaptureError> {
-    let host = cpal::default_host();
-    let (device, active_id) = match device_id {
-        Some(id) => {
-            let device = host
-                .input_devices()
-                .map_err(|error| CaptureError::StreamFailed(error.to_string()))?
-                .find(|device| device.name().map(|name| name == id).unwrap_or(false))
-                .ok_or_else(|| CaptureError::DeviceNotFound(id.to_string()))?;
-            (device, id.to_string())
-        }
-        None => {
+    shared: Shared,
+    health: Arc<StreamHealth>,
+) -> Result<(Opened, cpal::Stream), CaptureError> {
+    let host = audio_host();
+    let inputs = || -> Result<Vec<(String, cpal::Device)>, CaptureError> {
+        let devices = host
+            .input_devices()
+            .map_err(|error| CaptureError::StreamFailed(error.to_string()))?;
+        Ok(devices
+            .filter_map(|device| device.name().ok().map(|name| (name, device)))
+            .collect())
+    };
+    let names = |inputs: &[(String, cpal::Device)]| -> Vec<String> {
+        inputs.iter().map(|(name, _)| name.clone()).collect()
+    };
+    let (id, device, present) = match target {
+        Target::Default => {
             let device = host.default_input_device().ok_or_else(|| {
                 CaptureError::DeviceNotFound("domyślne urządzenie wejściowe".to_string())
             })?;
             let id = device
                 .name()
                 .map_err(|error| CaptureError::StreamFailed(error.to_string()))?;
-            (device, id)
+            (id, device, names(&inputs().unwrap_or_default()))
+        }
+        Target::Named(_) | Target::Returned { .. } => {
+            let inputs = inputs()?;
+            let listed = names(&inputs);
+            let (wanted, found) = match target {
+                Target::Returned { id, present } => {
+                    let found = find_returned(&id, &present, &listed);
+                    (id, found)
+                }
+                Target::Named(id) => (id.clone(), Some(id)),
+                Target::Default => unreachable!("obsłużone wyżej"),
+            };
+            let (id, device) = inputs
+                .into_iter()
+                .find(|(name, _)| Some(name) == found.as_ref())
+                .ok_or(CaptureError::DeviceNotFound(wanted))?;
+            (id, device, listed)
         }
     };
     let supported = device
@@ -489,48 +867,116 @@ fn open_stream(
     let sample_format = supported.sample_format();
     let config = supported.config();
     let resampler = Resampler::to_rate(config.sample_rate.0, config.channels, rate)?;
+    let writer = CallbackWriter::new(
+        resampler,
+        config.channels,
+        shared.buffer,
+        shared.active_channel,
+        shared.lost,
+    );
     let stream = match sample_format {
-        cpal::SampleFormat::F32 => build_stream::<f32>(
-            &device,
-            &config,
-            resampler,
-            buffer,
-            disconnected,
-            last_error,
-        )?,
-        cpal::SampleFormat::I16 => build_stream::<i16>(
-            &device,
-            &config,
-            resampler,
-            buffer,
-            disconnected,
-            last_error,
-        )?,
-        cpal::SampleFormat::U16 => build_stream::<u16>(
-            &device,
-            &config,
-            resampler,
-            buffer,
-            disconnected,
-            last_error,
-        )?,
+        cpal::SampleFormat::F32 => build_stream::<f32>(&device, &config, writer, health)?,
+        cpal::SampleFormat::I16 => build_stream::<i16>(&device, &config, writer, health)?,
+        cpal::SampleFormat::U16 => build_stream::<u16>(&device, &config, writer, health)?,
+        cpal::SampleFormat::I32 => build_stream::<i32>(&device, &config, writer, health)?,
         other => {
             return Err(CaptureError::StreamFailed(format!(
                 "Nieobsługiwany format próbek: {other:?}"
             )));
         }
     };
-    Ok((active_id, stream))
+    let opened = Opened {
+        id,
+        channels: config.channels,
+        present,
+    };
+    Ok((opened, stream))
+}
+
+/// To, co callback audio dzieli z odbiorcą; zostaje po ponownym otwarciu urządzenia.
+#[derive(Clone)]
+struct Shared {
+    buffer: PcmRingBuffer,
+    /// Kanał, z którego idzie dźwięk (od 1); 0 przed pierwszymi próbkami.
+    active_channel: Arc<AtomicU16>,
+    /// Próbki, które wypadły z pełnego bufora, od początku pracy.
+    lost: Arc<AtomicU64>,
+}
+
+/// Strumień `cpal` we własnym wątku. System potrafi zawiesić otwieranie urządzenia, a wątek
+/// transmisji musi w tym czasie nadawać ciszę i reagować na Stop.
+struct StreamThread {
+    /// Zamknięcie tego kanału zwalnia urządzenie i kończy wątek.
+    close: Sender<()>,
+    handle: JoinHandle<()>,
+}
+
+impl StreamThread {
+    /// Zwalnia urządzenie i czeka, aż to się stanie.
+    fn close(self) {
+        drop(self.close);
+        let _ = self.handle.join();
+    }
+}
+
+/// Trwające otwieranie urządzenia. Porzucone zamknie urządzenie samo, gdy system odpowie.
+struct Opening {
+    result: Receiver<Result<Opened, CaptureError>>,
+    thread: StreamThread,
+    health: Arc<StreamHealth>,
+}
+
+impl Opening {
+    /// Otwiera urządzenie w nowym wątku; najpierw zamyka tam poprzedni strumień.
+    fn start(target: Target, rate: u32, shared: Shared, previous: Option<StreamThread>) -> Self {
+        let health = Arc::new(StreamHealth::new());
+        let stream_health = Arc::clone(&health);
+        let (ready, result) = mpsc::channel();
+        let (close, closed) = mpsc::channel::<()>();
+        let handle = thread::spawn(move || {
+            if let Some(previous) = previous {
+                previous.close();
+                // Dźwięk sprzed przerwy nie może skleić się z nowym.
+                shared.buffer.clear();
+                shared.active_channel.store(0, Ordering::Relaxed);
+            }
+            match open_stream(target, rate, shared, stream_health) {
+                Ok((opened, stream)) => {
+                    if ready.send(Ok(opened)).is_ok() {
+                        let _ = closed.recv();
+                    }
+                    // Na Macu cpal trzyma kopię strumienia, więc samo `drop` nie zwalnia mikrofonu.
+                    let _ = stream.pause();
+                    drop(stream);
+                }
+                Err(error) => {
+                    let _ = ready.send(Err(error));
+                }
+            }
+        });
+        Self {
+            result,
+            thread: StreamThread { close, handle },
+            health,
+        }
+    }
 }
 
 /// Przechwytywanie dźwięku z urządzenia wejściowego przez cpal.
 pub struct CpalCapture {
     device_id: String,
+    /// Nazwy wszystkich wejść z chwili otwarcia urządzenia.
+    present: Vec<String>,
     rate: u32,
-    buffer: PcmRingBuffer,
-    stream: Option<cpal::Stream>,
-    disconnected: Arc<AtomicBool>,
-    last_error: Arc<Mutex<Option<CaptureError>>>,
+    channels: u16,
+    shared: Shared,
+    /// Kanał ostatnio zapisany w dzienniku sesji i czas tego wpisu.
+    logged_channel: Option<(u16, Instant)>,
+    /// Liczba zgubionych próbek ostatnio zapisana w dzienniku sesji i czas tego wpisu.
+    logged_lost: Option<(u64, Instant)>,
+    stream: Option<StreamThread>,
+    opening: Option<Opening>,
+    health: Arc<StreamHealth>,
 }
 
 impl CpalCapture {
@@ -541,29 +987,64 @@ impl CpalCapture {
         rate: u32,
         buffer_capacity: usize,
     ) -> Result<Self, CaptureError> {
-        let buffer = PcmRingBuffer::new(buffer_capacity);
-        let disconnected = Arc::new(AtomicBool::new(false));
-        let last_error = Arc::new(Mutex::new(None));
-        let (active_id, stream) = open_stream(
-            device_id,
+        let mut capture = Self::idle(rate, buffer_capacity);
+        capture.open(device_id.map_or(Target::Default, |id| Target::Named(id.to_string())))?;
+        Ok(capture)
+    }
+
+    /// Przechwytywanie bez otwartego urządzenia.
+    fn idle(rate: u32, buffer_capacity: usize) -> Self {
+        Self {
+            device_id: String::new(),
+            present: Vec::new(),
             rate,
-            buffer.clone(),
-            Arc::clone(&disconnected),
-            Arc::clone(&last_error),
-        )?;
-        Ok(Self {
-            device_id: active_id,
-            rate,
-            buffer,
-            stream: Some(stream),
-            disconnected,
-            last_error,
-        })
+            channels: 0,
+            shared: Shared {
+                buffer: PcmRingBuffer::new(buffer_capacity),
+                active_channel: Arc::new(AtomicU16::new(0)),
+                lost: Arc::new(AtomicU64::new(0)),
+            },
+            logged_channel: None,
+            logged_lost: None,
+            stream: None,
+            opening: None,
+            health: Arc::new(StreamHealth::new()),
+        }
+    }
+
+    /// Otwiera urządzenie i czeka na wynik.
+    fn open(&mut self, target: Target) -> Result<(), CaptureError> {
+        let opening = Opening::start(target, self.rate, self.shared.clone(), None);
+        let result = opening
+            .result
+            .recv()
+            .unwrap_or_else(|_| Err(Self::thread_died()));
+        self.install(opening, result)
+    }
+
+    fn thread_died() -> CaptureError {
+        CaptureError::StreamFailed("wątek urządzenia zakończył się bez wyniku".to_string())
+    }
+
+    /// Przejmuje otwarte urządzenie razem z jego stanem.
+    fn install(
+        &mut self,
+        opening: Opening,
+        result: Result<Opened, CaptureError>,
+    ) -> Result<(), CaptureError> {
+        let opened = result?;
+        self.device_id = opened.id;
+        self.present = opened.present;
+        self.channels = opened.channels;
+        self.logged_channel = None;
+        self.health = opening.health;
+        self.stream = Some(opening.thread);
+        Ok(())
     }
 
     /// Współdzielony bufor PCM (ten sam uchwyt co w strumieniu).
     pub fn buffer(&self) -> PcmRingBuffer {
-        self.buffer.clone()
+        self.shared.buffer.clone()
     }
 
     /// Identyfikator aktywnego urządzenia.
@@ -571,17 +1052,95 @@ impl CpalCapture {
         &self.device_id
     }
 
-    /// Ostatni błąd strumienia, jeśli wystąpił.
+    /// Zapisuje w dzienniku sesji liczbę kanałów i kanał, z którego idzie dźwięk: na początku
+    /// i po zmianie, najwyżej raz na [`CHANNEL_LOG_INTERVAL`]. Nie wołać z callbacku audio.
+    pub fn log_channel(&mut self) {
+        let active = self.shared.active_channel.load(Ordering::Relaxed);
+        let known = self
+            .logged_channel
+            .is_some_and(|(channel, at)| channel == active || at.elapsed() < CHANNEL_LOG_INTERVAL);
+        if active == 0 || known {
+            return;
+        }
+        self.logged_channel = Some((active, Instant::now()));
+        session_log::event(
+            "input_channel",
+            serde_json::json!({
+                "channels": self.channels,
+                "channel": active,
+                "chosen": input_channel(),
+            }),
+        );
+    }
+
+    /// Zapisuje w dzienniku sesji, ile próbek od początku pracy wypadło z pełnego bufora (#961):
+    /// po zmianie, najwyżej raz na [`OVERFLOW_LOG_INTERVAL`]. Nie wołać z callbacku audio.
+    pub fn log_overflow(&mut self) {
+        self.write_overflow(OVERFLOW_LOG_INTERVAL);
+    }
+
+    fn write_overflow(&mut self, interval: Duration) {
+        if let Some(lost) = self.new_overflow(Instant::now(), interval) {
+            session_log::event(
+                "input_overflow",
+                serde_json::json!({
+                    "lost_samples": lost,
+                    "lost_ms": lost * 1000 / u64::from(self.rate.max(1)),
+                }),
+            );
+        }
+    }
+
+    /// Liczba zgubionych próbek, jeśli wzrosła i od ostatniego wpisu minął `interval`.
+    fn new_overflow(&mut self, now: Instant, interval: Duration) -> Option<u64> {
+        let lost = self.shared.lost.load(Ordering::Relaxed);
+        let known = self.logged_lost.map_or(lost == 0, |(logged, at)| {
+            logged == lost || now.saturating_duration_since(at) < interval
+        });
+        if known {
+            return None;
+        }
+        self.logged_lost = Some((lost, now));
+        Some(lost)
+    }
+
+    /// Błąd, który zatrzymał strumień. Chwilowego błędu, po którym próbki płyną dalej, nie ma tu.
     pub fn error(&self) -> Option<CaptureError> {
-        self.last_error
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
+        self.health.error(Instant::now())
     }
 
     /// Czy urządzenie zostało odłączone.
     pub fn is_disconnected(&self) -> bool {
-        self.disconnected.load(Ordering::Relaxed)
+        self.health.is_lost(Instant::now())
+    }
+
+    /// Otwiera ponownie to samo urządzenie po jego utracie, także pod nazwą z innym numerem
+    /// gniazda; nigdy inne ani domyślne. Nie blokuje (patrz [`crate::live::PcmSource::reopen`]).
+    ///
+    /// Nowy strumień zaczyna z pustym buforem i od nowa wybiera kanał.
+    pub fn reopen(&mut self) -> Reopen {
+        let Some(opening) = self.opening.take() else {
+            let target = Target::Returned {
+                id: self.device_id.clone(),
+                present: self.present.clone(),
+            };
+            let previous = self.stream.take();
+            let shared = self.shared.clone();
+            self.opening = Some(Opening::start(target, self.rate, shared, previous));
+            return Reopen::Pending;
+        };
+        let result = match opening.result.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Empty) => {
+                self.opening = Some(opening);
+                return Reopen::Pending;
+            }
+            Err(TryRecvError::Disconnected) => Err(Self::thread_died()),
+        };
+        match self.install(opening, result) {
+            Ok(()) => Reopen::Opened,
+            Err(_) => Reopen::Failed,
+        }
     }
 
     /// Przełącza na inne urządzenie wejściowe.
@@ -591,42 +1150,28 @@ impl CpalCapture {
     /// jest zapisany w `error()`.
     pub fn switch_device(&mut self, device_id: &str) -> Result<(), CaptureError> {
         self.stop();
-        *self
-            .last_error
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
-        self.disconnected.store(false, Ordering::Relaxed);
-        match open_stream(
-            Some(device_id),
-            self.rate,
-            self.buffer.clone(),
-            Arc::clone(&self.disconnected),
-            Arc::clone(&self.last_error),
-        ) {
-            Ok((active_id, stream)) => {
-                self.device_id = active_id;
-                self.stream = Some(stream);
-                Ok(())
-            }
-            Err(error) => {
-                *self
-                    .last_error
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(error.clone());
-                Err(error)
-            }
-        }
+        self.health = Arc::new(StreamHealth::new());
+        self.open(Target::Named(device_id.to_string()))
+            .inspect_err(|error| {
+                self.health.set_error(error.clone());
+                self.health.lost.store(true, Ordering::Relaxed);
+            })
     }
 
-    /// Zatrzymuje przechwytywanie.
+    /// Zatrzymuje przechwytywanie. Na trwające otwieranie urządzenia nie czeka.
     pub fn stop(&mut self) {
-        self.stream = None;
+        self.opening = None;
+        if let Some(stream) = self.stream.take() {
+            stream.close();
+        }
     }
 }
 
 impl Drop for CpalCapture {
     fn drop(&mut self) {
         self.stop();
+        // Zguby od ostatniego wpisu nie mogą zniknąć z dziennika.
+        self.write_overflow(Duration::ZERO);
     }
 }
 
@@ -634,8 +1179,7 @@ impl Drop for CpalCapture {
 mod tests {
     use super::*;
     use std::f32::consts::PI;
-    use std::sync::atomic::AtomicBool;
-    use std::sync::{Arc, Mutex};
+    use std::sync::Arc;
 
     /// Największa różnica między sąsiednimi próbkami (miara nieciągłości).
     fn max_adjacent_delta(samples: &[f32]) -> f32 {
@@ -651,21 +1195,29 @@ mod tests {
     }
 
     #[test]
-    fn classify_device_kind_mic_usb_and_jack() {
-        assert_eq!(
-            classify_device_kind("Mikrofon (Realtek)"),
-            AudioDeviceKind::Microphone
+    fn callback_writer_keeps_its_buffer_for_any_block_size() {
+        let ring = PcmRingBuffer::new(48_000);
+        let active = Arc::new(AtomicU16::new(0));
+        // 8 -> 24 kHz: wynik jest dłuższy od wejścia, najtrudniejszy przypadek dla bufora.
+        let resampler = Resampler::to_rate(8_000, 2, 24_000).expect("resampler");
+        let mut writer = CallbackWriter::new(
+            resampler,
+            2,
+            ring.clone(),
+            Arc::clone(&active),
+            Arc::default(),
         );
-        assert_eq!(
-            classify_device_kind("USB Audio Device"),
-            AudioDeviceKind::Usb
-        );
-        assert_eq!(
-            classify_device_kind("Line In (3.5 mm jack)"),
-            AudioDeviceKind::Jack
-        );
-        assert_eq!(classify_device_kind("AUX input"), AudioDeviceKind::Jack);
-        assert_eq!(classify_device_kind("Mikrofon USB"), AudioDeviceKind::Usb);
+        let (pointer, capacity) = (writer.mono.as_ptr(), writer.mono.capacity());
+        for frames in [1, 480, CALLBACK_FRAMES, 10 * CALLBACK_FRAMES + 7] {
+            let data: Vec<f32> = (0..frames)
+                .flat_map(|n| [0.0, if n % 2 == 0 { 0.3 } else { -0.3 }])
+                .collect();
+            writer.write(&data, None);
+        }
+        assert_eq!(writer.mono.as_ptr(), pointer, "callback przydzielił pamięć");
+        assert_eq!(writer.mono.capacity(), capacity);
+        assert!(ring.len() > 3 * 10 * CALLBACK_FRAMES);
+        assert_eq!(active.load(Ordering::Relaxed), 2);
     }
 
     #[test]
@@ -803,31 +1355,159 @@ mod tests {
     }
 
     #[test]
-    fn disconnect_state_flag_reports_error_without_panic() {
-        let capture = CpalCapture {
-            device_id: "test".to_string(),
-            rate: TARGET_SAMPLE_RATE,
-            buffer: PcmRingBuffer::new(8),
-            stream: None,
-            disconnected: Arc::new(AtomicBool::new(true)),
-            last_error: Arc::new(Mutex::new(Some(CaptureError::Disconnected(
-                "urządzenie odłączone".to_string(),
-            )))),
-        };
+    fn a_lost_device_reports_its_error_without_panic() {
+        let capture = CpalCapture::idle(TARGET_SAMPLE_RATE, 8);
+        let gone = cpal::StreamError::DeviceNotAvailable;
+        assert_eq!(capture.error(), None);
+        capture.health.failed(&gone, false, Instant::now());
         assert!(capture.is_disconnected());
         assert_eq!(
             capture.error(),
-            Some(CaptureError::Disconnected(
-                "urządzenie odłączone".to_string()
-            ))
+            Some(CaptureError::Disconnected(gone.to_string()))
         );
 
         // Zatruty mutex nie może wywołać paniki przy odczycie.
-        let slot = Arc::clone(&capture.last_error);
+        let health = Arc::clone(&capture.health);
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
-            let _guard = slot.lock().expect("blokada");
+            let _guard = health.last_error.lock().expect("blokada");
             panic!("celowe zatrucie w teście");
         }));
         assert!(capture.error().is_some());
+    }
+
+    fn backend_error() -> cpal::StreamError {
+        cpal::StreamError::BackendSpecific {
+            err: cpal::BackendSpecificError {
+                description: "chwilowy błąd odczytu".to_string(),
+            },
+        }
+    }
+
+    /// Linux: `cpal` zgłasza błąd i czyta dalej. Mutacja: każdy błąd kończy strumień.
+    #[test]
+    fn a_passing_read_error_does_not_lose_the_microphone() {
+        let health = StreamHealth::new();
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        health.failed(&backend_error(), false, at(0));
+        assert!(!health.is_lost(at(1000)));
+        health.delivered();
+        assert!(!health.is_lost(at(60_000)), "próbki płyną dalej");
+        assert_eq!(health.error(at(60_000)), None);
+        // Liczy się czas od pierwszego błędu bez próbek, a nie od ostatniego.
+        for ms in [70_000, 71_000, 72_000] {
+            health.failed(&backend_error(), false, at(ms));
+        }
+        assert!(!health.is_lost(at(71_900)));
+        assert!(health.is_lost(at(72_100)), "same błędy: urządzenia nie ma");
+        assert!(health.error(at(72_100)).is_some());
+    }
+
+    /// Windows: po każdym błędzie strumień `cpal` jest martwy.
+    #[test]
+    fn an_error_that_ends_the_stream_loses_the_microphone_at_once() {
+        let health = StreamHealth::new();
+        let now = Instant::now();
+        health.failed(&backend_error(), true, now);
+        assert!(health.is_lost(now));
+    }
+
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|name| name.to_string()).collect()
+    }
+
+    #[test]
+    fn a_returned_microphone_is_found_also_in_another_usb_port() {
+        let plain = "Mikrofon (USB Audio Device)";
+        let second = "Mikrofon (2- USB Audio Device)";
+        let laptop = "Mikrofon (Realtek(R) Audio)";
+        let present = names(&[laptop, plain]);
+        for returned in [plain, second] {
+            assert_eq!(
+                find_returned(plain, &present, &names(&[laptop, returned])),
+                Some(returned.to_string())
+            );
+        }
+        assert_eq!(find_returned(plain, &present, &names(&[laptop])), None);
+        assert_eq!(find_returned(plain, &present, &[]), None);
+    }
+
+    /// Mutacja: samo porównanie nazw przełączyłoby mszę na drugi, podłączony obok mikrofon.
+    #[test]
+    fn a_twin_microphone_never_replaces_the_lost_one() {
+        let plain = "Mikrofon (USB Audio Device)";
+        let second = "Mikrofon (2- USB Audio Device)";
+        let third = "Mikrofon (3- USB Audio Device)";
+        let present = names(&[plain, second]);
+        assert_eq!(find_returned(plain, &present, &names(&[second])), None);
+        assert_eq!(
+            find_returned(plain, &present, &names(&[second, third])),
+            Some(third.to_string())
+        );
+        // Systemy bez numerów: dwa urządzenia o tej samej nazwie.
+        let twins = names(&["USB", "USB"]);
+        assert_eq!(find_returned("USB", &twins, &names(&["USB"])), None);
+        assert_eq!(
+            find_returned("USB", &twins, &twins),
+            Some("USB".to_string())
+        );
+    }
+
+    #[test]
+    fn digits_that_are_part_of_the_name_stay() {
+        for name in [
+            "X18/XR18",
+            "Mikrofon (4K Cam)",
+            "Wejście (2-kanałowe)",
+            "(- a)",
+        ] {
+            assert_eq!(name_without_port_number(name), name);
+        }
+    }
+
+    /// Mutacja: pominięty wynik `push_slice` (#961).
+    #[test]
+    fn samples_lost_from_a_full_buffer_are_counted_for_the_log() {
+        let mut capture = CpalCapture::idle(TARGET_SAMPLE_RATE, 100);
+        let resampler = Resampler::new(TARGET_SAMPLE_RATE, 1).expect("resampler");
+        let shared = capture.shared.clone();
+        let mut writer = CallbackWriter::new(
+            resampler,
+            1,
+            shared.buffer,
+            shared.active_channel,
+            shared.lost,
+        );
+        let now = Instant::now();
+        // Resampler trzyma jedną próbkę do interpolacji: ze 101 wychodzi 100.
+        writer.write(&[0.1_f32; 101], None);
+        assert_eq!(capture.new_overflow(now, OVERFLOW_LOG_INTERVAL), None);
+        writer.write(&[0.1_f32; 30], None);
+        assert_eq!(capture.new_overflow(now, OVERFLOW_LOG_INTERVAL), Some(30));
+        writer.write(&[0.1_f32; 5], None);
+        assert_eq!(capture.new_overflow(now, OVERFLOW_LOG_INTERVAL), None);
+        let later = now + OVERFLOW_LOG_INTERVAL;
+        assert_eq!(capture.new_overflow(later, OVERFLOW_LOG_INTERVAL), Some(35));
+        assert_eq!(capture.new_overflow(later, Duration::ZERO), None);
+    }
+
+    /// Otwieranie idzie w osobnym wątku: nie blokuje, a nieudana próba nie kończy przechwytywania.
+    #[test]
+    fn a_missing_device_is_reported_and_can_be_tried_again() {
+        let missing = "urządzenie, którego nie ma";
+        assert!(CpalCapture::start(Some(missing), TARGET_SAMPLE_RATE, 8).is_err());
+        let mut capture = CpalCapture::idle(TARGET_SAMPLE_RATE, 8);
+        capture.device_id = missing.to_string();
+        for _ in 0..2 {
+            assert_eq!(capture.reopen(), Reopen::Pending, "nowa próba");
+            let deadline = Instant::now() + Duration::from_secs(20);
+            let mut result = capture.reopen();
+            while result == Reopen::Pending {
+                assert!(Instant::now() < deadline, "próba nie skończyła się");
+                thread::park_timeout(Duration::from_millis(5));
+                result = capture.reopen();
+            }
+            assert_eq!(result, Reopen::Failed);
+        }
     }
 }
