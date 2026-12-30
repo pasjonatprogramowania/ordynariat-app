@@ -193,8 +193,20 @@ describe('odtwarzacz w Chrome 161', () => {
     audio().dispatchEvent(new Event('pause'))
     audio().dispatchEvent(new Event('play'))
     await flush()
-    expect(player.state.value).toBe('connecting')
+    expect(player.state.value).toBe('reconnecting')
     expect(getTicket).toHaveBeenCalledTimes(2)
+  })
+
+  it('wznowienie przez system bez sieci próbuje dalej', async () => {
+    getTicket.mockResolvedValueOnce({ ok: false })
+    audio().dispatchEvent(new Event('pause'))
+    audio().dispatchEvent(new Event('play'))
+    // Zapas zamkniętego strumienia jeszcze gra, zanim przyjdzie odpowiedź z biletem.
+    audio().dispatchEvent(new Event('playing'))
+    await flush()
+    expect(player.state.value).toBe('reconnecting')
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(getTicket).toHaveBeenCalledTimes(3)
   })
 
   it('cisza bez błędu łączy od nowa z nowym biletem', async () => {

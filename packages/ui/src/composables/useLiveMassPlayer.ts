@@ -203,6 +203,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     mp3Stream?.close()
     mp3Stream = null
   }
+  const isClosedMp3Stream = () => !mp3Stream && Boolean(audioEl?.src.startsWith('blob:'))
   /** Losowy numer, po którym aplikacja nadawcy liczy słuchaczy HLS. */
   const listenerId = Math.random().toString(36).slice(2)
   let audioUnlocked = false
@@ -359,7 +360,8 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
   }
 
   function onPlaying(): void {
-    if (unlocking) return
+    // Zapas zamkniętego strumienia to nie jest jeszcze nowe połączenie.
+    if (unlocking || isClosedMp3Stream()) return
     clearStalledTimer()
     clearReconnect()
     reconnects = 0
@@ -375,7 +377,8 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
 
   /** Po pauzie systemu przeglądarka wznawia element sama, a zamknięty strumień już nic nie da. */
   function onPlay(): void {
-    if (shouldPlay && !unlocking && state.value === 'paused' && audioEl?.src.startsWith('blob:')) listen()
+    if (shouldPlay && !unlocking && state.value === 'paused' && isClosedMp3Stream())
+      resume(RECONNECT_LIMIT_MS)
   }
 
   /** Zewnętrzna pauza: połączenie telefoniczne, odłączenie słuchawek, system. */
