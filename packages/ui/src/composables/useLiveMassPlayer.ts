@@ -388,6 +388,8 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     resetPlaybackRate()
     clearStalledTimer()
     if (!shouldPlay || stopping || audioEl?.ended || audioEl?.error) return
+    // W trakcie ponawiania i tak nic nie gra: rozmowa nie może przerwać prób.
+    if (state.value === 'reconnecting') return
     closeMp3Stream()
     state.value = 'paused'
     setPlaybackState('paused')
@@ -569,7 +571,8 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
           el.pause()
           stopping = false
         }
-        if (state.value === 'reconnecting' && shouldPlay) onDropped()
+        // „playing” to resztka starego połączenia, którą po rozmowie wznowiła przeglądarka.
+        if ((state.value === 'reconnecting' || state.value === 'playing') && shouldPlay) onDropped()
         else state.value = 'error'
         return
       }

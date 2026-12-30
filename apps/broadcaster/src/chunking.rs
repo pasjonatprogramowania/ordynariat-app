@@ -668,6 +668,83 @@ mod tests {
         }
     }
 
+    /// Sprawdza jeden układ mowy i ciszy; `runs` to na przemian długości mowy i ciszy w ramkach.
+    /// Próbka z `ramp` ma wartość swojej pozycji, więc z segmentu widać, skąd pochodzi.
+    fn check_runs(options: VadOptions, ramp: &[f32], runs: &[usize]) {
+        let mut vad = Vad::new(options);
+        let mut spans: Vec<(usize, usize)> = Vec::new();
+        let mut speech: Vec<(usize, usize)> = Vec::new();
+        let mut position = 0;
+        let mut record = |segments: Vec<Vec<f32>>| {
+            for segment in segments {
+                let start = segment[0] as usize;
+                let in_order = segment.iter().zip(start..).step_by(101);
+                for (sample, expected) in in_order {
+                    assert_eq!(*sample as usize, expected, "dziura w segmencie: {runs:?}");
+                }
+                spans.push((start, start + segment.len()));
+            }
+        };
+        for (index, frames) in runs.iter().enumerate() {
+            let loudness = if index % 2 == 0 { 0.08 } else { 0.001 };
+            if index % 2 == 0 {
+                speech.push((position, position + frames * FRAME_SAMPLES));
+            }
+            for _ in 0..*frames {
+                let frame = &ramp[position..position + FRAME_SAMPLES];
+                record(vad.push_frame_with_voice(frame, &[loudness]));
+                position += FRAME_SAMPLES;
+            }
+        }
+        record(vad.flush());
+
+        let holds_speech = |from: usize, to: usize| {
+            speech
+                .iter()
+                .any(|(start, end)| from.max(*start) < to.min(*end))
+        };
+        for pair in spans.windows(2) {
+            assert!(pair[0].1 <= pair[1].1, "zła kolejność: {runs:?} {spans:?}");
+            // Cisza sprzed mowy może się powtórzyć, mowa nigdy.
+            assert!(
+                !holds_speech(pair[1].0, pair[0].1),
+                "mowa rozpoznana dwa razy: {runs:?} {spans:?}"
+            );
+        }
+        let worth = ms_to_samples(options.min_speech_ms);
+        for (start, end) in speech.iter().filter(|(start, end)| end - start >= worth) {
+            let mut heard = *start;
+            for (from, to) in &spans {
+                if *from <= heard {
+                    heard = heard.max(*to);
+                }
+            }
+            assert!(heard >= *end, "zgubiona mowa: {runs:?} {spans:?}");
+        }
+    }
+
+    /// Wszystkie układy trzech wypowiedzi i dwóch przerw (ADR-0161): długości leżą po obu
+    /// stronach progów pauzy, najkrótszej mowy i twardego cięcia.
+    #[test]
+    fn no_arrangement_of_speech_and_silence_loses_or_repeats_speech() {
+        const SPEECH: [usize; 4] = [2, 9, 41, 150];
+        const SILENCE: [usize; 4] = [1, 5, 8, 20];
+        let ramp: Vec<f32> = (0..490 * FRAME_SAMPLES).map(|at| at as f32).collect();
+        for options in [VadOptions::default(), VadOptions::local()] {
+            for first in SPEECH {
+                for gap in SILENCE {
+                    for second in SPEECH {
+                        for pause in SILENCE {
+                            for third in SPEECH {
+                                check_runs(options, &ramp, &[first, gap, second, pause, third]);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn empty_frame_is_ignored() {
         let mut vad = Vad::default();

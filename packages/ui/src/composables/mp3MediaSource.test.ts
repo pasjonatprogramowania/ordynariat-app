@@ -209,6 +209,18 @@ describe('odtwarzacz w Chrome 161', () => {
     expect(getTicket).toHaveBeenCalledTimes(3)
   })
 
+  it('rozmowa w trakcie ponownego łączenia nie przerywa prób', async () => {
+    getTicket.mockResolvedValueOnce({ ok: false })
+    audio().dispatchEvent(new Event('waiting'))
+    await vi.advanceTimersByTimeAsync(STALLED_GRACE_MS)
+    audio().dispatchEvent(new Event('pause'))
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(getTicket).toHaveBeenCalledTimes(2)
+    expect(player.state.value).toBe('reconnecting')
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(getTicket).toHaveBeenCalledTimes(3)
+  })
+
   it('cisza bez błędu łączy od nowa z nowym biletem', async () => {
     audio().dispatchEvent(new Event('waiting'))
     await vi.advanceTimersByTimeAsync(STALLED_GRACE_MS)
