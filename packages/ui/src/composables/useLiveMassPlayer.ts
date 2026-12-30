@@ -477,6 +477,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
 
   /** Wznawia słuchanie po próbach, które ustały same; `limitMs` = 0 to jedna próba. */
   function resume(limitMs: number): void {
+    clearReconnect()
     resumableUntil = 0
     shouldPlay = true
     reconnects = 0
