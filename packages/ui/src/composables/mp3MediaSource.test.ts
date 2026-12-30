@@ -123,6 +123,7 @@ describe('openMp3Stream', () => {
     fetchStream.mockResolvedValue(new Response('', { status: 403 }))
     const { source } = await open()
     expect(source.ended).toEqual(['network'])
+    expect((fetchStream.mock.calls[0]![1] as { signal: AbortSignal }).signal.aborted).toBe(true)
   })
 
   it('zamknięcie przerywa pobieranie i niczego nie zgłasza', async () => {
@@ -186,6 +187,14 @@ describe('odtwarzacz w Chrome 161', () => {
     audio().dispatchEvent(new Event('pause'))
     expect(player.state.value).toBe('paused')
     expect(signal.aborted).toBe(true)
+  })
+
+  it('wznowienie przez system po pauzie łączy od nowa', async () => {
+    audio().dispatchEvent(new Event('pause'))
+    audio().dispatchEvent(new Event('play'))
+    await flush()
+    expect(player.state.value).toBe('connecting')
+    expect(getTicket).toHaveBeenCalledTimes(2)
   })
 
   it('cisza bez błędu łączy od nowa z nowym biletem', async () => {

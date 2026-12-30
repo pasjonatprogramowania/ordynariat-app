@@ -373,6 +373,11 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     startCatchup()
   }
 
+  /** Po pauzie systemu przeglądarka wznawia element sama, a zamknięty strumień już nic nie da. */
+  function onPlay(): void {
+    if (shouldPlay && !unlocking && state.value === 'paused' && audioEl?.src.startsWith('blob:')) listen()
+  }
+
   /** Zewnętrzna pauza: połączenie telefoniczne, odłączenie słuchawek, system. */
   function onPause(): void {
     if (unlocking) return
@@ -490,6 +495,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     el.style.display = 'none'
     enablePreservesPitch(el)
     el.playbackRate = 1
+    el.addEventListener('play', onPlay)
     el.addEventListener('playing', onPlaying)
     el.addEventListener('pause', onPause)
     el.addEventListener('error', onDropped)
@@ -881,6 +887,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
       window.removeEventListener('online', onOnline)
     }
     if (audioEl) {
+      audioEl.removeEventListener('play', onPlay)
       audioEl.removeEventListener('playing', onPlaying)
       audioEl.removeEventListener('pause', onPause)
       audioEl.removeEventListener('error', onDropped)

@@ -237,6 +237,37 @@ test.describe('Msza na żywo — odtwarzanie z Icecasta', () => {
     }
   })
 
+  test.describe('Chromium od 161 (ADR-0159)', () => {
+    // Przeglądarka z Playwrighta bywa starsza; ścieżkę wybiera numer wersji w nazwie.
+    test.use({
+      userAgent:
+        'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.0.0 Safari/537.36',
+    })
+
+    test('strumień przez MediaSource gra i wraca po zerwaniu', async ({ page, request, browserName }) => {
+      test.skip(browserName !== 'chromium', 'dotyczy tylko Chromium')
+      test.setTimeout(120_000)
+      const token = await broadcasterToken(request, await apiLogin(request, ADMIN_EMAIL))
+      let source = await startSource(token)
+      try {
+        await expectLive(request, true)
+        await seedPilgrimSession(page, await apiLogin(request, uniqueEmail('e2e-msza-mse')))
+        await page.goto('/msza')
+        await page.getByTestId('live-mass-listen').click()
+        const playing = page.getByText('Dźwięk gra także przy wygaszonym ekranie')
+        await expect(playing).toBeVisible({ timeout: 30_000 })
+        expect((await audioState(page))?.src).toMatch(/^blob:/)
+
+        source.stop()
+        await expect(page.getByText('Słaby zasięg — łączę ponownie')).toBeVisible({ timeout: 30_000 })
+        source = await startSource(token)
+        await expect(playing).toBeVisible({ timeout: 45_000 })
+      } finally {
+        source.stop()
+      }
+    })
+  })
+
   test('nowy słuchacz dostaje najpierw pełne ramki ciszy, potem zapas (ADR-0135)', async ({ request }) => {
     const intro = readFileSync(fileURLToPath(new URL('../../infra/icecast/msza-intro.mp3', import.meta.url)))
     // Cały plik minus blok zastąpiony wstępem i niepełny blok na końcu (po 1400 B).

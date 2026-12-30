@@ -43,6 +43,7 @@ Przyjmujemy MediaSource dla źródła „Serwer” w przeglądarkach z silnikiem
 ### Negatywne / koszty
 
 - Drugi sposób podawania dźwięku do utrzymania. Usuniemy go, gdy Chromium naprawi zwykły strumień.
+- Zwykły strumień w trybie Adres zostaje bez poprawki, bo CSP nie pozwala na `fetch`: adres spoza tunelu i nadawca bez HLS nie zagrają w Chrome 161.
 - Pobieraniem steruje strona, a nie przeglądarka. Granie przy zgaszonym ekranie trzeba sprawdzić na telefonie z Androidem.
 
 ### Neutralne

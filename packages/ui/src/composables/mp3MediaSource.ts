@@ -59,7 +59,10 @@ export function openMp3Stream(el: HTMLAudioElement, url: string): Mp3Stream {
     } catch {
       // Powód nie zmienia dalszych kroków: odtwarzacz łączy się od nowa z nowym biletem.
     }
-    if (abort.signal.aborted || media.readyState !== 'open') return
+    if (abort.signal.aborted) return
+    // Po błędzie dekodowania połączenie zajmowałoby miejsce słuchacza w Icecaście.
+    abort.abort()
+    if (media.readyState !== 'open') return
     if (received) media.endOfStream()
     else media.endOfStream('network')
   }
