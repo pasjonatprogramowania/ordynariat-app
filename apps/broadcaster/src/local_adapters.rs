@@ -154,7 +154,7 @@ impl Placement {
             (true, None) => u64::MAX,
             (true, Some(free)) => free,
         };
-        // Wydanie whisper.cpp dla Linuksa liczy tylko na procesorze.
+        // Wydanie whisper.cpp dla Linuksa nie liczy na karcie, więc mowę bierze tam procesor.
         let mut fits = |needed: u64| {
             let fits = free >= needed + GPU_RESERVE_MIB;
             if fits {
@@ -1861,11 +1861,12 @@ impl WhisperServerStt {
     /// pewny, drugi raz po włosku. Zdanie, którego nadal nie jest pewny, przepada.
     fn recognize_on_cpu(&self, pcm: &[f32], main: &str) -> Result<String, EngineError> {
         let mut lang = main;
-        let mut best = self.ask_cpu(pcm, main)?;
+        let mut best = self.ask_cpu(pcm, main, self.engine.as_ref())?;
         if main != SECOND_LANGUAGE
             && best.is_less_certain_than(SURE)
-            // Nieudane drugie pytanie nie może zabrać zapisu, który już jest.
-            && let Ok(other) = self.ask_cpu(pcm, SECOND_LANGUAGE)
+            // Nieudane drugie pytanie nie może zabrać zapisu, który już jest, ani czekać na
+            // wznowienie silnika: wznowi go następne zdanie.
+            && let Ok(other) = self.ask_cpu(pcm, SECOND_LANGUAGE, None)
             && !other.text.is_empty()
             && other.certainty > best.certainty.map(|sure| sure + SECOND_LANGUAGE_LEAD)
         {
@@ -1882,7 +1883,13 @@ impl WhisperServerStt {
         Ok(best.text)
     }
 
-    fn ask_cpu(&self, pcm: &[f32], lang: &str) -> Result<CpuAnswer, EngineError> {
+    /// `engine` to silnik do wznowienia po awarii; `None` = jedna próba.
+    fn ask_cpu(
+        &self,
+        pcm: &[f32],
+        lang: &str,
+        engine: Option<&EngineHandle>,
+    ) -> Result<CpuAnswer, EngineError> {
         let wav = wav::encode_pcm16_mono(&wav::Mono {
             sample_rate: 16_000,
             samples: pcm.to_vec(),
@@ -1900,7 +1907,7 @@ impl WhisperServerStt {
             "logprobs": true,
         })
         .to_string();
-        let answer = with_revival(self.engine.as_ref(), || {
+        let answer = with_revival(engine, || {
             self.post("/v1/chat/completions", "application/json", body.as_bytes())
         })?;
         let answer: SpeechResponse = serde_json::from_str(&answer).map_err(bad_stt_answer)?;
