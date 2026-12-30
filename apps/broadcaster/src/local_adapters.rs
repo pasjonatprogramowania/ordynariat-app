@@ -68,8 +68,6 @@ const MT_RAM_MIB: u64 = 2_300;
 const LIGHT_MT_RAM_MIB: u64 = 1_550;
 /// Mały tłumacz na grafice zintegrowanej: bierze RAM, w pomiarze 2,6 GB (ADR-0158).
 const INTEGRATED_MT_RAM_MIB: u64 = 2_700;
-/// Ile RAM-u ponad pełny zestaw ma mieć komputer, który nie pobiera lżejszego tłumacza.
-const LIGHT_MT_SPARE_MIB: u64 = 2_048;
 /// RAM, który zostaje systemowi i innym programom.
 const RAM_RESERVE_MIB: u64 = 500;
 /// Ile wspólnej pamięci musi zostać po starcie, żeby tłumacz mógł zablokować swój model.
@@ -113,7 +111,7 @@ pub struct Placement {
     pub mt_on_gpu: bool,
     /// Czy na karcie tłumaczy większy model (ADR-0142).
     pub large_mt: bool,
-    /// Czy z braku RAM-u na procesorze tłumaczy lżejszy model (ADR-0157).
+    /// Czy na procesorze tłumaczy lżejszy model (ADR-0157, ADR-0162).
     pub light_mt: bool,
     /// Czy karta i procesor dzielą jedną pamięć (Apple Silicon, grafika zintegrowana).
     pub shared_memory: bool,
@@ -218,20 +216,17 @@ impl Placement {
         .sum()
     }
 
-    /// Ten sam podział z lżejszym tłumaczem, gdy pełny zestaw nie mieści się w wolnym RAM-ie
-    /// (ADR-0157). Tłumacza na karcie nie zmienia, bo to nie zwolni RAM-u.
-    pub fn fitted_to_ram(self, free_mib: Option<u64>) -> Self {
+    /// Ten sam podział z lżejszym tłumaczem na procesorze (ADR-0162). Pełny zastępuje go tylko
+    /// wtedy, gdy lżejszego nie ma na dysku (`has_light`), a pełny mieści się w wolnym RAM-ie.
+    pub fn with_light_mt(self, has_light: bool, free_mib: Option<u64>) -> Self {
+        let full = Self {
+            light_mt: false,
+            ..self
+        };
         Self {
-            light_mt: !self.mt_on_gpu && self.check_ram(free_mib).is_err(),
+            light_mt: !self.mt_on_gpu && (has_light || full.check_ram(free_mib).is_err()),
             ..self
         }
-    }
-
-    /// Czy lżejszy tłumacz ma leżeć na dysku: brakuje na pełny zestaw RAM-u albo zapasu.
-    /// Bez zapasu brak pliku wyszedłby dopiero przed mszą, gdy wolnego RAM-u jest mniej.
-    pub fn may_need_light_mt(self, free_mib: Option<u64>) -> bool {
-        let free_mib = free_mib.map(|free| free.saturating_sub(LIGHT_MT_SPARE_MIB));
-        self.fitted_to_ram(free_mib).light_mt
     }
 
     /// RAM, który zajmą modele (MiB); przy wspólnej pamięci razem z modelami na karcie.
@@ -1426,7 +1421,7 @@ const CPU_STT_CONTEXT: u32 = 4096;
 
 /// Rdzenie fizyczne; `None`, gdy system ich nie podaje.
 #[cfg(windows)]
-fn physical_cores() -> Option<usize> {
+pub fn physical_cores() -> Option<usize> {
     use windows_sys::Win32::System::SystemInformation::{
         GetLogicalProcessorInformation, RelationProcessorCore, SYSTEM_LOGICAL_PROCESSOR_INFORMATION,
     };
@@ -1448,7 +1443,7 @@ fn physical_cores() -> Option<usize> {
 
 /// Rdzenie fizyczne, na układach Apple tylko szybkie; `None`, gdy system ich nie podaje.
 #[cfg(target_os = "macos")]
-fn physical_cores() -> Option<usize> {
+pub fn physical_cores() -> Option<usize> {
     ["hw.perflevel0.physicalcpu", "hw.physicalcpu"]
         .into_iter()
         .find_map(|name| {
@@ -1462,7 +1457,7 @@ fn physical_cores() -> Option<usize> {
 
 /// Rdzenie fizyczne; `None`, gdy system ich nie podaje.
 #[cfg(not(any(windows, target_os = "macos")))]
-fn physical_cores() -> Option<usize> {
+pub fn physical_cores() -> Option<usize> {
     // Wątki jednego rdzenia mają tę samą listę sąsiadów.
     let cores: std::collections::HashSet<String> = std::fs::read_dir("/sys/devices/system/cpu")
         .ok()?
