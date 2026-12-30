@@ -213,11 +213,13 @@ test.describe('Msza na żywo — odtwarzanie z Icecasta', () => {
       if (streamResponse) {
         const stream = await streamResponse
         expect(stream.status()).toBe(200)
+        // Chromium od 161 ma w `src` adres blob: (ADR-0159), więc bilet widać tylko w żądaniu.
+        expect(stream.url()).toContain('/live/msza.mp3?ticket=')
+      } else {
+        await expect
+          .poll(async () => (await audioState(page))?.src ?? '', { timeout: 20_000 })
+          .toContain('/live/msza.mp3?ticket=')
       }
-
-      await expect
-        .poll(async () => (await audioState(page))?.src ?? '', { timeout: 20_000 })
-        .toContain('/live/msza.mp3?ticket=')
       // readyState >= 2 (HAVE_CURRENT_DATA) dowodzi, że przeglądarka zdekodowała dźwięk.
       await expect
         .poll(async () => (await audioState(page))?.readyState ?? 0, { timeout: 30_000 })
