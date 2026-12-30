@@ -1088,41 +1088,61 @@ fn start_is_refused_only_when_processor_models_do_not_fit_in_ram() {
     assert_eq!(all_gpu.check_ram(Some(100)), Ok(()), "wszystko na karcie");
 }
 
-/// Jakości lżejszego tłumacza nie sprawdzono, więc zastępuje on tylko odmowę startu (ADR-0157).
+/// W teście na ślepo pełny tłumacz nie był lepszy, a jest wolniejszy i większy (ADR-0162).
 #[test]
-fn the_lighter_translator_replaces_only_a_refused_start() {
+fn the_processor_translates_with_the_lighter_model() {
     let none = || local_adapters::Placement::for_gpu(&gpu(false, None));
     let mac = |free| local_adapters::Placement::for_gpu(&apple(Some(free)));
-    for (free, all_cpu) in [(3_584, none()), (3_584, mac(3_584))] {
-        assert!(all_cpu.check_ram(Some(free)).is_err(), "pełny zestaw");
-        let light = all_cpu.fitted_to_ram(Some(free));
-        assert!(light.light_mt);
-        assert_eq!(light.check_ram(Some(free)), Ok(()));
+    for (free, all_cpu) in [
+        (Some(3_584), none()),
+        (Some(3_584), mac(3_584)),
+        (Some(64_000), none()),
+        (None, none()),
+    ] {
+        let light = all_cpu.with_light_mt(true, free);
+        assert!(light.light_mt, "{free:?}");
+        assert_eq!(light.check_ram(free), Ok(()), "{free:?}");
     }
-    // Program odmawiał przy 4,3 GB, choć pełny zestaw zajmuje 3,4 GB.
-    for free in [Some(4_400), Some(16_000), None] {
-        let full = none().fitted_to_ram(free);
-        assert_eq!(full, none(), "{free:?}");
-        assert_eq!(full.check_ram(free), Ok(()), "{free:?}");
-    }
-    let error = none().fitted_to_ram(Some(2_048)).check_ram(Some(2_048));
-    let error = error.unwrap_err().to_string();
+    let error = none().with_light_mt(true, Some(2_048));
+    let error = error.check_ram(Some(2_048)).unwrap_err().to_string();
     assert!(error.contains("potrzeba 3.3 GB"), "{error}");
     assert!(error.contains("tryb online"), "{error}");
     let on_card = local_adapters::Placement::for_gpu(&gpu(true, Some(16_000)));
     assert!(on_card.mt_on_gpu);
-    assert_eq!(on_card.fitted_to_ram(Some(100)), on_card, "tłumaczy karta");
+    assert_eq!(
+        on_card.with_light_mt(true, Some(100)),
+        on_card,
+        "tłumaczy karta"
+    );
 }
 
+/// Komputer bez karty pobiera tylko lżejszego tłumacza, więc grafika zintegrowana też go używa.
 #[test]
-fn only_a_computer_short_of_memory_gets_the_file_of_the_lighter_translator() {
+fn integrated_graphics_translate_with_the_lighter_model() {
+    let laptop = local_adapters::GpuStatus {
+        integrated: Some(1),
+        shared_memory: true,
+        ..gpu(true, Some(16_000))
+    };
+    let plan = local_adapters::Placement::for_gpu(&laptop);
+    assert_eq!(plan.integrated, Some(1));
+    let light = plan.with_light_mt(true, Some(16_000));
+    assert!(light.light_mt && light.mt_on_gpu);
+    let full = plan.with_light_mt(false, Some(16_000));
+    assert!(
+        !full.light_mt && full.mt_on_gpu,
+        "na dysku jest tylko pełny"
+    );
+}
+
+/// Po aktualizacji bez sieci na dysku jest tylko pełny tłumacz: msza ma ruszyć, gdy się mieści.
+#[test]
+fn a_missing_lighter_translator_is_replaced_by_the_full_one_when_it_fits() {
     let none = local_adapters::Placement::for_gpu(&gpu(false, None));
-    assert!(none.may_need_light_mt(Some(3_584)));
-    assert!(none.may_need_light_mt(Some(5_000)), "przed mszą bywa mniej");
-    assert!(!none.may_need_light_mt(Some(8_000)));
-    assert!(!none.may_need_light_mt(None));
-    let on_card = local_adapters::Placement::for_gpu(&gpu(true, Some(16_000)));
-    assert!(!on_card.may_need_light_mt(Some(2_000)));
+    for free in [Some(4_400), Some(16_000), None] {
+        assert!(!none.with_light_mt(false, free).light_mt, "{free:?}");
+    }
+    assert!(none.with_light_mt(false, Some(3_584)).light_mt);
 }
 
 #[test]

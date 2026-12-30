@@ -7,6 +7,7 @@
 use std::f32::consts::TAU;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use tract_onnx::prelude::*;
@@ -36,7 +37,14 @@ const CHANNELS: usize = 144;
 const TEXT_LENGTH: usize = 200;
 /// Najdłuższy kawałek tekstu; reszta miejsca to znaczniki języka i rozłożone litery („ó" to dwa znaki).
 const MAX_CHUNK: usize = 180;
-const STEPS: usize = 8;
+/// Kroki rysowania dźwięku przy pełnej jakości.
+const FULL_STEPS: usize = 8;
+/// Najmniej kroków, przy których głos brzmi dobrze: 4 właściciel ocenił jako słabe, 3 jako złe.
+const FEWEST_STEPS: usize = 5;
+/// Od tylu rdzeni fizycznych komputer nadąża z pełną jakością; kosztuje ona 0,4–0,8 s (ADR-0162).
+const CORES_FOR_FULL_QUALITY: usize = 6;
+/// Krótsza przerwa od poprzedniego zdania znaczy, że to zdanie już czekało na głos.
+const QUEUED_WITHIN: Duration = Duration::from_millis(100);
 const SPEED: f32 = 1.05;
 
 type Model = Arc<TypedRunnableModel>;
@@ -107,6 +115,9 @@ pub struct Supertonic {
     style_text: Tensor,
     style_duration: Tensor,
     threads: Executor,
+    full_quality: bool,
+    /// Koniec poprzedniego zdania.
+    finished: Option<Instant>,
 }
 
 impl Supertonic {
@@ -136,10 +147,12 @@ impl Supertonic {
             style_text: style("style_ttl", &[1, 50, 256])?,
             style_duration: style("style_dp", &[1, 8, 16])?,
             threads: Executor::multithread_with_name(threads, "voice"),
+            full_quality: full_quality(crate::local_adapters::physical_cores()),
+            finished: None,
         })
     }
 
-    fn speak(&self, text: &str, lang: &str) -> TractResult<Vec<f32>> {
+    fn speak(&self, text: &str, lang: &str, steps: usize) -> TractResult<Vec<f32>> {
         let mut ids = character_ids(&format!("<{lang}>{text}</{lang}>"), &self.characters);
         ensure!(ids.len() <= TEXT_LENGTH, "za długi tekst dla modelu głosu");
         let mut mask = vec![1.0_f32; ids.len()];
@@ -173,8 +186,8 @@ impl Supertonic {
         ])?;
         let mut latent = Tensor::from_shape(&[1, CHANNELS, frames], &noise(CHANNELS * frames))?;
         let latent_mask = Tensor::from_shape(&[1, 1, frames], &vec![1.0_f32; frames])?;
-        let total = Tensor::from_shape(&[1], &[STEPS as f32])?;
-        for step in 0..STEPS {
+        let total = Tensor::from_shape(&[1], &[steps as f32])?;
+        for step in 0..steps {
             let current = Tensor::from_shape(&[1], &[step as f32])?;
             latent = self.estimator.run(&[
                 ("noisy_latent", &latent),
@@ -192,15 +205,32 @@ impl Supertonic {
     }
 }
 
+/// Czy głos ma pełną jakość; nieznana liczba rdzeni to słaby komputer.
+fn full_quality(cores: Option<usize>) -> bool {
+    cores.is_some_and(|cores| cores >= CORES_FOR_FULL_QUALITY)
+}
+
+/// Kroki zdania. Gdy czekało w kolejce, pełna jakość powiększyłaby zaległość.
+fn steps_for(full_quality: bool, idle: Option<Duration>) -> usize {
+    let queued = idle.is_some_and(|idle| idle < QUEUED_WITHIN);
+    if full_quality && !queued {
+        FULL_STEPS
+    } else {
+        FEWEST_STEPS
+    }
+}
+
 impl Tts for Supertonic {
     fn synthesize(&mut self, text: &str, lang: &str) -> Result<Vec<f32>, EngineError> {
+        let steps = steps_for(self.full_quality, self.finished.map(|at| at.elapsed()));
         let mut speech = Vec::new();
         for chunk in chunks(&clean(text)) {
             let audio =
-                multithread_tract_scope(self.threads.clone(), || self.speak(chunk, lang))
+                multithread_tract_scope(self.threads.clone(), || self.speak(chunk, lang, steps))
                     .map_err(|error| EngineError::Failed(format!("głos Supertonic: {error:#}")))?;
             speech.extend(audio);
         }
+        self.finished = Some(Instant::now());
         to_output_rate(Mono {
             sample_rate: SAMPLE_RATE,
             samples: speech,
@@ -304,6 +334,27 @@ mod tests {
         let solid = "ą".repeat(400);
         assert_eq!(chunks(&solid).concat(), solid);
         assert!(chunks("  ").is_empty());
+    }
+
+    #[test]
+    fn voice_quality_follows_the_number_of_cores() {
+        for weak in [None, Some(0), Some(1), Some(2), Some(4), Some(5)] {
+            assert!(!full_quality(weak), "{weak:?}");
+        }
+        for strong in [Some(6), Some(8), Some(64)] {
+            assert!(full_quality(strong), "{strong:?}");
+        }
+    }
+
+    #[test]
+    fn a_queued_sentence_is_read_faster() {
+        let ms = |idle| Some(Duration::from_millis(idle));
+        assert_eq!(steps_for(true, None), 8, "pierwsze zdanie");
+        assert_eq!(steps_for(true, ms(2_000)), 8, "głos czekał na zdanie");
+        assert_eq!(steps_for(true, ms(5)), 5, "zdanie czekało na głos");
+        for idle in [None, ms(5), ms(2_000)] {
+            assert_eq!(steps_for(false, idle), 5, "słaby komputer, {idle:?}");
+        }
     }
 
     #[test]

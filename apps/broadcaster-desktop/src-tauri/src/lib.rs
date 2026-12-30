@@ -401,8 +401,7 @@ impl GpuStatusDto {
             summary += " Polski głos będzie inny niż na karcie.";
         }
         if placement.light_mt {
-            summary += " Brakuje pamięci RAM na pełny zestaw, więc tłumaczy lżejszy model: \
-                        tłumaczenie może być gorsze. Pełny ruszy po zamknięciu innych programów.";
+            summary += " Tłumaczy lżejszy model.";
         }
         Self { summary }
     }
@@ -420,18 +419,22 @@ pub fn progress_percent(downloaded: u64, total: u64) -> u8 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModelSelection {
     gpu_available: bool,
+    card_mt: bool,
     large_mt: bool,
     light_mt: bool,
     all: bool,
 }
 
 impl ModelSelection {
-    /// Zestaw według karty graficznej i zapotrzebowania na lżejszy tłumacz.
-    pub fn for_gpu(gpu: &GpuStatus, light_mt: bool) -> Self {
+    /// Zestaw według karty graficznej.
+    pub fn for_gpu(gpu: &GpuStatus) -> Self {
+        let placement = Placement::for_gpu(gpu);
         Self {
             gpu_available: gpu.available,
-            large_mt: Placement::for_gpu(gpu).large_mt,
-            light_mt,
+            // Zajęta karta może się zwolnić przed mszą, więc jej tłumacz zostaje na liście.
+            card_mt: gpu.available || placement.mt_on_gpu,
+            large_mt: placement.large_mt,
+            light_mt: !placement.mt_on_gpu,
             all: false,
         }
     }
@@ -442,13 +445,14 @@ impl ModelSelection {
             free_mib: gpu.free_mib.map(|free| free + running.card_mib()),
             ..gpu.clone()
         };
-        Self::for_gpu(&gpu, running.light_mt)
+        Self::for_gpu(&gpu)
     }
 
     /// Pełna lista `MODELS` do skopiowania na inny komputer.
     pub fn all() -> Self {
         Self {
             gpu_available: true,
+            card_mt: true,
             large_mt: true,
             light_mt: true,
             all: true,
@@ -461,6 +465,7 @@ impl ModelSelection {
         }
         match spec.key {
             "asr" | "tts" | "tts-codec" => self.gpu_available,
+            "mt" => self.card_mt,
             "mt-large" => self.large_mt,
             LIGHT_TRANSLATOR => self.light_mt,
             _ => true,
@@ -917,17 +922,7 @@ async fn start_broadcast(
         if let (Ok(folder), Some(name)) = (sessions_dir(&handle), log_name) {
             controller.plan_session_log(folder, name, version(handle.clone()));
         }
-        let status = controller.start(mode, explicit.as_deref(), &settings)?;
-        if controller
-            .local_placement()
-            .is_some_and(|placement| placement.light_mt)
-        {
-            broadcaster::session_log::event(
-                "light_translator",
-                serde_json::json!({ "reason": "za mało wolnej pamięci RAM" }),
-            );
-        }
-        Ok(status)
+        controller.start(mode, explicit.as_deref(), &settings)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -1075,10 +1070,7 @@ fn current_model_selection(controller: &BroadcastController, all: bool) -> Model
     let gpu = detect_gpu_status();
     match controller.local_placement() {
         Some(running) => ModelSelection::for_running(&gpu, running),
-        None => {
-            let light_mt = Placement::for_gpu(&gpu).may_need_light_mt(free_ram_mib());
-            ModelSelection::for_gpu(&gpu, light_mt)
-        }
+        None => ModelSelection::for_gpu(&gpu),
     }
 }
 
@@ -1089,10 +1081,20 @@ fn check_gpu_status(
     controller: tauri::State<BroadcastController>,
 ) -> Result<GpuStatusDto, String> {
     let status = detect_card(&app)?;
+    let models = models_dir(&app)?;
     // Działające silniki same zajmują kartę, więc wolna pamięć nic już o nich nie mówi.
-    let placement = controller
-        .local_placement()
-        .unwrap_or_else(|| Placement::for_gpu(&status).fitted_to_ram(free_ram_mib()));
+    let placement = controller.local_placement().unwrap_or_else(|| {
+        let (placement, free_ram) = (Placement::for_gpu(&status), free_ram_mib());
+        if ["mt", LIGHT_TRANSLATOR]
+            .iter()
+            .any(|key| model_file(&models, key).is_ok())
+        {
+            with_downloaded_models(placement, &models, free_ram)
+        } else {
+            // Przed pobraniem modeli okno mówi o tych, które program pobierze.
+            placement.with_light_mt(true, free_ram)
+        }
+    });
     Ok(GpuStatusDto::new(&status, placement))
 }
 
@@ -1206,24 +1208,34 @@ impl EngineSource {
 }
 
 /// Podział bez etapów karty, których plików nie ma na dysku (ADR-0142): liczy je procesor.
-fn with_downloaded_models(placement: Placement, models_dir: &Path) -> Placement {
+/// Tłumacza na procesor wybiera z tego, co jest na dysku i mieści się w wolnym RAM-ie.
+fn with_downloaded_models(
+    placement: Placement,
+    models_dir: &Path,
+    free_ram: Option<u64>,
+) -> Placement {
     let has = |key: &str| model_file(models_dir, key).is_ok();
+    let has_light = has(LIGHT_TRANSLATOR);
+    // Bez obu plików zostaje karta, a start powie, czego brakuje.
+    let mt_on_gpu =
+        placement.mt_on_gpu && (placement.integrated.is_some() || has("mt") || !has_light);
     Placement {
         stt_on_gpu: placement.stt_on_gpu && has("asr"),
         tts_on_gpu: placement.tts_on_gpu && has("tts") && has("tts-codec"),
-        large_mt: placement.large_mt && has("mt-large"),
+        mt_on_gpu,
+        large_mt: mt_on_gpu && placement.large_mt && has("mt-large"),
         ..placement
     }
+    .with_light_mt(has_light, free_ram)
 }
 
-/// Plik małego tłumacza dla podziału: pełny albo lżejszy (ADR-0157).
+/// Plik małego tłumacza dla podziału: pełny albo lżejszy (ADR-0162).
 fn small_translator_file(models_dir: &Path, placement: Placement) -> Result<PathBuf, String> {
     if !placement.light_mt {
         return model_file(models_dir, "mt");
     }
     model_file(models_dir, LIGHT_TRANSLATOR).map_err(|_| {
-        "Za mało wolnej pamięci RAM na pełny zestaw modeli, a lżejszego tłumacza nie ma na dysku. \
-         Zamknij inne programy albo pobierz modele lokalne jeszcze raz."
+        "Brak tłumacza na dysku. Zamknij inne programy albo pobierz modele lokalne jeszcze raz."
             .to_string()
     })
 }
@@ -1336,9 +1348,9 @@ async fn launch_local_engines(
         if controller.local_engines_ready() {
             return Ok(());
         }
-        let placement = with_downloaded_models(Placement::for_gpu(&detect_card(&handle)?), &models);
         let free_ram = free_ram_mib();
-        let placement = placement.fitted_to_ram(free_ram);
+        let placement = Placement::for_gpu(&detect_card(&handle)?);
+        let placement = with_downloaded_models(placement, &models, free_ram);
         // Przed szukaniem pliku: gdy nie mieści się nawet lżejszy zestaw, plik nie pomoże.
         placement
             .check_ram(free_ram)
@@ -1442,8 +1454,10 @@ fn get_computer_check(
             // Bez działających silników: podział, z którym by ruszyły.
             let placement = match controller.local_placement() {
                 Some(running) => running,
-                None => with_downloaded_models(Placement::for_gpu(&detect_card(&app)?), &models)
-                    .fitted_to_ram(free_ram_mib()),
+                None => {
+                    let placement = Placement::for_gpu(&detect_card(&app)?);
+                    with_downloaded_models(placement, &models, free_ram_mib())
+                }
             };
             Some(CheckResultDto::new(&saved, placement))
         }
@@ -2397,8 +2411,8 @@ mod tests {
     #[test]
     fn models_only_for_a_weak_computer_omit_card_models() {
         let dir = temp_dir("models-no-card");
-        let keys = model_keys(&dir, ModelSelection::for_gpu(&gpu(false, None), false));
-        for key in ["mt-large", "asr", "tts", "tts-codec"] {
+        let keys = model_keys(&dir, ModelSelection::for_gpu(&gpu(false, None)));
+        for key in ["mt", "mt-large", "asr", "tts", "tts-codec"] {
             assert!(
                 !keys.contains(&key),
                 "{key} nie powinien być na liście: {keys:?}"
@@ -2408,7 +2422,7 @@ mod tests {
             "denoiser",
             "asr-cpu",
             "asr-cpu-audio",
-            "mt",
+            LIGHT_TRANSLATOR,
             "cpu-voice-duration",
         ] {
             assert!(keys.contains(&key), "brak modelu procesora {key}: {keys:?}");
@@ -2418,7 +2432,7 @@ mod tests {
     #[test]
     fn a_large_card_lists_every_model_except_the_light_translator() {
         let dir = temp_dir("models-large-card");
-        let keys = model_keys(&dir, ModelSelection::for_gpu(&gpu(true, Some(8192)), false));
+        let keys = model_keys(&dir, ModelSelection::for_gpu(&gpu(true, Some(8192))));
         let expected: Vec<&str> = MODELS
             .iter()
             .map(|spec| spec.key)
@@ -2427,10 +2441,21 @@ mod tests {
         assert_eq!(keys, expected);
     }
 
+    /// Zajęta karta może się zwolnić przed mszą, a jeśli nie, tłumaczy procesor.
+    #[test]
+    fn a_busy_card_lists_both_small_translators() {
+        let dir = temp_dir("models-busy-card");
+        let keys = model_keys(&dir, ModelSelection::for_gpu(&gpu(true, Some(2_000))));
+        assert!(
+            keys.contains(&"mt") && keys.contains(&LIGHT_TRANSLATOR),
+            "{keys:?}"
+        );
+    }
+
     #[test]
     fn a_medium_card_has_voice_models_but_not_the_large_translator() {
         let dir = temp_dir("models-medium-card");
-        let keys = model_keys(&dir, ModelSelection::for_gpu(&gpu(true, Some(6144)), false));
+        let keys = model_keys(&dir, ModelSelection::for_gpu(&gpu(true, Some(6144))));
         assert!(!keys.contains(&"mt-large"), "{keys:?}");
         assert!(keys.contains(&"tts"), "{keys:?}");
         assert!(keys.contains(&"tts-codec"), "{keys:?}");
@@ -2442,10 +2467,10 @@ mod tests {
     #[test]
     fn a_card_connected_later_adds_models_and_present_files_stay_listed() {
         let dir = temp_dir("models-card-later");
-        let no_card = ModelSelection::for_gpu(&gpu(false, None), false);
+        let no_card = ModelSelection::for_gpu(&gpu(false, None));
         let before = model_keys(&dir, no_card);
         assert!(!before.contains(&"tts"), "{before:?}");
-        let after = model_keys(&dir, ModelSelection::for_gpu(&gpu(true, Some(8192)), false));
+        let after = model_keys(&dir, ModelSelection::for_gpu(&gpu(true, Some(8192))));
         for key in ["asr", "tts", "tts-codec", "mt-large"] {
             if MODELS.iter().any(|spec| spec.key == key) {
                 assert!(after.contains(&key), "karta dodaje {key}: {after:?}");
@@ -2716,11 +2741,11 @@ mod tests {
                 fs::write(dir.join(spec.file), b"x").unwrap();
             }
         }
-        assert_eq!(with_downloaded_models(placement, &dir), small);
+        assert_eq!(with_downloaded_models(placement, &dir, None), small);
         let large = MODELS.iter().find(|spec| spec.key == "mt-large").unwrap();
         fs::write(dir.join(large.file), b"x").unwrap();
-        assert_eq!(with_downloaded_models(placement, &dir), placement);
-        assert_eq!(with_downloaded_models(small, &dir), small);
+        assert_eq!(with_downloaded_models(placement, &dir, None), placement);
+        assert_eq!(with_downloaded_models(small, &dir, None), small);
     }
 
     /// Karta podłączona po pobraniu modeli: etapy bez plików liczy procesor zamiast błędu startu.
@@ -2736,7 +2761,7 @@ mod tests {
         };
         let full = Placement::for_gpu(&gpu(true, Some(8_192)));
         let on_card = |placement: Placement| {
-            let placement = with_downloaded_models(placement, &dir);
+            let placement = with_downloaded_models(placement, &dir, None);
             (placement.stt_on_gpu, placement.tts_on_gpu)
         };
         assert_eq!(on_card(full), (false, false));
@@ -2748,43 +2773,58 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    /// Lżejszy tłumacz to 1,1 GB: pobiera go i pokazuje tylko komputer, któremu brakuje RAM-u.
+    /// Bez karty tłumaczy lżejszy model (ADR-0162); inny plik zastępuje go, gdy jego nie ma.
     #[test]
-    fn the_lighter_translator_is_listed_only_where_it_may_be_used() {
+    fn the_translator_follows_the_card_and_the_files_on_disk() {
         let dir = temp_dir("mt-light");
-        let no_card = gpu(false, None);
-        let listed = |light| {
-            let status =
-                inspect_local_models(&dir, false, ModelSelection::for_gpu(&no_card, light));
-            let has = |key: &str| status.models.iter().any(|model| model.key == key);
-            (has(LIGHT_TRANSLATOR), has("mt"))
+        fs::create_dir_all(&dir).unwrap();
+        let add = |key: &str| {
+            let spec = MODELS.iter().find(|spec| spec.key == key).unwrap();
+            fs::write(dir.join(spec.file), b"x").unwrap();
         };
-        assert_eq!(listed(false), (false, true));
-        assert_eq!(listed(true), (true, true));
+        let none = Placement::for_gpu(&gpu(false, None));
+        let card = Placement::for_gpu(&gpu(true, Some(8_192)));
+        let planned = |placement, free| with_downloaded_models(placement, &dir, free);
 
-        let full = Placement::for_gpu(&GpuStatus {
-            available: false,
-            name: None,
-            reason: "test".to_string(),
-            free_mib: None,
-            shared_memory: false,
-            integrated: None,
-        });
-        let light = full.fitted_to_ram(Some(3_584));
+        let light = planned(none, Some(3_584));
         let missing = small_translator_file(&dir, light).unwrap_err();
         assert!(missing.contains("pobierz modele"), "{missing}");
+        assert!(
+            planned(card, None).mt_on_gpu,
+            "bez plików powie o tym start"
+        );
 
-        fs::create_dir_all(&dir).unwrap();
-        for file in ["Hy-MT2-1.8B-Q8_0.gguf", "Hy-MT2-1.8B-Q4_K_M.gguf"] {
-            fs::write(dir.join(file), b"x").unwrap();
-        }
-        assert_eq!(listed(false), (true, true), "już pobrany");
+        add("mt");
+        let full = planned(none, Some(16_000));
+        assert!(!full.light_mt, "po aktualizacji bez sieci tłumaczy pełny");
+        assert!(planned(none, Some(3_584)).light_mt, "pełny się nie mieści");
         let file = |placement| small_translator_file(&dir, placement).unwrap();
         assert_eq!(file(full), dir.join("Hy-MT2-1.8B-Q8_0.gguf"));
+
+        add(LIGHT_TRANSLATOR);
+        let light = planned(none, Some(16_000));
+        assert!(light.light_mt);
         assert_eq!(file(light), dir.join("Hy-MT2-1.8B-Q4_K_M.gguf"));
-        let status = no_card_summary(light);
-        assert!(status.contains("lżejszy model"), "{status}");
+        assert!(planned(card, None).mt_on_gpu);
+        assert!(no_card_summary(light).contains("lżejszy model"));
         assert!(!no_card_summary(full).contains("lżejszy model"));
+
+        // Karta podłączona po pobraniu modeli na procesor.
+        fs::remove_file(dir.join("Hy-MT2-1.8B-Q8_0.gguf")).unwrap();
+        let integrated = Placement::for_gpu(&GpuStatus {
+            integrated: Some(1),
+            shared_memory: true,
+            ..gpu(true, Some(16_000))
+        });
+        let laptop = planned(integrated, Some(16_000));
+        assert_eq!(
+            laptop.integrated,
+            Some(1),
+            "opcja działa bez pełnego tłumacza"
+        );
+        assert!(laptop.mt_on_gpu && laptop.light_mt);
+        let later = planned(card, None);
+        assert!(!later.mt_on_gpu && !later.large_mt && later.light_mt);
         let _ = fs::remove_dir_all(&dir);
     }
 

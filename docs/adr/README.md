@@ -208,6 +208,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0159](0159-chromium-strumien-przez-mediasource.md) | Chromium od 161 dostaje strumień mszy przez MediaSource | Proponowany | 2026-12-30 |
 | [0160](0160-cohere-nano-na-procesorze.md) | Cohere Transcribe 2.0 Nano zamiast Whisper small na procesorze | Proponowany | 2026-12-30 |
 | [0161](0161-testy-wlasnosci-odtwarzacza-mszy.md) | Testy własności także dla odtwarzacza mszy | Zatwierdzony | 2026-12-30 |
+| [0162](0162-dobor-modeli-na-procesorze.md) | Dobór modeli na procesorze według pomiarów, rdzeni i RAM-u | Proponowany | 2026-12-30 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 

@@ -20,6 +20,7 @@ use broadcaster::denoise::{DenoisedSource, Denoiser, LeveledSource};
 use broadcaster::live::{LiveBroadcast, LiveMode, PcmSource, SOURCE_OPEN_TIMEOUT};
 use broadcaster::local_adapters::{
     BackupVoice, CodecTtsServer, LlamaServerTranslator, LocalEngines, Placement, WhisperServerStt,
+    physical_cores,
 };
 use broadcaster::models::MODELS;
 use broadcaster::mp3_sidecar::{
@@ -528,6 +529,11 @@ fn log_header(
         "system": std::env::consts::OS,
         "distribution": mode,
         "settings": shown,
+        // Od nich zależą tłumacz i jakość głosu na procesorze (ADR-0162).
+        "processor": placement.map(|placement| json!({
+            "cores": physical_cores(),
+            "light_translation": placement.light_mt,
+        })),
         "models_on_card": placement.map(|placement| json!({
             "speech": placement.stt_on_gpu,
             "translation": placement.mt_on_gpu,

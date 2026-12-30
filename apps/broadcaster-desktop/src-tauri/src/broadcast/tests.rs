@@ -433,6 +433,35 @@ pub(crate) fn wait_until(what: &str, mut condition: impl FnMut() -> bool) {
     }
 }
 
+/// Po mszy dziennik ma powiedzieć, jaki komputer tłumaczył i którym modelem (ADR-0162).
+#[test]
+fn the_log_header_names_the_processor_and_its_translator() {
+    let none = Placement::for_gpu(&broadcaster::local_adapters::GpuStatus {
+        available: false,
+        name: None,
+        reason: "test".to_string(),
+        free_mib: None,
+        shared_memory: false,
+        integrated: None,
+    });
+    let light = none.with_light_mt(true, None);
+    let header = |placement| {
+        log_header(
+            None,
+            Distribution::Server,
+            &Settings::default(),
+            (placement, None),
+        )
+    };
+    assert_eq!(header(Some(light))["processor"]["light_translation"], true);
+    assert_eq!(header(Some(none))["processor"]["light_translation"], false);
+    assert_eq!(
+        header(Some(none))["processor"]["cores"],
+        json!(physical_cores())
+    );
+    assert!(header(None)["processor"].is_null(), "tryb online");
+}
+
 #[test]
 fn voice_broadcast_in_server_mode_delivers_audio_bytes_to_the_ingest() {
     let (ingest, received) = fake_ingest();
