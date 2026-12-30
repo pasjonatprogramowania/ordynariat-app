@@ -236,3 +236,80 @@ describe('przerwa nadajnika (#958)', () => {
     expect(p.state.value).toBe('error')
   })
 })
+
+it('odmowa grania w trakcie rozmowy nie kończy prób', async () => {
+  const { state } = await start()
+  // Rozmowa zaczyna się po zerwaniu, więc element nie zgłasza pauzy.
+  emit('error')
+  blocked = true
+  await advance(60_000)
+  expect(state.value).toBe('reconnecting')
+  blocked = false
+  await advance(20_000)
+  expect(state.value).toBe('playing')
+})
+
+it('odmowa grania w trakcie rozmowy nie kończy prób także przy HLS', async () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('maybe')
+  const { state } = await start('address')
+  expect(audio().src).toContain('live.m3u8')
+  emit('error')
+  blocked = true
+  await advance(20_000)
+  expect(state.value).toBe('reconnecting')
+  blocked = false
+  await advance(20_000)
+  expect(state.value).toBe('playing')
+  expect(audio().src).toContain('live.m3u8')
+})
+
+it('ekran odblokowany w trakcie rozmowy nie zużywa jedynej próby adresu tunelu', async () => {
+  const { state } = await start('address')
+  emit('error')
+  blocked = true
+  await advance(LIMIT_MS + 20_000)
+  expect(state.value).toBe('error')
+  document.dispatchEvent(new Event('visibilitychange'))
+  await advance(0)
+  expect(state.value).toBe('error')
+  blocked = false
+  document.dispatchEvent(new Event('visibilitychange'))
+  await advance(0)
+  expect(state.value).toBe('playing')
+})
+
+it('stała odmowa grania kończy próby po pół godzinie', async () => {
+  const { state } = await start()
+  emit('error')
+  blocked = true
+  await advance(31 * 60_000)
+  expect(state.value).toBe('error')
+  tries = []
+  await advance(31 * 60_000)
+  expect(tries).toEqual([])
+})
+
+it('strumień zerwany w trakcie rozmowy łączy się po niej od nowa', async () => {
+  const { state } = await start()
+  emit('pause')
+  expect(state.value).toBe('paused')
+  emit('play')
+  emit('waiting')
+  await advance(60_000)
+  expect(state.value).toBe('playing')
+  expect(getTicket).toHaveBeenCalledTimes(2)
+})
+
+it('resztka dźwięku po rozmowie nie kończy prób, gdy sieci jeszcze nie ma', async () => {
+  const { state } = await start()
+  emit('error')
+  let answer: (result: { ok: false }) => void = () => {}
+  getTicket.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+  await advance(3_000)
+  emit('playing')
+  answer({ ok: false })
+  await advance(0)
+  expect(state.value).toBe('reconnecting')
+  await advance(3_000)
+  expect(state.value).toBe('playing')
+})

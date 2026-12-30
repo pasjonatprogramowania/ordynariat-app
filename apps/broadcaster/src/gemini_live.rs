@@ -1191,6 +1191,87 @@ mod tests {
         assert_eq!(replay(&script), (vec![Some(1), Some(3)], false));
     }
 
+    /// Co usługa robi z jedną wypowiedzią.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Reaction {
+        Text,
+        NoText,
+        Nothing,
+    }
+
+    /// Wszystkie układy pięciu wypowiedzi (ADR-0161): każda ma odpowiedź z tekstem, bez tekstu
+    /// albo żadną, a następna kończy się przed tą odpowiedzią, zaraz po niej albo długo później.
+    #[test]
+    fn no_order_of_ends_and_answers_mixes_up_utterances() {
+        use Reaction::{NoText, Nothing, Text};
+        const COUNT: u32 = 5;
+        const GAPS: [u64; 3] = [100, 600, 4000];
+        for case in 0..9_usize.pow(COUNT) {
+            let choices = (0..COUNT).map(|index| case / 9_usize.pow(index) % 9);
+            let script: Vec<(Reaction, u64)> = choices
+                .map(|choice| ([Text, NoText, Nothing][choice % 3], GAPS[choice / 3]))
+                .collect();
+            check_answers(&script);
+        }
+    }
+
+    fn check_answers(script: &[(Reaction, u64)]) {
+        /// Zdarzenia tej samej chwili idą w kolejności wariantów.
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+        enum Event {
+            End(u64),
+            Final(u64),
+            Complete(u64),
+        }
+        let mut events = Vec::new();
+        let mut time = 0;
+        for (id, (reaction, gap)) in (1..).zip(script) {
+            events.push((time, Event::End(id)));
+            if *reaction == Reaction::Text {
+                events.push((time + REPLY, Event::Final(id)));
+            }
+            if *reaction != Reaction::Nothing {
+                events.push((time + REPLY + 1, Event::Complete(id)));
+            }
+            time += gap;
+        }
+        events.sort();
+
+        let answers_all = script
+            .iter()
+            .all(|(reaction, _)| *reaction != Reaction::Nothing);
+        let start = Instant::now();
+        let mut replies = Replies::default();
+        let mut covered = Vec::new();
+        for (ms, event) in events {
+            let now = start + Duration::from_millis(ms);
+            let settled = match event {
+                Event::End(id) => {
+                    replies.owed.push_back((id, now));
+                    None
+                }
+                Event::Final(_) => replies.answer(now, REPLY_TIME),
+                Event::Complete(_) => replies.complete(now, REPLY_TIME),
+            };
+            if let (Event::Final(id) | Event::Complete(id), Some(settled), true) =
+                (event, settled, answers_all)
+            {
+                assert_eq!(settled, id, "odpowiedź na inną wypowiedź: {script:?}");
+            }
+            covered.extend(settled);
+            if settled.is_some() {
+                // Po odpowiedzi nie zostaje nic starszego niż czas na odpowiedź.
+                let expired = |(_, sent): &(u64, Instant)| now.duration_since(*sent) >= REPLY_TIME;
+                assert!(!replies.owed.iter().any(expired), "{script:?}");
+            }
+        }
+        assert!(covered.is_sorted_by(|a, b| a < b), "{script:?} {covered:?}");
+        if answers_all {
+            assert_eq!(covered.len(), script.len(), "{script:?}");
+            assert!(replies.owed.is_empty(), "{script:?}");
+        }
+    }
+
     /// Kolejne finały tej samej wypowiedzi nie pokrywają niczego nowego.
     #[test]
     fn several_finals_for_one_utterance_cover_it_once() {
