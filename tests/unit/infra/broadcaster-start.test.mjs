@@ -407,7 +407,11 @@ async function createApp({
         }
         if (result === 'pending') {
           return new Promise((resolve, reject) =>
-            pendingSwitches.push({ resolve: () => resolve(accept()), reject }),
+            pendingSwitches.push({
+              deviceId: args.deviceId,
+              resolve: () => resolve(accept()),
+              reject,
+            }),
           )
         }
         return accept()
@@ -718,12 +722,17 @@ async function createApp({
     audioSource: () => choice.audio_source,
     /** Urządzenie i źródło zapisane na dysku. */
     savedAudio: () => ({ device: savedDeviceId, source: savedSourceValue }),
-    /** Rozstrzyga pierwszą czekającą zmianę urządzenia: przyjęta (`ok`) albo odmowa (`error`). */
+    savedChannel: () => savedChannelValue,
+    /**
+     * Rozstrzyga pierwszą czekającą zmianę urządzenia: przyjęta (`ok`) albo odmowa (`error`).
+     * Zwraca urządzenie, którego dotyczyła, albo null.
+     */
     resolveSwitch: (result = 'ok') => {
       const entry = pendingSwitches.shift()
-      if (!entry) return
+      if (!entry) return null
       if (result === 'error') entry.reject('Zatrzymaj transmisję, aby zmienić urządzenie wejściowe.')
       else entry.resolve()
+      return entry.deviceId
     },
     installDisabled: () => get('#install-update').disabled === true,
     installTitle: () => get('#install-update').title ?? '',
@@ -2514,4 +2523,104 @@ test('odsłuch testu mikrofonu ignoruje spóźnioną odpowiedź po starcie trans
   await app2.click()
   assert.equal(pb.audioInstances[2].paused, 1)
   assert.deepEqual(app2.playbackState().revokedUrls, pb.createdUrls)
+})
+
+test('kanał poprzedniego urządzenia nie przechodzi na urządzenie wybrane po nim', async () => {
+  const app = await createApp({
+    audioDevices: DEVICES,
+    savedDevice: 'mic-1',
+    savedSource: 'microphone',
+    switches: ['pending', 'ok'],
+  })
+  const first = app.selectAudioDevice('usb-1')
+  await settle()
+  const channel = app.selectChannel('2')
+  const second = app.selectAudioDevice('jack-1')
+  app.resolveSwitch('ok')
+  await Promise.all([first, channel, second])
+  assert.equal(app.savedAudio().device, 'jack-1')
+  assert.equal(app.savedChannel(), null, 'numer kanału należał do karty USB')
+})
+
+// Wszystkie krótkie kolejności zmian dźwięku i odpowiedzi programu (ADR-0161). Program odpowiada
+// na zmianę urządzenia dopiero przy „odpowiedź” albo „odmowa”, czyli dowolnie późno.
+const pickDevice = (app, last, device) => {
+  if (app.audioSource() !== 'microphone') return null
+  Object.assign(last, { device, channel: null, source: 'microphone', refused: false })
+  return app.selectAudioDevice(device)
+}
+
+const AUDIO_STEPS = {
+  'karta USB': (app, last) => {
+    return pickDevice(app, last, 'usb-1')
+  },
+  jack: (app, last) => {
+    return pickDevice(app, last, 'jack-1')
+  },
+  'kanał 2': (app, last) => {
+    if (app.audioSource() !== 'microphone') return null
+    last.channel = 2
+    return app.selectChannel('2')
+  },
+  plik: (app, last) => {
+    last.source = app.choice.audio_source = 'file'
+    return app.change('audio_source')
+  },
+  mikrofon: (app, last) => {
+    last.source = app.choice.audio_source = 'microphone'
+    return app.change('audio_source')
+  },
+  odpowiedź: (app) => app.resolveSwitch('ok'),
+  odmowa: (app, last) => {
+    // Odmowa dla starszego wyboru nic nie zmienia; dla najnowszego wraca stan z dysku.
+    if (app.resolveSwitch('error') === last.device) last.refused = true
+  },
+}
+
+/** Ciągi kroków o długości `length`, w których krok nie powtarza się dwa razy z rzędu. */
+function* orders(names, length, before = []) {
+  if (before.length === length) {
+    yield before
+    return
+  }
+  for (const name of names) {
+    if (name !== before.at(-1)) yield* orders(names, length, [...before, name])
+  }
+}
+
+test('każda kolejność zmian dźwięku kończy się tym samym w oknie i na dysku', async () => {
+  for (const order of orders(Object.keys(AUDIO_STEPS), 4)) {
+    const app = await createApp({
+      audioDevices: DEVICES,
+      savedDevice: 'mic-1',
+      savedSource: 'microphone',
+      switches: ['pending', 'pending', 'pending', 'pending'],
+    })
+    const last = { device: 'mic-1', source: 'microphone', channel: null, refused: false }
+    const changes = []
+    for (const name of order) {
+      changes.push(AUDIO_STEPS[name](app, last))
+      await settle()
+    }
+    let finished = false
+    const all = Promise.all(changes).then(() => (finished = true))
+    for (let round = 0; round < 10 && !finished; round += 1) {
+      app.resolveSwitch('ok')
+      await settle()
+    }
+    assert.ok(finished, `okno czeka bez końca: ${order.join(', ')}`)
+    await all
+
+    const disk = app.savedAudio()
+    assert.equal(app.audioSource(), disk.source, `inne źródło w oknie: ${order.join(', ')}`)
+    if (disk.source === 'microphone') {
+      assert.equal(app.audioDeviceValue(), disk.device, `inne urządzenie: ${order.join(', ')}`)
+    }
+    if (last.refused) continue
+    assert.deepEqual(
+      { ...disk, channel: app.savedChannel() },
+      { device: last.device, source: last.source, channel: last.channel },
+      `przepadł ostatni wybór: ${order.join(', ')}`,
+    )
+  }
 })

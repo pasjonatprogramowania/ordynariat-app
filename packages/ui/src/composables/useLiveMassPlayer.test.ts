@@ -236,3 +236,17 @@ describe('przerwa nadajnika (#958)', () => {
     expect(p.state.value).toBe('error')
   })
 })
+
+it('resztka dźwięku po rozmowie nie kończy prób, gdy sieci jeszcze nie ma', async () => {
+  const { state } = await start()
+  emit('error')
+  let answer: (result: { ok: false }) => void = () => {}
+  getTicket.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+  await advance(3_000)
+  emit('playing')
+  answer({ ok: false })
+  await advance(0)
+  expect(state.value).toBe('reconnecting')
+  await advance(3_000)
+  expect(state.value).toBe('playing')
+})

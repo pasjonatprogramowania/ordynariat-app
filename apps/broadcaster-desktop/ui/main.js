@@ -1429,10 +1429,10 @@ form.addEventListener('change', async (event) => {
     if (seq !== audioSwitchSeq) return
   }
   if (event.target.name === 'input_channel') {
-    // Trwająca zmiana urządzenia zapisuje kanał automatyczny: wybór użytkownika idzie po niej.
-    const channel = Number(event.target.value) || null
+    // Od razu: późniejszy wybór urządzenia ma skasować ten kanał, a nie odwrotnie.
+    pickedChannel = Number(event.target.value) || null
+    // Trwająca zmiana urządzenia zapisuje na dysku kanał automatyczny: ten zapis idzie po niej.
     await audioSwitchQueue
-    pickedChannel = channel
   }
   previousDistribution = currentDistribution()
   const accepted = await saveSettings()

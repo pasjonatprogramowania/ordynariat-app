@@ -653,6 +653,53 @@ fn preview_shows_the_texts_of_the_engines() {
     controller.stop();
 }
 
+/// Wszystkie ciągi czterech poleceń z okna (ADR-0161): pauza obowiązuje tylko w transmisji,
+/// w której ją włączono.
+#[test]
+fn no_order_of_commands_carries_a_pause_to_the_next_broadcast() {
+    #[derive(Clone, Copy, Debug)]
+    enum Command {
+        Start,
+        Stop,
+        Pause,
+        Resume,
+    }
+    use Command::{Pause, Resume, Start, Stop};
+    const LENGTH: u32 = 4;
+    for case in 0..4_usize.pow(LENGTH) {
+        let script: Vec<Command> = (0..LENGTH)
+            .map(|index| [Start, Stop, Pause, Resume][case / 4_usize.pow(index) % 4])
+            .collect();
+        let controller = controller();
+        let (mut live, mut paused) = (false, false);
+        for command in &script {
+            match command {
+                Start => {
+                    let started =
+                        controller.start(Distribution::Tunnel, None, &tunnel_voice_settings());
+                    assert_eq!(started.is_ok(), !live, "drugi start: {script:?}");
+                    live = true;
+                }
+                Stop => {
+                    controller.stop();
+                    wait_until("zamknięcie transmisji", || !controller.is_live());
+                    (live, paused) = (false, false);
+                }
+                Pause => {
+                    controller.set_translation_paused(true);
+                    paused = live;
+                }
+                Resume => {
+                    controller.set_translation_paused(false);
+                    paused = false;
+                }
+            }
+            assert_eq!(controller.is_live(), live, "{script:?}");
+            assert_eq!(controller.translation_paused(), paused, "{script:?}");
+        }
+    }
+}
+
 #[test]
 fn translation_pause_before_start_is_ignored_and_pause_while_live_mutes_output() {
     let loud = Arc::new(AtomicBool::new(false));
