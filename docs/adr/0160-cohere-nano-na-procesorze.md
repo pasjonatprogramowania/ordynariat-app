@@ -1,0 +1,81 @@
+# ADR-0160: Cohere Transcribe 2.0 Nano zamiast Whisper small na procesorze
+
+- **Status:** Proponowany
+- **Data:** 2026-12-30
+- **Decydenci:** agent, do akceptacji właściciela
+- **Dotyczy:** `apps/broadcaster/src/local_adapters.rs`, `apps/broadcaster/src/models.rs`, `apps/broadcaster-desktop/src-tauri/src/lib.rs`, `infra/models/manifest.txt`, issue #1003
+- **Zmienia:** model rozpoznawania na procesorze z [ADR-0134](0134-tryb-lokalny-bez-karty-graficznej.md) oraz, tylko na procesorze, punkt 1 z [ADR-0145](0145-jezyk-kazdego-zdania-i-cichy-mikrofon.md) i punkt 1 z [ADR-0157](0157-lzejszy-tlumacz-i-jedno-rozpoznanie-na-procesorze.md)
+
+## Kontekst
+
+Bez karty graficznej mowę rozpoznaje Whisper small. Myli co piąte słowo, a tłumacz tych błędów nie naprawi. Rozpoznanie jest też najwolniejszym etapem: w 40-minutowej próbie z ADR-0157 mediana wyniosła 1,6 s z 5,5 s całego opóźnienia.
+
+Cohere Transcribe 2.0 Nano to otwarty model (Apache-2.0) wydany w formacie GGUF. Działa w `llama-server` b13581, który program już pobiera dla tłumacza.
+
+## Decyzja
+
+Przyjmujemy Cohere Transcribe 2.0 Nano Q8 wszędzie tam, gdzie mowę rozpoznaje procesor, także po awarii karty. Na karcie zostaje Whisper turbo.
+
+1. **Silnik:** drugi proces `llama-server` z plikiem `--mmproj`, bez karty (`-ngl 0 --device none --no-mmproj-offload`). Liczba wątków jak w ADR-0157 pkt 2.
+2. **Pliki:** `ggml-org/cohere-transcribe-2.0-nano-GGUF`, wersja `b136349f147af4160b079e667e00601eda37a4a8`, razem 473 MB zamiast 488 MB.
+3. **Jedno pytanie, bez podawania języka:** `/v1/chat/completions` z poleceniem systemowym `<|clean|><|unklang|>`. `clean` pomija „euh” i powtórzenia. Model sam radzi sobie z francuskim i włoskim, więc odpada drugie rozpoznanie. Nie podaje jednak, jaki język usłyszał: dziennik sesji zapisze „nieznany”.
+4. **Próg pewności:** gdy średnia `logprob` słów odpowiedzi jest niższa niż −0,35, program odrzuca fragment i zapisuje to w dzienniku. Obecny filtr transkryptu zostaje.
+5. **Próg RAM-u się nie zmienia:** 700 MB na rozpoznawanie.
+6. **Whisper small znika z pobierania** dopiero po udanej próbie łaciny i próbie na żywo.
+
+## Pomiary (2026-12-30)
+
+Ryzen 7 6800H, 4 wątki. Dźwięk podzielony i odszumiony jak w programie. Wzorce poprawiał agent z kontekstu i znanych czytań, bez odsłuchu, a punktem wyjścia był zapis Whispera large-v3.
+
+**Dokładność.** Dwóch księży i lektorka, czytania, Ewangelia i cztery fragmenty kazań, 1656 słów:
+
+| Model | Błędne słowa | Mediana na fragment |
+| --- | --- | --- |
+| Whisper small, procesor | 20,5% | 0,92 s |
+| Whisper turbo, karta | 6,0% | 0,18 s |
+| Nano, `verbatim`, bez języka | 4,5% | 0,39 s |
+| Nano, `clean`, bez języka | 3,7% | 0,43 s |
+| Nano, `clean`, francuski | 3,6% | 0,37 s |
+
+**Hałas.** Dwa czytania z innej mszy, każde w pięciu wersjach (czyste, pogłos, trzaski, wiatr, tłum): Nano 9% błędnych słów, turbo 13%, small 29%.
+
+**Włoski.** 33 fragmenty modlitwy eucharystycznej, 326 słów. Zapis bez podanego języka różni się od zapisu z podanym włoskim w 4 słowach, a z podanym francuskim w 35.
+
+**Śpiew i cisza.** Podział dźwięku przepuścił 0 fragmentów ze 110 s śpiewu na jednej mszy i 1 ze 125 s psalmu na drugiej. Ten jeden model zmyślił z pewnością −0,67. Model pytany o śpiew wprost, z pominięciem podziału, zmyśla częściej i próg nie łapie wszystkiego.
+
+**Próg −0,35.** Dobrany na 168 fragmentach, sprawdzony na innych: z 85 fragmentów kazań odrzucił 1 (przekręcony), z 226 fragmentów czytań, w większości zaszumionych, 4 (wszystkie przekręcone).
+
+**Pamięć.** Szczyt 0,7 GB pamięci fizycznej, 1,0 GB prywatnej.
+
+## Konsekwencje
+
+### Pozytywne
+
+- Na procesorze błędów jest ok. 5 razy mniej, a rozpoznanie trwa ponad 2 razy krócej.
+- Zdanie włoskie nie wymaga drugiego rozpoznania.
+- Nie dochodzi nowy silnik do pobrania.
+
+### Negatywne / koszty
+
+- Łaciny mówionej nie sprawdzono, a w opisie modelu jej nie ma. Bez udanej próby Whisper small zostaje.
+- Program traci informację o języku zdania na procesorze.
+- Dźwięk w `llama-server` jest oznaczony jako eksperymentalny. Zmiana wersji silnika wymaga powtórzenia testu na prawdziwym silniku.
+- Próg pewności zależy od modelu. Po zmianie modelu trzeba go dobrać od nowa.
+- Długiej próby i całego toru z tym modelem jeszcze nie było.
+
+### Neutralne
+
+- Na karcie Nano może zwolnić pamięć dla większego tłumacza. To osobna decyzja po pomiarze.
+
+## Rozważone alternatywy
+
+| Alternatywa | Dlaczego odrzucona |
+| --- | --- |
+| Whisper turbo na procesorze | Większy i wolniejszy, a w próbie mniej dokładny od Nano. |
+| Cohere Transcribe 2.0 (pełny) | 2,3 GB; za duży dla komputera z 8 GB. |
+| TinyASR | Gorszy wynik dla francuskiego i osobny plik na każdy język. |
+| Drugie pytanie po włosku przy niskiej pewności | Zbędne: tryb bez języka daje prawie ten sam zapis za jednym razem. |
+
+## Powiązane
+
+- Issues: #1003, #970, #583

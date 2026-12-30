@@ -206,6 +206,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0157](0157-lzejszy-tlumacz-i-jedno-rozpoznanie-na-procesorze.md) | Lżejszy tłumacz przy braku pamięci i jedno rozpoznanie na procesorze | Proponowany | 2026-12-29 |
 | [0158](0158-tlumacz-na-zintegrowanej-grafice.md) | Tłumacz na zintegrowanej grafice AMD i Intel (próba) | Proponowany | 2026-12-29 |
 | [0159](0159-chromium-strumien-przez-mediasource.md) | Chromium od 161 dostaje strumień mszy przez MediaSource | Proponowany | 2026-12-30 |
+| [0160](0160-cohere-nano-na-procesorze.md) | Cohere Transcribe 2.0 Nano zamiast Whisper small na procesorze | Proponowany | 2026-12-30 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)
 
