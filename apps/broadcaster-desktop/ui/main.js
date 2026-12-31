@@ -25,6 +25,7 @@ import {
   voiceHint,
 } from './online-stages.js'
 import { createPlayer } from './player.js'
+import { describeResources } from './resources.js'
 import { countSteps, describeStep, sessionName } from './session-steps.js'
 
 const invoke = window.__TAURI__?.core?.invoke
@@ -50,6 +51,12 @@ const openLogFolder = document.querySelector('#open-log-folder')
 /** Co ile otwarta lista kroków pyta o nowe fragmenty. Rozpoznanie i tłumaczenie trwają
  * krócej niż sekundę, więc rzadsze pytanie pokazywało tam zwykle zero. */
 const STEPS_POLL_MS = 250
+const resourcesBox = document.querySelector('#resources')
+const resourcesChips = document.querySelector('#resources-chips')
+const resourcesList = document.querySelector('#resources-list')
+const resourcesNote = document.querySelector('#resources-note')
+/** Odczyt karty uruchamia `nvidia-smi`, więc pytamy rzadko i tylko przy otwartej sekcji. */
+const RESOURCES_POLL_MS = 3000
 const audioDevice = document.querySelector('#audio-device')
 const inputChannel = document.querySelector('#input-channel')
 const inputChannelField = document.querySelector('#input-channel-field')
@@ -1877,6 +1884,49 @@ stepsBox.addEventListener('toggle', refreshSteps)
 setInterval(() => {
   if (stepsBox.open) refreshSteps()
 }, STEPS_POLL_MS)
+
+/** Element z tekstem; opcjonalnie z klasą. */
+function textElement(tag, text, className = '') {
+  const element = document.createElement(tag)
+  element.className = className
+  element.textContent = text
+  return element
+}
+
+let resourcesInFlight = false
+
+/** Odświeża otwartą sekcję zasobów; wolny odczyt nie nakłada się na następny. */
+async function refreshResources() {
+  if (!invoke || !resourcesBox.open || resourcesInFlight) return
+  resourcesInFlight = true
+  try {
+    const { chips, rows, note } = describeResources(await invoke('get_resources'), currentTranslation())
+    resourcesChips.replaceChildren(
+      ...chips.map(([name, value]) => {
+        const chip = textElement('span', `${name} `, 'stat-chip')
+        chip.append(textElement('strong', value))
+        return chip
+      }),
+    )
+    resourcesList.replaceChildren(
+      ...rows.map(({ title, place, details }) => {
+        const item = document.createElement('li')
+        item.append(textElement('strong', title))
+        if (place) item.append(textElement('p', place))
+        item.append(textElement('p', details, 'hint'))
+        return item
+      }),
+    )
+    resourcesNote.textContent = note
+  } catch (error) {
+    resourcesNote.textContent = String(error)
+  } finally {
+    resourcesInFlight = false
+  }
+}
+
+resourcesBox.addEventListener('toggle', refreshResources)
+setInterval(refreshResources, RESOURCES_POLL_MS)
 
 openLogFolder.addEventListener('click', async () => {
   if (!invoke) return
