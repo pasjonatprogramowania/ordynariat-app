@@ -1,6 +1,8 @@
 /**
  * Konwersja zdjęcia do WebP przed wysyłką (mniejszy plik, jeden format webowy).
  * GIF-y zostają bez zmian (animacja), a błąd konwersji nie blokuje wysyłki.
+ * Safari nie zapisuje WebP i po cichu daje PNG (WebKit 226950): zdjęcie idzie wtedy jako JPEG,
+ * bo PNG jest 9-20 razy większy. PNG i WebP mogą mieć przezroczystość, więc zostają w PNG.
  */
 export async function toWebpFile(file: File, maxSide = 1600, quality = 0.85): Promise<File> {
   if (!file.type.startsWith('image/') || file.type === 'image/gif') return file
@@ -17,10 +19,14 @@ export async function toWebpFile(file: File, maxSide = 1600, quality = 0.85): Pr
     }
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
     bitmap.close()
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', quality))
+    const encode = (type: string) =>
+      new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality))
+    let blob = await encode('image/webp')
+    if (blob?.type === 'image/png' && !/png|webp/.test(file.type)) blob = await encode('image/jpeg')
     if (!blob) return file
-    const name = `${file.name.replace(/\.[^.]+$/, '')}.webp`
-    return new File([blob], name, { type: 'image/webp' })
+    const extension = blob.type.replace('image/', '').replace('jpeg', 'jpg')
+    const name = `${file.name.replace(/\.[^.]+$/, '')}.${extension}`
+    return new File([blob], name, { type: blob.type })
   } catch {
     return file
   }
