@@ -139,6 +139,7 @@ class World {
     const proto = HTMLMediaElement.prototype
     vi.spyOn(document, 'hidden', 'get').mockImplementation(() => this.hidden)
     vi.spyOn(proto, 'canPlayType').mockReturnValue('')
+    vi.spyOn(proto, 'readyState', 'get').mockReturnValue(4)
     vi.spyOn(proto, 'paused', 'get').mockImplementation(() => this.paused)
     vi.spyOn(proto, 'error', 'get').mockImplementation(() =>
       this.failed ? ({ code: 2 } as MediaError) : null,

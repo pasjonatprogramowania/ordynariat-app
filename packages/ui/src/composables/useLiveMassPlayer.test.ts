@@ -3,7 +3,12 @@
  * kończy próby. Zegar i generator losowy są sztuczne, nadajnik udaje `play()`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createLiveMassPlayer, type LiveMassResult, type LiveMassStatus } from './useLiveMassPlayer'
+import {
+  createLiveMassPlayer,
+  STALLED_GRACE_MS,
+  type LiveMassResult,
+  type LiveMassStatus,
+} from './useLiveMassPlayer'
 
 const TUNNEL = 'https://tunel.example.org/s/tok/stream.mp3'
 const LIMIT_MS = 180_000
@@ -13,6 +18,8 @@ let onAir = true
 let blocked = false
 /** Chwile prób połączenia ze strumieniem (bez cichego odblokowania dźwięku). */
 let tries: number[] = []
+/** `readyState` elementu: 4 = gra, 0 = nowe źródło bez danych. */
+let ready = 4
 const getStatus = vi.fn<() => Promise<LiveMassResult<LiveMassStatus>>>()
 const getTicket = vi.fn()
 
@@ -43,12 +50,14 @@ beforeEach(() => {
   onAir = true
   blocked = false
   tries = []
+  ready = 4
   getStatus.mockReset().mockImplementation(async () => ({ ok: true, data: { live: onAir, mode: 'machine' } }))
   getTicket.mockReset().mockResolvedValue({
     ok: true,
     data: { ticket: 't', streamUrl: '/live/msza.mp3?ticket=t', expiresAt: '2026-12-29T10:05:00Z' },
   })
   vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('')
+  vi.spyOn(HTMLMediaElement.prototype, 'readyState', 'get').mockImplementation(() => ready)
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
   vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async () => {
@@ -311,5 +320,103 @@ it('resztka dźwięku po rozmowie nie kończy prób, gdy sieci jeszcze nie ma', 
   await advance(0)
   expect(state.value).toBe('reconnecting')
   await advance(3_000)
+  expect(state.value).toBe('playing')
+})
+
+describe('cisza bez zdarzenia przeglądarki (Firefox, Safari)', () => {
+  it('połączenie zamiera po zdarzeniu stalled: po 8 s ciszy łączy się od nowa', async () => {
+    const { state } = await start()
+    // Zapas dogrywa jeszcze chwilę po `stalled`, a potem Firefox nie zgłasza już nic.
+    emit('stalled')
+    await advance(1_000)
+    emit('timeupdate')
+    // Ostatni ułamek zapasu dogrywa już bez zdarzenia.
+    audio().currentTime = 0.3
+    await advance(STALLED_GRACE_MS - 1)
+    expect(state.value).toBe('playing')
+    await advance(1)
+    expect(state.value).toBe('reconnecting')
+    await advance(3_000)
+    expect(state.value).toBe('playing')
+    expect(getTicket).toHaveBeenCalledTimes(2)
+  })
+
+  it('rzadkie zdarzenia przy grającym dźwięku nie zrywają połączenia', async () => {
+    const { state } = await start()
+    emit('timeupdate')
+    audio().currentTime = 5
+    await advance(STALLED_GRACE_MS + 1_000)
+    expect(state.value).toBe('playing')
+    expect(getTicket).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['pause', 'stop'] as const)('%s kończy pilnowanie ciszy', async (action) => {
+    const p = await start()
+    emit('timeupdate')
+    p[action]()
+    emit('timeupdate')
+    await advance(STALLED_GRACE_MS * 2)
+    expect(tries).toEqual([])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+it('po rozmowie gra bieżący dźwięk, a nie zaległy z zapasu', async () => {
+  const { state } = await start()
+  emit('pause')
+  await advance(60_000)
+  // iPhone sam wznawia element, który ma jeszcze stary zapas.
+  emit('play')
+  emit('playing')
+  await advance(0)
+  expect(state.value).toBe('playing')
+  expect(getTicket).toHaveBeenCalledTimes(2)
+  expect(tries).toHaveLength(1)
+})
+
+it('starszy nadawca: spóźnione playing starego źródła po rozmowie nie blokuje zwykłego strumienia', async () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('maybe')
+  // Nadawca bez listy HLS odrzuca ją za każdym razem, więc gra zwykły strumień.
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async () => {
+    if (audio().src.startsWith('blob:')) return
+    if (audio().src.includes('.m3u8')) throw new DOMException('brak listy', 'NotSupportedError')
+    emit('playing')
+  })
+  player = createLiveMassPlayer(
+    { getStatus, getTicket, getBaseUrl: () => 'https://app.example.org' },
+    () => 0.5,
+  )
+  player.pair({ source: 'address', address: TUNNEL })
+  player.listen()
+  await advance(60_000)
+  expect(player.state.value).toBe('playing')
+  emit('pause')
+  await advance(20_000)
+  emit('play')
+  // WebKit oddaje jeszcze zdarzenie starego źródła, choć nowe nie ma danych.
+  ready = 0
+  emit('playing')
+  ready = 4
+  await advance(60_000)
+  expect(player.state.value).toBe('playing')
+  expect(audio().src).toBe(TUNNEL)
+})
+
+it('po rozmowie nieudane pierwsze połączenie nie kończy odtwarzania', async () => {
+  const { state } = await start()
+  const ticket = await getTicket()
+  getTicket.mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve(ticket), 600)))
+  // Firefox odrzuca `play()`, zanim zgłosi `error`.
+  vi.mocked(audio().play).mockImplementationOnce(async () => {
+    throw new DOMException('404', 'NotSupportedError')
+  })
+  emit('pause')
+  await advance(20_000)
+  emit('play')
+  // Stary zapas gra jeszcze, gdy odtwarzacz czeka na bilet.
+  emit('playing')
+  await advance(600)
+  expect(state.value).toBe('reconnecting')
+  await advance(10_000)
   expect(state.value).toBe('playing')
 })

@@ -178,6 +178,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
   let pollTimer: ReturnType<typeof setInterval> | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let stalledTimer: ReturnType<typeof setTimeout> | null = null
+  let silenceTimer: ReturnType<typeof setTimeout> | null = null
   let reconnects = 0
   /** Do tej chwili trwają próby: start tunelu albo przerwa w transmisji. */
   let retryDeadline = 0
@@ -306,6 +307,22 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
   function clearStalledTimer(): void {
     if (stalledTimer) clearTimeout(stalledTimer)
     stalledTimer = null
+    if (silenceTimer) clearTimeout(silenceTimer)
+    silenceTimer = null
+  }
+
+  /**
+   * Zwykły strumień może ucichnąć bez zdarzenia: Firefox zgłasza `stalled` raz, jeszcze
+   * w trakcie zapasu, a WebKit tylko `waiting`. Bez tego strona pokazywałaby, że gra.
+   */
+  function watchSilence(): void {
+    const position = audioEl?.currentTime ?? 0
+    silenceTimer = setTimeout(() => {
+      silenceTimer = null
+      // Końcówka zapasu dogrywa już bez zdarzenia, więc drobny ruch to jeszcze nie dźwięk.
+      if (Math.abs((audioEl?.currentTime ?? 0) - position) > 1) watchSilence()
+      else onDropped(new Event('stalled'))
+    }, STALLED_GRACE_MS)
   }
 
   /** Kończy czekanie na start tunelu albo blokadę odtwarzania: bez dalszych prób i bez zasobów. */
@@ -367,8 +384,9 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
   }
 
   function onPlaying(): void {
-    // Zapas zamkniętego strumienia to nie jest jeszcze nowe połączenie.
-    if (unlocking || isClosedMp3Stream()) return
+    // Zapas zamkniętego strumienia to nie jest jeszcze nowe połączenie. Tak samo spóźnione
+    // zdarzenie starego źródła, które WebKit oddaje już po zmianie adresu.
+    if (unlocking || isClosedMp3Stream() || audioEl?.readyState === 0) return
     clearStalledTimer()
     clearReconnect()
     reconnects = 0
@@ -384,14 +402,14 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     startCatchup()
   }
 
-  /** Po pauzie systemu przeglądarka wznawia element sama, a zamknięty strumień już nic nie da. */
+  /** Po pauzie systemu przeglądarka wznawia element sama, ale długi strumień gra wtedy stary zapas albo nic. */
   function onPlay(): void {
     if (!shouldPlay || unlocking || state.value !== 'paused') return
-    if (isClosedMp3Stream()) {
+    if (hlsState === 'off') {
       resume(RECONNECT_LIMIT_MS)
       return
     }
-    // Zwykły strumień mógł się zerwać w trakcie rozmowy: bez dźwięku po chwili łączymy od nowa.
+    // HLS sam wraca do bieżących porcji; gdy zerwał się w trakcie rozmowy, po chwili łączymy od nowa.
     reconnects = 0
     retryDeadline = Date.now() + RECONNECT_LIMIT_MS
     state.value = 'reconnecting'
@@ -419,6 +437,7 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     const retrying = state.value === 'reconnecting' && reconnectTimer === null
     if (state.value !== 'playing' && state.value !== 'connecting' && !retrying) return
     if (stalledTimer !== null) return
+    clearStalledTimer()
     const isTunnelStream = source.value === 'address' && TUNNEL_STREAM.test(address.value.trim())
     const slowStream =
       hlsState === 'off' &&
@@ -442,7 +461,9 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
   /** Czas idzie dalej; bez danych na zapas to tylko ostatni sygnał przed ciszą. */
   function onTimeUpdate(): void {
     const starved = (audioEl?.readyState ?? 0) < HAVE_FUTURE_DATA
-    if ((hlsState === 'off' && !mp3Stream) || !starved) clearStalledTimer()
+    const plainStream = hlsState === 'off' && !mp3Stream
+    if (plainStream || !starved) clearStalledTimer()
+    if (plainStream && shouldPlay && state.value === 'playing') watchSilence()
     if (catchupTimer !== null && audioEl && Date.now() - catchupStartedAt >= CATCHUP_WARMUP_MS) {
       const ahead = bufferedAheadSeconds(audioEl)
       if (ahead !== null && ahead < CATCHUP_MIN_BUFFER_S) finishCatchup()
@@ -613,6 +634,8 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
       }
       url = new URL(res.data.streamUrl, adapter.getBaseUrl()).href
     }
+    // Stary zapas mógł w czasie czekania na bilet zgłosić `playing`.
+    if (state.value === 'playing') state.value = 'reconnecting'
     unlocking = false
     el.muted = false
     el.volume = volume.value / 100
