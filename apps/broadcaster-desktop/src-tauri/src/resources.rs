@@ -4,7 +4,7 @@ use broadcaster::local_adapters::{LoadedEngine, output_in_time};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
 /// Sterownik karty po awarii potrafi się zawiesić, a odczyt ma wtedy pokazać resztę.
@@ -131,6 +131,9 @@ fn split(
             .iter()
             .any(|root| belongs_to(pid, *root, &parents))
     };
+    // Karta bez własnej pamięci bierze RAM, więc liczba VRAM byłaby fałszywie mała.
+    let shared = loaded.iter().any(|engine| engine.shared_memory);
+    let vram = vram.filter(|_| !shared);
     let app = sum(
         family
             .iter()
@@ -138,9 +141,6 @@ fn split(
             .filter(|process| !in_engine(process.pid)),
         vram,
     );
-    // Karta bez własnej pamięci bierze RAM, więc liczba VRAM byłaby fałszywie mała.
-    let shared = loaded.iter().any(|engine| engine.shared_memory);
-    let vram = vram.filter(|_| !shared);
     let mut engines: Vec<EngineUsage> = loaded
         .into_iter()
         .map(|engine| EngineUsage {
@@ -299,11 +299,16 @@ fn process_vram() -> Option<HashMap<u32, u64>> {
 
 /// Odczyt zasobów. Pamięta poprzedni odczyt, bo procent procesora to różnica dwóch.
 #[derive(Default)]
-pub struct Meter(System);
+pub struct Meter {
+    system: System,
+    /// Karta raz nie odpowiedziała na czas. Zawieszony proces może zostać mimo zabicia,
+    /// więc program nie dokłada następnych.
+    card_hung: bool,
+}
 
 impl Meter {
     pub fn read(&mut self, loaded: LoadedModels) -> ResourcesDto {
-        let system = &mut self.0;
+        let system = &mut self.system;
         system.refresh_memory();
         system.refresh_processes_specifics(
             ProcessesToUpdate::All,
@@ -323,7 +328,9 @@ impl Meter {
                 cpu_percent: process.cpu_usage() / cores,
             })
             .collect();
-        let card = card();
+        let asked = Instant::now();
+        let card = if self.card_hung { None } else { card() };
+        self.card_hung |= asked.elapsed() >= CARD_TIMEOUT;
         // Na Linuksie oba odczyty daje `nvidia-smi`: gdy zawiódł, pusta lista nie znaczy zera.
         let vram = if cfg!(target_os = "linux") && card.is_none() {
             None
@@ -395,7 +402,8 @@ mod tests {
             shared_memory: true,
             ..engine(Some(20))
         };
-        let (_, engines, total) = split(10, &processes, vec![integrated], vec![], Some(&vram));
+        let (app, engines, total) = split(10, &processes, vec![integrated], vec![], Some(&vram));
+        assert_eq!(app.vram_mib, None);
         assert_eq!(engines[0].usage.as_ref().unwrap().vram_mib, None);
         assert_eq!(total.vram_mib, None, "karta bierze RAM");
     }
