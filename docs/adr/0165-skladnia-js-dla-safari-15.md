@@ -13,8 +13,8 @@ zatrzymały się na iOS 15 i nie dostaną nowszego Safari.
 
 Budowanie z `target: 'es2022'` zostawia bloki `static {}` w klasach. Safari zna je dopiero od 16.4.
 Plik z nieznaną składnią przeglądarka odrzuca w całości. W paczkach jest dziś jeden taki plik,
-biblioteka animacji (ADR-0113). Importuje go dolne menu, plan, aktualności, śpiewnik, nagrania
-i czat, więc na starszym iPhonie nie wczyta się żaden z tych elementów.
+biblioteka animacji (ADR-0113). Importuje go dolne menu, plan, aktualności, śpiewnik, nagrania,
+tryb jazdy i czat, więc na starszym iPhonie nie wczyta się żaden z tych elementów.
 
 ## Decyzja
 
@@ -45,8 +45,9 @@ Starsze Safari działa na tyle, na ile się da, bez gwarancji.
 ### Neutralne
 
 - Panel organizatora (`apps/admin`) zostaje bez zmian.
-- Wyrażenia regularne „wstecz” (`(?<=…)`) nie dają się zamienić przy budowaniu.
-  Pilnuje ich osobna reguła ESLint.
+- Wyrażeń regularnych „wstecz” (`(?<=…)`) budowanie nie naprawia: plik się wczyta, ale samo
+  wyrażenie zgłosi błąd. Blokuje je reguła ESLint `ordynariat/no-regex-lookbehind`
+  ([PR 1018](https://github.com/pasjonatprogramowania/ordynariat-app/pull/1018)).
 
 ## Rozważone alternatywy
 
