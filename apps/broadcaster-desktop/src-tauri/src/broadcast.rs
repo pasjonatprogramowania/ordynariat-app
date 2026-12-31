@@ -7,6 +7,7 @@
 
 use crate::online_stages::{self, Endpoints};
 use crate::player::Player;
+use crate::resources::EngineUsage;
 use crate::sidecar::{check_program, pick_input_device, resolve_sidecar};
 use crate::{
     ALLOWED_SECRET_KEYS, AudioSource, BROADCASTER_TOKEN, Distribution, ENGINE_START_CANCELLED,
@@ -19,8 +20,8 @@ use broadcaster::cloudflared::Cloudflared;
 use broadcaster::denoise::{DenoisedSource, Denoiser, LeveledSource};
 use broadcaster::live::{LiveBroadcast, LiveMode, PcmSource, SOURCE_OPEN_TIMEOUT};
 use broadcaster::local_adapters::{
-    BackupVoice, CodecTtsServer, LlamaServerTranslator, LocalEngines, Placement, WhisperServerStt,
-    physical_cores,
+    BackupVoice, CodecTtsServer, LlamaServerTranslator, LoadedEngine, LocalEngines, Placement,
+    WhisperServerStt, physical_cores,
 };
 use broadcaster::models::MODELS;
 use broadcaster::mp3_sidecar::{
@@ -1278,6 +1279,32 @@ impl BroadcastController {
             *slot = None;
         }
         running
+    }
+
+    /// Co jest wczytane: silniki jako procesy oraz modele, które w trakcie transmisji liczy
+    /// sam program (filtr szumu i głos na procesorze).
+    pub(crate) fn loaded_models(&self) -> (Vec<LoadedEngine>, Vec<EngineUsage>) {
+        let live = self.local_broadcast_active();
+        let slot = lock(&self.local_engines);
+        let Some(engines) = slot.as_ref() else {
+            return Default::default();
+        };
+        let in_app = |name, model: Option<String>| EngineUsage {
+            name,
+            model,
+            on_gpu: false,
+            usage: None,
+            in_app: true,
+        };
+        let mut own = Vec::new();
+        if live {
+            if engines.placement().is_some_and(|now| !now.tts_on_gpu) {
+                own.push(in_app("tts", Some("Supertonic".to_string())));
+            }
+            let file = engines.denoiser().and_then(Path::file_name);
+            own.extend(file.map(|file| in_app("denoiser", Some(file.to_string_lossy().into()))));
+        }
+        (engines.loaded(), own)
     }
 
     /// Podział działających silników między kartę i procesor; `None`, gdy nie działają.

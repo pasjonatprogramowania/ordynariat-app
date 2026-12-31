@@ -347,6 +347,29 @@ fn start_cancelled() -> EngineError {
 #[derive(Debug, Default)]
 pub struct SidecarProcess {
     child: Option<Child>,
+    /// Plik modelu z argumentów uruchomienia.
+    model: Option<String>,
+}
+
+/// Silnik lokalny widziany przez diagnostykę: co wczytał, gdzie liczy i który to proces.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoadedEngine {
+    /// Rola: `stt`, `mt` albo `tts`.
+    pub name: &'static str,
+    /// Nazwa pliku modelu.
+    pub model: Option<String>,
+    pub on_gpu: bool,
+    /// `None`, gdy silnik nie działa albo właśnie się wznawia.
+    pub pid: Option<u32>,
+}
+
+/// Nazwa pliku modelu z argumentów; serwer głosu ma model w `--backbone`, a w `--model` kodek.
+fn model_name(args: &[String]) -> Option<String> {
+    let flag = args
+        .iter()
+        .position(|arg| ["-m", "--model", "--backbone"].contains(&arg.as_str()))?;
+    let name = Path::new(args.get(flag + 1)?).file_name()?;
+    Some(name.to_string_lossy().into_owned())
 }
 
 impl SidecarProcess {
@@ -356,7 +379,10 @@ impl SidecarProcess {
         let child = crate::child_guard::spawn_guarded(command).map_err(|error| {
             EngineError::Unavailable(format!("nie można uruchomić {}: {error}", binary.display()))
         })?;
-        Ok(Self { child: Some(child) })
+        Ok(Self {
+            child: Some(child),
+            model: model_name(args),
+        })
     }
 
     /// Identyfikator procesu potomnego (do testów i diagnostyki).
@@ -710,6 +736,29 @@ impl LocalEngines {
         })
     }
 
+    /// Silniki działające jako osobne procesy. Głos przeniesiony na procesor liczy program
+    /// nadawcy, więc jego serwer z karty nie jest już wtedy na liście.
+    pub fn loaded(&self) -> Vec<LoadedEngine> {
+        let placement = self.placement();
+        self.engines
+            .iter()
+            .filter(|engine| engine.name != "tts" || !self.voice_moved.load(Ordering::SeqCst))
+            .map(|engine| {
+                let (model, pid) = engine.loaded();
+                LoadedEngine {
+                    name: engine.name,
+                    model,
+                    on_gpu: placement.is_some_and(|now| match engine.name {
+                        "stt" => now.stt_on_gpu,
+                        "mt" => now.mt_on_gpu,
+                        _ => now.tts_on_gpu,
+                    }),
+                    pid,
+                }
+            })
+            .collect()
+    }
+
     /// Znacznik, że mówi głos zapasowy; ustawia go [`BackupVoice`].
     pub fn voice_moved(&self) -> Arc<AtomicBool> {
         Arc::clone(&self.voice_moved)
@@ -815,6 +864,20 @@ impl EngineHandle {
             Ok(mut state) => state.process.is_running(),
             Err(TryLockError::Poisoned(state)) => state.into_inner().process.is_running(),
             Err(TryLockError::WouldBlock) => true,
+        }
+    }
+
+    /// Model i proces; bez czekania, bo zajęty silnik właśnie się wznawia.
+    fn loaded(&self) -> (Option<String>, Option<u32>) {
+        let read = |state: &mut EngineState| {
+            let process = &mut state.process;
+            let pid = process.is_running().then(|| process.id()).flatten();
+            (process.model.clone(), pid)
+        };
+        match self.state.try_lock() {
+            Ok(mut state) => read(&mut state),
+            Err(TryLockError::Poisoned(state)) => read(&mut state.into_inner()),
+            Err(TryLockError::WouldBlock) => (None, None),
         }
     }
 
@@ -2609,6 +2672,47 @@ mod tests {
         let mut process = SidecarProcess::spawn(Path::new(shell), &args.map(String::from)).unwrap();
         let status = process.child.as_mut().unwrap().wait().unwrap();
         assert_eq!(status.code(), Some(7));
+    }
+
+    /// Diagnostyka pokazuje model z polecenia, którym silnik naprawdę ruszył.
+    #[test]
+    fn loaded_engines_name_their_model_place_and_process() {
+        let (binary, script) = if cfg!(windows) {
+            ("cmd", ["/C", "ping -n 30 127.0.0.1 >NUL"])
+        } else {
+            ("sh", ["-c", "sleep 30"])
+        };
+        let mut args = script.map(String::from).to_vec();
+        args.extend(["-m".to_string(), "modele/tlumacz.gguf".to_string()]);
+        let mut engines = LocalEngines::launch(
+            vec![EngineCommand {
+                name: "mt",
+                binary: binary.into(),
+                args,
+                port: 1,
+            }],
+            WaitPolicy::default(),
+            &AtomicBool::new(false),
+            &mut |_, _, _| Ok(()),
+        )
+        .unwrap();
+        engines.placement = Some(Placement {
+            stt_on_gpu: false,
+            tts_on_gpu: false,
+            mt_on_gpu: true,
+            large_mt: false,
+            light_mt: false,
+            shared_memory: false,
+            integrated: None,
+        });
+        let loaded = engines.loaded();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].model.as_deref(), Some("tlumacz.gguf"));
+        assert!(loaded[0].on_gpu && loaded[0].pid.is_some());
+        let voice = codec_tts_server_args(Path::new("a/glos.gguf"), Path::new("a/kodek.gguf"), 1);
+        assert_eq!(model_name(&voice).as_deref(), Some("glos.gguf"));
+        engines.stop();
+        assert!(engines.loaded().is_empty());
     }
 
     /// Bez limitu serwer rezerwuje KV na 4 × 68 tys. tokenów (ok. 6 GB VRAM) i TTS

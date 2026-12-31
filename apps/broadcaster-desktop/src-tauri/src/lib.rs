@@ -29,6 +29,7 @@ use tauri::{Emitter, Manager};
 mod broadcast;
 pub mod online_stages;
 mod player;
+mod resources;
 mod sidecar;
 mod updater;
 
@@ -726,6 +727,19 @@ fn get_session_log(
 }
 
 /// Otwiera folder dzienników w menedżerze plików systemu.
+// `async`: odczyt karty uruchamia program, więc nie może zatrzymać okna.
+#[tauri::command(async)]
+fn get_resources(
+    controller: tauri::State<BroadcastController>,
+    meter: tauri::State<std::sync::Mutex<resources::Meter>>,
+) -> resources::ResourcesDto {
+    let (loaded, in_app) = controller.loaded_models();
+    meter
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .read(loaded, in_app)
+}
+
 #[tauri::command]
 fn open_session_folder(app: tauri::AppHandle) -> Result<(), String> {
     let folder = sessions_dir(&app)?;
@@ -1574,6 +1588,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(BroadcastController::with_os_keyring())
+        .manage(std::sync::Mutex::new(resources::Meter::default()))
         .setup(|app| {
             let handle = app.handle().clone();
             std::thread::Builder::new()
@@ -1616,6 +1631,7 @@ pub fn run() {
             download_local_models,
             cancel_model_download,
             get_session_log,
+            get_resources,
             open_session_folder,
             push_player_audio,
             fetch_link
