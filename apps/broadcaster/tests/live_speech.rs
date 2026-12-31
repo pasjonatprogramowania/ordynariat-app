@@ -42,12 +42,18 @@ impl PcmSource for Microphone {
 struct OneSentence(usize, Instant);
 
 impl PcmSource for OneSentence {
-    fn read(&mut self, _max: usize) -> Vec<f32> {
-        self.0 += 320;
+    fn read(&mut self, max: usize) -> Vec<f32> {
+        let first = self.0;
         // Do wyznaczonej chwili, nie o stały czas: macOS w CI śpi dłużej, niż prosimy.
-        let due = self.1 + Duration::from_micros(self.0 as u64 * 1_000 / 16);
+        let due = self.1 + Duration::from_micros((first as u64 + 320) * 1_000 / 16);
         thread::sleep(due.saturating_duration_since(Instant::now()));
-        vec![if self.0 <= 24_000 { MICROPHONE } else { 0.0 }; 320]
+        // Jak urządzenie: po przestoju oddaje całą zaległość. Krótki odczyt znaczy dla programu,
+        // że bufor jest pusty, a ostatnia próbka sprzed chwili.
+        let recorded = (self.1.elapsed().as_micros() * 16 / 1_000) as usize;
+        self.0 = recorded.clamp(first + 320, first + max);
+        (first..self.0)
+            .map(|at| if at < 24_000 { MICROPHONE } else { 0.0 })
+            .collect()
     }
 
     fn error(&self) -> Option<String> {
