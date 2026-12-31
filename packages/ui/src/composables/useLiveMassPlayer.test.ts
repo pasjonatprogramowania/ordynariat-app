@@ -356,3 +356,16 @@ describe('cisza bez zdarzenia przeglądarki (Firefox, Safari)', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 })
+
+it('po rozmowie gra bieżący dźwięk, a nie zaległy z zapasu', async () => {
+  const { state } = await start()
+  emit('pause')
+  await advance(60_000)
+  // iPhone sam wznawia element, który ma jeszcze stary zapas.
+  emit('play')
+  emit('playing')
+  await advance(0)
+  expect(state.value).toBe('playing')
+  expect(getTicket).toHaveBeenCalledTimes(2)
+  expect(tries).toHaveLength(1)
+})

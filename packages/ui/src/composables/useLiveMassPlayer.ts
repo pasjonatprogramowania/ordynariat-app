@@ -401,14 +401,14 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
     startCatchup()
   }
 
-  /** Po pauzie systemu przeglądarka wznawia element sama, a zamknięty strumień już nic nie da. */
+  /** Po pauzie systemu przeglądarka wznawia element sama, ale długi strumień gra wtedy stary zapas albo nic. */
   function onPlay(): void {
     if (!shouldPlay || unlocking || state.value !== 'paused') return
-    if (isClosedMp3Stream()) {
+    if (hlsState === 'off') {
       resume(RECONNECT_LIMIT_MS)
       return
     }
-    // Zwykły strumień mógł się zerwać w trakcie rozmowy: bez dźwięku po chwili łączymy od nowa.
+    // HLS sam wraca do bieżących porcji; gdy zerwał się w trakcie rozmowy, po chwili łączymy od nowa.
     reconnects = 0
     retryDeadline = Date.now() + RECONNECT_LIMIT_MS
     state.value = 'reconnecting'
