@@ -273,7 +273,7 @@ test('płatne zestawy pytają o zgodę przed startem', () => {
 test('pytanie o koszt mowy na mowę OpenRouter', () => {
   assert.match(OPENROUTER_SPEECH_COST, /około 2 USD za godzinę/)
   assert.equal(presetCost('openrouter'), OPENROUTER_COST)
-  assert.match(OPENROUTER_COST, /0,80 USD/)
+  assert.match(OPENROUTER_COST, /1,10 USD/)
   assert.equal(presetCost('openrouter_speech'), OPENROUTER_SPEECH_COST)
   assert.equal(presetCost('speech_to_speech'), SPEECH_COST)
   assert.notEqual(OPENROUTER_SPEECH_COST, SPEECH_COST)

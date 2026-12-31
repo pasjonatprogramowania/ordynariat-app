@@ -1098,6 +1098,17 @@ fn openrouter_refusal_with_403_asks_the_backup_model() {
     assert_eq!(tts.synthesize("Krew.", "pl").unwrap(), [0.5]);
 }
 
+/// Zły format dźwięku wychodzi, zanim coś zagra, więc zdanie może przeczytać zapas.
+#[test]
+fn openrouter_voice_in_a_wrong_format_asks_the_backup() {
+    let server = MockServer::start(vec![
+        Some(MockResponse::json(200, "RIFF....WAVE")),
+        pcm(&[16384]),
+    ]);
+    let mut tts = OpenRouterTts::new(openrouter(&server));
+    assert_eq!(tts.synthesize("Amen.", "pl").unwrap(), [0.5]);
+}
+
 /// Głos urwany w środku zdania nie powtarza go, ale po dwóch takich zdaniach mówi zapas.
 #[test]
 fn openrouter_voice_broken_twice_in_the_middle_gives_way_to_the_backup() {

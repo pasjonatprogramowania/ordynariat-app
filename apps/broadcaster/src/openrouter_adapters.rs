@@ -81,19 +81,25 @@ impl Models {
             return Err(error);
         }
         // Gdy zawiodą oba, mówimy o błędzie głównego.
-        let Ok(answer) = request(&self.order[1]) else {
-            return Err(error);
-        };
-        self.count_failure();
-        Ok(answer)
+        match request(&self.order[1]) {
+            Ok(answer) => {
+                self.count_failure();
+                Ok(answer)
+            }
+            Err(second) => {
+                self.log_failure(&self.order[1], &second);
+                Err(error)
+            }
+        }
     }
 
-    /// Model `used` zawiódł już po [`Self::ask`], w środku odpowiedzi; `before` to liczba
-    /// błędów z rzędu sprzed pytania.
-    fn broke(&mut self, used: &str, before: u32, error: &EngineError) {
+    /// Model `used` zawiódł już po [`Self::ask`], w środku odpowiedzi; `before` to model
+    /// główny i liczba jego błędów z rzędu sprzed pytania.
+    fn broke(&mut self, used: &str, before: (&str, u32), error: &EngineError) {
         self.log_failure(used, error);
         if used == self.order[0] && !self.order[1].is_empty() {
-            self.failures = before;
+            // Zapas, który dopiero co został głównym, liczy błędy od zera.
+            self.failures = if used == before.0 { before.1 } else { 0 };
             self.count_failure();
         }
     }
@@ -266,8 +272,8 @@ impl Tts for OpenRouterTts {
             models,
         } = self;
         // Zapas wchodzi tylko przed pierwszym dźwiękiem: potem powtórzyłby początek zdania.
-        let before = models.failures;
-        let (used, first, mut reader) = models.ask(|model| {
+        let (main, failures) = (models.order[0].clone(), models.failures);
+        let (used, mut samples, mut pcm, mut reader) = models.ask(|model| {
             let voice = if model.starts_with("google/") {
                 crate::google_adapters::GEMINI_TTS_VOICE
             } else {
@@ -294,19 +300,21 @@ impl Tts for OpenRouterTts {
             if first.is_empty() {
                 return Err(EngineError::Failed("pusta odpowiedź głosu".into()));
             }
-            Ok((model.to_owned(), first, reader))
+            let mut pcm = PcmStream::default();
+            let samples = pcm.push("", &first)?;
+            Ok((model.to_owned(), samples, pcm, reader))
         })?;
-        let mut pcm = PcmStream::default();
-        let mut part = first;
-        while !part.is_empty() {
-            let samples = pcm.push("", &part)?;
+        loop {
             if !samples.is_empty() && emit(samples).is_break() {
                 return Ok(());
             }
-            part =
-                read_part(&mut reader).inspect_err(|error| models.broke(&used, before, error))?;
+            let part = read_part(&mut reader)
+                .inspect_err(|error| models.broke(&used, (&main, failures), error))?;
+            if part.is_empty() {
+                return Ok(());
+            }
+            samples = pcm.push("", &part)?;
         }
-        Ok(())
     }
 }
 
@@ -355,6 +363,20 @@ mod tests {
         ask(&mut models, "b");
         ask(&mut models, "b");
         assert_eq!(ask(&mut models, ""), ("a".into(), true));
+    }
+
+    #[test]
+    fn backup_broken_once_after_the_switch_stays_first() {
+        let mut models = Models::new("tts", "", ["a", "b"]);
+        for _ in 0..FAILURES {
+            models
+                .ask(|model| if model == "a" { Err(failing()) } else { Ok(()) })
+                .unwrap();
+        }
+        models.broke("b", ("a", 1), &failing());
+        assert_eq!(models.order[0], "b", "jeden błąd zapasu nie cofa zamiany");
+        models.broke("b", ("b", 1), &failing());
+        assert_eq!(models.order[0], "a", "dwa błędy z rzędu zamieniają");
     }
 
     #[test]

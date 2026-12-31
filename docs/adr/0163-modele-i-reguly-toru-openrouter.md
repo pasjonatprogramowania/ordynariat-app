@@ -53,22 +53,47 @@ Bez filtra detektor brał śpiew i organy za mowę: w pierwszym fragmencie wysł
 
 Treść jest lepsza niż lokalnie. Zdanie „il prit la coupe” (wziął kielich) tor lokalny oddał jako „modli się do pucharu”, a „ceux qui les secourent” (którzy im pomagają) jako „którzy je nękają”. Tor OpenRouter przełożył oba poprawnie. Modlitwa eucharystyczna, Ewangelia i modlitwa wiernych brzmią językiem mszału i Biblii. Źle usłyszane „Credo in un angolo” z drugiej mszy wyszło jako „Wierzę w jednego Boga”. Na jej 240-sekundowym fragmencie z samym śpiewem i organami program milczał.
 
-Modele z osobna (ocena agenta bez odsłuchu):
+### Ceny i opóźnienia modeli
 
-| Rozpoznanie, 1656 słów | Błędne słowa | Mediana |
-| --- | --- | --- |
-| **Cohere Transcribe 2, bez języka** | 3,1% | 0,60 s |
-| Cohere Transcribe 2, z francuskim | 3,0% | — |
-| MAI-Transcribe 2.5 | 4,2% | 0,70 s |
-| Cohere Transcribe 2 Nano | 5,0% | — |
+Jeden przelicznik dla wszystkich: **USD za godzinę ciągłej mowy**. Taka godzina to 877 zdań do tłumacza i około 41 600 znaków polskiego tekstu (średnia z trzech fragmentów mszy). Ceny z cennika OpenRouter z 2026-12-31, koszt tłumaczenia z rachunku za 16 tych samych zdań. Jakość ocenił agent, bez odsłuchu.
 
-| Tłumaczenie, 134 fragmenty | Mediana | 95% | Uwagi |
+| Rozpoznanie | Cennik | USD za godzinę mowy | Mediana / 95% | Uwagi |
+| --- | --- | --- | --- | --- |
+| **Cohere Transcribe 2** | 0,000025 USD/s | 0,09 | 0,60 / 0,88 s | 3,1% błędnych słów, z podanym francuskim 3,0% |
+| **MAI-Transcribe 2.5** (zapas) | 0,10 USD/h | 0,10 | 0,70 / 1,70 s | 4,2% |
+| Cohere Transcribe 2 Nano | 0,00000833 USD/s | 0,03 | 0,71 / 2,13 s | 5,0% |
+| Google Chirp 3 | 0,000267 USD/s | 0,96 | 2,11 / 2,81 s | sprawdzony tylko na łacinie |
+
+| Tłumaczenie | Cennik: wejście / wyjście za mln tokenów | USD za godzinę mowy | Mediana / 95% | Uwagi |
+| --- | --- | --- | --- | --- |
+| **GPT-6.1 Terra** | 1 / 5 USD | 0,38 | 1,14 / 1,53 s | najlepsza jakość w tej cenie |
+| **DeepSeek 4.1 Flash 1214** (zapas) | 0,15 / 0,60 USD, w części godzin 2 razy więcej | 0,08 | 0,39 / 0,63 s | dosłowny, słabszy styl biblijny |
+| GPT-6 Luna | 0,10 / 0,50 USD | 0,04 | 0,64 / 1,06 s | jedno przypadkowe słowo |
+| Claude Sonnet 5.6 | 2 / 10 USD | 1,33 | 0,81 / 2,04 s | podobna jakość, 3,5 raza drożej |
+| Gemini Helium | 1,50 / 7,50 USD | 0,71 | 1,04 / 1,52 s | dwa razy droższy od Terry |
+| Kimi K3.2 Flash | 0,30 / 1,20 USD | 0,13 | 1,00 / 1,45 s | nie wybrany, bez pełnej oceny jakości |
+| Mistral 5 Flash | 0,08 / 0,24 USD | 0,10 | 1,73 / 4,23 s | 19 błędów odpowiedzi na 134 |
+
+| Głos | Cennik | USD za godzinę mowy | Pierwszy dźwięk: mediana / 95% |
 | --- | --- | --- | --- |
-| **GPT-6.1 Terra** | 1,21 s | 1,70 s | najlepsza jakość w tej cenie |
-| Claude Sonnet 5.6 | 0,81 s | 2,04 s | podobna jakość, 3,5 raza drożej |
-| GPT-6 Luna | 0,64 s | 1,07 s | jedno przypadkowe słowo |
-| **DeepSeek 4.1 Flash** | 0,36 s | 0,70 s | dosłowny, słabszy styl biblijny |
-| Mistral 5 Flash | 1,62 s | 3,73 s | 19 błędów odpowiedzi |
+| **MAI-Voice 2.1 Flash** | 15 USD za mln znaków | 0,62 | 0,42 / 0,71 s |
+| **Gemini 3.8 Flash Lite TTS** (zapas) | 0,50 / 6 USD za mln tokenów | 0,59 | 0,41 / 0,66 s, 10 zdań |
+
+**Cały tor: 1,09 USD za godzinę ciągłej mowy** (0,09 + 0,38 + 0,62). Śpiew, organy i cisza nic nie kosztują, bo filtr ich nie wysyła. W zmierzonych 13 minutach mszy mowa zajęła 53% czasu, więc godzina zegarowa kosztowała około 0,58 USD.
+
+### Obciążenie komputera
+
+Ta sama minuta mszy na laptopie z 16 wątkami, 32 GB RAM i kartą RTX 3070 Ti 8 GB. Program z silnikami, bez okna:
+
+| | Chmura (OpenRouter) | Lokalnie (karta) |
+| --- | --- | --- |
+| Procesor, średnio / najwięcej | 2,2% / 2,9% | 3,9% / 7,4% |
+| RAM | 51 MB | 3,8 GB |
+| Pamięć karty (VRAM) | 0 | 4,9 GB |
+| Karta graficzna, średnio / najwięcej | bez zmian (3%) | 18,5% / 100% |
+| Pobór mocy karty, średnio / najwięcej | 14 W / 17 W (jak w spoczynku) | 48 W / 136 W |
+| Internet: wysyłanie / pobieranie | 39 / 61 kB/s | niepotrzebny modelom |
+| Pierwsze zdanie po starcie | 6 s | 16 s (wczytanie modeli) |
 
 Próg z punktu 5 nie zatrzymał żadnego z 1188 zapisanych przekładów, a zatrzymałby jedyną zauważoną recytację.
 
@@ -81,7 +106,7 @@ Próg z punktu 5 nie zatrzymał żadnego z 1188 zapisanych przekładów, a zatrz
 
 ### Negatywne / koszty
 
-- Godzina ciągłej mowy kosztuje około 0,80 USD (szacunek z ADR-0139). Okno pyta o zgodę przed startem.
+- Godzina ciągłej mowy kosztuje 1,09 USD, a zmierzone fragmenty mszy około 0,58 USD za godzinę zegarową. Okno pyta o zgodę przed startem.
 - Głos z mszy wychodzi do kilku firm. Umów powierzenia danych nie sprawdzono. ADR-0139 wymagał tego przed napisaniem kodu; kod powstał wcześniej na zlecenie właściciela. Warunek „bez tego tryb nie wchodzi do wydania” zostaje, a scalenie do `master` publikuje wydanie próbne, więc przed scaleniem decyduje właściciel.
 - Przy krótkich, urwanych zdaniach Terra czasem zmienia przypadek albo podmiot.
 - Filtr przepuszcza czasem urywek śpiewu, a model robi z niego słowa (raz „Good morning”). Tor lokalny ma tę samą wadę.
