@@ -416,7 +416,7 @@ button:focus-visible {
   text-align: center;
 }
 
-/* Błąd na górze okna; zostaje, aż nadawca go zamknie. */
+/* Błąd na górze okna; każdy w osobnym wierszu. */
 .error-toast {
   position: fixed;
   top: 12px;
@@ -445,6 +445,7 @@ button:focus-visible {
   margin: 10px 0;
   font-weight: 600;
   overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 .error-toast button {

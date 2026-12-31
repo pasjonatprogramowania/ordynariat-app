@@ -2657,3 +2657,30 @@ test('ten sam błąd startu pokazuje się znowu po ponownej próbie', async () =
   await app.click()
   assert.equal(app.toast(), 'Brak mikrofonu')
 })
+
+/** Okno po transmisji zakończonej błędem; kontroler dalej trzyma ten błąd. */
+async function appAfterFailure(options) {
+  const failed = { state: 'error', error: 'Stary błąd transmisji', mode: 'server' }
+  const app = await createApp({ live: true, ...options })
+  app.queueStatus(failed)
+  app.fireTimer()
+  await settle()
+  assert.equal(app.toast(), failed.error)
+  return { app, failed }
+}
+
+test('nieudana ponowna próba pokazuje nowy błąd, a nie poprzedni', async () => {
+  const { app, failed } = await appAfterFailure({ translation: 'machine_local', enginesError: 'Brak modelu' })
+  app.queueStatus(failed)
+  await app.click()
+  assert.equal(app.toast(), 'Brak modelu')
+})
+
+test('błąd zapisu i udany zapis nie kasują powodu zakończenia transmisji', async () => {
+  const { app, failed } = await appAfterFailure({ translation: 'voice', saves: ['error', 'ok'] })
+  await app.change('distribution')
+  assert.match(app.toast(), /Stary błąd transmisji/)
+  assert.notEqual(app.toast(), failed.error, 'błąd zapisu nie jest widoczny')
+  await app.change('distribution')
+  assert.equal(app.toast(), failed.error)
+})

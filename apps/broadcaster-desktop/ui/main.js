@@ -210,33 +210,48 @@ let statusPollInFlight = false
 // Ostatni klucz danych, od których zależy kod parowania (bez zbędnych odświeżeń).
 let lastPairingKey = ''
 
+/** Dwa niezależne błędy we wspólnym powiadomieniu: ostatniej czynności i transmisji. */
+let actionError = ''
+let broadcastError = ''
+/** Ostatni błąd transmisji ze stanu: odpytywanie nie otwiera ponownie zamkniętego. */
+let seenBroadcastError = ''
+
+function renderErrors() {
+  const text = [...new Set([actionError, broadcastError])].filter(Boolean).join('\n')
+  if (errorToastText.textContent !== text) errorToastText.textContent = text
+  errorToast.hidden = !text
+}
+
 /** Komunikat na dole okna. Zastępuje błąd poprzedniej czynności, ale nie błąd transmisji. */
 function setStatus(text) {
   status.textContent = text
-  if (errorToastText.textContent !== shownBroadcastError) hideError()
+  actionError = ''
+  renderErrors()
 }
 
-/** Błąd na górze okna; zostaje do zamknięcia krzyżykiem albo następnej udanej czynności. */
+/** Błąd czynności na górze okna: do zamknięcia krzyżykiem albo do następnej udanej. */
 function showError(text) {
   status.textContent = ''
-  errorToastText.textContent = text
-  errorToast.hidden = false
+  actionError = text
+  renderErrors()
 }
 
-function hideError() {
-  errorToast.hidden = true
-  errorToastText.textContent = ''
-}
-
-/** Ostatni błąd transmisji ze stanu: odpytywanie nie otwiera ponownie zamkniętego. */
-let shownBroadcastError = ''
-
+/** Błąd transmisji ze stanu: do zamknięcia krzyżykiem, ponownego startu albo zmiany stanu. */
 function applyBroadcastError(text) {
-  if (text === shownBroadcastError) return
-  const previous = shownBroadcastError
-  shownBroadcastError = text
-  if (text) showError(text)
-  else if (errorToastText.textContent === previous) hideError()
+  if (text === seenBroadcastError) return
+  seenBroadcastError = text
+  broadcastError = text
+  // Otwarte okno z kodem QR zasłania powiadomienie i blokuje jego krzyżyk.
+  if (text && pairingDialog.open) pairingDialog.close()
+  renderErrors()
+}
+
+function closeErrors() {
+  const focused = document.activeElement === errorToastClose
+  actionError = ''
+  broadcastError = ''
+  renderErrors()
+  if (focused) toggleBroadcast.focus({ preventScroll: true })
 }
 
 function currentDistribution() {
@@ -514,7 +529,7 @@ async function refreshPreview() {
   }
 }
 
-// Komunikat ostrzeżenia/błędu nie jest ogłaszany ponownie, gdy odpytanie przyniosło ten sam tekst.
+// Ostrzeżenie nie jest ogłaszany ponownie, gdy odpytanie przyniosło ten sam tekst.
 function renderBroadcastMessage(element, text) {
   if (element.textContent !== text) element.textContent = text
   element.hidden = !text
@@ -600,7 +615,7 @@ function formSettings() {
   }
 }
 
-/** Zapisuje formularz; zwraca fałsz, gdy Rust odrzucił ustawienia (błąd zostaje w statusie). */
+/** Zapisuje formularz; zwraca fałsz, gdy Rust odrzucił ustawienia (błąd widać w powiadomieniu). */
 function saveSettings() {
   if (!invoke) return Promise.resolve(true)
   const settings = formSettings()
@@ -1692,8 +1707,7 @@ toggleBroadcast.addEventListener('click', async () => {
   // Numer akcji: późna odpowiedź startu sprzed Anuluj (albo drugiego startu) jest odrzucana.
   const seq = statusPollSeq
   toggleBroadcast.disabled = true
-  // Stary błąd nie może wisieć przy działającej transmisji, a ten sam ma się pokazać znowu.
-  shownBroadcastError = ''
+  broadcastError = '' // stary błąd nie może wisieć przy działającej transmisji
   setStatus('')
   try {
     if (action === 'start') await refreshDefaultDevice()
@@ -1729,7 +1743,7 @@ document.addEventListener('keydown', (event) => {
   setTranslationPaused(!translationPaused)
 })
 
-errorToastClose.addEventListener('click', hideError)
+errorToastClose.addEventListener('click', closeErrors)
 
 copyTunnel.addEventListener('click', async () => {
   if (!tunnelUrl.value) return
