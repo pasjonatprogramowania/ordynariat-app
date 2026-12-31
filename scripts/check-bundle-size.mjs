@@ -5,10 +5,12 @@
  * Sumuje gzip plików wejścia (`index.html`) i jego importów statycznych.
  * Dynamiczne chunki (mapa, śpiewnik) nie wchodzą do initial.
  *
+ * Sprawdza też, czy paczki nie mają bloków `static {}`, których nie zna Safari 15 (ADR-0165).
+ *
  * Użycie: node scripts/check-bundle-size.mjs [katalog-dist]
- * Kod wyjścia: 0 = budżet dotrzymany, 1 = przekroczenie lub brak buildu.
+ * Kod wyjścia: 0 = budżet dotrzymany, 1 = przekroczenie, nieznana składnia lub brak buildu.
  */
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { join, dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -28,6 +30,14 @@ export const findForbiddenStartChunks = (files) =>
   files
     .map((item) => (typeof item === 'string' ? item : item.file))
     .filter((file) => FORBIDDEN_START_MODULES.some((module) => file.toLowerCase().includes(module)))
+
+/**
+ * Pliki z blokiem `static {}` w klasie: Safari 15 odrzuca taki plik w całości.
+ * @param {Array<{ file: string, code: string }>} files
+ * @returns {string[]}
+ */
+export const findStaticBlocks = (files) =>
+  files.filter(({ code }) => /\bstatic\s*\{/.test(code)).map(({ file }) => file)
 
 const collectFiles = (manifest, key, seen, files) => {
   if (seen.has(key)) return
@@ -86,7 +96,7 @@ export const computeStartJs = (distDir = join(ROOT, 'apps', 'web', 'dist')) => {
 const kb = (bytes) => (bytes / 1024).toFixed(1)
 
 const main = () => {
-  const distDir = process.argv[2] ? resolve(process.argv[2]) : undefined
+  const distDir = resolve(process.argv[2] ?? join(ROOT, 'apps', 'web', 'dist'))
   const initial = computeInitialJs(distDir)
   const start = computeStartJs(distDir)
   console.log('Initial JS (gzip, HTML):')
@@ -106,6 +116,17 @@ const main = () => {
   const forbidden = findForbiddenStartChunks(start.files)
   if (forbidden.length) {
     console.error(`PRZEKROCZONO strażnik chunków startowych: ${forbidden.join(', ')}`)
+    process.exitCode = 1
+  }
+  const scripts = readdirSync(distDir, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.js'))
+    .map((file) => ({ file, code: readFileSync(join(distDir, file), 'utf8') }))
+  const staticBlocks = findStaticBlocks(scripts)
+  if (staticBlocks.length) {
+    console.error(
+      `Safari 15 nie wczyta plików z blokiem static {}: ${staticBlocks.join(', ')}. ` +
+        'Sprawdź build.target w apps/web/vite.config.ts (ADR-0165).',
+    )
     process.exitCode = 1
   }
 }

@@ -106,7 +106,8 @@ export default defineConfig({
     },
   },
   build: {
-    target: 'es2022',
+    // Safari 15: bez tego blok `static {}` w bibliotece odrzuca cały plik (ADR-0165).
+    target: ['es2022', 'safari15'],
     sourcemap: false,
     // Manifest Rollup -> scripts/check-bundle-size.mjs i testy chunków (P-08/P-09).
     manifest: true,
