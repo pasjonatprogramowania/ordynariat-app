@@ -416,6 +416,45 @@ button:focus-visible {
   text-align: center;
 }
 
+/* Błąd na górze okna; zostaje, aż nadawca go zamknie. */
+.error-toast {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  z-index: 10;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  width: min(92vw, 640px);
+  max-height: 50vh;
+  padding: 8px 8px 8px 16px;
+  overflow-y: auto;
+  transform: translateX(-50%);
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 30%);
+}
+
+.error-toast[hidden] {
+  display: none;
+}
+
+.error-toast p {
+  flex: 1;
+  margin: 10px 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.error-toast button {
+  flex: none;
+  min-width: 44px;
+  padding: 0;
+  font-size: 24px;
+  line-height: 1;
+}
+
 .pairing-dialog::backdrop {
   background: rgb(0 0 0 / 70%);
 }
