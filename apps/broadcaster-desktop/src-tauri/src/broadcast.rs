@@ -7,6 +7,7 @@
 
 use crate::online_stages::{self, Endpoints, OnlinePreset};
 use crate::player::Player;
+use crate::resources::{EngineUsage, LoadedModels};
 use crate::sidecar::{check_program, pick_input_device, resolve_sidecar};
 use crate::{
     ALLOWED_SECRET_KEYS, AudioSource, BROADCASTER_TOKEN, Distribution, ENGINE_START_CANCELLED,
@@ -1313,6 +1314,44 @@ impl BroadcastController {
             *slot = None;
         }
         running
+    }
+
+    /// Co jest wczytane: silniki jako procesy oraz modele, które w trakcie transmisji liczy
+    /// sam program (filtr szumu i głos na procesorze).
+    pub(crate) fn loaded_models(&self) -> LoadedModels {
+        let live = self.local_broadcast_active();
+        // Silniki wchodzą na listę dopiero wszystkie razem, po wczytaniu ostatniego.
+        let loading = matches!(
+            self.engine_start.try_lock(),
+            Err(std::sync::TryLockError::WouldBlock)
+        );
+        let slot = lock(&self.local_engines);
+        let Some(engines) = slot.as_ref() else {
+            return LoadedModels {
+                loading,
+                ..LoadedModels::default()
+            };
+        };
+        let in_app = |name, model: Option<String>| EngineUsage {
+            name,
+            model,
+            on_gpu: false,
+            usage: None,
+            in_app: true,
+        };
+        let mut own = Vec::new();
+        if live {
+            if engines.placement().is_some_and(|now| !now.tts_on_gpu) {
+                own.push(in_app("tts", Some("Supertonic".to_string())));
+            }
+            let file = engines.denoiser().and_then(Path::file_name);
+            own.extend(file.map(|file| in_app("denoiser", Some(file.to_string_lossy().into()))));
+        }
+        LoadedModels {
+            engines: engines.loaded(),
+            in_app: own,
+            loading: false,
+        }
     }
 
     /// Podział działających silników między kartę i procesor; `None`, gdy nie działają.

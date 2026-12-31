@@ -29,6 +29,7 @@ use tauri::{Emitter, Manager};
 mod broadcast;
 pub mod online_stages;
 mod player;
+mod resources;
 mod sidecar;
 mod updater;
 
@@ -724,6 +725,25 @@ fn get_session_log(
         steps: broadcaster::session_log::rows(),
     })
 }
+
+/// Zużycie zasobów programu i wczytane modele (ADR-0163).
+// `async`: odczyt karty uruchamia program, więc nie może zatrzymać okna.
+#[tauri::command(async)]
+fn get_resources(
+    controller: tauri::State<BroadcastController>,
+    meter: tauri::State<std::sync::Mutex<resources::Meter>>,
+) -> Result<resources::ResourcesDto, String> {
+    if controller.computer_check_progress().running {
+        return Err(RESOURCES_PAUSED.to_string());
+    }
+    let mut meter = meter
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Ok(meter.read(controller.loaded_models()))
+}
+
+/// Lista procesów i sprawdzanie karty zakłóciłyby pomiar.
+const RESOURCES_PAUSED: &str = "Trwa próba komputera. Odczyt wróci po jej końcu.";
 
 /// Otwiera folder dzienników w menedżerze plików systemu.
 #[tauri::command]
@@ -1579,6 +1599,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(BroadcastController::with_os_keyring())
+        .manage(std::sync::Mutex::new(resources::Meter::default()))
         .setup(|app| {
             let handle = app.handle().clone();
             std::thread::Builder::new()
@@ -1621,6 +1642,7 @@ pub fn run() {
             download_local_models,
             cancel_model_download,
             get_session_log,
+            get_resources,
             open_session_folder,
             push_player_audio,
             fetch_link

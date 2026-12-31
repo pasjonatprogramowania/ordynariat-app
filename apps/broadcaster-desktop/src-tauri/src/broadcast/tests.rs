@@ -2893,7 +2893,10 @@ fn a_file_is_broadcast_without_any_microphone_and_leaves_a_log() {
         .map(|file| file.unwrap().path())
         .find(|path| path.to_string_lossy().contains("2026-01-02_03-04-05"))
         .expect("plik dziennika");
-    let log = std::fs::read_to_string(log).unwrap();
+    // Dziennik zapisuje osobny wątek, więc plik bywa przez chwilę pusty.
+    let read = || std::fs::read_to_string(&log).unwrap();
+    wait_until("pierwszy wiersz dziennika", || read().contains('\n'));
+    let log = read();
     controller.stop();
     wait_until("zamknięcie transmisji", || !controller.is_live());
     let _ = std::fs::remove_dir_all(&folder);

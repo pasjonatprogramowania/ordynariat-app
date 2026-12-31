@@ -26,6 +26,7 @@ import {
   shouldAutoCheck,
   startNote,
 } from '../../../apps/broadcaster-desktop/ui/computer-check.js'
+import { describeResources } from '../../../apps/broadcaster-desktop/ui/resources.js'
 import { countSteps, describeStep } from '../../../apps/broadcaster-desktop/ui/session-steps.js'
 
 const uiFile = (name) =>
@@ -42,6 +43,7 @@ const MAIN_JS = uiFile('main.js')
   .replace(/^import .* from '\.\/computer-check\.js'\r?\n/m, '')
   .replace(/^import[\s\S]*?from '\.\/online-stages\.js'\r?\n/, '')
   .replace(/^import .* from '\.\/player\.js'\r?\n/m, '')
+  .replace(/^import .* from '\.\/resources\.js'\r?\n/m, '')
   .replace(/^import .* from '\.\/session-steps\.js'\r?\n/m, '')
 
 const ONLINE_STAGES_SCRIPT = `${ONLINE_STAGES_JS.replace(/^export /gm, '')}
@@ -495,6 +497,7 @@ async function createApp({
     shouldAutoCheck,
     startNote,
     countSteps,
+    describeResources,
     describeStep,
     sessionName: () => SESSION,
     Blob,

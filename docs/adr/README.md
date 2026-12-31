@@ -209,6 +209,7 @@ Nie odpowiada na pytanie „jak to zaimplementować" — od tego są issues i do
 | [0160](0160-cohere-nano-na-procesorze.md) | Cohere Transcribe 2.0 Nano zamiast Whisper small na procesorze | Proponowany | 2026-12-30 |
 | [0161](0161-testy-wlasnosci-odtwarzacza-mszy.md) | Testy własności także dla odtwarzacza mszy | Zatwierdzony | 2026-12-30 |
 | [0162](0162-dobor-modeli-na-procesorze.md) | Dobór modeli na procesorze według pomiarów, rdzeni i RAM-u | Proponowany | 2026-12-30 |
+| [0163](0163-diagnostyka-zasobow-w-programie-nadawcy.md) | Diagnostyka zasobów w programie nadawcy | Proponowany | 2026-12-31 |
 | [0164](0164-modele-i-reguly-toru-openrouter.md) | Modele i reguły toru OpenRouter | Zatwierdzony | 2026-12-31 |
 
 ## Errata: odwołania do zadań (stan na 2026-10-25)

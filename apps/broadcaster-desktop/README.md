@@ -53,6 +53,8 @@ Zalecany sposób: mikser → mała karta dźwiękowa USB (albo mikser z wyjście
 
 Źródło „Plik lub link” (ADR-0146) odtwarza nagranie w oknie i podaje je tłumaczeniu tak jak mikrofon. Link (np. do filmu z YouTube) wymaga programu [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) w systemie; plik z dysku nie wymaga niczego.
 
+„Zużycie zasobów komputera” pokazuje, ile RAM-u, pamięci karty (VRAM) i procesora bierze program, które modele są wczytane i czy liczy je karta, czy procesor (ADR-0163). Odczyt odświeża się co 3 s, tylko przy otwartej sekcji. Modele, które liczy sam program (filtr szumu, głos na procesorze), widać w trakcie transmisji, a ich pamięć jest w wierszu „Program i okno”. Na Macu i na karcie innej niż NVIDIA część liczb znika, bo system ich nie podaje.
+
 „Krok po kroku i dziennik sesji” pokazuje ostatnie fragmenty mowy: co program usłyszał, jak przetłumaczył, ile trwał każdy krok, co czeka w kolejce i co pominął. „Nadane” znaczy, że głos wyszedł z programu; opóźnienie nie obejmuje tunelu ani strony słuchacza. Te same dane zapisują się w trakcie każdej transmisji do pliku w folderze `sesje` w danych aplikacji. Pełną ścieżkę widać w oknie, a przycisk „Otwórz folder” ją otwiera. Zostaje 10 ostatnich sesji. Dziennik zawiera słowa mszy, także imiona z modlitw, więc nie wysyłaj go publicznie.
 
 ## Usługi chmurowe (tryb online)
