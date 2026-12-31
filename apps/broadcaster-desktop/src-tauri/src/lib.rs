@@ -1005,7 +1005,7 @@ fn mic_test_mode_from_settings(settings: &Settings) -> broadcaster::mic_test::Mi
         TranslationMode::MachineOnline => match settings.online.preset {
             OnlinePreset::OpenRouterSpeech => MicTestMode::OpenRouterSpeech,
             OnlinePreset::SpeechToSpeech => MicTestMode::Voice,
-            // Ten sam filtr szumu i cięcie co w trybie lokalnym (ADR-0163).
+            // Ten sam filtr szumu i cięcie co w trybie lokalnym (ADR-0164).
             OnlinePreset::OpenRouter => MicTestMode::Local,
             OnlinePreset::Gemini | OnlinePreset::Custom => MicTestMode::Online,
         },

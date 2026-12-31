@@ -244,7 +244,7 @@ fn load_filter(models_dir: &Path, cancel: &AtomicBool) -> Result<Denoiser, Strin
 pub struct Backends {
     pub devices: DeviceLister,
     pub source: SourceFactory,
-    /// Filtr szumu zestawu OpenRouter (ADR-0163); testy podają własny.
+    /// Filtr szumu zestawu OpenRouter (ADR-0164); testy podają własny.
     pub filter: FilterLoader,
     pub encoder: EncoderFactory,
     pub tunnel: TunnelStarter,
@@ -1529,7 +1529,7 @@ impl BroadcastController {
         }
     }
 
-    /// Filtr szumu trybu lokalnego (ADR-0130) i zestawu OpenRouter (ADR-0163); inne tryby
+    /// Filtr szumu trybu lokalnego (ADR-0130) i zestawu OpenRouter (ADR-0164); inne tryby
     /// dostają dźwięk bez zmian. Zestaw OpenRouter rusza też bez filtra.
     fn denoiser(
         &self,

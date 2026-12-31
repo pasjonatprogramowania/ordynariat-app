@@ -812,7 +812,7 @@ function audioTestMode() {
   if (translation === 'machine_local') return 'machine_local'
   if (translation === 'voice') return 'voice'
   const preset = onlineValues().preset
-  // Trzy modele mają filtr szumu i cięcie z trybu lokalnego (ADR-0163).
+  // Trzy modele mają filtr szumu i cięcie z trybu lokalnego (ADR-0164).
   if (preset === 'openrouter') return 'machine_local'
   if (preset === 'openrouter_speech') return 'openrouter_speech'
   if (preset === 'speech_to_speech') return 'voice'

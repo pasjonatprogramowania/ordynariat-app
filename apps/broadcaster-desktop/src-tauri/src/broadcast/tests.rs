@@ -557,7 +557,7 @@ fn machine_local_refuses_to_start_when_its_engines_do_not_run() {
     assert!(!controller.is_live());
 }
 
-/// Zestaw OpenRouter pyta o filtr szumu, a gdy go nie ma, msza i tak rusza (ADR-0163).
+/// Zestaw OpenRouter pyta o filtr szumu, a gdy go nie ma, msza i tak rusza (ADR-0164).
 #[test]
 fn openrouter_preset_asks_for_the_noise_filter_and_starts_without_it() {
     for (preset, wanted) in [(OnlinePreset::OpenRouter, 1), (OnlinePreset::Gemini, 0)] {

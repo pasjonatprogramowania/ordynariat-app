@@ -1,4 +1,4 @@
-//! Tor trzech modeli przez OpenRouter: rozpoznanie i głos (ADR-0139, ADR-0163).
+//! Tor trzech modeli przez OpenRouter: rozpoznanie i głos (ADR-0139, ADR-0164).
 //!
 //! Tłumaczenie robi [`crate::online_adapters::OpenRouterTranslator`]. Każdy krok ma model
 //! zapasowy innej firmy ([`Models`]). Klucz idzie tylko w nagłówku `Authorization`.
@@ -138,7 +138,7 @@ fn foreign_script(text: &str) -> bool {
 /// Rozpoznawanie: `POST /audio/transcriptions`.
 ///
 /// Języka nie podajemy: z podpowiedzią `fr` model psuje włoski („Et continua à raduner”),
-/// a bez niej francuski rozpoznaje tak samo dobrze (ADR-0163).
+/// a bez niej francuski rozpoznaje tak samo dobrze (ADR-0164).
 #[derive(Debug)]
 pub struct OpenRouterStt {
     config: OnlineClientConfig,

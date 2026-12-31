@@ -2259,7 +2259,7 @@ impl Stt for LengthStt {
     }
 }
 
-/// Bez strumienia tryb online tnie jak lokalny (ADR-0163): 7 s mowy to jedna wypowiedź.
+/// Bez strumienia tryb online tnie jak lokalny (ADR-0164): 7 s mowy to jedna wypowiedź.
 /// Ze strumieniem limit zostaje krótszy (`continuous_speech_ends_streaming_utterances_…`).
 #[test]
 fn online_mode_without_streaming_keeps_a_seven_second_sentence_whole() {

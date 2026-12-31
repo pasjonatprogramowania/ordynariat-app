@@ -84,7 +84,7 @@ const DEFAULT_INWORLD_URL: &str = "https://api.inworld.ai";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OnlinePreset {
-    /// Trzy modele przez OpenRouter, jak w trybie lokalnym (ADR-0139, ADR-0163); domyślne
+    /// Trzy modele przez OpenRouter, jak w trybie lokalnym (ADR-0139, ADR-0164); domyślne
     /// dla nowych instalacji.
     #[serde(rename = "openrouter")]
     OpenRouter,
@@ -775,7 +775,7 @@ pub fn build_speech_translator(
 }
 
 /// Klient OpenRouter. Błąd od razu oddaje zdanie modelowi zapasowemu, więc nie ponawiamy,
-/// a limit czasu jest krótki: najwolniejsza odpowiedź w pomiarze trwała 2,5 s (ADR-0163).
+/// a limit czasu jest krótki: najwolniejsza odpowiedź w pomiarze trwała 2,5 s (ADR-0164).
 fn openrouter_config(base_url: String, api_key: ApiKey) -> OnlineClientConfig {
     OnlineClientConfig {
         timeout: Duration::from_secs(4),
