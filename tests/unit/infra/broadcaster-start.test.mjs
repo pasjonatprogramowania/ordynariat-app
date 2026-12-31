@@ -168,6 +168,7 @@ function fakeElement(overrides = {}) {
  * `switchError`: błąd komendy `switch_distribution` (tryb kontrolera bez zmian);
  * `enginesPending`: `start_local_engines` czeka, aż test wywoła `resolveEngines()`;
  * `state`: początkowy stan kontrolera (`connecting` przed `live`); `startError`: błąd `start_broadcast`;
+ * `startResult`: błąd transmisji, który `start_broadcast` zwraca jako stan;
  * `mode`: początkowy tryb kontrolera (domyślnie `server`, jak `Session::new` w Rust);
  * `saved`: tryb zapisany na dysku, który wczytuje `load_settings`;
  * `computerCheck`: odpowiedź `get_computer_check`; `models`: lista z `list_local_models`.
@@ -193,6 +194,7 @@ async function createApp({
   saves = [],
   statusError = null,
   startError = null,
+  startResult = null,
   startPending = false,
   validateError = null,
   checkError = null,
@@ -329,6 +331,7 @@ async function createApp({
         // więc błąd startu zostawia w kontrolerze wybrany tryb.
         controllerMode = args.mode
         if (startError) throw startError
+        if (startResult) return { state: 'error', error: startResult, mode: 'server' }
         if (startPending) {
           // Wolny start: stan „łączenie” jest widoczny od razu, a odpowiedź przychodzi później.
           controllerState = 'connecting'
@@ -568,6 +571,9 @@ async function createApp({
   await new Promise(setImmediate)
   ready = true
 
+  /** Treść powiadomienia o błędzie; `null`, gdy go nie widać. */
+  const toast = () => (get('#error-toast').hidden === false ? get('#error-toast-text').textContent : null)
+
   return {
     choice,
     /** Polecenia dla odtwarzacza od ostatniego odczytu. */
@@ -603,7 +609,10 @@ async function createApp({
         .filter((name) => !READ_ONLY.includes(name)),
     /** Komendy wykonane od `mark` z ich argumentami, bez odczytów okna. */
     argsSince: (mark) => invocations.slice(mark).filter(({ command }) => !READ_ONLY.includes(command)),
-    status: () => get('#status').textContent,
+    /** Komunikat okna: błąd z powiadomienia na górze albo tekst na dole. */
+    status: () => toast() ?? get('#status').textContent,
+    toast,
+    closeToast: () => get('#error-toast-close').handlers.click(),
     press: (selector) => get(selector).handlers.click(),
     state: () => get('#broadcast-state').dataset.state,
     change: (name) => get('#settings').handlers.change({ target: { name, value: choice[name] } }),
@@ -2635,4 +2644,77 @@ test('każda kolejność zmian dźwięku kończy się tym samym w oknie i na dys
       `przepadł ostatni wybór: ${order.join(', ')}`,
     )
   }
+})
+
+test('błąd wisi na górze okna do zamknięcia, a odpytywanie go nie przywraca', async () => {
+  const failed = { state: 'error', error: 'Serwer odrzucił token.', mode: 'server' }
+  const app = await createApp({ translation: 'voice', live: true })
+  const poll = async () => {
+    app.queueStatus(failed)
+    assert.ok(app.fireTimer(), 'okno nie pyta o stan')
+    await settle()
+  }
+  await poll()
+  assert.match(app.toast(), /Serwer odrzucił token/)
+
+  app.closeToast()
+  await poll()
+  assert.equal(app.toast(), null, 'zamknięte powiadomienie wróciło')
+  assert.equal(app.state(), 'error')
+})
+
+test('ten sam błąd startu pokazuje się znowu po ponownej próbie', async () => {
+  const app = await createApp({ translation: 'voice', startError: 'Brak mikrofonu' })
+  await app.click()
+  assert.equal(app.toast(), 'Brak mikrofonu')
+  app.closeToast()
+  assert.equal(app.toast(), null)
+  await app.click()
+  assert.equal(app.toast(), 'Brak mikrofonu')
+})
+
+/** Okno po transmisji zakończonej błędem; kontroler dalej trzyma ten błąd. */
+async function appAfterFailure(options) {
+  const failed = { state: 'error', error: 'Stary błąd transmisji', mode: 'server' }
+  const app = await createApp({ live: true, ...options })
+  app.queueStatus(failed)
+  app.fireTimer()
+  await settle()
+  assert.equal(app.toast(), failed.error)
+  return { app, failed }
+}
+
+test('nieudana ponowna próba pokazuje nowy błąd, a nie poprzedni', async () => {
+  const { app, failed } = await appAfterFailure({ translation: 'machine_local', enginesError: 'Brak modelu' })
+  app.queueStatus(failed)
+  await app.click()
+  assert.equal(app.toast(), 'Brak modelu')
+})
+
+test('błąd zapisu i udany zapis nie kasują powodu zakończenia transmisji', async () => {
+  const { app, failed } = await appAfterFailure({ translation: 'voice', saves: ['error', 'ok'] })
+  await app.change('distribution')
+  assert.match(app.toast(), /Stary błąd transmisji/)
+  assert.notEqual(app.toast(), failed.error, 'błąd zapisu nie jest widoczny')
+  await app.change('distribution')
+  assert.equal(app.toast(), failed.error)
+})
+
+test('ten sam błąd drugiej próby zostaje po udanym zapisie', async () => {
+  const { app, failed } = await appAfterFailure({ translation: 'voice', startError: 'Stary błąd transmisji' })
+  app.queueStatus(failed)
+  await app.click()
+  assert.equal(app.toast(), failed.error)
+  await app.change('distribution')
+  assert.equal(app.toast(), failed.error)
+})
+
+test('start, który od razu kończy się tym samym błędem, znowu go pokazuje', async () => {
+  const { app, failed } = await appAfterFailure({
+    translation: 'voice',
+    startResult: 'Stary błąd transmisji',
+  })
+  await app.click()
+  assert.equal(app.state(), 'error')
+  assert.equal(app.toast(), failed.error)
 })
