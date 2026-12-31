@@ -14,7 +14,7 @@ zatrzymały się na iOS 15 i nie dostaną nowszego Safari.
 Budowanie z `target: 'es2022'` zostawia bloki `static {}` w klasach. Safari zna je dopiero od 16.4.
 Plik z nieznaną składnią przeglądarka odrzuca w całości. W paczkach jest dziś jeden taki plik,
 biblioteka animacji (ADR-0113). Importuje go dolne menu, plan, aktualności, śpiewnik, nagrania,
-tryb jazdy i czat, więc na starszym iPhonie nie wczyta się żaden z tych elementów.
+Dysk i czat, więc na starszym iPhonie nie wczyta się żaden z tych elementów.
 
 ## Decyzja
 
