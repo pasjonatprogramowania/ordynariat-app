@@ -401,3 +401,22 @@ it('starszy nadawca: spóźnione playing starego źródła po rozmowie nie bloku
   expect(player.state.value).toBe('playing')
   expect(audio().src).toBe(TUNNEL)
 })
+
+it('po rozmowie nieudane pierwsze połączenie nie kończy odtwarzania', async () => {
+  const { state } = await start()
+  const ticket = await getTicket()
+  getTicket.mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve(ticket), 600)))
+  // Firefox odrzuca `play()`, zanim zgłosi `error`.
+  vi.mocked(audio().play).mockImplementationOnce(async () => {
+    throw new DOMException('404', 'NotSupportedError')
+  })
+  emit('pause')
+  await advance(20_000)
+  emit('play')
+  // Stary zapas gra jeszcze, gdy odtwarzacz czeka na bilet.
+  emit('playing')
+  await advance(600)
+  expect(state.value).toBe('reconnecting')
+  await advance(10_000)
+  expect(state.value).toBe('playing')
+})

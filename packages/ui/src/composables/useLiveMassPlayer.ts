@@ -634,6 +634,8 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
       }
       url = new URL(res.data.streamUrl, adapter.getBaseUrl()).href
     }
+    // Stary zapas mógł w czasie czekania na bilet zgłosić `playing`.
+    if (state.value === 'playing') state.value = 'reconnecting'
     unlocking = false
     el.muted = false
     el.volume = volume.value / 100
