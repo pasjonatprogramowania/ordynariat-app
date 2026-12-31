@@ -69,7 +69,9 @@ const clearToken = document.querySelector('#clear-token')
 const tokenStatus = document.querySelector('#token-status')
 const broadcastState = document.querySelector('#broadcast-state')
 const broadcastWarning = document.querySelector('#broadcast-warning')
-const broadcastError = document.querySelector('#broadcast-error')
+const errorToast = document.querySelector('#error-toast')
+const errorToastText = document.querySelector('#error-toast-text')
+const errorToastClose = document.querySelector('#error-toast-close')
 const toggleBroadcast = document.querySelector('#toggle-broadcast')
 const tunnelBox = document.querySelector('#tunnel-box')
 const tunnelUrl = document.querySelector('#tunnel-url')
@@ -215,8 +217,48 @@ let statusPollInFlight = false
 // Ostatni klucz danych, od których zależy kod parowania (bez zbędnych odświeżeń).
 let lastPairingKey = ''
 
+/** Dwa niezależne błędy we wspólnym powiadomieniu: ostatniej czynności i transmisji. */
+let actionError = ''
+let broadcastError = ''
+/** Ostatni błąd transmisji ze stanu: odpytywanie nie otwiera ponownie zamkniętego. */
+let seenBroadcastError = ''
+
+function renderErrors() {
+  const text = [...new Set([actionError, broadcastError])].filter(Boolean).join('\n')
+  if (errorToastText.textContent !== text) errorToastText.textContent = text
+  errorToast.hidden = !text
+}
+
+/** Komunikat na dole okna. Zastępuje błąd poprzedniej czynności, ale nie błąd transmisji. */
 function setStatus(text) {
   status.textContent = text
+  actionError = ''
+  renderErrors()
+}
+
+/** Błąd czynności na górze okna: do zamknięcia krzyżykiem albo do następnej udanej. */
+function showError(text) {
+  status.textContent = ''
+  actionError = text
+  renderErrors()
+}
+
+/** Błąd transmisji ze stanu: do zamknięcia krzyżykiem, ponownego startu albo zmiany stanu. */
+function applyBroadcastError(text) {
+  if (text === seenBroadcastError) return
+  seenBroadcastError = text
+  broadcastError = text
+  // Otwarte okno z kodem QR zasłania powiadomienie i blokuje jego krzyżyk.
+  if (text && pairingDialog.open) pairingDialog.close()
+  renderErrors()
+}
+
+function closeErrors() {
+  const focused = document.activeElement === errorToastClose
+  actionError = ''
+  broadcastError = ''
+  renderErrors()
+  if (focused) toggleBroadcast.focus({ preventScroll: true })
 }
 
 function currentDistribution() {
@@ -270,7 +312,7 @@ async function refreshPairing() {
       await invoke('get_pairing', { mode: currentDistribution(), appUrl: appUrl.value.trim() || null }),
     )
   } catch (error) {
-    setStatus(String(error))
+    showError(String(error))
   }
 }
 
@@ -399,7 +441,7 @@ async function startBroadcast(mode) {
   })
   // Nagranie rusza dopiero teraz, więc początek mszy nie przepada w czasie łączenia.
   // Start anulowany w trakcie łączenia nie może włączyć nagrania.
-  if (usesPlayer() && isBroadcastActive(started)) player.play().catch((error) => setStatus(String(error)))
+  if (usesPlayer() && isBroadcastActive(started)) player.play().catch((error) => showError(String(error)))
   return started
 }
 
@@ -408,7 +450,7 @@ async function stopLocalEngines() {
   try {
     await invoke('stop_local_engines')
   } catch (error) {
-    setStatus(String(error))
+    showError(String(error))
   }
 }
 
@@ -423,7 +465,7 @@ const player = createPlayer({
   onSamples(samples) {
     // Poza transmisją dźwięk zostaje w odtwarzaczu.
     if (!invoke || !usesPlayer() || !isBroadcastActive({ state: broadcastState.dataset.state })) return
-    invoke('push_player_audio', samples.buffer).catch((error) => setStatus(String(error)))
+    invoke('push_player_audio', samples.buffer).catch((error) => showError(String(error)))
   },
   onReady() {
     playerStatus.textContent = `Gotowe: ${playerLabel}`
@@ -454,7 +496,7 @@ async function setTranslationPaused(paused) {
   try {
     translationPaused = await invoke('set_translation_paused', { paused })
   } catch (error) {
-    setStatus(String(error))
+    showError(String(error))
   }
   renderTranslationPause()
 }
@@ -494,7 +536,7 @@ async function refreshPreview() {
   }
 }
 
-// Komunikat ostrzeżenia/błędu nie jest ogłaszany ponownie, gdy odpytanie przyniosło ten sam tekst.
+// Ostrzeżenie nie jest ogłaszany ponownie, gdy odpytanie przyniosło ten sam tekst.
 function renderBroadcastMessage(element, text) {
   if (element.textContent !== text) element.textContent = text
   element.hidden = !text
@@ -514,7 +556,7 @@ function applyStatus(broadcast) {
   if (view.isBusy && distributionSwitchTo === null) toggleBroadcast.disabled = false
   toggleBroadcast.setAttribute('aria-busy', String(view.isBusy))
   renderBroadcastMessage(broadcastWarning, view.tone === 'warning' ? view.message : '')
-  renderBroadcastMessage(broadcastError, view.tone === 'error' ? view.message : '')
+  applyBroadcastError(view.tone === 'error' ? view.message : '')
 
   // Bez transmisji o radiu decyduje zapisany formularz: kontroler trzyma tryb ostatniej
   // sesji (domyślnie serwer), więc jego odpytanie nie może nadpisywać wyboru operatora.
@@ -580,7 +622,7 @@ function formSettings() {
   }
 }
 
-/** Zapisuje formularz; zwraca fałsz, gdy Rust odrzucił ustawienia (błąd zostaje w statusie). */
+/** Zapisuje formularz; zwraca fałsz, gdy Rust odrzucił ustawienia (błąd widać w powiadomieniu). */
 function saveSettings() {
   if (!invoke) return Promise.resolve(true)
   const settings = formSettings()
@@ -593,7 +635,7 @@ function saveSettings() {
       setStatus('Zapisano.')
       return true
     } catch (error) {
-      setStatus(String(error))
+      showError(String(error))
       return false
     }
   })()
@@ -648,7 +690,7 @@ async function loadSettings() {
     syncTranslationSections()
     setStatus('Ustawienia zapisane na tym komputerze.')
   } catch {
-    setStatus('Nie udało się wczytać ustawień.')
+    showError('Nie udało się wczytać ustawień.')
   }
 }
 
@@ -809,7 +851,7 @@ async function loadBroadcastStatus() {
   try {
     applyStatusAndPoll(await invoke('get_status'))
   } catch (error) {
-    setStatus(String(error))
+    showError(String(error))
   }
 }
 
@@ -1285,7 +1327,7 @@ function askConfirmation({ title, text, confirm }) {
     } catch {
       // Webview bez obsługi okna (stary macOS): bez pytania nie ma zmiany ani płatnego startu.
       resolveDistributionChoice = null
-      setStatus('Nie udało się otworzyć okna potwierdzenia. Tryb bez zmian.')
+      showError('Nie udało się otworzyć okna potwierdzenia. Tryb bez zmian.')
       resolve(false)
     }
   })
@@ -1378,7 +1420,7 @@ async function switchDistributionLive(next) {
         restoreSavedDistribution()
       }
     } catch (error) {
-      setStatus(String(error))
+      showError(String(error))
       // Nieudana zmiana wraca do trybu, który naprawdę działa: działająca transmisja ma go
       // w statusie, a zatrzymana w zapisanych ustawieniach. Odczyt stanu może się nie udać
       // (brak odpowiedzi): błąd wraca do wołającego, a finally i tak zwalnia przycisk.
@@ -1492,7 +1534,7 @@ async function switchAudioDevice(deviceId, seq) {
     }
   } catch (error) {
     if (seq !== audioSwitchSeq) return
-    setStatus(String(error))
+    showError(String(error))
     restoreAudioChoice()
   }
 }
@@ -1652,14 +1694,14 @@ toggleBroadcast.addEventListener('click', async () => {
   const action = toggleBroadcast.dataset.action === 'stop' ? 'stop' : 'start'
   if (action === 'start' && usesPlayer()) {
     if (!player.hasMedia()) {
-      setStatus('Najpierw wybierz plik albo pobierz dźwięk z linku.')
+      showError('Najpierw wybierz plik albo pobierz dźwięk z linku.')
       return
     }
     player.pause()
     try {
       await player.connect()
     } catch (error) {
-      setStatus(`Nie udało się przygotować odtwarzacza: ${error}`)
+      showError(`Nie udało się przygotować odtwarzacza: ${error}`)
       return
     }
   }
@@ -1672,7 +1714,8 @@ toggleBroadcast.addEventListener('click', async () => {
   // Numer akcji: późna odpowiedź startu sprzed Anuluj (albo drugiego startu) jest odrzucana.
   const seq = statusPollSeq
   toggleBroadcast.disabled = true
-  setStatus('') // stary błąd nie może wisieć przy działającej transmisji
+  broadcastError = '' // stary błąd nie może wisieć przy działającej transmisji
+  setStatus('')
   try {
     if (action === 'start') await refreshDefaultDevice()
     const result =
@@ -1682,11 +1725,14 @@ toggleBroadcast.addEventListener('click', async () => {
       await loadBroadcastStatus()
       return
     }
+    seenBroadcastError = '' // wynik należy do nowej próby, więc ten sam błąd jest nowy
     applyStatusAndPoll(result)
     await refreshPreview()
   } catch (error) {
     if (seq !== statusPollSeq) return
-    setStatus(String(error))
+    showError(String(error))
+    // Ten sam powód co poprzednio ma zostać także po udanym zapisie ustawień.
+    if (String(error) === seenBroadcastError) seenBroadcastError = ''
     await loadBroadcastStatus()
   } finally {
     // Zmiana trybu mogła przejąć przycisk w trakcie: nie włączaj go przed jej końcem.
@@ -1707,13 +1753,15 @@ document.addEventListener('keydown', (event) => {
   setTranslationPaused(!translationPaused)
 })
 
+errorToastClose.addEventListener('click', closeErrors)
+
 copyTunnel.addEventListener('click', async () => {
   if (!tunnelUrl.value) return
   try {
     await navigator.clipboard.writeText(tunnelUrl.value)
     setStatus('Skopiowano adres tunelu.')
   } catch {
-    setStatus('Nie udało się skopiować adresu.')
+    showError('Nie udało się skopiować adresu.')
   }
 })
 
@@ -1741,7 +1789,7 @@ copyPairing.addEventListener('click', async () => {
     await navigator.clipboard.writeText(pairingUrl.value)
     setStatus('Skopiowano link parowania.')
   } catch {
-    setStatus('Nie udało się skopiować linku.')
+    showError('Nie udało się skopiować linku.')
   }
 })
 

@@ -9,6 +9,13 @@
   </head>
   <body>
     <main class="app">
+      <div id="error-toast" class="error-toast" role="alert" hidden>
+        <p id="error-toast-text"></p>
+        <button id="error-toast-close" type="button" class="secondary" aria-label="Zamknij powiadomienie">
+          ×
+        </button>
+      </div>
+
       <header class="app-header">
         <div>
           <h1>Nadawca transmisji</h1>
@@ -501,7 +508,6 @@
           aria-live="polite"
           hidden
         ></p>
-        <p id="broadcast-error" class="warning broadcast-message" role="alert" hidden></p>
         <p id="audio-source-summary" class="hint" role="status"></p>
         <button id="toggle-broadcast" type="button" data-action="start">Rozpocznij transmisję</button>
 
