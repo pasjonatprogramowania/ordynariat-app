@@ -18,6 +18,8 @@ let onAir = true
 let blocked = false
 /** Chwile prób połączenia ze strumieniem (bez cichego odblokowania dźwięku). */
 let tries: number[] = []
+/** `readyState` elementu: 4 = gra, 0 = nowe źródło bez danych. */
+let ready = 4
 const getStatus = vi.fn<() => Promise<LiveMassResult<LiveMassStatus>>>()
 const getTicket = vi.fn()
 
@@ -48,12 +50,14 @@ beforeEach(() => {
   onAir = true
   blocked = false
   tries = []
+  ready = 4
   getStatus.mockReset().mockImplementation(async () => ({ ok: true, data: { live: onAir, mode: 'machine' } }))
   getTicket.mockReset().mockResolvedValue({
     ok: true,
     data: { ticket: 't', streamUrl: '/live/msza.mp3?ticket=t', expiresAt: '2026-12-29T10:05:00Z' },
   })
   vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('')
+  vi.spyOn(HTMLMediaElement.prototype, 'readyState', 'get').mockImplementation(() => ready)
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
   vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async () => {
@@ -368,4 +372,32 @@ it('po rozmowie gra bieżący dźwięk, a nie zaległy z zapasu', async () => {
   expect(state.value).toBe('playing')
   expect(getTicket).toHaveBeenCalledTimes(2)
   expect(tries).toHaveLength(1)
+})
+
+it('starszy nadawca: spóźnione playing starego źródła po rozmowie nie blokuje zwykłego strumienia', async () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('maybe')
+  // Nadawca bez listy HLS odrzuca ją za każdym razem, więc gra zwykły strumień.
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async () => {
+    if (audio().src.startsWith('blob:')) return
+    if (audio().src.includes('.m3u8')) throw new DOMException('brak listy', 'NotSupportedError')
+    emit('playing')
+  })
+  player = createLiveMassPlayer(
+    { getStatus, getTicket, getBaseUrl: () => 'https://app.example.org' },
+    () => 0.5,
+  )
+  player.pair({ source: 'address', address: TUNNEL })
+  player.listen()
+  await advance(60_000)
+  expect(player.state.value).toBe('playing')
+  emit('pause')
+  await advance(20_000)
+  emit('play')
+  // WebKit oddaje jeszcze zdarzenie starego źródła, choć nowe nie ma danych.
+  ready = 0
+  emit('playing')
+  ready = 4
+  await advance(60_000)
+  expect(player.state.value).toBe('playing')
+  expect(audio().src).toBe(TUNNEL)
 })

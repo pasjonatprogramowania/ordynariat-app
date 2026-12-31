@@ -121,6 +121,7 @@ beforeEach(() => {
   play.mockReset().mockResolvedValue(undefined)
   pause.mockReset()
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(play)
+  vi.spyOn(HTMLMediaElement.prototype, 'readyState', 'get').mockReturnValue(4)
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(pause)
   vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
 })
@@ -771,6 +772,7 @@ describe('liveMass store - trwały odtwarzacz (#617)', () => {
       audio().dispatchEvent(new Event('playing'))
       audio().dispatchEvent(new Event('waiting'))
       // Chrome wysyła jeszcze jedno `timeupdate`, choć nie ma już czego grać.
+      vi.spyOn(HTMLMediaElement.prototype, 'readyState', 'get').mockReturnValue(2)
       audio().dispatchEvent(new Event('timeupdate'))
       await vi.advanceTimersByTimeAsync(STALLED_GRACE_MS)
       expect(liveMass.state).toBe('reconnecting')

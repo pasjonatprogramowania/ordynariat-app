@@ -384,8 +384,9 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
   }
 
   function onPlaying(): void {
-    // Zapas zamkniętego strumienia to nie jest jeszcze nowe połączenie.
-    if (unlocking || isClosedMp3Stream()) return
+    // Zapas zamkniętego strumienia to nie jest jeszcze nowe połączenie. Tak samo spóźnione
+    // zdarzenie starego źródła, które WebKit oddaje już po zmianie adresu.
+    if (unlocking || isClosedMp3Stream() || audioEl?.readyState === 0) return
     clearStalledTimer()
     clearReconnect()
     reconnects = 0
