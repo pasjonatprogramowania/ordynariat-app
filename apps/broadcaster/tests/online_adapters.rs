@@ -1056,18 +1056,109 @@ fn openrouter_translator_parses_chat_completion() {
 }
 
 #[test]
-fn openrouter_null_content_is_an_empty_translation() {
-    let server = MockServer::start(vec![Some(MockResponse::json(
-        200,
-        r#"{"choices":[{"message":{"content":null}}]}"#,
-    ))]);
-    let mut translator = OpenRouterTranslator::new(config(&server));
+fn openrouter_unfinished_or_empty_translation_asks_the_backup() {
+    for answer in [
+        r#"{"finish_reason":"stop","message":{"content":null}}"#,
+        r#"{"finish_reason":"stop","message":{"content":" "}}"#,
+        r#"{"finish_reason":"error","message":{"content":"Baranku"}}"#,
+        r#"{"finish_reason":"length","message":{"content":"Baranku"}}"#,
+    ] {
+        let first = reply(&format!(r#"{{"choices":[{answer}]}}"#));
+        let server = MockServer::start(vec![
+            first,
+            reply(r#"{"choices":[{"message":{"content":"Baranku Boży"}}]}"#),
+        ]);
+        let mut translator = OpenRouterTranslator::new(openrouter(&server));
+        assert_eq!(
+            translator.translate("Agneau de Dieu", "fr", "pl").unwrap(),
+            "Baranku Boży",
+            "{answer}"
+        );
+        assert_eq!(server.requests().len(), 2);
+    }
+}
+
+/// OpenRouter odpowiada 403 także wtedy, gdy model odmawia treści albo nie działa w kraju.
+#[test]
+fn openrouter_refusal_with_403_asks_the_backup_model() {
+    let refused = || Some(MockResponse::json(403, "{}"));
+    let server = MockServer::start(vec![
+        refused(),
+        reply(r#"{"choices":[{"message":{"content":"Krew Chrystusa."}}]}"#),
+    ]);
+    let mut translator = OpenRouterTranslator::new(openrouter(&server));
     assert_eq!(
         translator
-            .translate("Hello", "en", "fr")
-            .expect("brak treści to nie błąd"),
-        ""
+            .translate("Le sang du Christ.", "fr", "pl")
+            .unwrap(),
+        "Krew Chrystusa."
     );
+    let server = MockServer::start(vec![refused(), pcm(&[16384])]);
+    let mut tts = OpenRouterTts::new(openrouter(&server));
+    assert_eq!(tts.synthesize("Krew.", "pl").unwrap(), [0.5]);
+}
+
+/// Głos urwany w środku zdania nie powtarza go, ale po dwóch takich zdaniach mówi zapas.
+#[test]
+fn openrouter_voice_broken_twice_in_the_middle_gives_way_to_the_backup() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("port");
+    let addr = listener.local_addr().expect("adres");
+    let served = std::thread::spawn(move || {
+        (0..3)
+            .map(|_| {
+                let (mut stream, _) = listener.accept().expect("połączenie");
+                let (_, body) = read_request(&mut stream);
+                // Obiecane 100 bajtów, wysłane 4: połączenie urywa się po pierwszym dźwięku.
+                stream
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n\0\x40\0\x40")
+                    .expect("odpowiedź");
+                json_body(&body)["model"].as_str().map(str::to_owned)
+            })
+            .collect::<Vec<_>>()
+    });
+    let mut tts = OpenRouterTts::new(OnlineClientConfig {
+        base_url: format!("http://{addr}"),
+        api_key: ApiKey::new(SECRET),
+        model: String::new(),
+        timeout: Duration::from_secs(3),
+        max_retries: 0,
+    });
+    for _ in 0..3 {
+        assert!(tts.synthesize("Amen.", "pl").is_err());
+    }
+    assert_eq!(
+        served.join().expect("serwer"),
+        [
+            "microsoft/mai-voice-2.1-flash",
+            "microsoft/mai-voice-2.1-flash",
+            "google/gemini-3.8-flash-lite-tts"
+        ]
+        .map(|model| Some(model.to_owned()))
+    );
+}
+
+/// Sieć stoi w trakcie wysyłania nagrania: limit czasu działa też na zapis.
+#[test]
+fn openrouter_stalled_upload_times_out() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("port");
+    let addr = listener.local_addr().expect("adres");
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut stt = OpenRouterStt::new(OnlineClientConfig {
+            base_url: format!("http://{addr}"),
+            api_key: ApiKey::new(SECRET),
+            model: "jeden".into(),
+            timeout: Duration::from_millis(300),
+            max_retries: 0,
+        });
+        // 20 minut dźwięku nie mieści się w buforach gniazda, a serwer niczego nie czyta.
+        let _ = done.send(stt.transcribe(&vec![0.1; 16_000 * 1200], "fr"));
+    });
+    let result = finished
+        .recv_timeout(Duration::from_secs(20))
+        .expect("wysyłanie bez limitu czasu");
+    assert_eq!(result, Err(EngineError::Timeout));
+    drop(listener);
 }
 
 #[test]
@@ -1300,7 +1391,11 @@ fn empty_api_key_fails_without_network_call() {
 #[test]
 fn http_401_does_not_retry() {
     let server = MockServer::start(vec![Some(MockResponse::json(401, "{}"))]);
-    let mut translator = OpenRouterTranslator::new(config(&server));
+    // Własny model nie ma zapasu, więc drugie żądanie byłoby ponowieniem.
+    let mut translator = OpenRouterTranslator::new(OnlineClientConfig {
+        model: "jeden".into(),
+        ..config(&server)
+    });
     let error = translator.translate("Hello", "en", "fr").unwrap_err();
     assert_eq!(
         error,

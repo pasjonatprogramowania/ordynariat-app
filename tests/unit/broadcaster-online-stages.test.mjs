@@ -252,7 +252,7 @@ test('mowa na mowę OpenRouter potrzebuje tylko klucza OpenRouter', () => {
   assert.equal(showsCustomStages(values.preset), false)
 })
 
-test('nowa instalacja bez zapisanych ustawień wybiera mowę na mowę OpenRouter', () => {
+test('nowa instalacja bez zapisanych ustawień wybiera trzy modele przez OpenRouter', () => {
   assert.equal(formFromSettings(undefined).preset, 'openrouter')
   assert.equal(formFromSettings(null).preset, 'openrouter')
 })

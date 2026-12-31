@@ -2259,6 +2259,37 @@ impl Stt for LengthStt {
     }
 }
 
+/// Bez strumienia tryb online tnie jak lokalny (ADR-0163): 7 s mowy to jedna wypowiedź.
+/// Ze strumieniem limit zostaje krótszy (`continuous_speech_ends_streaming_utterances_…`).
+#[test]
+fn online_mode_without_streaming_keeps_a_seven_second_sentence_whole() {
+    let lengths = Arc::new(Mutex::new(Vec::new()));
+    let slot = BroadcastSlot::new();
+    let script = speech(7);
+    let live = LiveBroadcast::start(
+        &slot,
+        move || Ok(Box::new(ScriptedSource::new(script))),
+        LiveMode::Machine {
+            engines: online(engines_with(
+                LengthStt(Arc::clone(&lengths)),
+                FakeTranslator,
+                FakeTts,
+            )),
+            languages: languages(),
+            streaming: None,
+        },
+        MemorySink::default(),
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .expect("start transmisji");
+    let first = wait_for("pierwsza wypowiedź", || {
+        lengths.lock().expect("długości").first().copied()
+    });
+    live.stop();
+    assert!(first >= 7 * SAMPLE_RATE as usize, "ucięta: {first} próbek");
+}
+
 /// Mowa o podanej długości i cisza, po której VAD zamyka segment.
 fn speech(seconds: usize) -> Vec<f32> {
     let mut samples = tone(0.08, seconds * SAMPLE_RATE as usize);

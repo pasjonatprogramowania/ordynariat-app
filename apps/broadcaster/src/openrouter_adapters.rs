@@ -74,18 +74,38 @@ impl Models {
             }
             Err(error) => error,
         };
-        let rejected = matches!(&error, EngineError::Unavailable(why) if why.contains("klucz"));
-        if self.order[1].is_empty() || rejected {
+        self.log_failure(&self.order[0], &error);
+        // Zapas dostaje zdanie po każdym błędzie. Także po 403: OpenRouter odpowiada tak, gdy
+        // model odmawia treści. Zły klucz odrzucą oba modele.
+        if self.order[1].is_empty() {
             return Err(error);
         }
-        session_log::event(
-            "online_model_failed",
-            json!({ "step": self.step, "model": self.order[0], "error": error.to_string() }),
-        );
         // Gdy zawiodą oba, mówimy o błędzie głównego.
         let Ok(answer) = request(&self.order[1]) else {
             return Err(error);
         };
+        self.count_failure();
+        Ok(answer)
+    }
+
+    /// Model `used` zawiódł już po [`Self::ask`], w środku odpowiedzi; `before` to liczba
+    /// błędów z rzędu sprzed pytania.
+    fn broke(&mut self, used: &str, before: u32, error: &EngineError) {
+        self.log_failure(used, error);
+        if used == self.order[0] && !self.order[1].is_empty() {
+            self.failures = before;
+            self.count_failure();
+        }
+    }
+
+    fn log_failure(&self, model: &str, error: &EngineError) {
+        session_log::event(
+            "online_model_failed",
+            json!({ "step": self.step, "model": model, "error": error.to_string() }),
+        );
+    }
+
+    fn count_failure(&mut self) {
         self.failures += 1;
         if self.failures >= FAILURES {
             self.order.swap(0, 1);
@@ -95,7 +115,6 @@ impl Models {
                 json!({ "step": self.step, "model": self.order[0] }),
             );
         }
-        Ok(answer)
     }
 }
 
@@ -247,7 +266,8 @@ impl Tts for OpenRouterTts {
             models,
         } = self;
         // Zapas wchodzi tylko przed pierwszym dźwiękiem: potem powtórzyłby początek zdania.
-        let (first, mut reader) = models.ask(|model| {
+        let before = models.failures;
+        let (used, first, mut reader) = models.ask(|model| {
             let voice = if model.starts_with("google/") {
                 crate::google_adapters::GEMINI_TTS_VOICE
             } else {
@@ -274,7 +294,7 @@ impl Tts for OpenRouterTts {
             if first.is_empty() {
                 return Err(EngineError::Failed("pusta odpowiedź głosu".into()));
             }
-            Ok((first, reader))
+            Ok((model.to_owned(), first, reader))
         })?;
         let mut pcm = PcmStream::default();
         let mut part = first;
@@ -283,7 +303,8 @@ impl Tts for OpenRouterTts {
             if !samples.is_empty() && emit(samples).is_break() {
                 return Ok(());
             }
-            part = read_part(&mut reader)?;
+            part =
+                read_part(&mut reader).inspect_err(|error| models.broke(&used, before, error))?;
         }
         Ok(())
     }
@@ -337,20 +358,14 @@ mod tests {
     }
 
     #[test]
-    fn rejected_key_and_own_model_have_no_backup() {
+    fn own_model_has_no_backup() {
         let mut asked = 0;
-        let mut models = Models::new("mt", "", ["a", "b"]);
-        let result: Result<(), _> = models.ask(|_| {
-            asked += 1;
-            Err(EngineError::Unavailable("klucz API odrzucony".into()))
-        });
-        assert!(result.is_err());
         let result: Result<(), _> = Models::new("mt", "własny", ["a", "b"]).ask(|model| {
             assert_eq!(model, "własny");
             asked += 1;
             Err(failing())
         });
-        assert_eq!((result, asked), (Err(failing()), 2));
+        assert_eq!((result, asked), (Err(failing()), 1));
     }
 
     #[test]

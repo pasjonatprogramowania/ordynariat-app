@@ -4,7 +4,7 @@
 - **Data:** 2026-12-31
 - **Decydenci:** agent, do akceptacji właściciela
 - **Dotyczy:** `apps/broadcaster/src/openrouter_adapters.rs`, `apps/broadcaster/src/online_adapters.rs`, `apps/broadcaster/src/live.rs`, `apps/broadcaster-desktop`, issue #672
-- **Zmienia:** punkty 2 i 4 oraz zapasowego tłumacza z [ADR-0139](0139-tor-trzech-modeli-przez-openrouter.md), a dla zestawu OpenRouter także punkt 3 z [ADR-0152](0152-rozwiazania-lokalne-w-trybie-online.md)
+- **Zmienia:** kolejność „umowy przed kodem”, punkty 2 i 4 oraz zapasowego tłumacza z [ADR-0139](0139-tor-trzech-modeli-przez-openrouter.md), a dla zestawu OpenRouter także punkt 3 z [ADR-0152](0152-rozwiazania-lokalne-w-trybie-online.md)
 
 ## Kontekst
 
@@ -26,7 +26,7 @@ Przyjmujemy nowy zestaw „Trzy modele (OpenRouter)”, domyślny dla nowych ins
 
 1. **Filtr szumu działa jak lokalnie.** Program pobiera go raz (11,6 MB) przy pierwszym starcie i czeka najwyżej 20 s. Gdy się nie uda, msza rusza bez filtra, a dziennik dostaje wpis `noise_filter_missing`.
 2. **Cięcie jak lokalnie:** wypowiedź ma najwyżej 9 s. Dotyczy to też zestawu „Własny wybór”, jeśli jego rozpoznawanie nie działa strumieniowo.
-3. **Zapas od razu.** Po błędzie to samo zdanie dostaje model zapasowy. Po dwóch takich zdaniach z rzędu modele zamieniają się miejscami, więc program może też wrócić do głównego. Zamianę widać w dzienniku sesji, nie w oknie. Zły klucz nie uruchamia zapasu.
+3. **Zapas od razu.** Po błędzie to samo zdanie dostaje model zapasowy. Po dwóch takich zdaniach z rzędu modele zamieniają się miejscami, więc program może też wrócić do głównego. Zamianę widać w dzienniku sesji, nie w oknie. Głos urwany w środku zdania liczy się jako błąd, ale program nie powtarza tego zdania. Tłumaczenie puste albo urwane też jest błędem.
 4. **DeepSeek zamiast Luny**, bo Terra i Luna to ta sama firma i zawiodłyby razem. Luna wstawiła też raz przypadkowe słowo.
 5. **Kontrola długości.** Tłumacz dostaje polecenie, by nie dopowiadać modlitw z pamięci. Gdy przekład jest dłuższy niż 1,5 długości zdania plus 40 znaków, tłumaczy zapas.
 6. **Nie podajemy języka przy rozpoznawaniu**, bo francuski psuje włoski i łacinę. Gdy odpowiedź przyjdzie w obcym alfabecie, program pyta jeszcze raz z włoskim.
@@ -82,7 +82,7 @@ Próg z punktu 5 nie zatrzymał żadnego z 1188 zapisanych przekładów, a zatrz
 ### Negatywne / koszty
 
 - Godzina ciągłej mowy kosztuje około 0,80 USD (szacunek z ADR-0139). Okno pyta o zgodę przed startem.
-- Głos z mszy wychodzi do kilku firm. Umów powierzenia danych nie sprawdzono; ADR-0139 wymaga tego przed użyciem na mszy z wiernymi.
+- Głos z mszy wychodzi do kilku firm. Umów powierzenia danych nie sprawdzono. ADR-0139 wymagał tego przed napisaniem kodu; kod powstał wcześniej na zlecenie właściciela. Warunek „bez tego tryb nie wchodzi do wydania” zostaje, a scalenie do `master` publikuje wydanie próbne, więc przed scaleniem decyduje właściciel.
 - Przy krótkich, urwanych zdaniach Terra czasem zmienia przypadek albo podmiot.
 - Filtr przepuszcza czasem urywek śpiewu, a model robi z niego słowa (raz „Good morning”). Tor lokalny ma tę samą wadę.
 - Nie sprawdzono: 40 minut na żywo, sali z publicznością i prawdziwej łaciny mówionej.

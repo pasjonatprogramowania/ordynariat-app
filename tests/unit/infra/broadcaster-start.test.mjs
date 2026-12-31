@@ -2396,6 +2396,15 @@ test('test mikrofonu wysyła tryb transmisji i pokazuje krok ciszy oraz mowy', a
   await orApp.audioTestClick()
   assert.equal(orApp.audioTestMode(), 'openrouter_speech')
 
+  // Trzy modele mają filtr i cięcie z trybu lokalnego (ADR-0163).
+  const modelsApp = await createApp({
+    translation: 'machine_online',
+    onlinePreset: 'openrouter',
+    audioDevices: DEVICES,
+  })
+  await modelsApp.audioTestClick()
+  assert.equal(modelsApp.audioTestMode(), 'machine_local')
+
   const voiceApp = await createApp({ translation: 'voice', audioDevices: DEVICES })
   await voiceApp.audioTestClick()
   assert.equal(voiceApp.audioTestMode(), 'voice')

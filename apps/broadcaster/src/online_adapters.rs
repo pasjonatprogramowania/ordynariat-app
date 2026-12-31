@@ -206,6 +206,7 @@ pub(crate) fn agent(timeout: Duration) -> ureq::Agent {
         .timeout_connect(Some(timeout))
         .timeout_recv_response(Some(timeout))
         .timeout_per_read(Some(timeout))
+        .timeout_per_write(Some(timeout))
         .build()
         .into()
 }
@@ -1559,14 +1560,21 @@ impl OpenRouterTranslator {
                 None,
             )?;
             let value = parse_json(&bytes, "OpenRouter")?;
-            // Filtr treści potrafi uciąć modlitwę (ADR-0129): wtedy pytamy zapas.
-            if value.pointer("/choices/0/finish_reason") == Some(&"content_filter".into()) {
-                return Err(EngineError::Failed("filtr treści odrzucił zdanie".into()));
+            // Odpowiedź urwana albo pusta to nie tłumaczenie: zdanie zginęłoby po cichu.
+            // Filtr treści potrafi tak uciąć modlitwę (ADR-0129).
+            let reason = value
+                .pointer("/choices/0/finish_reason")
+                .and_then(serde_json::Value::as_str);
+            if let Some(reason @ ("content_filter" | "error" | "length")) = reason {
+                return Err(EngineError::Failed(format!("tłumaczenie urwane: {reason}")));
             }
-            // `content: null` = model nic nie zwrócił: to brak mowy (krok `Silent`),
-            // nie błąd. Brak pola albo inny typ to nieprawidłowa odpowiedź.
             match value.pointer("/choices/0/message/content") {
-                Some(serde_json::Value::Null) => Ok(String::new()),
+                Some(serde_json::Value::Null) => {
+                    Err(EngineError::Failed("puste tłumaczenie".into()))
+                }
+                Some(serde_json::Value::String(answer)) if answer.trim().is_empty() => {
+                    Err(EngineError::Failed("puste tłumaczenie".into()))
+                }
                 Some(serde_json::Value::String(answer)) if recited(text, answer) => Err(
                     EngineError::Failed("tłumaczenie dużo dłuższe od zdania".into()),
                 ),
