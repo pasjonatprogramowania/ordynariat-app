@@ -43,6 +43,12 @@ const ordynariat = {
         'przy czekaniu w Promise zapisz uchwyt i wyczyść go w `finally` (apps/web/src/pwa/push.ts). ' +
         'Funkcja oddająca uchwyt wywołującemu ma ciało w klamrach z `return`.',
     ),
+    'no-regex-lookbehind': forbidSyntax(
+      'Literal[regex.pattern=/\\(\\?<[=!]/]',
+      'Safari przed iOS 16.4 nie zna `(?<=…)` ani `(?<!…)` i odrzuca cały plik, więc widok się nie otworzy. ' +
+        'Złap poprzedzający znak w grupę i oddaj go przez `$1` ' +
+        '(apps/web/src/utils/prayerSections.ts).',
+    ),
     'max-lines': {
       ...maxLines,
       meta: {
@@ -143,6 +149,7 @@ export default tseslint.config(
     rules: {
       'ordynariat/no-type-assertion': 'error',
       'ordynariat/no-discarded-timer': 'error',
+      'ordynariat/no-regex-lookbehind': 'error',
       // Bez pustych linii i komentarzy skryptu: limit ma wymuszać podział kodu, a nie kasowanie JSDoc.
       // Reguła ESLint nie zna komentarzy HTML i CSS w plikach .vue, więc te się liczą.
       'ordynariat/max-lines': ['error', { max: 400, skipBlankLines: true, skipComments: true }],

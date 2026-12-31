@@ -20,6 +20,7 @@ const vue = (script, template = '<p />') =>
 const AS = 'no-type-assertion'
 const TIMER = 'no-discarded-timer'
 const LINES = 'max-lines'
+const LOOKBEHIND = 'no-regex-lookbehind'
 
 for (const filePath of [
   'packages/shared/src/probe.ts',
@@ -115,4 +116,18 @@ test('testy i kod poza web, admin i packages nie są objęte', async () => {
     const own = (await lint(code, filePath)).filter((m) => m.ruleId?.startsWith('ordynariat/'))
     assert.deepEqual(own, [], filePath)
   }
+})
+
+for (const code of ["'a. B'.split(/(?<=[.]) /)", "'a. B'.split(/(?<![,]) /u)"]) {
+  test(`wyrażenie „wstecz” jest błędem z instrukcją: ${code}`, async () => {
+    const found = ofRule(await lint(`export const a = ${code}\n`, 'apps/web/src/utils/probe.ts'), LOOKBEHIND)
+    assert.equal(found.length, 1)
+    assert.equal(found[0].severity, 2)
+    assert.match(found[0].message, /iOS 16\.4/)
+  })
+}
+
+test('nazwane grupy i patrzenie w przód są dozwolone', async () => {
+  const code = 'export const a = /(?<rok>\\d+) (?=[A-Z])(?!B)/u\n'
+  assert.deepEqual(ofRule(await lint(code), LOOKBEHIND), [])
 })

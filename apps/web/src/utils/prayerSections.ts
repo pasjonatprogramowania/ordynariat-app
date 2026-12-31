@@ -10,7 +10,8 @@ export function splitPrayerSections(body: string, sentencesPerSection = 3): stri
   if (!text) return []
 
   const size = Math.max(1, Math.floor(sentencesPerSection))
-  const sentences = text.split(/(?<=[.!?]) (?=[A-ZĄĆĘŁŃÓŚŹŻ„"«])/u)
+  // Tekst nie ma już znaków nowej linii, więc `\n` bezpiecznie oznacza granicę zdań.
+  const sentences = text.replace(/([.!?]) (?=[A-ZĄĆĘŁŃÓŚŹŻ„"«])/gu, '$1\n').split('\n')
   const sections: string[] = []
   for (let index = 0; index < sentences.length; index += size) {
     sections.push(sentences.slice(index, index + size).join(' '))
