@@ -359,6 +359,8 @@ pub struct LoadedEngine {
     /// Nazwa pliku modelu.
     pub model: Option<String>,
     pub on_gpu: bool,
+    /// Czy karta silnika bierze pamięć z RAM-u (Mac, grafika zintegrowana).
+    pub shared_memory: bool,
     /// `None`, gdy silnik nie działa albo właśnie się wznawia.
     pub pid: Option<u32>,
 }
@@ -753,6 +755,7 @@ impl LocalEngines {
                         "mt" => now.mt_on_gpu,
                         _ => now.tts_on_gpu,
                     }),
+                    shared_memory: placement.is_some_and(|now| now.shared_memory),
                     pid,
                 }
             })
@@ -1195,7 +1198,7 @@ fn parse_integrated_gpu(output: &str) -> Option<(u32, String)> {
 }
 
 /// Standardowe wyjście krótkiego programu; `None`, gdy nie skończył w `timeout`.
-fn output_in_time(binary: &Path, args: &[String], timeout: Duration) -> Option<String> {
+pub fn output_in_time(binary: &Path, args: &[String], timeout: Duration) -> Option<String> {
     use std::io::Read;
     use std::process::Stdio;
     let mut command = program_command(binary, args);

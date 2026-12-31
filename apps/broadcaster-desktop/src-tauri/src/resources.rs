@@ -1,9 +1,25 @@
 //! Diagnostyka zasobów: ile pamięci i procesora bierze program i co jest gdzie wczytane (ADR-0163).
 
-use broadcaster::local_adapters::{LoadedEngine, hide_console};
+use broadcaster::local_adapters::{LoadedEngine, output_in_time};
 use serde::Serialize;
 use std::collections::HashMap;
+use std::path::Path;
+use std::time::Duration;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+
+/// Sterownik karty po awarii potrafi się zawiesić, a odczyt ma wtedy pokazać resztę.
+const CARD_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Co jest wczytane według kontrolera transmisji.
+#[derive(Debug, Default)]
+pub struct LoadedModels {
+    /// Silniki jako osobne procesy.
+    pub engines: Vec<LoadedEngine>,
+    /// Modele, które liczy sam program.
+    pub in_app: Vec<EngineUsage>,
+    /// Czy silniki właśnie się wczytują.
+    pub loading: bool,
+}
 
 /// Zużycie jednego wiersza tabeli: programu albo silnika.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -42,6 +58,8 @@ pub struct ResourcesDto {
     /// Okno i programy pomocnicze, bez silników.
     pub app: Usage,
     pub engines: Vec<EngineUsage>,
+    /// Czy silniki się wczytują; ich pamięć jest na razie w `app`.
+    pub engines_loading: bool,
     /// Program razem z silnikami.
     pub total: Usage,
     pub ram_used_mib: u64,
@@ -120,6 +138,9 @@ fn split(
             .filter(|process| !in_engine(process.pid)),
         vram,
     );
+    // Karta bez własnej pamięci bierze RAM, więc liczba VRAM byłaby fałszywie mała.
+    let shared = loaded.iter().any(|engine| engine.shared_memory);
+    let vram = vram.filter(|_| !shared);
     let mut engines: Vec<EngineUsage> = loaded
         .into_iter()
         .map(|engine| EngineUsage {
@@ -158,14 +179,14 @@ fn parse_card(output: &str) -> Option<CardUsage> {
 }
 
 fn card() -> Option<CardUsage> {
-    let output = hide_console(&mut std::process::Command::new("nvidia-smi"))
-        .args([
-            "--query-gpu=name,memory.used,memory.total,utilization.gpu",
-            "--format=csv,noheader,nounits",
-        ])
-        .output()
-        .ok()?;
-    parse_card(&String::from_utf8_lossy(&output.stdout))
+    parse_card(&nvidia_smi(
+        "--query-gpu=name,memory.used,memory.total,utilization.gpu",
+    )?)
+}
+
+fn nvidia_smi(query: &str) -> Option<String> {
+    let args = [query, "--format=csv,noheader,nounits"].map(String::from);
+    output_in_time(Path::new("nvidia-smi"), &args, CARD_TIMEOUT)
 }
 
 /// Pamięć karty na proces z `nvidia-smi`. Windows podaje tam „[N/A]”.
@@ -182,17 +203,7 @@ fn parse_process_vram(output: &str) -> HashMap<u32, u64> {
 
 #[cfg(target_os = "linux")]
 fn process_vram() -> Option<HashMap<u32, u64>> {
-    let output = std::process::Command::new("nvidia-smi")
-        .args([
-            "--query-compute-apps=pid,used_memory",
-            "--format=csv,noheader,nounits",
-        ])
-        .output()
-        .ok()?;
-    output
-        .status
-        .success()
-        .then(|| parse_process_vram(&String::from_utf8_lossy(&output.stdout)))
+    nvidia_smi("--query-compute-apps=pid,used_memory").map(|output| parse_process_vram(&output))
 }
 
 /// Na Macu karta i procesor mają jedną pamięć, więc wszystko jest w RAM-ie.
@@ -218,8 +229,10 @@ fn process_vram() -> Option<HashMap<u32, u64>> {
     struct Query(PDH_HQUERY);
     impl Drop for Query {
         fn drop(&mut self) {
-            // SAFETY: uchwyt pochodzi z udanego `PdhOpenQueryW` i jest zamykany raz.
-            unsafe { PdhCloseQuery(self.0) };
+            if !self.0.is_null() {
+                // SAFETY: uchwyt pochodzi z udanego `PdhOpenQueryW` i jest zamykany raz.
+                unsafe { PdhCloseQuery(self.0) };
+            }
         }
     }
     let path: Vec<u16> = "\\GPU Process Memory(*)\\Dedicated Usage\0"
@@ -289,7 +302,7 @@ fn process_vram() -> Option<HashMap<u32, u64>> {
 pub struct Meter(System);
 
 impl Meter {
-    pub fn read(&mut self, loaded: Vec<LoadedEngine>, in_app: Vec<EngineUsage>) -> ResourcesDto {
+    pub fn read(&mut self, loaded: LoadedModels) -> ResourcesDto {
         let system = &mut self.0;
         system.refresh_memory();
         system.refresh_processes_specifics(
@@ -310,21 +323,28 @@ impl Meter {
                 cpu_percent: process.cpu_usage() / cores,
             })
             .collect();
-        let vram = process_vram();
+        let card = card();
+        // Na Linuksie oba odczyty daje `nvidia-smi`: gdy zawiódł, pusta lista nie znaczy zera.
+        let vram = if cfg!(target_os = "linux") && card.is_none() {
+            None
+        } else {
+            process_vram()
+        };
         let (app, engines, total) = split(
             std::process::id(),
             &processes,
-            loaded,
-            in_app,
+            loaded.engines,
+            loaded.in_app,
             vram.as_ref(),
         );
         ResourcesDto {
             app,
             engines,
+            engines_loading: loaded.loading,
             total,
             ram_used_mib: system.used_memory() >> 20,
             ram_total_mib: system.total_memory() >> 20,
-            card: card(),
+            card,
         }
     }
 }
@@ -355,6 +375,7 @@ mod tests {
             name: "mt",
             model: Some("mt.gguf".into()),
             on_gpu: true,
+            shared_memory: false,
             pid,
         };
         let vram = HashMap::from([(20, 2_000), (11, 30), (99, 700)]);
@@ -369,6 +390,14 @@ mod tests {
         let (_, engines, total) = split(10, &processes, vec![engine(None)], vec![], None);
         assert_eq!(engines[0].usage, None, "silnik się wznawia");
         assert_eq!(total.vram_mib, None, "nieznane to nie zero");
+
+        let integrated = LoadedEngine {
+            shared_memory: true,
+            ..engine(Some(20))
+        };
+        let (_, engines, total) = split(10, &processes, vec![integrated], vec![], Some(&vram));
+        assert_eq!(engines[0].usage.as_ref().unwrap().vram_mib, None);
+        assert_eq!(total.vram_mib, None, "karta bierze RAM");
     }
 
     #[test]
@@ -397,7 +426,7 @@ mod tests {
     /// Prawdziwy odczyt na każdym systemie z CI, także bez karty.
     #[test]
     fn this_program_uses_some_memory() {
-        let usage = Meter::default().read(vec![], vec![]);
+        let usage = Meter::default().read(LoadedModels::default());
         assert!(usage.app.ram_mib > 0);
         assert!(usage.ram_total_mib >= usage.ram_used_mib && usage.ram_used_mib > 0);
     }

@@ -1863,13 +1863,15 @@ async function refreshResources() {
     resourcesList.replaceChildren(
       ...rows.map(({ title, place, details }) => {
         const item = document.createElement('li')
-        item.append(textElement('strong', title), textElement('p', place), textElement('p', details, 'hint'))
+        item.append(textElement('strong', title))
+        if (place) item.append(textElement('p', place))
+        item.append(textElement('p', details, 'hint'))
         return item
       }),
     )
     resourcesNote.textContent = note
   } catch (error) {
-    resourcesNote.textContent = `Nie udało się odczytać zasobów: ${error}`
+    resourcesNote.textContent = String(error)
   } finally {
     resourcesInFlight = false
   }

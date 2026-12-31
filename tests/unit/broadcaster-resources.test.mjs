@@ -33,7 +33,7 @@ test('wiersz mówi, co jest wczytane, gdzie liczy i ile bierze', () => {
     },
     {
       title: 'Rozpoznawanie mowy',
-      place: 'Procesor',
+      place: '',
       details: 'Silnik nie odpowiada albo właśnie się wznawia.',
     },
     {
@@ -60,7 +60,8 @@ test('bez karty i silników nie ma zer udających pomiar', () => {
     local.chips.map(([name]) => name),
     ['RAM programu', 'Procesor', 'RAM komputera'],
   )
-  assert.match(local.note, /nie działają/)
+  assert.match(local.note, /nie są uruchomione/)
+  assert.match(describeResources({ ...dto, engines_loading: true }, 'machine_local').note, /wczytują się/)
   assert.match(describeResources(dto, 'machine_online').note, /w internecie/)
   assert.equal(describeResources(dto, 'voice').note, '')
 })

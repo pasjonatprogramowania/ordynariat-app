@@ -7,7 +7,7 @@
 
 use crate::online_stages::{self, Endpoints};
 use crate::player::Player;
-use crate::resources::EngineUsage;
+use crate::resources::{EngineUsage, LoadedModels};
 use crate::sidecar::{check_program, pick_input_device, resolve_sidecar};
 use crate::{
     ALLOWED_SECRET_KEYS, AudioSource, BROADCASTER_TOKEN, Distribution, ENGINE_START_CANCELLED,
@@ -20,8 +20,8 @@ use broadcaster::cloudflared::Cloudflared;
 use broadcaster::denoise::{DenoisedSource, Denoiser, LeveledSource};
 use broadcaster::live::{LiveBroadcast, LiveMode, PcmSource, SOURCE_OPEN_TIMEOUT};
 use broadcaster::local_adapters::{
-    BackupVoice, CodecTtsServer, LlamaServerTranslator, LoadedEngine, LocalEngines, Placement,
-    WhisperServerStt, physical_cores,
+    BackupVoice, CodecTtsServer, LlamaServerTranslator, LocalEngines, Placement, WhisperServerStt,
+    physical_cores,
 };
 use broadcaster::models::MODELS;
 use broadcaster::mp3_sidecar::{
@@ -1283,11 +1283,19 @@ impl BroadcastController {
 
     /// Co jest wczytane: silniki jako procesy oraz modele, które w trakcie transmisji liczy
     /// sam program (filtr szumu i głos na procesorze).
-    pub(crate) fn loaded_models(&self) -> (Vec<LoadedEngine>, Vec<EngineUsage>) {
+    pub(crate) fn loaded_models(&self) -> LoadedModels {
         let live = self.local_broadcast_active();
+        // Silniki wchodzą na listę dopiero wszystkie razem, po wczytaniu ostatniego.
+        let loading = matches!(
+            self.engine_start.try_lock(),
+            Err(std::sync::TryLockError::WouldBlock)
+        );
         let slot = lock(&self.local_engines);
         let Some(engines) = slot.as_ref() else {
-            return Default::default();
+            return LoadedModels {
+                loading,
+                ..LoadedModels::default()
+            };
         };
         let in_app = |name, model: Option<String>| EngineUsage {
             name,
@@ -1304,7 +1312,11 @@ impl BroadcastController {
             let file = engines.denoiser().and_then(Path::file_name);
             own.extend(file.map(|file| in_app("denoiser", Some(file.to_string_lossy().into()))));
         }
-        (engines.loaded(), own)
+        LoadedModels {
+            engines: engines.loaded(),
+            in_app: own,
+            loading: false,
+        }
     }
 
     /// Podział działających silników między kartę i procesor; `None`, gdy nie działają.

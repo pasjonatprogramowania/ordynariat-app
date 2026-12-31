@@ -11,7 +11,7 @@ Właściciel chce widzieć w oknie nadawcy, ile RAM-u i pamięci karty (VRAM) bi
 
 ## Decyzja
 
-1. **Nowa sekcja „Zużycie zasobów komputera”** w oknie. Odczyt idzie co 3 s i tylko przy otwartej sekcji.
+1. **Nowa sekcja „Zużycie zasobów komputera”** w oknie. Odczyt idzie co 3 s i tylko przy otwartej sekcji. Na odpowiedź karty czeka najwyżej 3 s.
 2. **RAM i procesor podaje biblioteka `sysinfo` 0.38** (MIT), z samą cechą `system`. Program sumuje swój proces i potomne, a silniki pokazuje osobno.
 3. **VRAM na proces:** w Windows licznik systemowy „GPU Process Memory”, ten sam co w Menedżerze zadań, bo `nvidia-smi` podaje tam „[N/A]”. W Linuksie `nvidia-smi`. Na Macu pamięć jest wspólna, więc VRAM nie ma osobnej liczby.
 4. **Nazwa modelu pochodzi z polecenia, którym silnik ruszył**, więc po awarii widać model zapasowy, a nie planowany.
@@ -33,6 +33,9 @@ Prawdziwy program i silniki, RTX 3070 Ti 8 GB. VRAM w oknie i w liczniku systemu
 - Trzy nowe pakiety w `Cargo.lock` programu (`sysinfo`, `ntapi`, `objc2-io-kit`).
 - `sysinfo` od wersji 0.39 wymaga Rusta 1.95, a program deklaruje 1.92, więc zostaje 0.38.
 - Karty AMD i Intel nie mają liczb dla całej karty, bo podaje je tylko `nvidia-smi`.
+- Na Macu okno rysują procesy systemu, których program nie widzi jako swoich, więc jego RAM jest tam zaniżony. Nie sprawdzono na Macu.
+- Karta bez własnej pamięci (Mac, grafika zintegrowana) nie ma liczby VRAM, bo bierze RAM.
+- W trakcie próby komputera odczyt stoi, żeby nie zakłócać pomiaru.
 - Pamięci filtra szumu i głosu na procesorze nie da się oddzielić od pamięci programu.
 
 ## Rozważone alternatywy

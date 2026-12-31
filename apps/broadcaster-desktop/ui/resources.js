@@ -28,19 +28,23 @@ function describeEngine(engine) {
   else if (engine.usage) details = describeUsage(engine.usage)
   return {
     title: [ROLES[engine.name] ?? engine.name, engine.model].filter(Boolean).join(': '),
-    place: engine.on_gpu ? 'Karta graficzna' : 'Procesor',
+    // W trakcie wznawiania nie wiadomo jeszcze, gdzie silnik ruszy.
+    place: engine.usage || engine.in_app ? (engine.on_gpu ? 'Karta graficzna' : 'Procesor') : '',
     details,
   }
 }
 
 /** Dlaczego na liście nie ma modeli; `translation` to wybrany tryb tłumaczenia. */
-function describeMissing(engines, translation) {
+function describeMissing({ engines, engines_loading: loading }, translation) {
   if (engines.length > 0) return ''
+  if (loading) {
+    return 'Silniki lokalne wczytują się. Ich pamięć jest na razie w wierszu „Program i okno”.'
+  }
   if (translation === 'machine_online') {
     return 'Modele działają w internecie, więc nie zajmują pamięci tego komputera.'
   }
   if (translation === 'machine_local') {
-    return 'Silniki lokalne nie działają, więc modele nie zajmują pamięci.'
+    return 'Silniki lokalne nie są uruchomione.'
   }
   return ''
 }
@@ -62,6 +66,6 @@ export function describeResources(resources, translation) {
       { title: 'Program i okno', place: 'Procesor', details: describeUsage(app) },
       ...engines.map(describeEngine),
     ],
-    note: describeMissing(engines, translation),
+    note: describeMissing(resources, translation),
   }
 }
