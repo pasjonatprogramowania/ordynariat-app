@@ -255,7 +255,7 @@ impl BroadcastController {
         let speech = prepare_speech(self.check_voice()?.as_mut(), cancel)?;
         let trial = Trial {
             engines: self.machine_engines(settings)?,
-            denoiser: self.local_denoiser(settings)?,
+            denoiser: self.denoiser(settings, cancel)?,
             target_lang: settings.online.target_lang.clone(),
             speech,
         };

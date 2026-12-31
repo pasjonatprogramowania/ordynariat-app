@@ -24,6 +24,7 @@ pub mod mic_test;
 pub mod models;
 pub mod mp3_sidecar;
 pub mod online_adapters;
+pub mod openrouter_adapters;
 pub mod openrouter_speech;
 pub mod overlap;
 pub mod pacer;

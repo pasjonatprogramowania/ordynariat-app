@@ -1370,7 +1370,7 @@ test('mowa na mowę: start dopiero po potwierdzeniu kosztu, „Anuluj” niczego
   const refused = app.click()
   await settle()
   assert.equal(app.dialogOpen(), true, 'start bez pokazania kosztu')
-  assert.equal(app.dialogTitle(), 'Uruchomić tłumaczenie mowa na mowę?')
+  assert.equal(app.dialogTitle(), 'Uruchomić płatne tłumaczenie?')
   assert.match(app.dialogText(), /2,2 USD za godzinę/)
   assert.deepEqual(app.startCalls(), [], 'start przed odpowiedzią')
   app.cancelDialog()
@@ -2407,6 +2407,15 @@ test('test mikrofonu wysyła tryb transmisji i pokazuje krok ciszy oraz mowy', a
   })
   await orApp.audioTestClick()
   assert.equal(orApp.audioTestMode(), 'openrouter_speech')
+
+  // Trzy modele mają filtr i cięcie z trybu lokalnego (ADR-0164).
+  const modelsApp = await createApp({
+    translation: 'machine_online',
+    onlinePreset: 'openrouter',
+    audioDevices: DEVICES,
+  })
+  await modelsApp.audioTestClick()
+  assert.equal(modelsApp.audioTestMode(), 'machine_local')
 
   const voiceApp = await createApp({ translation: 'voice', audioDevices: DEVICES })
   await voiceApp.audioTestClick()

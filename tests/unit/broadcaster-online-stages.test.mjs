@@ -6,19 +6,20 @@ import {
   GEMINI_VOICES,
   LANGUAGES,
   MT_PROVIDERS,
+  OPENROUTER_COST,
   OPENROUTER_SPEECH_COST,
   SPEECH_COST,
   STT_PROVIDERS,
   TTS_PROVIDERS,
   effectiveStages,
   formFromSettings,
-  isSpeechPreset,
+  isPaidPreset,
   needsWorkersAccount,
   settingsFromForm,
   showsCustomStages,
   showsMultiLangHint,
   needsReorder,
-  speechCost,
+  presetCost,
   visibleKeyFields,
   visibleVoiceFields,
   voiceHint,
@@ -225,6 +226,16 @@ test('nieznany zestaw wraca do Gemini, a nie do droższego trybu', () => {
   assert.equal(formFromSettings({ preset: 'nieznany' }).preset, 'gemini')
 })
 
+test('trzy modele OpenRouter: jeden klucz, bez pól głosu, zapis i odczyt bez zmian', () => {
+  const values = { ...BASE, preset: 'openrouter', stt: 'soniox', mt: 'workers_ai', tts: 'inworld' }
+  assert.equal(formFromSettings(settingsFromForm(values)).preset, 'openrouter')
+  assert.deepEqual(visibleKeyFields(values), ['openrouter_api_key'])
+  assert.deepEqual(visibleVoiceFields(values), [])
+  assert.equal(showsCustomStages(values.preset), false)
+  assert.equal(needsWorkersAccount(values), false)
+  assert.equal(showsMultiLangHint(values), true)
+})
+
 test('mowa na mowę OpenRouter: round trip presetu', () => {
   const values = { ...BASE, preset: 'openrouter_speech', stt: 'soniox', mt: 'workers_ai', tts: 'inworld' }
   const form = formFromSettings(values)
@@ -241,9 +252,9 @@ test('mowa na mowę OpenRouter potrzebuje tylko klucza OpenRouter', () => {
   assert.equal(showsCustomStages(values.preset), false)
 })
 
-test('nowa instalacja bez zapisanych ustawień wybiera mowę na mowę OpenRouter', () => {
-  assert.equal(formFromSettings(undefined).preset, 'openrouter_speech')
-  assert.equal(formFromSettings(null).preset, 'openrouter_speech')
+test('nowa instalacja bez zapisanych ustawień wybiera trzy modele przez OpenRouter', () => {
+  assert.equal(formFromSettings(undefined).preset, 'openrouter')
+  assert.equal(formFromSettings(null).preset, 'openrouter')
 })
 
 test('zapisane ustawienia bez presetu albo z gemini zostają przy Gemini', () => {
@@ -251,17 +262,20 @@ test('zapisane ustawienia bez presetu albo z gemini zostają przy Gemini', () =>
   assert.equal(formFromSettings({ preset: 'gemini' }).preset, 'gemini')
 })
 
-test('oba tryby mowa na mowę pytają o zgodę przed startem', () => {
-  assert.equal(isSpeechPreset('openrouter_speech'), true)
-  assert.equal(isSpeechPreset('speech_to_speech'), true)
-  assert.equal(isSpeechPreset('gemini'), false)
-  assert.equal(isSpeechPreset('custom'), false)
+test('płatne zestawy pytają o zgodę przed startem', () => {
+  assert.equal(isPaidPreset('openrouter'), true)
+  assert.equal(isPaidPreset('openrouter_speech'), true)
+  assert.equal(isPaidPreset('speech_to_speech'), true)
+  assert.equal(isPaidPreset('gemini'), false)
+  assert.equal(isPaidPreset('custom'), false)
 })
 
 test('pytanie o koszt mowy na mowę OpenRouter', () => {
   assert.match(OPENROUTER_SPEECH_COST, /około 2 USD za godzinę/)
-  assert.equal(speechCost('openrouter_speech'), OPENROUTER_SPEECH_COST)
-  assert.equal(speechCost('speech_to_speech'), SPEECH_COST)
+  assert.equal(presetCost('openrouter'), OPENROUTER_COST)
+  assert.match(OPENROUTER_COST, /1,10 USD/)
+  assert.equal(presetCost('openrouter_speech'), OPENROUTER_SPEECH_COST)
+  assert.equal(presetCost('speech_to_speech'), SPEECH_COST)
   assert.notEqual(OPENROUTER_SPEECH_COST, SPEECH_COST)
 })
 

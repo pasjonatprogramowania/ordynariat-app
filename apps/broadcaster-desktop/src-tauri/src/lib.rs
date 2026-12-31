@@ -942,6 +942,9 @@ async fn start_broadcast(
         if let (Ok(folder), Some(name)) = (sessions_dir(&handle), log_name) {
             controller.plan_session_log(folder, name, version(handle.clone()));
         }
+        if let Ok(dir) = models_dir(&handle) {
+            controller.set_models_dir(dir);
+        }
         controller.start(mode, explicit.as_deref(), &settings)
     })
     .await
@@ -1022,6 +1025,8 @@ fn mic_test_mode_from_settings(settings: &Settings) -> broadcaster::mic_test::Mi
         TranslationMode::MachineOnline => match settings.online.preset {
             OnlinePreset::OpenRouterSpeech => MicTestMode::OpenRouterSpeech,
             OnlinePreset::SpeechToSpeech => MicTestMode::Voice,
+            // Ten sam filtr szumu i cięcie co w trybie lokalnym (ADR-0164).
+            OnlinePreset::OpenRouter => MicTestMode::Local,
             OnlinePreset::Gemini | OnlinePreset::Custom => MicTestMode::Online,
         },
     }

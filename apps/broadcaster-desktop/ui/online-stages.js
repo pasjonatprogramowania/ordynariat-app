@@ -39,7 +39,7 @@ export const GEMINI_VOICES = [
 ]
 
 /** Zestawy usług; nieznany wraca do Gemini, nigdy do droższego trybu. */
-const PRESETS = ['openrouter_speech', 'gemini', 'custom', 'speech_to_speech']
+const PRESETS = ['openrouter', 'openrouter_speech', 'gemini', 'custom', 'speech_to_speech']
 
 /** Koszt trybu mowa na mowę, pokazywany przed startem (ADR-0124). */
 export const SPEECH_COST =
@@ -49,13 +49,18 @@ export const SPEECH_COST =
 export const OPENROUTER_SPEECH_COST =
   'Tłumaczenie mowa na mowę przez OpenRouter kosztuje około 2 USD za godzinę mszy. Opłata idzie z konta Twojego klucza OpenRouter.'
 
-/** Czy preset to któryś tryb mowa na mowę (płatny, z pytaniem przed startem). */
-export function isSpeechPreset(preset) {
-  return preset === 'openrouter_speech' || preset === 'speech_to_speech'
+/** Koszt trzech modeli przez OpenRouter, pokazywany przed startem (ADR-0164). */
+export const OPENROUTER_COST =
+  'Tłumaczenie przez OpenRouter kosztuje około 1,10 USD za godzinę ciągłej mowy. Opłata idzie z konta Twojego klucza OpenRouter. Głos z mikrofonu trafia do internetu.'
+
+/** Czy zestaw jest płatny za godzinę i wymaga pytania przed startem. */
+export function isPaidPreset(preset) {
+  return preset === 'openrouter' || preset === 'openrouter_speech' || preset === 'speech_to_speech'
 }
 
-/** Tekst pytania o koszt dla wybranego trybu mowa na mowę. */
-export function speechCost(preset) {
+/** Tekst pytania o koszt dla płatnego zestawu. */
+export function presetCost(preset) {
+  if (preset === 'openrouter') return OPENROUTER_COST
   return preset === 'openrouter_speech' ? OPENROUTER_SPEECH_COST : SPEECH_COST
 }
 
@@ -101,9 +106,9 @@ function normalizeVoices(voices = {}) {
 
 /** Ustawienia z formularza z domyślnymi wartościami (także dla starego settings.json). */
 function normalize(values) {
-  // Brak zapisanych ustawień (nowa instalacja) wybiera mowę na mowę OpenRouter.
+  // Brak zapisanych ustawień (nowa instalacja) wybiera trzy modele przez OpenRouter.
   // Stary zapis bez presetu albo z presetem „gemini” zostaje przy Gemini.
-  const preset = values == null ? 'openrouter_speech' : pick(PRESETS, values.preset, 'gemini')
+  const preset = values == null ? 'openrouter' : pick(PRESETS, values.preset, 'gemini')
   const saved = values ?? {}
   return {
     preset,
@@ -134,7 +139,7 @@ export function showsCustomStages(preset) {
 /** Czy wybrane usługi rozumieją włoski i łacinę obok głównego języka mszy (#900). */
 export function showsMultiLangHint(values) {
   const settings = normalize(values)
-  if (settings.preset === 'openrouter_speech' || settings.preset === 'gemini') return true
+  if (['openrouter', 'openrouter_speech', 'gemini'].includes(settings.preset)) return true
   if (settings.preset === 'custom') return settings.mt !== 'workers_ai'
   return false
 }
@@ -144,16 +149,21 @@ export function needsWorkersAccount(values) {
   return effectiveStages(values).mt === 'workers_ai'
 }
 
+/** Zestawy z jednym kluczem OpenRouter i głosem wybranym przez aplikację. */
+function usesOnlyOpenRouter(values) {
+  return ['openrouter', 'openrouter_speech'].includes(normalize(values).preset)
+}
+
 /** Klucze sekretów potrzebne dla wyboru: bez powtórzeń, w kolejności etapów. */
 export function visibleKeyFields(values) {
-  if (normalize(values).preset === 'openrouter_speech') return ['openrouter_api_key']
+  if (usesOnlyOpenRouter(values)) return ['openrouter_api_key']
   const stages = effectiveStages(values)
   return [...new Set([STT_KEYS[stages.stt], MT_KEYS[stages.mt], TTS_KEYS[stages.tts]])]
 }
 
 /** Pola głosu widoczne w oknie: tylko provider efektywnej syntezy mowy. */
 export function visibleVoiceFields(values) {
-  if (normalize(values).preset === 'openrouter_speech') return []
+  if (usesOnlyOpenRouter(values)) return []
   const { tts } = effectiveStages(values)
   return TTS_PROVIDERS.filter((provider) => provider === tts)
 }

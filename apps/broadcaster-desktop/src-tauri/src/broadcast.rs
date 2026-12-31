@@ -5,7 +5,7 @@
 //! i podgląd. Wolne kroki startu (urządzenie, silniki, tunel) idą poza blokadą stanu,
 //! więc zatrzymanie w trakcie startu nie czeka na nie.
 
-use crate::online_stages::{self, Endpoints};
+use crate::online_stages::{self, Endpoints, OnlinePreset};
 use crate::player::Player;
 use crate::resources::{EngineUsage, LoadedModels};
 use crate::sidecar::{check_program, pick_input_device, resolve_sidecar};
@@ -23,7 +23,7 @@ use broadcaster::local_adapters::{
     BackupVoice, CodecTtsServer, LlamaServerTranslator, LocalEngines, Placement, WhisperServerStt,
     physical_cores,
 };
-use broadcaster::models::MODELS;
+use broadcaster::models::{MODELS, Sources, download_model};
 use broadcaster::mp3_sidecar::{
     EncoderKind, Mp3SidecarConfig, SidecarMp3Encoder, generate_session_token,
 };
@@ -216,11 +216,37 @@ pub type TunnelStarter = Arc<
         + Sync,
 >;
 
+/// Wczytuje filtr szumu z katalogu modeli, w razie braku pobiera go. Ustawiona flaga
+/// zabrania pobierania.
+pub type FilterLoader = Arc<dyn Fn(&Path, &AtomicBool) -> Result<Denoiser, String> + Send + Sync>;
+
+/// Tyle start czeka na pobranie filtra szumu (11,6 MB); potem msza rusza bez niego.
+const FILTER_DOWNLOAD_WAIT: Duration = Duration::from_secs(20);
+
+/// Filtr z dysku, a za pierwszym razem z sieci. Przerwane pobieranie dokończy następny start.
+fn load_filter(models_dir: &Path, cancel: &AtomicBool) -> Result<Denoiser, String> {
+    let spec = MODELS
+        .iter()
+        .find(|spec| spec.key == "denoiser")
+        .ok_or("brak filtra szumu w manifeście")?;
+    let started = Instant::now();
+    let stop = AtomicBool::new(cancel.load(Ordering::SeqCst));
+    let path = download_model(spec, models_dir, &Sources::from_env(), &stop, &mut |_| {
+        if cancel.load(Ordering::SeqCst) || started.elapsed() > FILTER_DOWNLOAD_WAIT {
+            stop.store(true, Ordering::SeqCst);
+        }
+    })
+    .map_err(|error| error.to_string())?;
+    Denoiser::load(&path)
+}
+
 /// Zależności transmisji: w aplikacji produkcyjne, w testach fałszywe (bez sprzętu i sieci).
 #[derive(Clone)]
 pub struct Backends {
     pub devices: DeviceLister,
     pub source: SourceFactory,
+    /// Filtr szumu zestawu OpenRouter (ADR-0164); testy podają własny.
+    pub filter: FilterLoader,
     pub encoder: EncoderFactory,
     pub tunnel: TunnelStarter,
     /// Ponowny start tunelu po śmierci procesu (#960); testy podają krótkie przerwy.
@@ -242,6 +268,7 @@ impl Default for Backends {
                     .map(|capture| Box::new(capture) as Box<dyn PcmSource>)
                     .map_err(|error| error.to_string())
             }),
+            filter: Arc::new(load_filter),
             encoder: Arc::new(|| {
                 let program = resolve_sidecar("ffmpeg", None);
                 check_program(&program, "ffmpeg", "przygotowuje dźwięk do transmisji")?;
@@ -494,6 +521,8 @@ pub struct BroadcastController {
     computer_check: Mutex<CheckState>,
     pub(crate) model_download: Arc<Mutex<ModelDownloadState>>,
     local_engines: Mutex<Option<LocalEngines>>,
+    /// Katalog modeli na dysku; start podaje go przed transmisją.
+    models_dir: Mutex<Option<PathBuf>>,
     /// Pobieranie i start silników: jedna próba naraz (wspólny katalog na dysku).
     pub(crate) engine_start: Mutex<()>,
     /// Flaga anulowania bieżących startów silników; każde zatrzymanie ustawia ją i zakłada nową.
@@ -579,6 +608,7 @@ impl BroadcastController {
             computer_check: Mutex::new(CheckState::default()),
             model_download: Arc::new(Mutex::new(ModelDownloadState::default())),
             local_engines: Mutex::new(None),
+            models_dir: Mutex::new(None),
             engine_start: Mutex::new(()),
             engine_cancel: Mutex::new(Arc::new(AtomicBool::new(false))),
             translation_paused: Arc::new(AtomicBool::new(false)),
@@ -953,6 +983,11 @@ impl BroadcastController {
         Ok(self.status())
     }
 
+    /// Skąd zestaw OpenRouter bierze filtr szumu i dokąd go pobiera.
+    pub fn set_models_dir(&self, dir: PathBuf) {
+        *lock(&self.models_dir) = Some(dir);
+    }
+
     /// Gdzie następna transmisja ma zapisać dziennik; `name` zaczyna się od daty.
     pub fn plan_session_log(&self, folder: PathBuf, name: String, app_version: String) {
         *lock(&self.log_plan) = Some((folder, name, app_version));
@@ -1072,7 +1107,7 @@ impl BroadcastController {
         };
         checkpoint(cancel)?;
         let (live_mode, stream_mode) = self.live_mode(settings)?;
-        let denoiser = self.local_denoiser(settings)?;
+        let denoiser = self.denoiser(settings, cancel)?;
         // Głos tłumacza idzie wprost do słuchacza, reszta do rozpoznawania mowy (ADR-0131).
         let rate = match live_mode {
             LiveMode::Voice(_) => OUTPUT_SAMPLE_RATE,
@@ -1533,8 +1568,34 @@ impl BroadcastController {
         }
     }
 
-    /// Filtr szumu trybu lokalnego (ADR-0130); inne tryby dostają dźwięk bez zmian.
-    fn local_denoiser(&self, settings: &Settings) -> Result<Option<Denoiser>, String> {
+    /// Filtr szumu trybu lokalnego (ADR-0130) i zestawu OpenRouter (ADR-0164); inne tryby
+    /// dostają dźwięk bez zmian. Zestaw OpenRouter rusza też bez filtra.
+    fn denoiser(
+        &self,
+        settings: &Settings,
+        cancel: &AtomicBool,
+    ) -> Result<Option<Denoiser>, String> {
+        if settings.translation == TranslationMode::MachineOnline
+            && settings.online.preset == OnlinePreset::OpenRouter
+        {
+            let dir = lock(&self.models_dir).clone();
+            let loaded = dir
+                .ok_or_else(|| "nieznany katalog modeli".to_string())
+                .and_then(|dir| {
+                    // Trwające pobieranie modeli pisze do tego samego pliku: wtedy tylko dysk.
+                    if self.begin_model_download().is_err() {
+                        return (self.backends.filter)(&dir, &AtomicBool::new(true));
+                    }
+                    let filter = (self.backends.filter)(&dir, cancel);
+                    lock(&self.model_download).running = false;
+                    filter
+                });
+            return Ok(loaded
+                .inspect_err(|error| {
+                    session_log::event("noise_filter_missing", json!({ "error": error }));
+                })
+                .ok());
+        }
         if settings.translation != TranslationMode::MachineLocal {
             return Ok(None);
         }
