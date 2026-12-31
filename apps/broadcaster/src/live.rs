@@ -1234,7 +1234,7 @@ fn spawn_machine_capture(
         if state.stop.load(Ordering::SeqCst) {
             return;
         }
-        // Rozpoznawanie całych wypowiedzi lubi całe zdania także online (ADR-0130, ADR-0163).
+        // Rozpoznawanie całych wypowiedzi lubi całe zdania także online (ADR-0130, ADR-0164).
         let vad_options = match (engines.mode, &streaming) {
             (Mode::Online, Some(_)) => VadOptions::default(),
             _ => VadOptions::local(),

@@ -49,7 +49,7 @@ export const SPEECH_COST =
 export const OPENROUTER_SPEECH_COST =
   'Tłumaczenie mowa na mowę przez OpenRouter kosztuje około 2 USD za godzinę mszy. Opłata idzie z konta Twojego klucza OpenRouter.'
 
-/** Koszt trzech modeli przez OpenRouter, pokazywany przed startem (ADR-0163). */
+/** Koszt trzech modeli przez OpenRouter, pokazywany przed startem (ADR-0164). */
 export const OPENROUTER_COST =
   'Tłumaczenie przez OpenRouter kosztuje około 1,10 USD za godzinę ciągłej mowy. Opłata idzie z konta Twojego klucza OpenRouter. Głos z mikrofonu trafia do internetu.'
 

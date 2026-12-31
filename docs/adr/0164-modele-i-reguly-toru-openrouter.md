@@ -1,4 +1,4 @@
-# ADR-0163: Modele i reguły toru OpenRouter
+# ADR-0164: Modele i reguły toru OpenRouter
 
 - **Status:** Proponowany
 - **Data:** 2026-12-31

@@ -88,7 +88,7 @@ const DEFAULT_SONIOX_MODEL: &str = "stt-async-v6";
 
 /// Domyślny adres API OpenRouter.
 pub(crate) const DEFAULT_OPENROUTER_BASE_URL: &str = "https://openrouter.ai/api/v1";
-/// Tłumaczenie: główny i zapasowy innej firmy (ADR-0163).
+/// Tłumaczenie: główny i zapasowy innej firmy (ADR-0164).
 const OPENROUTER_MT_MODELS: [&str; 2] =
     ["openai/gpt-6.1-terra", "deepseek/deepseek-v4.1-flash-1214"];
 
@@ -1456,7 +1456,7 @@ impl OpenRouterTranslator {
 
 /// Czy model dopowiedział z pamięci dalszy ciąg modlitwy.
 ///
-/// Próg z pomiaru (ADR-0163): przekracza go recytacja, a żadne z 1188 poprawnych tłumaczeń.
+/// Próg z pomiaru (ADR-0164): przekracza go recytacja, a żadne z 1188 poprawnych tłumaczeń.
 fn recited(source: &str, translation: &str) -> bool {
     let length = |text: &str| text.trim().chars().count();
     length(translation) > length(source) * 3 / 2 + 40
