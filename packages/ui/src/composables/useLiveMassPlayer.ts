@@ -316,10 +316,11 @@ export const createLiveMassPlayer = (adapter: LiveMassAdapter, random: () => num
    * w trakcie zapasu, a WebKit tylko `waiting`. Bez tego strona pokazywałaby, że gra.
    */
   function watchSilence(): void {
-    const position = audioEl?.currentTime
+    const position = audioEl?.currentTime ?? 0
     silenceTimer = setTimeout(() => {
       silenceTimer = null
-      if (audioEl?.currentTime !== position) watchSilence()
+      // Końcówka zapasu dogrywa już bez zdarzenia, więc drobny ruch to jeszcze nie dźwięk.
+      if (Math.abs((audioEl?.currentTime ?? 0) - position) > 1) watchSilence()
       else onDropped(new Event('stalled'))
     }, STALLED_GRACE_MS)
   }

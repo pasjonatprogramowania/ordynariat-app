@@ -326,6 +326,8 @@ describe('cisza bez zdarzenia przeglądarki (Firefox, Safari)', () => {
     emit('stalled')
     await advance(1_000)
     emit('timeupdate')
+    // Ostatni ułamek zapasu dogrywa już bez zdarzenia.
+    audio().currentTime = 0.3
     await advance(STALLED_GRACE_MS - 1)
     expect(state.value).toBe('playing')
     await advance(1)
