@@ -1,10 +1,10 @@
 # ADR-0164: Modele i reguły toru OpenRouter
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2026-12-31
-- **Decydenci:** agent, do akceptacji właściciela
+- **Decydenci:** właściciel repozytorium (2026-12-31)
 - **Dotyczy:** `apps/broadcaster/src/openrouter_adapters.rs`, `apps/broadcaster/src/online_adapters.rs`, `apps/broadcaster/src/live.rs`, `apps/broadcaster-desktop`, issue #672
-- **Zmienia:** kolejność „umowy przed kodem”, punkty 2 i 4 oraz zapasowego tłumacza z [ADR-0139](0139-tor-trzech-modeli-przez-openrouter.md), a dla zestawu OpenRouter także punkt 3 z [ADR-0152](0152-rozwiazania-lokalne-w-trybie-online.md)
+- **Zmienia:** warunek „umowy przed kodem i przed wydaniem”, punkty 2 i 4 oraz zapasowego tłumacza z [ADR-0139](0139-tor-trzech-modeli-przez-openrouter.md), a dla zestawu OpenRouter także punkt 3 z [ADR-0152](0152-rozwiazania-lokalne-w-trybie-online.md)
 
 ## Kontekst
 
@@ -107,7 +107,7 @@ Próg z punktu 5 nie zatrzymał żadnego z 1188 zapisanych przekładów, a zatrz
 ### Negatywne / koszty
 
 - Godzina ciągłej mowy kosztuje 1,09 USD, a zmierzone fragmenty mszy około 0,58 USD za godzinę zegarową. Okno pyta o zgodę przed startem.
-- Głos z mszy wychodzi do kilku firm. Umów powierzenia danych nie sprawdzono. ADR-0139 wymagał tego przed napisaniem kodu; kod powstał wcześniej na zlecenie właściciela. Warunek „bez tego tryb nie wchodzi do wydania” zostaje, a scalenie do `master` publikuje wydanie próbne, więc przed scaleniem decyduje właściciel.
+- Głos z mszy wychodzi do kilku firm. Umów powierzenia danych nie sprawdzono. ADR-0139 wymagał tego przed napisaniem kodu; kod powstał wcześniej na zlecenie właściciela. Właściciel przyjął to ryzyko 2026-12-31 i dopuścił tryb do wydania bez sprawdzania umów.
 - Przy krótkich, urwanych zdaniach Terra czasem zmienia przypadek albo podmiot.
 - Filtr przepuszcza czasem urywek śpiewu, a model robi z niego słowa (raz „Good morning”). Tor lokalny ma tę samą wadę.
 - Nie sprawdzono: 40 minut na żywo, sali z publicznością i prawdziwej łaciny mówionej.
