@@ -149,6 +149,7 @@ describe('odtwarzacz w Chrome 161', () => {
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
     vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+    vi.spyOn(HTMLMediaElement.prototype, 'readyState', 'get').mockReturnValue(4)
     getTicket.mockReset().mockResolvedValue({
       ok: true,
       data: { ticket: 't', streamUrl: '/live/msza.mp3?ticket=t', expiresAt: '2026-12-30T10:05:00Z' },
