@@ -9,6 +9,7 @@ use broadcaster::google_adapters::base64_encode;
 use broadcaster::online_adapters::{
     ApiKey, InworldTts, OnlineClientConfig, OpenRouterTranslator, SonioxStt, WorkersAiTranslator,
 };
+use broadcaster::openrouter_adapters::{OpenRouterStt, OpenRouterTts};
 use broadcaster::pipeline::{EngineError, Stt, Translator, Tts};
 use broadcaster::sink::OUTPUT_SAMPLE_RATE;
 use broadcaster::wav::{Mono, encode_pcm16_mono};
@@ -1033,17 +1034,21 @@ fn openrouter_translator_parses_chat_completion() {
     );
     assert_bearer(headers);
     let json = json_body(body);
-    assert_eq!(json["model"], "google/gemini-2.5-flash-lite");
+    assert_eq!(json["model"], "openai/gpt-6.1-terra");
+    // Msza trafia tylko do dostawców, którzy jej nie przechowują (ADR-0139 pkt 3).
+    assert_private(&json);
+    assert_eq!(json["reasoning"]["enabled"], false);
     // Kontekst liturgiczny w wiadomości systemowej, sam tekst w wiadomości
     // użytkownika (model bez kontekstu tłumaczył „Pan z wami” jako „With you”).
     assert_eq!(json["messages"][0]["role"], "system");
     let system = json["messages"][0]["content"].as_str().unwrap();
     assert!(system.contains("Catholic Mass"), "{system}");
     assert!(
-        system.contains("The primary language is en")
-            && system.contains("Italian or Latin")
-            && system.contains("never leave Latin untranslated")
-            && system.contains("If the sentence is already in fr, return it unchanged"),
+        system.contains("It is usually English")
+            && system.contains("Italian, Latin")
+            && system.contains("Never leave Latin untranslated")
+            && system.contains("nothing beyond it")
+            && system.contains("Text already in French is returned unchanged"),
         "{system}"
     );
     assert_eq!(json["messages"][1]["role"], "user");
@@ -1094,7 +1099,7 @@ fn openrouter_uses_default_base_url_and_honors_model_override() {
     };
     let debug = format!("{:?}", OpenRouterTranslator::new(empty));
     assert!(debug.contains("https://openrouter.ai/api/v1"), "{debug}");
-    assert!(debug.contains("google/gemini-2.5-flash-lite"), "{debug}");
+    assert!(debug.contains("openai/gpt-6.1-terra"), "{debug}");
 
     let server = MockServer::start(vec![Some(MockResponse::json(
         200,
@@ -1393,7 +1398,11 @@ fn http_429_retry_after_over_ceiling_returns_without_retry() {
             r#"{"choices":[{"message":{"content":"ok"}}]}"#,
         )),
     ]);
-    let mut translator = OpenRouterTranslator::new(config(&server));
+    let mut translator = OpenRouterTranslator::new(OnlineClientConfig {
+        // Własny model nie ma zapasu.
+        model: "custom-model".into(),
+        ..config(&server)
+    });
     let started = Instant::now();
     let error = translator.translate("Hello", "en", "fr").unwrap_err();
     let elapsed = started.elapsed();
@@ -2400,4 +2409,205 @@ fn openrouter_translator_appends_static_glossary_to_system_and_keeps_context_del
     assert!(system.contains("Czytanie z Księgi"), "{system}");
     assert!(!system.contains("Earlier"), "tekst z mikrofonu w system!");
     assert!(user.contains("<<<\nEarlier text\n>>>"), "{user}");
+}
+
+/// Żądanie wolno wysłać tylko do dostawców bez przechowywania i uczenia.
+fn assert_private(request: &serde_json::Value) {
+    assert_eq!(request["provider"]["zdr"], true, "{request}");
+    assert_eq!(request["provider"]["data_collection"], "deny", "{request}");
+}
+
+/// Klient OpenRouter bez ponowień: po błędzie od razu wchodzi zapas.
+fn openrouter(server: &MockServer) -> OnlineClientConfig {
+    OnlineClientConfig {
+        max_retries: 0,
+        ..config(server)
+    }
+}
+
+fn reply(body: &str) -> Option<MockResponse> {
+    Some(MockResponse::json(200, body))
+}
+
+fn broken() -> Option<MockResponse> {
+    Some(MockResponse::json(503, "{}"))
+}
+
+#[test]
+fn openrouter_context_carries_the_translation_the_listener_heard() {
+    let server = MockServer::start(vec![
+        reply(r#"{"choices":[{"message":{"content":"Stworzyć tajną"}}]}"#),
+        reply(r#"{"choices":[{"message":{"content":"siatkę."}}]}"#),
+    ]);
+    let mut translator = OpenRouterTranslator::new(openrouter(&server));
+    let first = "Monter un réseau".to_string();
+    translator
+        .translate_with_context(&first, "fr", "pl", &[])
+        .unwrap();
+    translator
+        .translate_with_context("secret.", "fr", "pl", &["Amen.".to_string(), first])
+        .unwrap();
+    let json = json_body(&server.requests()[1].1);
+    let user = json["messages"][1]["content"].as_str().unwrap();
+    assert!(
+        user.contains("<<<\nAmen.\nMonter un réseau => Stworzyć tajną\n>>>"),
+        "{user}"
+    );
+}
+
+#[test]
+fn openrouter_content_filter_asks_the_backup_translator() {
+    let server = MockServer::start(vec![
+        reply(r#"{"choices":[{"finish_reason":"content_filter","message":{"content":"Krew"}}]}"#),
+        reply(r#"{"choices":[{"finish_reason":"stop","message":{"content":"Krew Chrystusa."}}]}"#),
+    ]);
+    let mut translator = OpenRouterTranslator::new(openrouter(&server));
+    assert_eq!(
+        translator
+            .translate("Le sang du Christ.", "fr", "pl")
+            .unwrap(),
+        "Krew Chrystusa."
+    );
+    let backup = json_body(&server.requests()[1].1);
+    assert_eq!(backup["model"], "deepseek/deepseek-v4.1-flash-1214");
+    assert_private(&backup);
+}
+
+#[test]
+fn openrouter_translation_recited_beyond_the_fragment_asks_the_backup() {
+    let answer = |text: &str| {
+        reply(&format!(
+            r#"{{"choices":[{{"finish_reason":"stop","message":{{"content":"{text}"}}}}]}}"#
+        ))
+    };
+    let server = MockServer::start(vec![
+        answer(
+            "i przyjmij Ofiarę, przez którą nas pojednałeś ze sobą. Spraw, abyśmy posileni Ciałem \
+             i Krwią Twojego Syna i napełnieni Duchem Świętym stali się jednym ciałem.",
+        ),
+        answer("i racz rozpoznać swojego Syna, który z Twojej woli"),
+    ]);
+    let mut translator = OpenRouterTranslator::new(openrouter(&server));
+    assert_eq!(
+        translator
+            .translate(
+                "et daigne reconnaître ton Fils qui, selon ta volonté,",
+                "fr",
+                "pl"
+            )
+            .unwrap(),
+        "i racz rozpoznać swojego Syna, który z Twojej woli"
+    );
+}
+
+#[test]
+fn openrouter_stt_sends_wav_without_a_language_and_falls_back() {
+    let server = MockServer::start(vec![broken(), reply(r#"{"text":" Le Seigneur "}"#)]);
+    let mut stt = OpenRouterStt::new(openrouter(&server));
+    assert_eq!(stt.transcribe(&[0.1; 1600], "fr").unwrap(), "Le Seigneur");
+    let requests = server.requests();
+    let models: Vec<_> = requests
+        .iter()
+        .map(|(headers, body)| {
+            assert!(
+                headers.starts_with("POST /audio/transcriptions "),
+                "{headers}"
+            );
+            assert_bearer(headers);
+            let json = json_body(body);
+            assert_private(&json);
+            assert!(json.get("language").is_none(), "{json}");
+            let expected = encode_pcm16_mono(&Mono {
+                sample_rate: SAMPLE_RATE,
+                samples: vec![0.1; 1600],
+            });
+            assert_eq!(json["input_audio"]["format"], "wav");
+            assert_eq!(json["input_audio"]["data"], base64_encode(&expected));
+            json["model"].as_str().unwrap().to_owned()
+        })
+        .collect();
+    assert_eq!(
+        models,
+        ["cohere/transcribe-2", "microsoft/mai-transcribe-2.5"]
+    );
+}
+
+#[test]
+fn openrouter_stt_asks_again_when_latin_comes_back_in_another_alphabet() {
+    let arabic = r#"{"text":"إن نص إندوكاس"}"#;
+    for (second, expected) in [
+        (
+            r#"{"text":"E ne nos inducas in tentationem"}"#,
+            "E ne nos inducas in tentationem",
+        ),
+        (arabic, ""),
+    ] {
+        let server = MockServer::start(vec![reply(arabic), reply(second)]);
+        let mut stt = OpenRouterStt::new(openrouter(&server));
+        assert_eq!(stt.transcribe(&[0.1; 1600], "fr").unwrap(), expected);
+        assert_eq!(json_body(&server.requests()[1].1)["language"], "it");
+    }
+}
+
+fn pcm(samples: &[i16]) -> Option<MockResponse> {
+    let mut response = MockResponse::json(200, "");
+    response.content_type = "audio/pcm;rate=24000;channels=1";
+    response.body = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+    Some(response)
+}
+
+#[test]
+fn openrouter_tts_streams_pcm_in_the_chosen_voice() {
+    let samples: Vec<i16> = (0..24_000).map(|i| (i % 2000) as i16).collect();
+    let server = MockServer::start(vec![pcm(&samples)]);
+    let mut tts = OpenRouterTts::new(openrouter(&server));
+    let expected: Vec<f32> = samples.iter().map(|s| f32::from(*s) / 32768.0).collect();
+    assert_eq!(tts.synthesize("Pan z wami.", "pl").unwrap(), expected);
+    let (headers, body) = &server.requests()[0];
+    assert!(headers.starts_with("POST /audio/speech "), "{headers}");
+    assert_bearer(headers);
+    let json = json_body(body);
+    assert_private(&json);
+    assert_eq!(json["model"], "microsoft/mai-voice-2.1-flash");
+    assert_eq!(json["voice"], "pl-PL-Grant:MAI-Voice-2.1-Flash");
+    assert_eq!(json["input"], "Pan z wami.");
+    assert_eq!(json["response_format"], "pcm");
+}
+
+#[test]
+fn openrouter_tts_uses_the_gemini_voice_after_an_error_or_silence() {
+    for first in [broken(), pcm(&[])] {
+        let server = MockServer::start(vec![first, pcm(&[16384])]);
+        let mut tts = OpenRouterTts::new(openrouter(&server));
+        assert_eq!(tts.synthesize("Amen.", "pl").unwrap(), [0.5]);
+        let json = json_body(&server.requests()[1].1);
+        assert_eq!(json["model"], "google/gemini-3.8-flash-lite-tts");
+        assert_eq!(json["voice"], "Kore");
+    }
+}
+
+#[test]
+fn openrouter_stt_and_tts_without_a_key_send_nothing_and_hide_a_set_key() {
+    let server = MockServer::start(vec![]);
+    let no_key = || OnlineClientConfig {
+        api_key: ApiKey::new(""),
+        ..openrouter(&server)
+    };
+    assert!(
+        OpenRouterStt::new(no_key())
+            .transcribe(&[0.1; 1600], "fr")
+            .is_err()
+    );
+    assert!(
+        OpenRouterTts::new(no_key())
+            .synthesize("Amen.", "pl")
+            .is_err()
+    );
+    assert_eq!(server.settled_connections(), 0);
+    for shown in [
+        format!("{:?}", OpenRouterStt::new(openrouter(&server))),
+        format!("{:?}", OpenRouterTts::new(openrouter(&server))),
+    ] {
+        assert!(!shown.contains(SECRET), "{shown}");
+    }
 }

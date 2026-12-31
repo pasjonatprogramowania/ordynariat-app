@@ -13,7 +13,8 @@
 use crate::chunking::SAMPLE_RATE;
 use crate::google_adapters::{base64_decode, to_output_rate};
 use crate::http_retry::{backoff_delay, retry_after_exceeds_ceiling};
-use crate::pipeline::{EngineError, Stt, Translator, Tts};
+use crate::openrouter_adapters::{Models, provider};
+use crate::pipeline::{CONTEXT_SENTENCES, EngineError, Stt, Translator, Tts};
 use crate::sink::OUTPUT_SAMPLE_RATE;
 use crate::wav::{Mono, encode_pcm16_mono, parse_pcm16_mono};
 use std::hash::BuildHasher;
@@ -86,11 +87,10 @@ const DEFAULT_SONIOX_BASE_URL: &str = "https://api.soniox.com";
 const DEFAULT_SONIOX_MODEL: &str = "stt-async-v6";
 
 /// Domyślny adres API OpenRouter.
-const DEFAULT_OPENROUTER_BASE_URL: &str = "https://openrouter.ai/api/v1";
-/// Szybki model wielojęzyczny do tłumaczenia (nadpisywalny w konfiguracji).
-/// Smoke-test na prawdziwym API: ~0,8 s, poprawne formuły liturgiczne
-/// (`google/gemma-3-4b-it` tłumaczył „Pan z wami” jako „Peace to you all”).
-const DEFAULT_OPENROUTER_MODEL: &str = "google/gemini-2.5-flash-lite";
+pub(crate) const DEFAULT_OPENROUTER_BASE_URL: &str = "https://openrouter.ai/api/v1";
+/// Tłumaczenie: główny i zapasowy innej firmy (ADR-0163).
+const OPENROUTER_MT_MODELS: [&str; 2] =
+    ["openai/gpt-6.1-terra", "deepseek/deepseek-v4.1-flash-1214"];
 
 /// Domyślny adres API Cloudflare.
 const DEFAULT_WORKERS_AI_BASE_URL: &str = "https://api.cloudflare.com";
@@ -172,7 +172,7 @@ impl std::fmt::Debug for OnlineClientConfig {
 }
 
 /// Puste pola konfiguracji uzupełnia domyślnymi wartościami providera.
-fn with_defaults(
+pub(crate) fn with_defaults(
     mut config: OnlineClientConfig,
     base_url: &str,
     model: &str,
@@ -187,12 +187,12 @@ fn with_defaults(
 }
 
 /// Pełny adres endpointu: `base_url` bez końcowego `/` + ścieżka.
-fn endpoint(config: &OnlineClientConfig, path: &str) -> String {
+pub(crate) fn endpoint(config: &OnlineClientConfig, path: &str) -> String {
     format!("{}{path}", config.base_url.trim_end_matches('/'))
 }
 
 /// Agent HTTP z limitami czasu i statusami HTTP jako zwykłą odpowiedzią.
-fn agent(timeout: Duration) -> ureq::Agent {
+pub(crate) fn agent(timeout: Duration) -> ureq::Agent {
     // ureq domyślnie wybiera Rustls, a crate ma tylko `native-tls-no-default`:
     // bez jawnego dostawcy każde `https://` kończy się panic (#666).
     // Certyfikaty z magazynu systemu (SChannel / Security.framework / OpenSSL).
@@ -211,7 +211,7 @@ fn agent(timeout: Duration) -> ureq::Agent {
 }
 
 /// Błąd transportu HTTP na wspólny błąd silnika (limit czasu osobno).
-fn map_transport_error(error: ureq::Error) -> EngineError {
+pub(crate) fn map_transport_error(error: ureq::Error) -> EngineError {
     match error {
         ureq::Error::Timeout(_) => EngineError::Timeout,
         ureq::Error::Io(ref io)
@@ -402,7 +402,7 @@ fn request(
 }
 
 /// POST z `Authorization: Bearer`.
-fn post_bearer(
+pub(crate) fn post_bearer(
     agent: &ureq::Agent,
     config: &OnlineClientConfig,
     url: &str,
@@ -532,13 +532,13 @@ fn multipart_file(
 }
 
 /// Odpowiedź JSON albo błąd silnika z nazwą providera.
-fn parse_json(bytes: &[u8], engine: &str) -> Result<serde_json::Value, EngineError> {
+pub(crate) fn parse_json(bytes: &[u8], engine: &str) -> Result<serde_json::Value, EngineError> {
     serde_json::from_slice(bytes)
         .map_err(|_| EngineError::Failed(format!("nieprawidłowa odpowiedź JSON silnika {engine}")))
 }
 
 /// Pole tekstowe wskazane ścieżką JSON (np. `/choices/0/message/content`).
-fn required_text<'a>(
+pub(crate) fn required_text<'a>(
     value: &'a serde_json::Value,
     pointer: &str,
     engine: &str,
@@ -585,20 +585,6 @@ pub(crate) fn context_block(previous: &[String]) -> Option<String> {
     }
     block.push_str(CONTEXT_CLOSE);
     Some(block)
-}
-
-/// Treść żądania czatu OpenRouter.
-#[derive(serde::Serialize)]
-struct ChatRequest<'a> {
-    model: &'a str,
-    messages: [ChatMessage<'a>; 2],
-}
-
-/// Jedna wiadomość czatu.
-#[derive(serde::Serialize)]
-struct ChatMessage<'a> {
-    role: &'static str,
-    content: &'a str,
 }
 
 /// Treść żądania tłumaczenia Workers AI.
@@ -1431,10 +1417,27 @@ impl Stt for SonioxStt {
     }
 }
 
-/// MT OpenRouter: czat z modelem `config.model`, wynik z `choices[0].message.content`.
+/// Angielska nazwa języka do instrukcji dla modelu; nieznany kod zostaje bez zmian.
+fn language_name(code: &str) -> &str {
+    match code {
+        "fr" => "French",
+        "it" => "Italian",
+        "es" => "Spanish",
+        "pt" => "Portuguese",
+        "de" => "German",
+        "en" => "English",
+        "pl" => "Polish",
+        other => other,
+    }
+}
+
+/// MT OpenRouter: czat z modelem `config.model` (pusty = domyślny z zapasem), wynik z `choices[0].message.content`.
 pub struct OpenRouterTranslator {
     config: OnlineClientConfig,
     agent: ureq::Agent,
+    models: Models,
+    /// Ostatnie zdania z przekładem.
+    spoken: Vec<(String, String)>,
 }
 
 impl OpenRouterTranslator {
@@ -1442,20 +1445,27 @@ impl OpenRouterTranslator {
     pub fn new(config: OnlineClientConfig) -> Self {
         let agent = agent(config.timeout);
         Self {
-            config: with_defaults(
-                config,
-                DEFAULT_OPENROUTER_BASE_URL,
-                DEFAULT_OPENROUTER_MODEL,
-            ),
+            models: Models::new("mt", &config.model, OPENROUTER_MT_MODELS),
+            config: with_defaults(config, DEFAULT_OPENROUTER_BASE_URL, ""),
             agent,
+            spoken: Vec::new(),
         }
     }
+}
+
+/// Czy model dopowiedział z pamięci dalszy ciąg modlitwy.
+///
+/// Próg z pomiaru (ADR-0163): przekracza go recytacja, a żadne z 1188 poprawnych tłumaczeń.
+fn recited(source: &str, translation: &str) -> bool {
+    let length = |text: &str| text.trim().chars().count();
+    length(translation) > length(source) * 3 / 2 + 40
 }
 
 impl std::fmt::Debug for OpenRouterTranslator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("OpenRouterTranslator")
             .field("config", &self.config)
+            .field("models", &self.models)
             .finish()
     }
 }
@@ -1469,20 +1479,51 @@ impl OpenRouterTranslator {
         to: &str,
         previous: &[String],
     ) -> Result<String, EngineError> {
+        let language = language_name(to);
+        let bible = if to == "pl" {
+            "Biblia Tysiaclecia"
+        } else {
+            "the Bible translation used at Mass"
+        };
         // Rozpoznana mowa nigdy nie trafia do instrukcji systemowej (#669).
         let mut system = format!(
-            "You translate a live Catholic Mass into natural liturgical {to} for listeners. \
-             The primary language is {from}, but the speaker may switch at any moment to Italian or Latin \
-             (including phonetically transcribed Latin), or occasionally another language. \
-             Translate every language into the standard liturgical wording of the Roman Missal in {to} \
-             and never leave Latin untranslated. If the sentence is already in {to}, return it unchanged. \
-             Never invent or add sentences. Return only the translation, nothing else."
+            "You are the live interpreter of a Catholic Mass, translating into {language} for pilgrims who hear your words read aloud.\n\
+             The input is raw speech recognition of a priest or lector, cut at pauses. It is usually {source}, sometimes Italian, Latin \
+             or another language, may start or end in the middle of a sentence and may contain misheard words.\n\
+             Rules:\n\
+             - Return only the {language} translation of the new fragment: no notes, no quotation marks, no alternatives.\n\
+             - The listener has already heard the earlier {language} text. Continue it grammatically when the new fragment continues \
+             the same sentence. Never repeat or correct it.\n\
+             - Translate every idea of the fragment and nothing beyond it. A fragment is often only part of a verse or prayer: give only \
+             the words for that part, never the words that come next, even when you know them by heart. The next fragment will bring them.\n\
+             - When a word makes no sense, translate the similar-sounding word that fits the Mass or the Bible.\n\
+             - When the fragment is a known prayer, response or Bible verse, use the wording of the Roman Missal in {language} or \
+             {bible}, but only where it says the same as the fragment. Never leave Latin untranslated.\n\
+             - Address God and the congregation as the {language} liturgy does.\n\
+             - Text already in {language} is returned unchanged.",
+            source = language_name(from),
         );
         // Tylko statyczne pary z `glossary-fr-pl.tsv` — nigdy tekst z mikrofonu.
         if let Some(terms) = crate::glossary::format_prompt_terms(text, from, to) {
             system.push_str(&format!("\nLiturgical wording to use:\n{terms}"));
         }
-        let user = match context_block(previous) {
+        // Przy poprzednich zdaniach dajemy też ich przekład: model dopisuje dalszy ciąg do słów,
+        // które słuchacz już usłyszał (ADR-0133).
+        let earlier: Vec<String> = previous
+            .iter()
+            .map(|sentence| {
+                let said = self
+                    .spoken
+                    .iter()
+                    .rev()
+                    .find(|(source, _)| source == sentence);
+                match said {
+                    Some((source, translation)) => format!("{source} => {translation}"),
+                    None => sentence.clone(),
+                }
+            })
+            .collect();
+        let user = match context_block(&earlier) {
             Some(block) => format!(
                 "{block}\n\nTranslate ONLY the sentence below and return only its translation:\n\
                  {CONTEXT_OPEN}\n{}\n{CONTEXT_CLOSE}",
@@ -1490,40 +1531,56 @@ impl OpenRouterTranslator {
             ),
             None => text.to_owned(),
         };
-        let request = ChatRequest {
-            model: &self.config.model,
-            messages: [
-                ChatMessage {
-                    role: "system",
-                    content: &system,
-                },
-                ChatMessage {
-                    role: "user",
-                    content: &user,
-                },
-            ],
-        };
-        let body = serde_json::to_vec(&request)
-            .map_err(|error| EngineError::Failed(format!("błąd kodowania żądania: {error}")))?;
-        let url = endpoint(&self.config, "/chat/completions");
-        let bytes = post_bearer(
-            &self.agent,
-            &self.config,
-            &url,
-            "application/json",
-            &body,
-            None,
-        )?;
-        let value = parse_json(&bytes, "OpenRouter")?;
-        // `content: null` = model nic nie zwrócił: to brak mowy (krok `Silent`),
-        // nie błąd. Brak pola albo inny typ to nieprawidłowa odpowiedź.
-        match value.pointer("/choices/0/message/content") {
-            Some(serde_json::Value::Null) => Ok(String::new()),
-            Some(serde_json::Value::String(text)) => Ok(text.trim().to_owned()),
-            _ => Err(EngineError::Failed(
-                "brak pola /choices/0/message/content w odpowiedzi silnika OpenRouter".into(),
-            )),
+        let Self {
+            config,
+            agent,
+            models,
+            ..
+        } = self;
+        let url = endpoint(config, "/chat/completions");
+        let translation = models.ask(|model| {
+            let request = serde_json::json!({
+                "model": model,
+                "messages": [
+                    { "role": "system", "content": system },
+                    { "role": "user", "content": user },
+                ],
+                "temperature": 0,
+                "max_tokens": 400,
+                "reasoning": { "enabled": false },
+                "provider": provider(),
+            });
+            let bytes = post_bearer(
+                agent,
+                config,
+                &url,
+                "application/json",
+                request.to_string().as_bytes(),
+                None,
+            )?;
+            let value = parse_json(&bytes, "OpenRouter")?;
+            // Filtr treści potrafi uciąć modlitwę (ADR-0129): wtedy pytamy zapas.
+            if value.pointer("/choices/0/finish_reason") == Some(&"content_filter".into()) {
+                return Err(EngineError::Failed("filtr treści odrzucił zdanie".into()));
+            }
+            // `content: null` = model nic nie zwrócił: to brak mowy (krok `Silent`),
+            // nie błąd. Brak pola albo inny typ to nieprawidłowa odpowiedź.
+            match value.pointer("/choices/0/message/content") {
+                Some(serde_json::Value::Null) => Ok(String::new()),
+                Some(serde_json::Value::String(answer)) if recited(text, answer) => Err(
+                    EngineError::Failed("tłumaczenie dużo dłuższe od zdania".into()),
+                ),
+                Some(serde_json::Value::String(answer)) => Ok(answer.trim().to_owned()),
+                _ => Err(EngineError::Failed(
+                    "brak pola /choices/0/message/content w odpowiedzi silnika OpenRouter".into(),
+                )),
+            }
+        })?;
+        self.spoken.push((text.to_owned(), translation.clone()));
+        if self.spoken.len() > CONTEXT_SENTENCES {
+            self.spoken.remove(0);
         }
+        Ok(translation)
     }
 }
 

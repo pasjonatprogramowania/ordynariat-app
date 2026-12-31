@@ -15,6 +15,7 @@ use broadcaster::live::{StreamingFactory, TranslatorFactory};
 use broadcaster::online_adapters::{
     ApiKey, InworldTts, OnlineClientConfig, OpenRouterTranslator, SonioxStt, WorkersAiTranslator,
 };
+use broadcaster::openrouter_adapters::{OpenRouterStt, OpenRouterTts};
 use broadcaster::openrouter_speech::{OpenRouterSpeechConfig, OpenRouterSpeechTranslator};
 use broadcaster::pipeline::{Engines, Mode, Stt, Translator, Tts};
 use serde::{Deserialize, Serialize};
@@ -26,7 +27,7 @@ const GEMINI_KEY: &str = "gemini_api_key";
 const GOOGLE_CLOUD_KEY: &str = "google_cloud_api_key";
 /// Klucz sekretu Soniox (STT).
 const SONIOX_KEY: &str = "soniox_api_key";
-/// Klucz sekretu OpenRouter (MT).
+/// Klucz sekretu OpenRouter (cały tor albo samo MT).
 const OPENROUTER_KEY: &str = "openrouter_api_key";
 /// Klucz sekretu Cloudflare Workers AI (MT).
 const WORKERS_AI_KEY: &str = "workers_ai_api_key";
@@ -83,7 +84,11 @@ const DEFAULT_INWORLD_URL: &str = "https://api.inworld.ai";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OnlinePreset {
-    /// Mowa na mowę przez OpenRouter (ADR-0129); domyślna dla nowych instalacji.
+    /// Trzy modele przez OpenRouter, jak w trybie lokalnym (ADR-0139, ADR-0163); domyślne
+    /// dla nowych instalacji.
+    #[serde(rename = "openrouter")]
+    OpenRouter,
+    /// Mowa na mowę przez OpenRouter (ADR-0129); tylko z wyboru nadawcy.
     #[serde(rename = "openrouter_speech")]
     OpenRouterSpeech,
     /// Jeden klucz Gemini dla STT, MT i TTS (wybór etapów jest wtedy ignorowany).
@@ -103,6 +108,8 @@ pub enum SttProvider {
     Gemini,
     GoogleCloud,
     Soniox,
+    /// Tylko w zestawie [`OnlinePreset::OpenRouter`]: okno nie pokazuje go we własnym wyborze.
+    OpenRouter,
 }
 
 /// Provider tłumaczenia.
@@ -123,6 +130,8 @@ pub enum TtsProvider {
     Gemini,
     GoogleCloud,
     Inworld,
+    /// Tylko w zestawie [`OnlinePreset::OpenRouter`]; głos wybrał właściciel (ADR-0139).
+    OpenRouter,
 }
 
 /// Ustawienia trzech etapów trybu online.
@@ -169,22 +178,23 @@ pub struct OnlineVoices {
 }
 
 impl OnlineVoices {
-    /// Głos wskazanego providera syntezy.
+    /// Głos wskazanego providera syntezy; OpenRouter ma stały.
     fn for_tts(&self, provider: TtsProvider) -> &str {
         match provider {
+            TtsProvider::OpenRouter => "",
             TtsProvider::Gemini => &self.gemini,
             TtsProvider::GoogleCloud => &self.google_cloud,
             TtsProvider::Inworld => &self.inworld,
         }
     }
 
-    /// Miejsce na głos wskazanego providera syntezy.
-    fn for_tts_mut(&mut self, provider: TtsProvider) -> &mut String {
-        match provider {
-            TtsProvider::Gemini => &mut self.gemini,
-            TtsProvider::GoogleCloud => &mut self.google_cloud,
-            TtsProvider::Inworld => &mut self.inworld,
-        }
+    /// Miejsca na głosy, które wpisuje nadawca.
+    fn each_mut(&mut self) -> [(TtsProvider, &mut String); 3] {
+        [
+            (TtsProvider::Gemini, &mut self.gemini),
+            (TtsProvider::GoogleCloud, &mut self.google_cloud),
+            (TtsProvider::Inworld, &mut self.inworld),
+        ]
     }
 }
 
@@ -215,10 +225,10 @@ impl Default for OnlineStages {
 }
 
 impl OnlineStages {
-    /// Domyślne etapy nowej instalacji: mowa na mowę OpenRouter (ADR-0129).
+    /// Domyślne etapy nowej instalacji: trzy modele przez OpenRouter (ADR-0139).
     pub fn new_install() -> Self {
         Self {
-            preset: OnlinePreset::OpenRouterSpeech,
+            preset: OnlinePreset::OpenRouter,
             ..Self::default()
         }
     }
@@ -237,7 +247,7 @@ pub struct Endpoints {
     pub google_cloud_tts: Option<String>,
     /// Soniox (STT).
     pub soniox: Option<String>,
-    /// OpenRouter (MT).
+    /// OpenRouter (STT/MT/TTS).
     pub openrouter: Option<String>,
     /// OpenRouter Realtime (mowa na mowę); tylko testy podają własny adres.
     pub openrouter_speech: Option<String>,
@@ -299,6 +309,7 @@ impl OnlineStages {
             OnlinePreset::Gemini
             | OnlinePreset::SpeechToSpeech
             | OnlinePreset::OpenRouterSpeech => SttProvider::Gemini,
+            OnlinePreset::OpenRouter => SttProvider::OpenRouter,
             OnlinePreset::Custom => self.stt,
         }
     }
@@ -309,6 +320,7 @@ impl OnlineStages {
             OnlinePreset::Gemini
             | OnlinePreset::SpeechToSpeech
             | OnlinePreset::OpenRouterSpeech => MtProvider::Gemini,
+            OnlinePreset::OpenRouter => MtProvider::OpenRouter,
             OnlinePreset::Custom => self.mt,
         }
     }
@@ -319,6 +331,7 @@ impl OnlineStages {
             OnlinePreset::Gemini
             | OnlinePreset::SpeechToSpeech
             | OnlinePreset::OpenRouterSpeech => TtsProvider::Gemini,
+            OnlinePreset::OpenRouter => TtsProvider::OpenRouter,
             OnlinePreset::Custom => self.tts,
         }
     }
@@ -379,22 +392,18 @@ impl OnlineStages {
 
         let voice_tts =
             (settings.preset != OnlinePreset::OpenRouterSpeech).then(|| settings.effective_tts());
-        for provider in [
-            TtsProvider::Gemini,
-            TtsProvider::GoogleCloud,
-            TtsProvider::Inworld,
-        ] {
-            let voice = settings.voices.for_tts(provider).trim().to_string();
+        for (provider, saved) in settings.voices.each_mut() {
+            let voice = saved.trim().to_string();
             let problem = voice_problem(provider, &voice);
             if online && Some(provider) == voice_tts {
                 if let Some(problem) = problem {
                     problems.push(problem);
                 }
-                *settings.voices.for_tts_mut(provider) = voice;
+                *saved = voice;
             } else if problem.is_some() {
-                settings.voices.for_tts_mut(provider).clear();
+                saved.clear();
             } else {
-                *settings.voices.for_tts_mut(provider) = voice;
+                *saved = voice;
             }
         }
 
@@ -416,19 +425,15 @@ impl OnlineStages {
         let mut settings = self.clone();
         let voice_tts =
             (settings.preset != OnlinePreset::OpenRouterSpeech).then(|| settings.effective_tts());
-        for provider in [
-            TtsProvider::Gemini,
-            TtsProvider::GoogleCloud,
-            TtsProvider::Inworld,
-        ] {
-            let voice = settings.voices.for_tts(provider).trim();
+        for (provider, saved) in settings.voices.each_mut() {
+            let voice = saved.trim();
             if voice.is_empty() || !is_secret(voice) {
                 continue;
             }
             if online && Some(provider) == voice_tts {
                 return Err(VOICE_IS_SECRET.to_string());
             }
-            settings.voices.for_tts_mut(provider).clear();
+            saved.clear();
         }
         let account = settings.workers_ai_account_id.trim();
         if !account.is_empty() && is_secret(account) {
@@ -457,6 +462,7 @@ fn stt_choice(provider: SttProvider) -> (&'static str, &'static str) {
         SttProvider::Gemini => (GEMINI_KEY, "Gemini"),
         SttProvider::GoogleCloud => (GOOGLE_CLOUD_KEY, "Google Cloud"),
         SttProvider::Soniox => (SONIOX_KEY, "Soniox"),
+        SttProvider::OpenRouter => (OPENROUTER_KEY, "OpenRouter"),
     }
 }
 
@@ -475,6 +481,7 @@ fn tts_choice(provider: TtsProvider) -> (&'static str, &'static str) {
         TtsProvider::Gemini => (GEMINI_KEY, "Gemini"),
         TtsProvider::GoogleCloud => (GOOGLE_CLOUD_KEY, "Google Cloud"),
         TtsProvider::Inworld => (INWORLD_KEY, "Inworld"),
+        TtsProvider::OpenRouter => (OPENROUTER_KEY, "OpenRouter"),
     }
 }
 
@@ -560,6 +567,7 @@ fn voice_problem(provider: TtsProvider, voice: &str) -> Option<String> {
         TtsProvider::Gemini => gemini_voice_problem(voice),
         TtsProvider::GoogleCloud => google_cloud_voice_problem(voice),
         TtsProvider::Inworld => inworld_voice_problem(voice),
+        TtsProvider::OpenRouter => None,
     }
 }
 
@@ -766,6 +774,16 @@ pub fn build_speech_translator(
     })))
 }
 
+/// Klient OpenRouter. Błąd od razu oddaje zdanie modelowi zapasowemu, więc nie ponawiamy,
+/// a limit czasu jest krótki: najwolniejsza odpowiedź w pomiarze trwała 2,5 s (ADR-0163).
+fn openrouter_config(base_url: String, api_key: ApiKey) -> OnlineClientConfig {
+    OnlineClientConfig {
+        timeout: Duration::from_secs(4),
+        max_retries: 0,
+        ..online_config(base_url, api_key)
+    }
+}
+
 /// Buduje silniki trybu online z sekretów i adresów usług.
 pub fn build_engines(
     stages: &OnlineStages,
@@ -792,6 +810,10 @@ pub fn build_engines(
             endpoints.soniox_url(),
             key(SONIOX_KEY),
         ))),
+        SttProvider::OpenRouter => Box::new(OpenRouterStt::new(openrouter_config(
+            endpoints.openrouter_url(),
+            key(OPENROUTER_KEY),
+        ))),
     };
 
     let translator: Box<dyn Translator + Send> = match stages.effective_mt() {
@@ -801,7 +823,7 @@ pub fn build_engines(
             Box::new(FixedTextsTranslator::new(GeminiTranslator::new(config)))
         }
         MtProvider::OpenRouter => Box::new(FixedTextsTranslator::new(OpenRouterTranslator::new(
-            online_config(endpoints.openrouter_url(), key(OPENROUTER_KEY)),
+            openrouter_config(endpoints.openrouter_url(), key(OPENROUTER_KEY)),
         ))),
         MtProvider::WorkersAi => Box::new(FixedTextsTranslator::new(WorkersAiTranslator::new(
             online_config(endpoints.workers_ai_url(), key(WORKERS_AI_KEY)),
@@ -832,6 +854,10 @@ pub fn build_engines(
             online_config(endpoints.inworld_url(), key(INWORLD_KEY)),
             voice,
         )),
+        TtsProvider::OpenRouter => Box::new(OpenRouterTts::new(openrouter_config(
+            endpoints.openrouter_url(),
+            key(OPENROUTER_KEY),
+        ))),
     };
 
     Ok(Engines {
@@ -1258,7 +1284,11 @@ mod tests {
             ..OnlineStages::default()
         };
         let mut voices = OnlineVoices::default();
-        *voices.for_tts_mut(provider) = voice.to_string();
+        for (each, saved) in voices.each_mut() {
+            if each == provider {
+                *saved = voice.to_string();
+            }
+        }
         OnlineStages { voices, ..stages }
     }
 
@@ -1396,20 +1426,17 @@ mod tests {
     }
 
     #[test]
-    fn openrouter_speech_needs_only_the_openrouter_key_and_is_default_for_new_install() {
+    fn openrouter_presets_need_only_the_openrouter_key_and_three_models_are_the_default() {
         assert_eq!(
             OnlineStages::default().preset,
             OnlinePreset::Gemini,
             "zapisane i stare ustawienia zostają przy Gemini"
         );
-        assert_eq!(
-            OnlineStages::new_install().preset,
-            OnlinePreset::OpenRouterSpeech
-        );
+        assert_eq!(OnlineStages::new_install().preset, OnlinePreset::OpenRouter);
         assert_eq!(
             crate::Settings::default().online.preset,
-            OnlinePreset::OpenRouterSpeech,
-            "nowa instalacja wybiera mowę na mowę OpenRouter"
+            OnlinePreset::OpenRouter,
+            "nowa instalacja wybiera trzy modele przez OpenRouter"
         );
         let old: OnlineStages = serde_json::from_str("{}").expect("stare ustawienia");
         assert_eq!(old.preset, OnlinePreset::Gemini);
@@ -1446,6 +1473,71 @@ mod tests {
         assert_eq!(build(&OnlineStages::default(), &key), Ok(false));
         let error = build(&stages, &|_| None).expect_err("brak klucza OpenRouter");
         assert!(error.contains("OpenRouter"), "{error}");
+    }
+
+    #[test]
+    fn openrouter_preset_builds_three_stages_from_one_key() {
+        let stages: OnlineStages = serde_json::from_str(
+            r#"{"preset":"openrouter","stt":"soniox","mt":"workers_ai","tts":"inworld"}"#,
+        )
+        .expect("ustawienia");
+        assert_eq!(required_secret_keys(&stages), vec![OPENROUTER_KEY]);
+        let error = validate(&stages, |_| false).expect_err("brak klucza");
+        assert!(error.contains("klucz OpenRouter"), "{error}");
+        assert!(stages.prepare_for_save(true).is_ok());
+
+        let wav = |text: &str| format!(r#"{{"text":"{text}"}}"#);
+        let server = MockServer::start(vec![
+            wav("Bonjour à tous."),
+            r#"{"choices":[{"message":{"content":"Dzień dobry wszystkim."}}]}"#.to_string(),
+            "\u{1}\u{1}".to_string(),
+        ]);
+        let endpoints = Endpoints {
+            openrouter: Some(server.url()),
+            ..Endpoints::default()
+        };
+        let secret = |key: &str| (key == OPENROUTER_KEY).then(|| SECRET.to_string());
+        assert!(matches!(
+            build_speech_translator(&stages, secret, &endpoints),
+            Ok(None)
+        ));
+        assert!(build_streaming_stt(&stages, secret, &endpoints).is_none());
+        let mut engines = build_engines(&stages, secret, &endpoints).expect("silniki");
+        let french = engines.stt.transcribe(&[0.1; 1600], "fr").expect("STT");
+        let polish = engines
+            .translator
+            .translate(&french, "fr", "pl")
+            .expect("MT");
+        assert_eq!(polish, "Dzień dobry wszystkim.");
+        // Modlitwa ma tekst z tabeli, więc nie wychodzi do tłumacza (ADR-0137).
+        let prayer = engines
+            .translator
+            .translate(
+                "Agneau de Dieu, qui enlèves les péchés du monde, prends pitié de nous.",
+                "fr",
+                "pl",
+            )
+            .expect("tabela");
+        assert!(prayer.contains("Baranku Boży"), "{prayer}");
+        assert_eq!(engines.tts.synthesize(&polish, "pl").expect("TTS").len(), 1);
+        let paths: Vec<String> = server
+            .requests()
+            .iter()
+            .map(|(head, _)| {
+                head.split_whitespace()
+                    .nth(1)
+                    .unwrap_or_default()
+                    .to_string()
+            })
+            .collect();
+        assert_eq!(
+            paths,
+            [
+                "/audio/transcriptions",
+                "/chat/completions",
+                "/audio/speech"
+            ]
+        );
     }
 
     #[test]
@@ -1872,14 +1964,13 @@ mod tests {
         let (headers, body) = only_request(&server);
         assert_mentions("OpenRouter MT", request_line(&headers), "/chat/completions");
         assert_header(&headers, "authorization", "Bearer openrouter-klucz");
+        assert_mentions("OpenRouter MT", &body, r#""model":"openai/gpt-6.1-terra""#);
         assert_mentions(
             "OpenRouter MT",
             &body,
-            r#""model":"google/gemini-2.5-flash-lite""#,
+            "It is usually French, sometimes Italian, Latin",
         );
-        assert_mentions("OpenRouter MT", &body, "primary language is fr");
-        assert_mentions("OpenRouter MT", &body, "liturgical pl");
-        assert_mentions("OpenRouter MT", &body, "Italian or Latin");
+        assert_mentions("OpenRouter MT", &body, "translating into Polish");
 
         // Workers AI: konto i model w ścieżce, klucz Workers AI, języki w ciele.
         let server = MockServer::start(vec![

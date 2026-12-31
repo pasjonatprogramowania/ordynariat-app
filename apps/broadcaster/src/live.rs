@@ -1234,9 +1234,10 @@ fn spawn_machine_capture(
         if state.stop.load(Ordering::SeqCst) {
             return;
         }
-        let vad_options = match engines.mode {
-            Mode::Local => VadOptions::local(),
-            Mode::Online => VadOptions::default(),
+        // Rozpoznawanie całych wypowiedzi lubi całe zdania także online (ADR-0130, ADR-0163).
+        let vad_options = match (engines.mode, &streaming) {
+            (Mode::Online, Some(_)) => VadOptions::default(),
+            _ => VadOptions::local(),
         };
         let mut pipeline = ParallelPipeline::new(engines, sink, languages, MACHINE_QUEUE_CAPACITY)
             .with_pacer(Pacer::new(OUTPUT_SAMPLE_RATE, 100))

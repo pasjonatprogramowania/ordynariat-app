@@ -288,6 +288,9 @@ impl Fixture {
                 }
                 Ok(Box::new(PacedTone::default()) as Box<dyn PcmSource>)
             }),
+            filter: Arc::new(|_dir: &Path, _cancel: &AtomicBool| {
+                Err("test: bez filtra".to_string())
+            }),
             encoder: Arc::new(move || {
                 if fail_encoder.load(Ordering::SeqCst) {
                     return Err("test: enkoder niedostępny".to_string());
@@ -552,6 +555,74 @@ fn machine_local_refuses_to_start_when_its_engines_do_not_run() {
     assert!(error.contains("Uruchom silniki lokalne"), "{error}");
     assert_eq!(controller.status().state, "error");
     assert!(!controller.is_live());
+}
+
+/// Zestaw OpenRouter pyta o filtr szumu, a gdy go nie ma, msza i tak rusza (ADR-0163).
+#[test]
+fn openrouter_preset_asks_for_the_noise_filter_and_starts_without_it() {
+    for (preset, wanted) in [(OnlinePreset::OpenRouter, 1), (OnlinePreset::Gemini, 0)] {
+        let asked = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&asked);
+        let controller = controller_with(Backends {
+            filter: Arc::new(move |dir: &Path, _cancel: &AtomicBool| {
+                assert_eq!(dir, Path::new("modele"));
+                counter.fetch_add(1, Ordering::SeqCst);
+                Err("test: brak sieci".to_string())
+            }),
+            ..Fixture::default().backends()
+        });
+        for key in ["openrouter_api_key", "gemini_api_key"] {
+            controller.set_secret(key, "klucz-testowy").unwrap();
+        }
+        controller.set_models_dir(PathBuf::from("modele"));
+        let settings = Settings {
+            translation: TranslationMode::MachineOnline,
+            distribution: Distribution::Tunnel,
+            online: OnlineStages {
+                preset,
+                ..OnlineStages::default()
+            },
+            ..Settings::default()
+        };
+        controller
+            .start(Distribution::Tunnel, None, &settings)
+            .unwrap();
+        assert!(controller.is_live(), "{preset:?}");
+        assert_eq!(asked.load(Ordering::SeqCst), wanted, "{preset:?}");
+        controller.stop();
+    }
+}
+
+/// Trwa pobieranie modeli: start bierze filtr tylko z dysku, bo oba pisałyby do jednego pliku.
+#[test]
+fn noise_filter_is_not_downloaded_while_models_are_downloading() {
+    let settings = Settings {
+        translation: TranslationMode::MachineOnline,
+        online: OnlineStages::new_install(),
+        ..Settings::default()
+    };
+    for downloading in [false, true] {
+        let blocked = Arc::new(AtomicBool::new(false));
+        let seen = Arc::clone(&blocked);
+        let controller = controller_with(Backends {
+            filter: Arc::new(move |_dir: &Path, cancel: &AtomicBool| {
+                seen.store(cancel.load(Ordering::SeqCst), Ordering::SeqCst);
+                Err("test: bez filtra".to_string())
+            }),
+            ..Fixture::default().backends()
+        });
+        controller.set_models_dir(PathBuf::from("modele"));
+        if downloading {
+            controller.begin_model_download().unwrap();
+        }
+        let filter = controller
+            .denoiser(&settings, &AtomicBool::new(false))
+            .unwrap();
+        assert!(filter.is_none());
+        assert_eq!(blocked.load(Ordering::SeqCst), downloading);
+        // Start zwalnia tylko własną blokadę.
+        assert_eq!(controller.is_downloading_models(), downloading);
+    }
 }
 
 #[test]

@@ -276,7 +276,7 @@ fn post_json(
 /// Jak [`post_json`], ale oddaje nieprzeczytane ciało odpowiedzi 2xx (strumień).
 ///
 /// Ponowienia kończą się na statusie HTTP, czyli przed odczytem pierwszego bajtu.
-fn open_json(
+pub(crate) fn open_json(
     agent: &ureq::Agent,
     base_url: &str,
     path: &str,
@@ -1128,7 +1128,7 @@ fn next_sse_data(reader: &mut impl BufRead) -> Result<Option<Vec<u8>>, EngineErr
 /// Stan (połówka próbki, resampler) przechodzi między fragmentami, więc na ich
 /// granicach nie ma trzasków ani zgubionych próbek.
 #[derive(Default)]
-struct PcmStream {
+pub(crate) struct PcmStream {
     started: bool,
     /// Pierwszy bajt próbki rozciętej między fragmentami.
     carry: Option<u8>,
@@ -1137,7 +1137,7 @@ struct PcmStream {
 }
 
 impl PcmStream {
-    fn push(&mut self, mime_type: &str, bytes: &[u8]) -> Result<Vec<f32>, EngineError> {
+    pub(crate) fn push(&mut self, mime_type: &str, bytes: &[u8]) -> Result<Vec<f32>, EngineError> {
         if !self.started {
             // Strumień to PCM bez nagłówka (ADR-0127): nagłówek WAV zagrałby jako trzask.
             if bytes.starts_with(b"RIFF") {

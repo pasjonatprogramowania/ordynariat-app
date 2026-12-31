@@ -79,9 +79,11 @@ z magazynu systemu):
 - **Workers AI MT** — oficjalne REST Cloudflare
   (`/client/v4/accounts/{account_id}/ai/run/@cf/meta/m2m100-1.2b`), bez
   pośrednictwa naszego serwera.
-- **OpenRouter MT** — `POST /chat/completions`, domyślnie
-  `https://openrouter.ai/api/v1` i `google/gemini-2.5-flash-lite` (prompt systemowy
-  z kontekstem liturgii mszy, wynik bez białych znaków na brzegach).
+- **OpenRouter** (ADR-0163) — `https://openrouter.ai/api/v1`, tylko dostawcy bez
+  przechowywania danych. Każdy krok ma model zapasowy innej firmy:
+  - STT: `POST /audio/transcriptions`, `cohere/transcribe-2`, zapas `microsoft/mai-transcribe-2.5`,
+  - MT: `POST /chat/completions`, `openai/gpt-6.1-terra`, zapas `deepseek/deepseek-v4.1-flash-1214`,
+  - TTS: `POST /audio/speech`, `microsoft/mai-voice-2.1-flash`, zapas `google/gemini-3.8-flash-lite-tts`.
 
 Klucze idą wyłącznie w nagłówkach `Authorization`, nigdy w URL ani logach;
 `Debug` konfiguracji pokazuje `[REDACTED]`.

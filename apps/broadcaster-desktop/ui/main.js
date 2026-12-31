@@ -13,13 +13,13 @@ import { CHECK_POLL_MS, describeComputerCheck, shouldAutoCheck, startNote } from
 import {
   GEMINI_VOICES,
   formFromSettings,
-  isSpeechPreset,
+  isPaidPreset,
   needsReorder,
   needsWorkersAccount,
   settingsFromForm,
   showsCustomStages,
   showsMultiLangHint,
-  speechCost,
+  presetCost,
   visibleKeyFields,
   visibleVoiceFields,
   voiceHint,
@@ -363,9 +363,9 @@ async function settingsSaved() {
   return (await pendingSave) || saveSettings()
 }
 
-/** Czy start uruchomi płatne tłumaczenie mowa na mowę. */
-function startsSpeechMode() {
-  return currentTranslation() === 'machine_online' && isSpeechPreset(onlineValues().preset)
+/** Czy start uruchomi zestaw płatny za godzinę. */
+function startsPaidMode() {
+  return currentTranslation() === 'machine_online' && isPaidPreset(onlineValues().preset)
 }
 
 /** Tryb lokalny: silniki muszą działać przed transmisją (działające zostają bez zmian). */
@@ -1287,14 +1287,14 @@ function askConfirmation({ title, text, confirm }) {
 const askDistributionSwitch = (pause) =>
   askConfirmation({
     title: 'Zmienić tryb w trakcie transmisji?',
-    text: `Zmiana trybu zatrzyma transmisję na ${pause} i uruchomi ją ponownie. ${startsSpeechMode() ? `${speechCost(onlineValues().preset)} ` : ''}Kontynuować?`,
+    text: `Zmiana trybu zatrzyma transmisję na ${pause} i uruchomi ją ponownie. ${startsPaidMode() ? `${presetCost(onlineValues().preset)} ` : ''}Kontynuować?`,
     confirm: 'Zmień tryb',
   })
 
-const askSpeechCost = () =>
+const askPresetCost = () =>
   askConfirmation({
-    title: 'Uruchomić tłumaczenie mowa na mowę?',
-    text: speechCost(onlineValues().preset),
+    title: 'Uruchomić płatne tłumaczenie?',
+    text: presetCost(onlineValues().preset),
     confirm: 'Uruchom',
   })
 
@@ -1656,7 +1656,7 @@ toggleBroadcast.addEventListener('click', async () => {
       return
     }
   }
-  if (action === 'start' && startsSpeechMode() && !(await askSpeechCost())) return
+  if (action === 'start' && startsPaidMode() && !(await askPresetCost())) return
   if (action === 'start' && usesPlayer()) {
     recordingSeq += 1
     if (loadLink.disabled) playerStatus.textContent = `Gotowe: ${playerLabel}. Link pominięty.`
