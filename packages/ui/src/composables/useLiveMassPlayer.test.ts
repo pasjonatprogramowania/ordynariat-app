@@ -3,7 +3,12 @@
  * kończy próby. Zegar i generator losowy są sztuczne, nadajnik udaje `play()`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createLiveMassPlayer, type LiveMassResult, type LiveMassStatus } from './useLiveMassPlayer'
+import {
+  createLiveMassPlayer,
+  STALLED_GRACE_MS,
+  type LiveMassResult,
+  type LiveMassStatus,
+} from './useLiveMassPlayer'
 
 const TUNNEL = 'https://tunel.example.org/s/tok/stream.mp3'
 const LIMIT_MS = 180_000
@@ -312,4 +317,40 @@ it('resztka dźwięku po rozmowie nie kończy prób, gdy sieci jeszcze nie ma', 
   expect(state.value).toBe('reconnecting')
   await advance(3_000)
   expect(state.value).toBe('playing')
+})
+
+describe('cisza bez zdarzenia przeglądarki (Firefox, Safari)', () => {
+  it('połączenie zamiera po zdarzeniu stalled: po 8 s ciszy łączy się od nowa', async () => {
+    const { state } = await start()
+    // Zapas dogrywa jeszcze chwilę po `stalled`, a potem Firefox nie zgłasza już nic.
+    emit('stalled')
+    await advance(1_000)
+    emit('timeupdate')
+    await advance(STALLED_GRACE_MS - 1)
+    expect(state.value).toBe('playing')
+    await advance(1)
+    expect(state.value).toBe('reconnecting')
+    await advance(3_000)
+    expect(state.value).toBe('playing')
+    expect(getTicket).toHaveBeenCalledTimes(2)
+  })
+
+  it('rzadkie zdarzenia przy grającym dźwięku nie zrywają połączenia', async () => {
+    const { state } = await start()
+    emit('timeupdate')
+    audio().currentTime = 5
+    await advance(STALLED_GRACE_MS + 1_000)
+    expect(state.value).toBe('playing')
+    expect(getTicket).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(['pause', 'stop'] as const)('%s kończy pilnowanie ciszy', async (action) => {
+    const p = await start()
+    emit('timeupdate')
+    p[action]()
+    emit('timeupdate')
+    await advance(STALLED_GRACE_MS * 2)
+    expect(tries).toEqual([])
+    expect(vi.getTimerCount()).toBe(0)
+  })
 })
