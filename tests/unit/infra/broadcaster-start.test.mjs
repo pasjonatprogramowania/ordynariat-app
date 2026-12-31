@@ -166,6 +166,7 @@ function fakeElement(overrides = {}) {
  * `switchError`: błąd komendy `switch_distribution` (tryb kontrolera bez zmian);
  * `enginesPending`: `start_local_engines` czeka, aż test wywoła `resolveEngines()`;
  * `state`: początkowy stan kontrolera (`connecting` przed `live`); `startError`: błąd `start_broadcast`;
+ * `startResult`: błąd transmisji, który `start_broadcast` zwraca jako stan;
  * `mode`: początkowy tryb kontrolera (domyślnie `server`, jak `Session::new` w Rust);
  * `saved`: tryb zapisany na dysku, który wczytuje `load_settings`;
  * `computerCheck`: odpowiedź `get_computer_check`; `models`: lista z `list_local_models`.
@@ -191,6 +192,7 @@ async function createApp({
   saves = [],
   statusError = null,
   startError = null,
+  startResult = null,
   startPending = false,
   validateError = null,
   checkError = null,
@@ -327,6 +329,7 @@ async function createApp({
         // więc błąd startu zostawia w kontrolerze wybrany tryb.
         controllerMode = args.mode
         if (startError) throw startError
+        if (startResult) return { state: 'error', error: startResult, mode: 'server' }
         if (startPending) {
           // Wolny start: stan „łączenie” jest widoczny od razu, a odpowiedź przychodzi później.
           controllerState = 'connecting'
@@ -2682,5 +2685,24 @@ test('błąd zapisu i udany zapis nie kasują powodu zakończenia transmisji', a
   assert.match(app.toast(), /Stary błąd transmisji/)
   assert.notEqual(app.toast(), failed.error, 'błąd zapisu nie jest widoczny')
   await app.change('distribution')
+  assert.equal(app.toast(), failed.error)
+})
+
+test('ten sam błąd drugiej próby zostaje po udanym zapisie', async () => {
+  const { app, failed } = await appAfterFailure({ translation: 'voice', startError: 'Stary błąd transmisji' })
+  app.queueStatus(failed)
+  await app.click()
+  assert.equal(app.toast(), failed.error)
+  await app.change('distribution')
+  assert.equal(app.toast(), failed.error)
+})
+
+test('start, który od razu kończy się tym samym błędem, znowu go pokazuje', async () => {
+  const { app, failed } = await appAfterFailure({
+    translation: 'voice',
+    startResult: 'Stary błąd transmisji',
+  })
+  await app.click()
+  assert.equal(app.state(), 'error')
   assert.equal(app.toast(), failed.error)
 })

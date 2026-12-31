@@ -1718,11 +1718,14 @@ toggleBroadcast.addEventListener('click', async () => {
       await loadBroadcastStatus()
       return
     }
+    seenBroadcastError = '' // wynik należy do nowej próby, więc ten sam błąd jest nowy
     applyStatusAndPoll(result)
     await refreshPreview()
   } catch (error) {
     if (seq !== statusPollSeq) return
     showError(String(error))
+    // Ten sam powód co poprzednio ma zostać także po udanym zapisie ustawień.
+    if (String(error) === seenBroadcastError) seenBroadcastError = ''
     await loadBroadcastStatus()
   } finally {
     // Zmiana trybu mogła przejąć przycisk w trakcie: nie włączaj go przed jej końcem.
