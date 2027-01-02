@@ -42,7 +42,7 @@
     "typescript": "^6.0.3",
     "vite": "^8.4.6",
     "vite-plugin-pwa": "^2.0.0",
-    "vite-plugin-vue-devtools": "^9.0.0-rc.6",
+    "vite-plugin-vue-devtools": "^9.0.0-rc.7",
     "vitest": "^5.0.5",
     "vue-tsc": "^3.4.4",
     "workbox-cacheable-response": "7.4.1",
