@@ -138,7 +138,7 @@ głównym (npm workspaces — `ADR-0001`). Nie robisz `npm install` w `apps/*` a
 
 | Zmienna                               | Co wpisać                                                                                                                     |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `PB_VERSION`                          | **nie zmieniaj** — wersja PocketBase jest przypięta (dziś `0.40.5`); zmiana wersji wymaga ADR-a                               |
+| `PB_VERSION`                          | **nie zmieniaj** — wersja PocketBase jest przypięta (dziś `0.40.6`); zmiana wersji wymaga ADR-a                               |
 | `PB_ENCRYPTION_KEY`                   | losowy klucz, np. `openssl rand -hex 16`; **jego utrata = utrata konfiguracji SMTP**                                          |
 | `PB_ADMIN_EMAIL`, `PB_ADMIN_PASSWORD` | konto superadministratora; zostają w `.env`, bo compose wymaga ich przy każdym starcie. Hasło zmieniaj w `.env`, nie w panelu |
 | `SMTP_*`, `MAIL_API_KEY`, `MAIL_FROM` | dane dostawcy wysyłki kodów OTP (własny SMTP albo dostawca API: Resend/Postmark/Mailgun)                                      |
@@ -707,7 +707,7 @@ Dotyczy wyłącznie buildów — w dev service worker nie jest rejestrowany.
 
 **Cel:** Uruchomić testy przeciwko prawdziwemu PocketBase (bez Dockera) i zdiagnozować porażkę bez zgadywania.
 
-1. Ustaw `PB_BIN` na binarkę PocketBase 0.40.5 (w PowerShell `$env:PB_BIN = "C:\...\pocketbase.exe"`,
+1. Ustaw `PB_BIN` na binarkę PocketBase 0.40.6 (w PowerShell `$env:PB_BIN = "C:\...\pocketbase.exe"`,
    w bash `export PB_BIN=...`).
 2. Uruchom `npm run test:integration`. `tests/integration/run-all.mjs` stawia świeży PocketBase
    na porcie 8091 (katalog tymczasowy, bez danych deweloperskich), uruchamia wszystkie pliki

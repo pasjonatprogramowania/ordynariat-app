@@ -1,4 +1,4 @@
-# infra/docker — uruchomienie API (PocketBase 0.40.5)
+# infra/docker — uruchomienie API (PocketBase 0.40.6)
 
 Podstawowy `docker-compose.yml` to wariant **produkcyjny/CI**; `docker-compose.override.yml`
 to wariant **deweloperski** (publikacja portu 8090 na hoście).
@@ -12,7 +12,7 @@ Własny obraz (`apps/api/Dockerfile`) — PocketBase **nie ma oficjalnego obrazu
 
 | Element           | Wartość                                                                 |
 | ----------------- | ----------------------------------------------------------------------- |
-| Wersja PocketBase | `PB_VERSION=0.40.5` (przypięta, nigdy `latest`)                         |
+| Wersja PocketBase | `PB_VERSION=0.40.6` (przypięta, nigdy `latest`)                         |
 | Baza obrazu       | `alpine:3.24` (przypięta)                                               |
 | Binarka w obrazie | `/pb/pocketbase`                                                        |
 | Weryfikacja       | `sha256sum -c` w trakcie buildu — zła suma **przerywa build** kodem ≠ 0 |
@@ -22,11 +22,11 @@ Własny obraz (`apps/api/Dockerfile`) — PocketBase **nie ma oficjalnego obrazu
 
 Suma SHA256 jest **jedynym** zabezpieczeniem łańcucha dostaw i musi zostać zaktualizowana
 przy każdej zmianie `PB_VERSION`. Źródło: plik `checksums.txt` oficjalnego wydania —
-<https://github.com/pocketbase/pocketbase/releases/download/v0.40.5/checksums.txt>.
+<https://github.com/pocketbase/pocketbase/releases/download/v0.40.6/checksums.txt>.
 Wartość dla `linux/amd64`:
 
 ```
-1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4  pocketbase_0.40.5_linux_amd64.zip
+0e1f609158ed945f809f8a02ae012aa0427129c66ebb63c1aee76f2c0309373f  pocketbase_0.40.6_linux_amd64.zip
 ```
 
 Dla `linux/arm64` suma jest inna (`570baa1c45d2fb92fc0073582b945ca0ece03cbf9837ccabf49a222f99dd02e3`) —

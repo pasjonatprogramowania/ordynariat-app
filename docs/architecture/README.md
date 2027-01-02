@@ -31,7 +31,7 @@ flowchart TB
   caddy["Caddy<br/>jedyny punkt wejscia<br/>80/443 (dev: 8080/8443)"]
   web["web<br/>SPA pielgrzyma<br/>pliki statyczne"]
   admin["admin<br/>panel organizatora<br/>pliki statyczne"]
-  api["api<br/>PocketBase 0.40.5<br/>port 8090 wewnatrz sieci"]
+  api["api<br/>PocketBase 0.40.6<br/>port 8090 wewnatrz sieci"]
   magazyn["models<br/>lustro modeli<br/>synchronizacja plikow"]
   push["push-worker<br/>powiadomienia push"]
   kolejka["media-worker<br/>konwersja nagran do AAC m4a"]
@@ -86,7 +86,7 @@ flowchart LR
 
 | Komponent | Katalog | Technologia | Odpowiedzialność |
 | --- | --- | --- | --- |
-| API + baza | `apps/api` | PocketBase 0.40.5 | dane, uwierzytelnianie OTP, reguły dostępu, wysyłka e-maili, migracje |
+| API + baza | `apps/api` | PocketBase 0.40.6 | dane, uwierzytelnianie OTP, reguły dostępu, wysyłka e-maili, migracje |
 | Aplikacja pielgrzyma | `apps/web` | Vue 3.5 + Quasar 2 + PWA | wszystko, co widzi pielgrzym |
 | Panel organizatora | `apps/admin` | Vue 3.5 + Quasar 2 | tabele, edycja, eksport, zarządzanie |
 | Reverse proxy | `infra/caddy` | Caddy 2 | TLS, routing, nagłówki, fallback SPA |

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Entrypoint kontenera API (PocketBase 0.40.5, D-02 / D-14).
+# Entrypoint kontenera API (PocketBase 0.40.6, D-02 / D-14).
 # Kolejność: konto superadministratora -> migracje -> seed (opcjonalny)
 # -> import treści na tymczasowym API -> serve.
 # Przy błędzie migracji, seeda albo importu treści start kończy się kodem

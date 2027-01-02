@@ -32,7 +32,7 @@ bez haseł** (kod jednorazowy na e-mail), **całość na Dockerze**.
 
 | Warstwa       | Technologia                                                      | Decyzja                                                  |
 | ------------- | ---------------------------------------------------------------- | -------------------------------------------------------- |
-| Backend       | PocketBase 0.40.5 (Go + SQLite) na Dockerze                      | [ADR-0002](docs/adr/0002-backend-pocketbase.md)          |
+| Backend       | PocketBase 0.40.6 (Go + SQLite) na Dockerze                      | [ADR-0002](docs/adr/0002-backend-pocketbase.md)          |
 | Baza danych   | SQLite w wolumenie PocketBase                                    | [ADR-0002](docs/adr/0002-backend-pocketbase.md)          |
 | Frontend      | Vue 3 + Vite 8 + TypeScript + Pinia                              | [ADR-0001](docs/adr/0001-monorepo-npm-workspaces.md)     |
 | Biblioteka UI | Quasar 2 (motyw własny, zero dodatkowego CSS)                    | [ADR-0015](docs/adr/0015-quasar-zamiast-vuetify.md)      |

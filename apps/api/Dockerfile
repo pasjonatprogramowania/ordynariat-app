@@ -1,4 +1,4 @@
-# Obraz API — PocketBase 0.40.5 budowany z binarki (ADR-0011 § 2, D-02).
+# Obraz API — PocketBase 0.40.6 budowany z binarki (ADR-0011 § 2, D-02).
 #
 # Kontekst budowania = katalog główny repozytorium
 # (compose override ustawia context ../..), więc ścieżki COPY liczone są
@@ -12,7 +12,7 @@
 # --- etap pobierania -------------------------------------------------------
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS download
 
-ARG PB_VERSION=0.40.5
+ARG PB_VERSION=0.40.6
 # Bez wartości domyślnej — build bez PB_SHA256 ma się nie powieść.
 ARG PB_SHA256
 ARG TARGETARCH=amd64
@@ -34,7 +34,9 @@ FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5
 
 # wget — healthcheck kontenera i oczekiwanie entrypointu na /api/health;
 # tzdata — strefa czasowa UTC; ca-certificates — SMTP/TLS; nodejs — seed startowy.
-RUN apk add --no-cache ca-certificates tzdata wget nodejs \
+# apk upgrade — poprawki Alpine nowsze niż przypięty obraz bazowy (ADR-0166).
+RUN apk upgrade --no-cache \
+ && apk add --no-cache ca-certificates tzdata wget nodejs \
  && addgroup -S pocketbase \
  && adduser -S -u 1000 -G pocketbase pocketbase
 

@@ -1,4 +1,4 @@
-# API — kontrakt HTTP (PocketBase 0.40.5)
+# API — kontrakt HTTP (PocketBase 0.40.6)
 
 > **Źródło prawdy dla nazw kolekcji i pól:** [`model-danych.md`](model-danych.md) § 3
 > (kolekcje) i migracje w `apps/api/migrations/`.

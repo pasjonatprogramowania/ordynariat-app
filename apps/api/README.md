@@ -1,6 +1,6 @@
-# Ordynariat App — API (PocketBase 0.40.5)
+# Ordynariat App — API (PocketBase 0.40.6)
 
-Backend: PocketBase 0.40.5. Schema definiowana **wyłącznie** plikami migracji
+Backend: PocketBase 0.40.6. Schema definiowana **wyłącznie** plikami migracji
 w `apps/api/migrations/`. Kolejność wynika z prefiksu nazwy
 (`migrate up` stosuje pliki alfabetycznie).
 

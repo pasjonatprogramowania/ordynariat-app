@@ -6,13 +6,12 @@
 #   docker build -f infra/docker/web.Dockerfile -t ordynariat-web .
 
 # --- baza serwowania (łatka bezpieczeństwa) -------------------------------
-# Obraz upstream z 19.10.2026 zawiera brotli-libs 1.2.0-r1 (CVE-2026-111497,
-# CRITICAL). Poprawka 1.2.1-r0 jest w repo Alpine v3.24, ale upstream nie
-# przebudował obrazu - podnosimy pakiet jawnie (ADR-0043). Ten sam etap
-# buduje i skanuje security.yml (`--target nginx-base`).
+# Upstream nie przebudowuje obrazu po każdej poprawce Alpine (np. CVE-2026-111497
+# w brotli-libs, ADR-0043), więc aktualizujemy pakiety sami (ADR-0166). Ten sam
+# etap buduje i skanuje security.yml (`--target nginx-base`).
 FROM nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS nginx-base
 USER root
-RUN apk add --no-cache 'brotli-libs=1.2.1-r0'
+RUN apk upgrade --no-cache
 USER 101
 
 # --- baza etapu budowania (łatka bezpieczeństwa) --------------------------

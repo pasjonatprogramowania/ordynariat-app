@@ -88,18 +88,18 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - name: Cache binarki PB 0.40.5
+      - name: Cache binarki PB 0.40.6
         id: pb-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/pb
-          key: pocketbase-0.40.5-linux-amd64
-      - name: Pobierz PocketBase 0.40.5 (weryfikacja sumy)
+          key: pocketbase-0.40.6-linux-amd64
+      - name: Pobierz PocketBase 0.40.6 (weryfikacja sumy)
         if: steps.pb-cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p "$RUNNER_TEMP/pb"
-          curl -fsSL -o "$RUNNER_TEMP/pb/pb.zip" https://github.com/pocketbase/pocketbase/releases/download/v0.40.5/pocketbase_0.40.5_linux_amd64.zip
-          echo "1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4  $RUNNER_TEMP/pb/pb.zip" | sha256sum -c -
+          curl -fsSL -o "$RUNNER_TEMP/pb/pb.zip" https://github.com/pocketbase/pocketbase/releases/download/v0.40.6/pocketbase_0.40.6_linux_amd64.zip
+          echo "0e1f609158ed945f809f8a02ae012aa0427129c66ebb63c1aee76f2c0309373f  $RUNNER_TEMP/pb/pb.zip" | sha256sum -c -
           unzip -o "$RUNNER_TEMP/pb/pb.zip" -d "$RUNNER_TEMP/pb"
           rm -f "$RUNNER_TEMP/pb/pb.zip"
           chmod +x "$RUNNER_TEMP/pb/pocketbase"
@@ -173,19 +173,19 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - name: Cache binarki PB 0.40.5
+      - name: Cache binarki PB 0.40.6
         id: pb-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/pb
-          key: pocketbase-0.40.5-linux-amd64
+          key: pocketbase-0.40.6-linux-amd64
       # PocketBase poza /tmp: binarka z os.TempDir() włącza tryb dev (logi SQL ~1 MB na run), #504.
-      - name: PocketBase 0.40.5 (bramka migracji)
+      - name: PocketBase 0.40.6 (bramka migracji)
         run: |
           if [ "${{ steps.pb-cache.outputs.cache-hit }}" != "true" ]; then
             mkdir -p "$RUNNER_TEMP/pb"
-            curl -fsSL -o "$RUNNER_TEMP/pb/pb.zip" https://github.com/pocketbase/pocketbase/releases/download/v0.40.5/pocketbase_0.40.5_linux_amd64.zip
-            echo "1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4  $RUNNER_TEMP/pb/pb.zip" | sha256sum -c -
+            curl -fsSL -o "$RUNNER_TEMP/pb/pb.zip" https://github.com/pocketbase/pocketbase/releases/download/v0.40.6/pocketbase_0.40.6_linux_amd64.zip
+            echo "0e1f609158ed945f809f8a02ae012aa0427129c66ebb63c1aee76f2c0309373f  $RUNNER_TEMP/pb/pb.zip" | sha256sum -c -
             unzip -q "$RUNNER_TEMP/pb/pb.zip" -d "$RUNNER_TEMP/pb"
             rm -f "$RUNNER_TEMP/pb/pb.zip"
             chmod +x "$RUNNER_TEMP/pb/pocketbase"
@@ -258,8 +258,8 @@ jobs:
         env:
           DOCKER_BUILDKIT: '1'
           COMPOSE_DOCKER_CLI_BUILD: '1'
-          PB_VERSION: 0.40.5
-          PB_SHA256: 1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4
+          PB_VERSION: 0.40.6
+          PB_SHA256: 0e1f609158ed945f809f8a02ae012aa0427129c66ebb63c1aee76f2c0309373f
           PB_ADMIN_EMAIL: ci@example.com
           PB_ADMIN_PASSWORD: ci-not-a-secret
           APP_ADDRESS: http://localhost
@@ -285,18 +285,18 @@ jobs:
       - name: Narzędzia backupu i ffmpeg (age, sqlite3, rsync, ffmpeg)
         timeout-minutes: 14
         run: ./scripts/ci/apt-install.sh age sqlite3 rsync ffmpeg
-      - name: Cache binarki PB 0.40.5
+      - name: Cache binarki PB 0.40.6
         id: pb-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/pb
-          key: pocketbase-0.40.5-linux-amd64
-      - name: Pobierz PocketBase 0.40.5 (linux amd64)
+          key: pocketbase-0.40.6-linux-amd64
+      - name: Pobierz PocketBase 0.40.6 (linux amd64)
         run: |
           if [ "${{ steps.pb-cache.outputs.cache-hit }}" != "true" ]; then
             mkdir -p "$RUNNER_TEMP/pb"
-            curl -fsSL -o "$RUNNER_TEMP/pb/pb.zip" "https://github.com/pocketbase/pocketbase/releases/download/v0.40.5/pocketbase_0.40.5_linux_amd64.zip"
-            echo "1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4  $RUNNER_TEMP/pb/pb.zip" | sha256sum -c -
+            curl -fsSL -o "$RUNNER_TEMP/pb/pb.zip" "https://github.com/pocketbase/pocketbase/releases/download/v0.40.6/pocketbase_0.40.6_linux_amd64.zip"
+            echo "0e1f609158ed945f809f8a02ae012aa0427129c66ebb63c1aee76f2c0309373f  $RUNNER_TEMP/pb/pb.zip" | sha256sum -c -
             unzip -o "$RUNNER_TEMP/pb/pb.zip" -d "$RUNNER_TEMP/pb"
             rm -f "$RUNNER_TEMP/pb/pb.zip"
             chmod +x "$RUNNER_TEMP/pb/pocketbase"
@@ -371,8 +371,8 @@ jobs:
     env:
       DOCKER_BUILDKIT: '1'
       COMPOSE_DOCKER_CLI_BUILD: '1'
-      PB_VERSION: 0.40.5
-      PB_SHA256: 1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4
+      PB_VERSION: 0.40.6
+      PB_SHA256: 0e1f609158ed945f809f8a02ae012aa0427129c66ebb63c1aee76f2c0309373f
       PB_ADMIN_EMAIL: ci@example.com
       PB_ADMIN_PASSWORD: ci-not-a-secret
       APP_ADDRESS: http://localhost

@@ -60,7 +60,7 @@ Przepływy krytyczne; po zmianie w obszarze przejdź jego wiersz. Selektory bez 
 
 ## CI mirror
 
-Jeden wiersz na job z `.github/workflows/*`. „exit 0” = kod wyjścia 0. „—” = nie uruchamiaj lokalnie. `PB_BIN` = ścieżka do PocketBase 0.40.5; `COMPOSE` = `docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml -f infra/docker/docker-compose.e2e.yml`.
+Jeden wiersz na job z `.github/workflows/*`. „exit 0” = kod wyjścia 0. „—” = nie uruchamiaj lokalnie. `PB_BIN` = ścieżka do PocketBase 0.40.6; `COMPOSE` = `docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.override.yml -f infra/docker/docker-compose.e2e.yml`.
 
 ### Stos E2E (izolowany)
 
@@ -101,6 +101,7 @@ $env:PB_URL='http://localhost:18090'; $env:E2E_BASE_URL='http://localhost:18080'
 | `security` / `node-build` | `docker build --target node-base -f infra/docker/web.Dockerfile -t ordynariat-node-base:ci .`, potem `trivy image` jak wyżej | 0 CRITICAL |
 | `security` / `repo-config` | `trivy fs --scanners vuln,misconfig --skip-files package-lock.json --severity CRITICAL,HIGH .` | 0 CRITICAL, 0 misconfigurations |
 | `security` / `semgrep` | `bash scripts/ci/semgrep.sh` (Git Bash + Docker; skanuje indeks Git) | exit 0, `0 findings` |
+| `security` / `runtime-images` | `docker build` obrazów `api` (z `PB_VERSION` i `PB_SHA256` z `.env.example`), `push-worker` i `media-worker` jak w jobie, potem `trivy image` jak wyżej | 0 CRITICAL |
 | `security` / `codeql` | — (tylko GitHub) | — |
 | `security` / `secrets` | `gitleaks detect --config .gitleaks.toml` | `no leaks found` |
 | `e2e-webkit` / `e2e-webkit` | stos jak w `e2e-shards`, `npx playwright test --project=webkit --project=mobile-safari` na specach z workflow (cron albo etykieta `test:webkit`) | `passed`, bez `failed` |

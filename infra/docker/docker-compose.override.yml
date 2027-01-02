@@ -14,7 +14,7 @@ services:
       context: ../..
       dockerfile: apps/api/Dockerfile
       args:
-        PB_VERSION: '${PB_VERSION:-0.40.5}'
+        PB_VERSION: '${PB_VERSION:-0.40.6}'
         # Suma SHA256 archiwum pobranego w trakcie builda. Bez niej build
         # kończy się błędem - brak weryfikacji binarki = brak kontroli
         # łańcucha dostaw (ADR-0011 § 2).

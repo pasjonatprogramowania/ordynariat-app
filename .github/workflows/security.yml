@@ -104,6 +104,8 @@ jobs:
           - alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
           # Front TLS z compose (infra/docker/docker-compose.yml, #403).
           - caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+          # Transmisja mszy z compose (ADR-0105).
+          - libretime/icecast:2.4.4@sha256:4d1bbd78461c867871d626db97472eb10794f3f164f38e3844fba06dd9cad9ac
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -145,7 +147,7 @@ jobs:
 
       # Skanujemy dokładnie tę warstwę, którą dostają obrazy web/admin:
       # upstream nie przebudował obrazu po CVE-2026-111497, więc etap
-      # `nginx-base` podnosi brotli-libs jawnie (ADR-0043).
+      # `nginx-base` aktualizuje pakiety Alpine (ADR-0043, ADR-0166).
       - name: Zbuduj bazę nginx (stage nginx-base)
         run: >-
           docker build --target nginx-base
@@ -213,6 +215,64 @@ jobs:
         with:
           name: trivy-node
           path: trivy-node.json
+          if-no-files-found: ignore
+
+  runtime-images:
+    name: Trivy (obraz ${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # Całe obrazy, a nie tylko bazy: pakiety z apk i binarka PocketBase
+        # dochodzą dopiero w naszych Dockerfile'ach (ADR-0166).
+        include:
+          - name: api
+            context: .
+            dockerfile: apps/api/Dockerfile
+          - name: push-worker
+            context: .
+            dockerfile: apps/push-worker/Dockerfile
+          - name: media-worker
+            context: apps/media-worker
+            dockerfile: apps/media-worker/Dockerfile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # PB_VERSION i PB_SHA256 z .env.example; workery ignorują te argumenty.
+      - name: Zbuduj obraz
+        run: >-
+          docker build
+          $(grep -E '^PB_(VERSION|SHA256)=' .env.example | sed 's/^/--build-arg /')
+          -f ${{ matrix.dockerfile }}
+          -t ordynariat-${{ matrix.name }}:ci
+          ${{ matrix.context }}
+
+      - name: Skan Trivy (JSON, high+critical)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ordynariat-${{ matrix.name }}:ci
+          format: json
+          output: trivy-${{ matrix.name }}.json
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          vuln-type: os,library
+          exit-code: '0'
+
+      - name: Blokuj przy CRITICAL
+        run: |
+          jq -e '([.Results[]?.Vulnerabilities[]? | select(.Severity == "CRITICAL")] | length) == 0' \
+            "trivy-${{ matrix.name }}.json"
+
+      - name: Artefakt raportu
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-${{ matrix.name }}
+          path: trivy-${{ matrix.name }}.json
           if-no-files-found: ignore
 
   repo-config:
