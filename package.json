@@ -75,11 +75,11 @@
     "globals": "^17.15.1",
     "husky": "^9.1.0",
     "lint-staged": "^17.7.0",
-    "motion-utils": "^15.0.0",
+    "motion-utils": "^15.0.4",
     "msw": "^3.0.12",
     "prettier": "^3.10.3",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.77.0",
+    "typescript-eslint": "^8.79.0",
     "yaml": "^2.7.0"
   },
   "lint-staged": {
