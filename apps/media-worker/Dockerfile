@@ -1,6 +1,6 @@
 # Obraz procesu konwersji nagrań do AAC m4a (ADR-0069). Node (runtime) + ffmpeg z apk.
 # Base przypięty digestem jak w push-worker (S-08/PR-13); aktualizacja = świadoma zmiana tego pliku.
-FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 
 # ffmpeg wykonuje konwersję (koder AAC wbudowany w pakiet). Bez zależności npm.
 # Poprawki Alpine i usunięcie npm, którego proces nie używa (ADR-0166).
