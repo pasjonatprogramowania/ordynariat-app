@@ -12,7 +12,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@fontsource/poppins": "^5.3.1",
+    "@fontsource/poppins": "^6.0.0",
     "@ordynariat/api-client": "*",
     "@ordynariat/shared": "*",
     "@ordynariat/ui": "*",
