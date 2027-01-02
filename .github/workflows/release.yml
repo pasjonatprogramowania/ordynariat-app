@@ -116,8 +116,8 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            PB_VERSION=0.40.5
-            PB_SHA256=1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4
+            PB_VERSION=0.40.6
+            PB_SHA256=0e1f609158ed945f809f8a02ae012aa0427129c66ebb63c1aee76f2c0309373f
             VITE_PB_URL=${{ vars.VITE_PB_URL }}
             VITE_BASE_PATH=/admin/
 

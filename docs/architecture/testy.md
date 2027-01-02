@@ -10,7 +10,7 @@ jej realizacji w repozytorium. Aktualizacja: 2026-10-25 (pakiet Z-18).
 | 1. Jednostkowe | Vitest, środowisko `node` | `packages/shared/src`, `tests/factories`, `tests/unit`, `scripts/__tests__` | fabryki (`tests/factories`) | < 10 s |
 | 2. Komponentowe | Vitest + `happy-dom` + `@vue/test-utils` | `apps/web/src`, `apps/admin/src`, `packages/ui/src` | fabryki + atrapy przeglądarki | < 30 s |
 | 3. Kontraktowe | Vitest + MSW 3 | `packages/api-client/src/__tests__` | handlery `tests/mocks` | < 10 s |
-| 4. Integracyjne | `node:test` + Vitest + PocketBase 0.40.5 | `tests/integration` | fikstura `tests/fixtures/seed.fixture.json` | < 2 min |
+| 4. Integracyjne | `node:test` + Vitest + PocketBase 0.40.6 | `tests/integration` | fikstura `tests/fixtures/seed.fixture.json` | < 2 min |
 | 5. E2E | Playwright (Chromium, WebKit, mobile Safari) | `tests/e2e` | fikstura seeda + konta `example.com` | < 10 min |
 | 6. Wydajność / a11y | Lighthouse CI, axe-core w Playwright | `tests/lighthouse`, `tests/e2e/a11y.spec.ts` | fikstura seeda | < 10 min |
 
@@ -22,7 +22,7 @@ jej realizacji w repozytorium. Aktualizacja: 2026-10-25 (pakiet Z-18).
 | `npm run test -- --project shared` | jeden projekt Vitest | `npm ci` |
 | `npm run test:watch` | tryb watch | `npm ci` |
 | `npm run test:coverage` | pokrycie v8 + bramka `scripts/check-coverage.mjs` | `npm ci` |
-| `npm run test:integration` | `node:test` (pliki `*.test.mjs`) + Vitest (`vitest.integration.config.ts`); harness startuje świeży PocketBase na porcie 8091 | binarka `PB_BIN` (0.40.5) |
+| `npm run test:integration` | `node:test` (pliki `*.test.mjs`) + Vitest (`vitest.integration.config.ts`); harness startuje świeży PocketBase na porcie 8091 | binarka `PB_BIN` (0.40.6) |
 | `npm run test:e2e` | Playwright | pełny stos (web + admin + API + Caddy) |
 | `node scripts/check-seeds.mjs` | skan PII i sekretów | `npm ci` |
 | `node scripts/check-mocks-vs-api.mjs` | zgodność fikstur MSW z API | działające API + konto admina |

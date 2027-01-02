@@ -147,6 +147,30 @@ test('security.yml: macierz obejmuje realne obrazy bazowe z Dockerfile', () => {
   assert.match(stepText(nginx), /ordynariat-nginx-base:ci/)
 })
 
+test('security.yml: buduje i skanuje obrazy, które trafiają na serwer (ADR-0166)', () => {
+  const job = securityConfig.jobs['runtime-images']
+  assert.ok(job, 'brak joba runtime-images w security.yml')
+  const byName = Object.fromEntries(job.strategy.matrix.include.map((entry) => [entry.name, entry]))
+  // Ten sam kontekst i Dockerfile co w wydaniu, inaczej skanujemy inny obraz.
+  const release = releaseConfig.jobs['build-and-push'].strategy.matrix.include
+  for (const name of ['api', 'push-worker', 'media-worker']) {
+    const { context, dockerfile } = release.find((entry) => entry.name === name)
+    assert.deepEqual(byName[name], { name, context, dockerfile })
+  }
+  assert.match(stepText(job), /CRITICAL/)
+  const images = securityConfig.jobs.images.strategy.matrix.image
+  assert.ok(images.some((image) => image.startsWith('libretime/icecast:')))
+})
+
+test('dependabot.yml pilnuje obrazów bazowych każdego Dockerfile (ADR-0166)', () => {
+  const directories = YAML.parse(read('.github', 'dependabot.yml'))
+    .updates.filter((entry) => entry['package-ecosystem'] === 'docker')
+    .flatMap((entry) => entry.directories ?? [entry.directory])
+  for (const directory of ['/apps/api', '/apps/media-worker', '/apps/push-worker', '/infra/docker']) {
+    assert.ok(directories.includes(directory), `Dependabot pomija ${directory}`)
+  }
+})
+
 test('smoke.sh: domyślnie read-only, OTP tylko za flagą (PR-14)', () => {
   assert.match(smoke, /SMOKE_OTP="\$\{SMOKE_OTP:-0\}"/)
   assert.match(smoke, /if \[ "\$SMOKE_OTP" = "1" \]; then/)

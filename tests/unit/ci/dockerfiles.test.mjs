@@ -53,6 +53,31 @@ for (const [nazwa, tresc] of Object.entries(DOCKERFILE_FRONTU)) {
   })
 }
 
+const WORKERY = ['push-worker', 'media-worker']
+const dockerfileWorkera = (nazwa) => readFileSync(join(ROOT, 'apps', nazwa, 'Dockerfile'), 'utf8')
+
+test('każdy obraz na serwer aktualizuje pakiety Alpine (ADR-0166)', () => {
+  const ostatniEtap = (tresc) => tresc.slice(tresc.lastIndexOf('\nFROM '))
+  const etapNginx = (tresc) => tresc.slice(tresc.indexOf('AS nginx-base'), tresc.indexOf('AS node-base'))
+  const etapy = { api: ostatniEtap(api), web: etapNginx(web), admin: etapNginx(admin) }
+  for (const nazwa of WORKERY) etapy[nazwa] = ostatniEtap(dockerfileWorkera(nazwa))
+  for (const [nazwa, tresc] of Object.entries(etapy)) {
+    assert.match(tresc, /^RUN apk upgrade --no-cache/m, `${nazwa}: brak apk upgrade`)
+  }
+})
+
+test('workery nie mają w obrazie npm (ADR-0166)', () => {
+  for (const nazwa of WORKERY) {
+    const tresc = dockerfileWorkera(nazwa)
+    const usuniecie = tresc.match(/rm -rf .*/)
+    assert.ok(usuniecie, `${nazwa}: npm zostaje w obrazie`)
+    for (const sciezka of ['/usr/local/lib/node_modules', '/usr/local/bin/corepack', '/opt/yarn*']) {
+      assert.ok(usuniecie[0].includes(sciezka), `${nazwa}: zostaje ${sciezka}`)
+    }
+    assert.ok(usuniecie.index > tresc.lastIndexOf('npm ci'), `${nazwa}: npm usunięty przed npm ci`)
+  }
+})
+
 test('push-worker instaluje zależności z głównego package-lock.json (#787)', () => {
   // Drugi plik blokady rozjeżdżał się przy każdym PR Dependabota, bo bot aktualizuje tylko główny.
   const worker = readFileSync(join(ROOT, 'apps', 'push-worker', 'Dockerfile'), 'utf8')
@@ -100,7 +125,7 @@ test('API ma HEALTHCHECK', () => {
   assert.match(api, /HEALTHCHECK/)
 })
 
-test('w infra/docker i .env.example jest tylko wersja PocketBase 0.40.5', () => {
+test('w infra/docker i .env.example jest tylko wersja PocketBase 0.40.6', () => {
   const pliki = readdirSync(join(ROOT, 'infra', 'docker'))
     .filter((nazwa) => !nazwa.endsWith('.md') && nazwa !== '.gitkeep')
     .map((nazwa) => join(ROOT, 'infra', 'docker', nazwa))
@@ -112,5 +137,5 @@ test('w infra/docker i .env.example jest tylko wersja PocketBase 0.40.5', () => 
     const tresc = readFileSync(sciezka, 'utf8')
     for (const m of tresc.matchAll(/PB_VERSION[=:\s'"]+v?(\d+\.\d+\.\d+)/g)) znalezione.add(m[1])
   }
-  assert.deepEqual([...znalezione], ['0.40.5'], `wersje PocketBase: ${[...znalezione].join(', ')}`)
+  assert.deepEqual([...znalezione], ['0.40.6'], `wersje PocketBase: ${[...znalezione].join(', ')}`)
 })

@@ -106,6 +106,24 @@ updates:
     commit-message:
       prefix: 'chore(deps)'
 
+  # Obrazy bazowe workerów (ADR-0166).
+  - package-ecosystem: docker
+    directories:
+      - '/apps/media-worker'
+      - '/apps/push-worker'
+    schedule:
+      interval: weekly
+      day: monday
+      time: '05:00'
+      timezone: 'Europe/Warsaw'
+    open-pull-requests-limit: 3
+    groups:
+      docker-workers:
+        patterns:
+          - '*'
+    commit-message:
+      prefix: 'chore(deps)'
+
   # Obrazy w compose (gdy dojdą web/admin/Caddy — D-02/D-03/D-04).
   - package-ecosystem: docker
     directory: '/infra/docker'

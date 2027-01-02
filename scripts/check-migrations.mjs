@@ -2,7 +2,7 @@
 // (nigdy w repo), pobranie schematu przez API i porównanie
 // z apps/api/migrations/expected-schema.json.
 // Uruchomienie: node scripts/check-migrations.mjs [--update] [--pb <binarka>]
-// Wymaga binarki PocketBase 0.40.5 (domyślnie szuka PB_BIN albo ./pocketbase.exe).
+// Wymaga binarki PocketBase 0.40.6 (domyślnie szuka PB_BIN albo ./pocketbase.exe).
 // Kod wyjścia: 0 przy zgodności, 1 przy błędzie migracji albo różnicy schematu.
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs'
