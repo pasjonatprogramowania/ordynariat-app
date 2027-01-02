@@ -1,6 +1,6 @@
 # ADR-0166: Aktualizacja pakietów systemowych przy budowaniu obrazów
 
-- **Status:** Proponowany
+- **Status:** Zatwierdzony
 - **Data:** 2027-01-02
 - **Decydenci:** właściciel produktu
 - **Dotyczy:** `apps/*/Dockerfile`, `infra/docker/*.Dockerfile`, `.github/workflows/security.yml`,
