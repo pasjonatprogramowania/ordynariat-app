@@ -28,3 +28,7 @@ tests/eval/translation/data/ocr-out/
 
 # Zapisywany przez ESLint (--suppress-rule, --prune-suppressions) bez końcowego znaku nowej linii
 eslint-suppressions.json
+
+# Lokalne pliki spoza gita: pobrane modele i schematy generowane przez Tauri (Prettier nie czyta zagnieżdżonych .gitignore)
+infra/models/data
+apps/broadcaster-desktop/src-tauri/gen/schemas

@@ -7,9 +7,19 @@ description: 'Run cheap checks and E2E smoke verification for ordynariat-app bef
 
 ## Cheap checks (zawsze najpierw)
 
-```powershell
-npm run lint && npm run format:check && npm run typecheck && npm run test && npm run build
+Te trzy uruchom równocześnie jednym `run_batch` z `fastsh` i sprawdź kod wyjścia każdego (osobne wywołania powłoki idą po kolei, nawet wysłane razem):
+
+```json
+{ "cwd": "<katalog repo>", "cmds": ["npm run lint", "npm run format:check", "npm run typecheck"] }
 ```
+
+Bez `fastsh` uruchom je po kolei. Gdy wszystkie trzy przejdą, testy i build, bez innych kontroli w tle:
+
+```powershell
+npm run test && npm run build
+```
+
+W trakcie edycji uruchamiaj testy zmienionych plików, a pełny zestaw raz, na końcowym stanie kodu.
 
 Dodatkowo, zależnie od zmienionych plików:
 
