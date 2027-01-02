@@ -18,8 +18,8 @@ Skan w CI nie obejmował zbudowanych obrazów API, `push-worker` i `media-worker
 
 ## Decyzja
 
-1. Każdy etap, który trafia na serwer, wykonuje `apk upgrade --no-cache`. Obrazy bazowe zostają
-   przypięte digestem. Znika ręczny pin `brotli-libs`.
+1. Każdy obraz, który sami budujemy, wykonuje w etapie końcowym `apk upgrade --no-cache`. Caddy i
+   Icecast bierzemy gotowe od wydawcy. Obrazy bazowe zostają przypięte digestem. Znika ręczny pin `brotli-libs`.
 2. Workery nie mają w obrazie npm, corepack ani yarn: w czasie działania uruchamiają tylko `node`.
 3. `security.yml` buduje i skanuje obrazy API, `push-worker` i `media-worker`, a obraz Icecast
    skanuje w macierzy `images`. Próg bez zmian: blokuje `CRITICAL` z dostępną poprawką.
@@ -33,8 +33,9 @@ Skan w CI nie obejmował zbudowanych obrazów API, `push-worker` i `media-worker
   niezmienny, a rollback wraca do gotowego obrazu, nie do nowego budowania.
 - Ryzyko: warstwa z pamięci podręcznej Dockera nie pobierze nowszych pakietów. Świeży obraz
   wymaga `docker compose build --no-cache` albo nowego digestu bazy.
-- `.env` na serwerze nadpisuje `PB_VERSION` i `PB_SHA256`, więc przy wdrożeniu trzeba zmienić obie
-  wartości na te z `.env.example`.
+- Przy budowaniu z `docker-compose.override.yml` (lokalnie albo na serwerze) `.env` nadpisuje
+  `PB_VERSION` i `PB_SHA256`, więc trzeba tam wpisać wartości z `.env.example`. Obrazy z
+  `release.yml` mają wersję wpisaną w workflow.
 
 ## Rozważone alternatywy
 

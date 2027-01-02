@@ -78,7 +78,7 @@ Zasada: **żaden obraz nie używa `latest`**; tag jest przypięty i jawny (`ADR-
 | web i admin | `infra/docker/{web,admin}.Dockerfile` | baza przypięta digestem | joby `nginx-runtime` (etap `nginx-base`) i `node-build` (etap `node-base`) |
 | `alpine`, Caddy, Icecast | `apps/api/Dockerfile`, `infra/docker/docker-compose.yml` | przypięte digestem | macierz joba `images` |
 
-Obrazy na serwer aktualizują pakiety Alpine przy budowaniu ([ADR-0166](../adr/0166-aktualizacja-pakietow-w-obrazach.md)). Nowy obraz dopisujemy do `security.yml` w tym samym PR-ze, w którym powstaje.
+Obrazy, które sami budujemy, aktualizują pakiety Alpine przy budowaniu ([ADR-0166](../adr/0166-aktualizacja-pakietow-w-obrazach.md)). Nowy obraz dopisujemy do `security.yml` w tym samym PR-ze, w którym powstaje.
 
 **Czego trivy nie widzi:** binarki PocketBase pobieranej w `apps/api/Dockerfile` nie obejmuje Dependabot ani skan npm. Trivy na zbudowanym obrazie może wykryć część znanych modułów Go, ale nie jest to pełny przegląd wydań. Dlatego:
 

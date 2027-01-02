@@ -68,7 +68,13 @@ test('każdy obraz na serwer aktualizuje pakiety Alpine (ADR-0166)', () => {
 
 test('workery nie mają w obrazie npm (ADR-0166)', () => {
   for (const nazwa of WORKERY) {
-    assert.match(dockerfileWorkera(nazwa), /rm -rf \/usr\/local\/lib\/node_modules/, nazwa)
+    const tresc = dockerfileWorkera(nazwa)
+    const usuniecie = tresc.match(/rm -rf .*/)
+    assert.ok(usuniecie, `${nazwa}: npm zostaje w obrazie`)
+    for (const sciezka of ['/usr/local/lib/node_modules', '/usr/local/bin/corepack', '/opt/yarn*']) {
+      assert.ok(usuniecie[0].includes(sciezka), `${nazwa}: zostaje ${sciezka}`)
+    }
+    assert.ok(usuniecie.index > tresc.lastIndexOf('npm ci'), `${nazwa}: npm usunięty przed npm ci`)
   }
 })
 

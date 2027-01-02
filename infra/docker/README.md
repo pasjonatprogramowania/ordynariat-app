@@ -29,7 +29,7 @@ Wartość dla `linux/amd64`:
 0e1f609158ed945f809f8a02ae012aa0427129c66ebb63c1aee76f2c0309373f  pocketbase_0.40.6_linux_amd64.zip
 ```
 
-Dla `linux/arm64` suma jest inna (`570baa1c45d2fb92fc0073582b945ca0ece03cbf9837ccabf49a222f99dd02e3`) —
+Dla `linux/arm64` suma jest inna (`d22c66ceb67ca92b7d767f36d826e848a276bcfa3c197ead20bf87c42208984f`) —
 przy budowie na ARM podaj ją jawnie: `--build-arg PB_SHA256=570baa1c...`.
 
 ## Porty
